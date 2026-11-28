@@ -5,6 +5,7 @@ import Image from "next/image";
 import { motion, useInView, AnimatePresence } from "framer-motion";
 import { Play, Pause, MapPin } from "lucide-react";
 
+// Positions are percentages of the scatter box, so the pile keeps its shape at every size.
 const travelPhotos = [
   {
     src: "/travel/amsterdam.jpg",
@@ -12,7 +13,7 @@ const travelPhotos = [
     location: "Amsterdam, NL",
     rotate: -6,
     x: "2%",
-    y: "0%",
+    y: "3%",
     z: 2,
     width: 160,
     height: 210,
@@ -22,8 +23,8 @@ const travelPhotos = [
     alt: "Barcelona",
     location: "Barcelona, ES",
     rotate: 4,
-    x: "42%",
-    y: "-3%",
+    x: "30%",
+    y: "-2%",
     z: 3,
     width: 150,
     height: 200,
@@ -33,8 +34,8 @@ const travelPhotos = [
     alt: "Chelsea Cottage",
     location: "Chelsea, QC",
     rotate: -2,
-    x: "22%",
-    y: "15%",
+    x: "16%",
+    y: "27%",
     z: 7,
     width: 145,
     height: 190,
@@ -44,8 +45,8 @@ const travelPhotos = [
     alt: "French Riviera",
     location: "Côte d'Azur, FR",
     rotate: 5,
-    x: "55%",
-    y: "18%",
+    x: "58%",
+    y: "4%",
     z: 4,
     width: 150,
     height: 200,
@@ -56,7 +57,7 @@ const travelPhotos = [
     location: "Larache, MA",
     rotate: -4,
     x: "0%",
-    y: "35%",
+    y: "55%",
     z: 5,
     width: 155,
     height: 205,
@@ -66,8 +67,8 @@ const travelPhotos = [
     alt: "Nerja",
     location: "Nerja, ES",
     rotate: 7,
-    x: "38%",
-    y: "38%",
+    x: "44%",
+    y: "24%",
     z: 1,
     width: 140,
     height: 185,
@@ -77,8 +78,8 @@ const travelPhotos = [
     alt: "Nice",
     location: "Nice, FR",
     rotate: -3,
-    x: "12%",
-    y: "55%",
+    x: "27%",
+    y: "58%",
     z: 6,
     width: 155,
     height: 205,
@@ -88,8 +89,8 @@ const travelPhotos = [
     alt: "Ottawa Sunset",
     location: "Ottawa, CA",
     rotate: 3,
-    x: "50%",
-    y: "52%",
+    x: "70%",
+    y: "33%",
     z: 8,
     width: 148,
     height: 195,
@@ -99,8 +100,8 @@ const travelPhotos = [
     alt: "Victoria Islands",
     location: "Victoria, CA",
     rotate: -5,
-    x: "28%",
-    y: "72%",
+    x: "53%",
+    y: "60%",
     z: 9,
     width: 155,
     height: 200,
@@ -119,6 +120,20 @@ export function CurrentListen() {
   const [progress, setProgress] = useState(0);
   const [duration, setDuration] = useState(0);
   const [hoveredPhoto, setHoveredPhoto] = useState<number | null>(null);
+  // The print last pointed at stays on top while it settles back, instead of dropping behind its neighbours at once.
+  const [lastPhoto, setLastPhoto] = useState<number | null>(null);
+  const leaveTimer = useRef(0);
+  const enterPhoto = (index: number) => {
+    window.clearTimeout(leaveTimer.current);
+    setHoveredPhoto(index);
+    setLastPhoto(index);
+  };
+  // Held for a moment, so crossing from one print to the next does not flash the whole pile bright.
+  const leavePhoto = () => {
+    window.clearTimeout(leaveTimer.current);
+    leaveTimer.current = window.setTimeout(() => setHoveredPhoto(null), 90);
+  };
+  useEffect(() => () => window.clearTimeout(leaveTimer.current), []);
 
   // Deezer track ID for "SOMETIMES" by Riles (from The 25th Hour)
   const deezerTrackId = "3579493971";
@@ -218,7 +233,7 @@ export function CurrentListen() {
   const getVinylX = () => {
     if (isPlaying || isExpanded) return "55%";
     if (isHovered) return "25%";
-    return "10%";
+    return "16%";
   };
 
   // Calculate SVG circle properties for progress ring
@@ -278,7 +293,7 @@ export function CurrentListen() {
         {/* ==================== */}
         {/* MAIN SIDE-BY-SIDE LAYOUT */}
         {/* ==================== */}
-        <div className="flex flex-col lg:flex-row items-center justify-center gap-16 lg:gap-8 xl:gap-16">
+        <div className="flex flex-col lg:flex-row items-center justify-center gap-16 lg:gap-14 xl:gap-28">
           {/* ==================== */}
           {/* LEFT: Photo Album Collage */}
           {/* ==================== */}
@@ -286,7 +301,7 @@ export function CurrentListen() {
             initial={{ opacity: 0, x: -40 }}
             animate={isInView ? { opacity: 1, x: 0 } : { opacity: 0, x: -40 }}
             transition={{ duration: 1, ease: [0.16, 1, 0.3, 1] }}
-            className="relative w-full lg:w-1/2 flex flex-col items-center"
+            className="relative w-full lg:w-auto flex flex-col items-center"
           >
             {/* Label */}
             <motion.div
@@ -301,8 +316,12 @@ export function CurrentListen() {
             </motion.div>
 
             {/* Photo scatter container */}
-            <div className="photo-album-container relative w-[340px] h-[600px] md:w-[420px] md:h-[700px]">
+            <div className="photo-album-container relative w-[320px] h-[460px] [--photo-scale:0.62] md:w-[480px] md:h-[520px] md:[--photo-scale:0.78] lg:w-[520px] lg:h-[540px] lg:[--photo-scale:0.85] xl:w-[600px] xl:h-[580px] xl:[--photo-scale:0.95]">
               {travelPhotos.map((photo, i) => (
+                // The outer box only places the print and plays its entrance, so the area that
+                // counts as "over this print" never moves; the inner one answers the pointer.
+                // (One element doing both made a print slip out from under the pointer as it
+                // straightened, and held each print's hover back by its entrance delay.)
                 <motion.div
                   key={i}
                   initial={{
@@ -313,39 +332,41 @@ export function CurrentListen() {
                   }}
                   animate={
                     isInView
-                      ? {
-                          opacity: 1,
-                          scale: hoveredPhoto === i ? 1.08 : 1,
-                          rotate: hoveredPhoto === i ? 0 : photo.rotate,
-                          y: 0,
-                        }
+                      ? { opacity: 1, scale: 1, rotate: photo.rotate, y: 0 }
                       : { opacity: 0, scale: 0.7, rotate: photo.rotate * 2, y: 40 }
                   }
                   transition={{
                     duration: 0.7,
                     delay: 0.15 + i * 0.1,
                     ease: [0.16, 1, 0.3, 1],
-                    scale: { duration: 0.4 },
-                    rotate: { duration: 0.4 },
                   }}
-                  onMouseEnter={() => setHoveredPhoto(i)}
-                  onMouseLeave={() => setHoveredPhoto(null)}
+                  onMouseEnter={() => enterPhoto(i)}
+                  onMouseLeave={leavePhoto}
                   className="absolute cursor-pointer"
                   style={{
                     left: photo.x,
                     top: photo.y,
-                    zIndex: hoveredPhoto === i ? 20 : photo.z,
+                    zIndex: hoveredPhoto === i ? 30 : lastPhoto === i ? 20 : photo.z,
                     filter:
                       hoveredPhoto !== null && hoveredPhoto !== i
                         ? "brightness(0.6)"
                         : "brightness(1)",
-                    transition: "filter 0.4s ease, box-shadow 0.4s ease",
+                    transition: "filter 0.4s ease",
                   }}
                 >
+                  <motion.div
+                    initial={false}
+                    animate={{
+                      scale: hoveredPhoto === i ? 1.08 : 1,
+                      rotate: hoveredPhoto === i ? -photo.rotate : 0,
+                    }}
+                    transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
+                  >
                   {/* Polaroid-style photo card */}
                   <div
                     className="photo-card relative bg-[#f5f0e8] p-[6px] pb-[24px] md:p-[8px] md:pb-[28px] shadow-xl"
                     style={{
+                      transition: "box-shadow 0.4s ease",
                       boxShadow:
                         hoveredPhoto === i
                           ? "0 20px 50px rgba(0,0,0,0.6), 0 0 0 1px rgba(255,255,255,0.05)"
@@ -355,8 +376,8 @@ export function CurrentListen() {
                     <div
                       className="relative overflow-hidden"
                       style={{
-                        width: `${photo.width * 0.7}px`,
-                        height: `${photo.height * 0.7}px`,
+                        width: `calc(${photo.width}px * var(--photo-scale))`,
+                        height: `calc(${photo.height}px * var(--photo-scale))`,
                       }}
                     >
                       <Image
@@ -364,7 +385,7 @@ export function CurrentListen() {
                         alt={photo.alt}
                         fill
                         className="object-cover"
-                        sizes="200px"
+                        sizes="(min-width: 1280px) 160px, 130px"
                       />
                       {/* Subtle film grain on each photo */}
                       <div
@@ -414,15 +435,16 @@ export function CurrentListen() {
                       )}
                     </AnimatePresence>
                   </div>
+                  </motion.div>
                 </motion.div>
               ))}
 
               {/* Decorative scattered elements */}
               <motion.div
                 initial={{ opacity: 0 }}
-                animate={isInView ? { opacity: 0.15 } : { opacity: 0 }}
+                animate={isInView ? { opacity: 0.28 } : { opacity: 0 }}
                 transition={{ duration: 1, delay: 1 }}
-                className="absolute bottom-4 right-8 font-script text-foreground text-2xl md:text-3xl select-none pointer-events-none"
+                className="absolute -bottom-9 right-2 font-script text-foreground text-2xl md:text-3xl select-none pointer-events-none"
                 style={{ transform: "rotate(-8deg)" }}
               >
                 memories
@@ -441,7 +463,7 @@ export function CurrentListen() {
               ease: [0.16, 1, 0.3, 1],
               delay: 0.2,
             }}
-            className="relative flex flex-col items-center lg:w-1/2"
+            className="relative flex flex-col items-center lg:w-auto lg:pr-16 xl:pr-24"
           >
             <div className="relative vinyl-container">
               {/* Label */}
@@ -477,7 +499,7 @@ export function CurrentListen() {
                   transition={{
                     x: { duration: 0.6, ease: [0.16, 1, 0.3, 1] },
                   }}
-                  className="absolute z-0 w-[200px] h-[200px] md:w-[280px] md:h-[280px] top-0 left-0"
+                  className="absolute z-0 w-[200px] h-[200px] md:w-[280px] md:h-[280px] xl:w-[340px] xl:h-[340px] top-0 left-0"
                 >
                   {/* Shadow cast by the disc */}
                   <div className="absolute -bottom-4 left-[12%] right-[8%] h-5 rounded-[50%] bg-black/30 blur-lg pointer-events-none" />
@@ -646,13 +668,13 @@ export function CurrentListen() {
                 </motion.div>
 
                 {/* Album Sleeve */}
-                <div className="relative z-10 w-[200px] h-[200px] md:w-[280px] md:h-[280px] rounded-[6px] overflow-hidden shadow-2xl">
+                <div className="relative z-10 w-[200px] h-[200px] md:w-[280px] md:h-[280px] xl:w-[340px] xl:h-[340px] rounded-[6px] overflow-hidden shadow-2xl">
                   <Image
                     src="/album-cover.jpg"
                     alt="SOMETIMES - Riles"
                     fill
                     className="object-cover"
-                    sizes="(max-width: 768px) 200px, 280px"
+                    sizes="(min-width: 1280px) 340px, (min-width: 768px) 280px, 200px"
                   />
                   <div className="absolute inset-0 bg-gradient-to-br from-white/5 to-transparent" />
                   <div
@@ -710,6 +732,11 @@ export function CurrentListen() {
                     </span>
                   )}
                 </span>
+                {!isExpanded && (
+                  <div className="mt-2 font-mono text-[10px] tracking-[0.2em] uppercase text-[hsl(var(--foreground-subtle))]">
+                    Press the sleeve to play
+                  </div>
+                )}
                 <AnimatePresence>
                   {isExpanded && duration > 0 && (
                     <motion.div

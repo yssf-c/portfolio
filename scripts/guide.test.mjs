@@ -51,8 +51,8 @@ test("every source has a unique id and a site path", () => {
 test("anchors the guide links to exist on the pages that render them", () => {
   const experience = readFileSync("components/experience.tsx", "utf8");
   assert.ok(experience.includes("id={`xp-${r.id}`}"));
-  const education = readFileSync("components/education.tsx", "utf8");
-  assert.ok(education.includes("id={`education-${active}`}"));
+  const education = readFileSync("components/diplomas.tsx", "utf8");
+  assert.ok(education.includes("id={`education-${sheet.id}`}"));
   const pages = {
     glui: "glui-experience",
     ramelli: "atlasllm-experience",
