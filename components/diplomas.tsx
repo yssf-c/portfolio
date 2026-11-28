@@ -54,6 +54,8 @@ type Sheet = {
   field?: string;
   rights: ReactNode;
   given: ReactNode;
+  /** Only a conferred degree carries the university's seal; one still expected does not. */
+  sealed: boolean;
   /** What the sheet itself does not say, set under it. */
   notes: { label: string; value: ReactNode }[];
 };
@@ -101,14 +103,16 @@ function Diploma({ sheet }: { sheet: Sheet }) {
           <p className="diploma-line diploma-given">{sheet.given}</p>
           <footer className="diploma-foot">
             {/* The university's seal, lifted from a photograph of the parchment like the arms. */}
-            <Image
-              className="diploma-seal"
-              src="/education/uottawa-seal.webp"
-              alt=""
-              width={536}
-              height={536}
-              unoptimized
-            />
+            {sheet.sealed && (
+              <Image
+                className="diploma-seal"
+                src="/education/uottawa-seal.webp"
+                alt=""
+                width={536}
+                height={536}
+                unoptimized
+              />
+            )}
             {OFFICES.map((office) => (
               <small key={office} className="diploma-office">
                 {office}
@@ -131,7 +135,10 @@ function Diploma({ sheet }: { sheet: Sheet }) {
   );
 }
 
-/** The two degrees as University of Ottawa diplomas on a desk. */
+/**
+ * The two degrees as University of Ottawa diplomas on a desk. The bachelor's is
+ * conferred; the master's is still expected, so its sheet says so and goes unsealed.
+ */
 export function Diplomas() {
   const conferral = "The Senate of the University of Ottawa has conferred on";
   const having = (
@@ -151,13 +158,25 @@ export function Diplomas() {
     {
       id: "msc",
       rest: -1.2,
-      conferral,
-      having,
+      conferral: "The Senate of the University of Ottawa is to confer on",
+      having: (
+        <>
+          on fulfilling all the requirements and <br />
+          passing the prescribed examinations, the degree of
+        </>
+      ),
       degree: `${msc.title[0]} ${msc.title[1]}`,
-      rights,
-      given: "Given at Ottawa, in December 2026.",
+      rights: (
+        <>
+          with all the rights, honours and privileges proper to it. <br />
+          This sheet is a preview: the degree is still in progress <br />
+          and has not yet been conferred, signed or sealed.
+        </>
+      ),
+      given: "Expected at Ottawa, in December 2026.",
+      sealed: false,
       notes: [
-        { label: "Status", value: "Complete" },
+        { label: "Status", value: msc.status },
         { label: "Thesis", value: msc.thesis },
         { label: "Supervisor", value: msc.supervisor },
         { label: "Scholarships", value: msc.funding?.amount },
@@ -173,6 +192,7 @@ export function Diplomas() {
       field: basc.field,
       rights,
       given: "Given at Ottawa, in December 2024.",
+      sealed: true,
       notes: [
         { label: "Status", value: basc.status },
         { label: "Period", value: basc.period },

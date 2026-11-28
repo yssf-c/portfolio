@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { motion, useMotionValue, useReducedMotion, useSpring } from "framer-motion";
 import { ArrowUp, ArrowUpRight } from "lucide-react";
 
-const EMAIL = "contact@youssefchouay.com";
+const EMAIL = "ychou031@uottawa.ca";
 
 const links = [
   { label: "GitHub", href: "https://github.com/yssf-c" },
