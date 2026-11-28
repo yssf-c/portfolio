@@ -48,61 +48,6 @@ function TiltCard({ className, rest, children }: { className: string; rest: numb
   );
 }
 
-// The pinked edge of a seal: 36 points around a 140-unit square.
-const SEAL_EDGE = Array.from({ length: 72 }, (_, i) => {
-  const radius = i % 2 ? 57 : 62.5;
-  const angle = (i / 72) * Math.PI * 2;
-  return `${(70 + radius * Math.cos(angle)).toFixed(2)},${(70 + radius * Math.sin(angle)).toFixed(2)}`;
-}).join(" ");
-
-/**
- * The seal at the foot of a diploma. A conferred degree gets the university's
- * own, pressed into pale gold foil; one still under way gets an outline, and
- * a gold rule around it that is as complete as the degree.
- */
-function Seal({ id, progress }: { id: string; progress?: number }) {
-  if (progress === undefined) {
-    return (
-      <Image
-        className="diploma-seal diploma-seal-pressed"
-        src="/education/uottawa-seal.webp"
-        alt=""
-        width={536}
-        height={536}
-        unoptimized
-      />
-    );
-  }
-  return (
-    <div className="diploma-seal" aria-hidden="true">
-      <svg viewBox="0 0 140 140">
-        <defs>
-          <path id={`${id}-arc`} d="M70,70 m-41,0 a41,41 0 1,1 82,0 a41,41 0 1,1 -82,0" />
-        </defs>
-        <polygon className="diploma-seal-edge" points={SEAL_EDGE} />
-        <circle className="diploma-seal-ring" cx="70" cy="70" r="50" />
-        <circle
-          className="diploma-seal-progress"
-          cx="70"
-          cy="70"
-          r="50"
-          pathLength="100"
-          strokeDasharray={`${Math.round(progress * 100)} 100`}
-        />
-        <circle className="diploma-seal-ring" cx="70" cy="70" r="31" />
-        <text className="diploma-seal-legend">
-          <textPath href={`#${id}-arc`} textLength="252" lengthAdjust="spacing">
-            IN PROGRESS · EXPECTED DECEMBER 2026 ·
-          </textPath>
-        </text>
-        <text className="diploma-seal-centre" x="70" y="75.5" textAnchor="middle">
-          {Math.round(progress * 100)}%
-        </text>
-      </svg>
-    </div>
-  );
-}
-
 type Sheet = {
   id: Degree["id"];
   rest: number;
@@ -113,7 +58,6 @@ type Sheet = {
   field?: string;
   rights: ReactNode;
   given: ReactNode;
-  progress?: number;
   /** What the sheet itself does not say, set under it. */
   notes: { label: string; value: ReactNode }[];
 };
@@ -159,7 +103,15 @@ function Diploma({ sheet }: { sheet: Sheet }) {
           <p className="diploma-line diploma-rights">{sheet.rights}</p>
           <p className="diploma-line diploma-given">{sheet.given}</p>
           <footer className="diploma-foot">
-            <Seal id={`seal-${sheet.id}`} progress={sheet.progress} />
+            {/* The university's seal, lifted from a photograph of the parchment like the arms. */}
+            <Image
+              className="diploma-seal"
+              src="/education/uottawa-seal.webp"
+              alt=""
+              width={536}
+              height={536}
+              unoptimized
+            />
             {OFFICES.map((office) => (
               <small key={office} className="diploma-office">
                 {office}
@@ -183,30 +135,32 @@ function Diploma({ sheet }: { sheet: Sheet }) {
 }
 
 /** The two degrees as University of Ottawa diplomas on a desk. */
-export function EducationCards({ progress }: { progress: number }) {
+export function EducationCards() {
+  const conferral = "The Senate of the University of Ottawa has conferred on";
+  const having = (
+    <>
+      who has fulfilled all the requirements and <br />
+      passed the prescribed examinations, the degree of
+    </>
+  );
+  const rights = (
+    <>
+      with all the rights, honours and privileges proper to it. <br />
+      In testimony whereof we have hereto subscribed our names and caused <br />
+      the seal of the University to be affixed to this document.
+    </>
+  );
   const sheets: Sheet[] = [
     {
       id: "msc",
       rest: -1.2,
-      conferral: "The Senate of the University of Ottawa will confer on",
-      having: (
-        <>
-          on fulfilling all the requirements and <br />
-          passing the prescribed examinations, the degree of
-        </>
-      ),
+      conferral,
+      having,
       degree: `${msc.title[0]} ${msc.title[1]}`,
-      rights: (
-        <>
-          with all the rights, honours and privileges proper to it. <br />
-          In testimony whereof the names will be subscribed and <br />
-          the seal of the University affixed to this document.
-        </>
-      ),
-      given: "Expected at Ottawa, in December 2026.",
-      progress,
+      rights,
+      given: "Given at Ottawa, in December 2026.",
       notes: [
-        { label: "Status", value: `In progress, ${Math.round(progress * 100)}% of the way` },
+        { label: "Status", value: "Complete" },
         { label: "Thesis", value: msc.thesis },
         { label: "Supervisor", value: msc.supervisor },
         { label: "Scholarships", value: msc.funding?.amount },
@@ -216,22 +170,11 @@ export function EducationCards({ progress }: { progress: number }) {
     {
       id: "basc",
       rest: 1.6,
-      conferral: "The Senate of the University of Ottawa has conferred on",
-      having: (
-        <>
-          who has fulfilled all the requirements and <br />
-          passed the prescribed examinations, the degree of
-        </>
-      ),
+      conferral,
+      having,
       degree: `${basc.title[0]} ${basc.title[1]}`,
       field: basc.field,
-      rights: (
-        <>
-          with all the rights, honours and privileges proper to it. <br />
-          In testimony whereof we have hereto subscribed our names and caused <br />
-          the seal of the University to be affixed to this document.
-        </>
-      ),
+      rights,
       given: "Given at Ottawa, in December 2024.",
       notes: [
         { label: "Status", value: basc.status },

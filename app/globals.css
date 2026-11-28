@@ -1656,6 +1656,18 @@ html[data-intro="play"] .preloader {
   --glass-tint: hsl(var(--background) / 0.36);
 }
 
+/* How far down the page: a gold line that fills along the foot of the pill,
+   thinning to nothing where the glass curves away. */
+.nav-pill-progress {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-bottom: 1.5px solid hsl(var(--gold));
+  border-radius: inherit;
+  clip-path: inset(50% calc((1 - var(--nav-progress, 0)) * 100%) 0 0);
+  pointer-events: none;
+}
+
 .nav-pill-logo {
   padding: 0 0.875rem 0 1rem;
   font-size: 0.9375rem;
@@ -1667,6 +1679,10 @@ html[data-intro="play"] .preloader {
 
 .nav-pill-logo:hover {
   color: hsl(var(--gold));
+}
+
+.nav-pill-here {
+  display: none;
 }
 
 .nav-pill-links {
@@ -1690,12 +1706,17 @@ html[data-intro="play"] .preloader {
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: hsl(var(--foreground) / 0.62);
-  transition: color 0.3s ease, background-color 0.3s ease;
+  transition: color 0.3s ease, scale 0.35s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .nav-pill-link:hover,
 .nav-pill-link[data-active] {
   color: hsl(var(--foreground));
+}
+
+.nav-pill-link:active,
+.nav-pill-button:active {
+  scale: 0.94;
 }
 
 /* A faint drop that follows the pointer from link to link. */
@@ -1750,6 +1771,7 @@ html[data-intro="play"] .preloader {
   width: 2.375rem;
   height: 2.375rem;
   border-radius: 999px;
+  transition: color 0.3s ease, background-color 0.3s ease, scale 0.35s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .nav-pill-button:hover {
@@ -1763,11 +1785,167 @@ html[data-intro="play"] .preloader {
   color: hsl(var(--foreground));
 }
 
+.nav-pill-bars {
+  position: relative;
+  width: 1rem;
+  height: 0.4375rem;
+}
+
+.nav-pill-bars i {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  height: 1.5px;
+  border-radius: 1px;
+  background: currentColor;
+  transition: top 0.45s cubic-bezier(0.16, 1, 0.3, 1), rotate 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.nav-pill-bars i:last-child {
+  top: calc(100% - 1.5px);
+}
+
+.nav-pill-menu[data-open] .nav-pill-bars i {
+  top: calc(50% - 0.75px);
+  rotate: 45deg;
+}
+
+.nav-pill-menu[data-open] .nav-pill-bars i:last-child {
+  rotate: -45deg;
+}
+
 .nav-pill-link:focus-visible,
 .nav-pill-button:focus-visible,
 .nav-pill-logo:focus-visible {
   outline: 1.5px solid hsl(var(--foreground) / 0.55);
   outline-offset: -1.5px;
+}
+
+/* The theme switch: a sun whose disc swells and is bitten into a crescent. */
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: hsl(var(--foreground) / 0.8);
+}
+
+.theme-toggle:hover,
+.theme-toggle:focus-visible {
+  color: hsl(var(--gold));
+}
+
+.theme-icon {
+  width: 1.125rem;
+  height: 1.125rem;
+  overflow: visible;
+}
+
+.theme-icon-disc {
+  fill: currentColor;
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: scale(0.52);
+  transition: transform 0.7s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.theme-icon-bite {
+  transform: translate(15px, -15px);
+  transition: transform 0.7s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.theme-icon-rays {
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  transform-origin: 12px 12px;
+  transition: transform 0.7s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.3s ease;
+}
+
+.dark .theme-icon-disc {
+  transform: scale(1);
+}
+
+.dark .theme-icon-bite {
+  transform: translate(5.4px, -4.6px);
+}
+
+.dark .theme-icon-rays {
+  opacity: 0;
+  transform: rotate(-70deg) scale(0.35);
+}
+
+/* Changing theme: the new one opens out from the switch (see ThemeToggle). */
+html.theme-switching::view-transition-old(root),
+html.theme-switching::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+html.theme-switching::view-transition-new(root) {
+  z-index: 1;
+}
+
+/* Colours must land at once, or the edge of the circle has nothing to show. */
+html.theme-switching *:not(.theme-icon *),
+html.theme-switching *::before,
+html.theme-switching *::after {
+  transition: none !important;
+}
+
+/* The phone menu: the links as a bilingual list under the pill. */
+.nav-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  overflow-y: auto;
+  background: hsl(var(--background));
+  color: hsl(var(--foreground));
+}
+
+.nav-sheet-links {
+  display: flex;
+  min-height: 100%;
+  flex-direction: column;
+  justify-content: center;
+  padding: 6.5rem 1.75rem 9.5rem;
+}
+
+.nav-sheet-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+  padding-block: 0.8rem;
+  border-bottom: 1px solid hsl(var(--border));
+  font-size: 1.75rem;
+  font-weight: 300;
+  letter-spacing: 0.08em;
+  transition: color 0.3s ease;
+}
+
+.nav-sheet-link > span:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.nav-sheet-link[data-active] > span:first-child::before {
+  content: "";
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 50%;
+  background: hsl(var(--gold));
+}
+
+.nav-sheet-link .font-arabic {
+  font-size: 1.375rem;
+  letter-spacing: 0;
+  color: hsl(var(--gold));
+}
+
+.nav-sheet-link:hover,
+.nav-sheet-link:focus-visible {
+  color: hsl(var(--gold));
 }
 
 @media (max-width: 639.98px) {
@@ -1776,8 +1954,29 @@ html[data-intro="play"] .preloader {
     max-width: 24rem;
   }
 
-  .nav-pill-logo {
+  .nav-pill-here {
+    display: inline-flex;
+    height: 2.375rem;
+    align-items: center;
     margin-right: auto;
+    overflow: hidden;
+    font-family: var(--font-roboto-mono), "Roboto Mono", monospace;
+    font-size: 0.625rem;
+    letter-spacing: 0.16em;
+    color: hsl(var(--foreground) / 0.62);
+  }
+
+  .nav-pill-here > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  .nav-pill-here > span::before {
+    content: "";
+    width: 1px;
+    height: 0.875rem;
+    background: hsl(var(--foreground) / 0.18);
   }
 }
 
@@ -1801,7 +2000,7 @@ html[data-intro="play"] .preloader {
   }
 
   .nav-pill-link {
-    padding-inline: 0.95rem;
+    padding-inline: 0.9rem;
   }
 
   .nav-pill-icon:not(.nav-pill-icon-always) {
@@ -1813,8 +2012,38 @@ html[data-intro="play"] .preloader {
     height: 0.75rem;
   }
 
+  /* Both words share one cell, so the label keeps its width as they trade places. */
   .nav-pill-label {
-    display: inline;
+    display: inline-grid;
+    height: 2.375rem;
+    align-items: center;
+    justify-items: center;
+    overflow: hidden;
+  }
+
+  .nav-pill-word {
+    grid-area: 1 / 1;
+    transition: transform 0.55s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .nav-pill-word-ar {
+    font-family: var(--font-aref-ruqaa), var(--font-amiri), serif;
+    font-size: 1.0625rem;
+    line-height: 1;
+    letter-spacing: 0;
+    text-transform: none;
+    color: hsl(var(--gold));
+    transform: translateY(2.375rem);
+  }
+}
+
+@media (min-width: 1024px) and (hover: hover) {
+  .nav-pill-link:hover .nav-pill-word {
+    transform: translateY(-2.375rem);
+  }
+
+  .nav-pill-link:hover .nav-pill-word-ar {
+    transform: none;
   }
 }
 
@@ -2224,61 +2453,13 @@ html[data-intro="play"] .preloader {
   text-align: right;
 }
 
+/* The seal is lifted from a photograph of the parchment, like the arms. */
 .diploma-seal {
-  position: relative;
   grid-column: 1 / -1;
   justify-self: center;
-  width: calc(var(--u) * 17);
-}
-
-.diploma-seal svg {
-  display: block;
-  width: 100%;
-  overflow: visible;
-}
-
-/* The pressed seal is lifted from a photograph of the parchment, like the arms. */
-.diploma-seal-pressed {
   width: calc(var(--u) * 20);
   height: auto;
   mix-blend-mode: multiply;
-}
-
-/* Not conferred yet: the outline of a seal, and a gold rule as complete as the degree. */
-.diploma-seal-edge {
-  fill: rgb(var(--foil) / 0.07);
-  stroke: rgb(var(--foil) / 0.55);
-  stroke-width: 0.8;
-  stroke-dasharray: 2 2;
-}
-
-.diploma-seal-ring {
-  fill: none;
-  stroke: rgb(120 92 24 / 0.5);
-  stroke-width: 0.8;
-}
-
-.diploma-seal-progress {
-  fill: none;
-  stroke: rgb(var(--foil));
-  stroke-width: 2.6;
-  stroke-linecap: round;
-  transform: rotate(-90deg);
-  transform-origin: 70px 70px;
-}
-
-.diploma-seal-legend {
-  font-family: "Times New Roman", Times, "Liberation Serif", serif;
-  font-size: 7.4px;
-  font-weight: 700;
-  fill: rgb(var(--foil));
-}
-
-.diploma-seal-centre {
-  font-family: "Times New Roman", Times, "Liberation Serif", serif;
-  font-size: 16px;
-  font-weight: 700;
-  fill: rgb(var(--foil));
 }
 
 /* What the sheet does not say, set under it in the page's own type. */
@@ -2431,12 +2612,6 @@ html[data-intro="play"] .preloader {
 
   .diploma-seal {
     position: absolute;
-    top: calc(var(--u) * 56.8);
-    left: calc(var(--u) * 42.1);
-    width: calc(var(--u) * 16.6);
-  }
-
-  .diploma-seal-pressed {
     top: calc(var(--u) * 56.15);
     left: calc(var(--u) * 41.35);
     width: calc(var(--u) * 18.15);
@@ -2706,6 +2881,274 @@ html[data-intro="play"] .preloader {
     grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
     gap: 4rem;
     padding: 0.5rem 5.5rem 3.5rem 5.25rem;
+  }
+}
+
+/* Blog, as one thread (components/blog-thread.tsx). The gold line is the only
+   ornament; the notes are set plainly so that it has the page to itself. */
+.thread {
+  position: relative;
+  display: grid;
+  gap: 5.5rem;
+  margin-top: 5rem;
+}
+
+.thread-line {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.thread-line path {
+  fill: none;
+  stroke: hsl(var(--gold));
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  /* Nothing shows until the script has decided how much is drawn. */
+  stroke-dasharray: 0 99999;
+}
+
+/* The needle at the end of the thread. */
+.thread-line circle {
+  fill: hsl(var(--gold));
+  opacity: 0;
+}
+
+.thread-note {
+  position: relative;
+  display: grid;
+  gap: 2.25rem;
+  align-items: center;
+}
+
+.thread-note-text {
+  max-width: 34rem;
+}
+
+.thread-note-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1.25rem;
+  font-family: var(--font-roboto-mono), "Roboto Mono", monospace;
+  font-size: 0.6875rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: hsl(var(--foreground-muted));
+}
+
+.thread-note-meta > :first-child {
+  color: hsl(var(--gold));
+}
+
+.thread-note-title {
+  margin-top: 1.1rem;
+  font-size: clamp(2.125rem, 4.3vw, 4rem);
+  font-weight: 300;
+  line-height: 1.04;
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+}
+
+.thread-note-title a {
+  outline: none;
+}
+
+/* The whole note is the link. */
+.thread-note-title a::after {
+  content: "";
+  position: absolute;
+  inset: -1rem;
+  z-index: 1;
+}
+
+.thread-note-title a:focus-visible::after {
+  outline: 1.5px solid hsl(var(--gold));
+  outline-offset: 0.25rem;
+}
+
+.thread-note-sub {
+  max-width: 30rem;
+  margin-top: 1.25rem;
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  color: hsl(var(--foreground-muted));
+}
+
+.thread-note-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 1.75rem;
+  font-size: 0.9375rem;
+  color: hsl(var(--foreground));
+}
+
+.thread-note-open svg {
+  width: 1.125rem;
+  height: 1.125rem;
+  color: hsl(var(--gold));
+  transition: translate 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.thread-note:hover .thread-note-open svg,
+.thread-note:focus-within .thread-note-open svg {
+  translate: 0.25rem -0.25rem;
+}
+
+/* On a phone the figure leads, so the thread reaches it before the words. */
+.thread-figure {
+  order: -1;
+  min-width: 0;
+}
+
+.thread-caption {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 1rem;
+  margin-top: 1rem;
+  font-size: 0.8125rem;
+  line-height: 1.55;
+  color: hsl(var(--foreground-muted));
+}
+
+.thread-caption output {
+  font-family: var(--font-roboto-mono), "Roboto Mono", monospace;
+  font-size: 0.6875rem;
+  line-height: 1.85;
+  letter-spacing: 0.1em;
+  font-variant-numeric: tabular-nums;
+  color: hsl(var(--gold));
+}
+
+.thread-chart .thread-caption output {
+  min-width: 4.5rem;
+}
+
+@media (hover: none) {
+  .thread-caption-hint {
+    display: none;
+  }
+}
+
+/* The markets note: seven prices in grey; the thread itself is the eighth. */
+.thread-chart-plot {
+  position: relative;
+  aspect-ratio: 2 / 1;
+}
+
+.thread-chart-plot svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.thread-chart-path {
+  fill: none;
+  stroke: hsl(var(--foreground) / 0.3);
+  stroke-width: 1;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.thread-chart-base {
+  stroke: hsl(var(--foreground) / 0.22);
+  stroke-width: 1;
+  stroke-dasharray: 2 5;
+  vector-effect: non-scaling-stroke;
+}
+
+/* The chess note: a book diagram, with the knight's stops ringed. */
+.thread-chess {
+  width: min(100%, 27rem);
+}
+
+.thread-board {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  aspect-ratio: 1;
+  container-type: inline-size;
+  border: 1px solid hsl(var(--foreground) / 0.2);
+}
+
+/* The thread leaves the board down the c-file; the caption hangs beside it. */
+.thread-chess .thread-caption {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.25rem;
+  margin-left: calc(31.25% + 1.125rem);
+}
+
+.thread-board > span {
+  position: relative;
+  display: grid;
+  place-items: center;
+  font-family: "DejaVu Sans", "Segoe UI Symbol", "Apple Symbols", "Noto Sans Symbols 2", sans-serif;
+  font-size: 8.4cqw;
+  line-height: 1;
+  color: hsl(var(--foreground) / 0.82);
+}
+
+.thread-board > span[data-dark] {
+  background: hsl(var(--foreground) / 0.055);
+}
+
+.thread-board > span[data-visit]::before {
+  content: "";
+  position: absolute;
+  width: 34%;
+  aspect-ratio: 1;
+  border: 1px solid hsl(var(--gold) / 0.75);
+  border-radius: 50%;
+  background: hsl(var(--background));
+}
+
+.thread-board > span[data-visit="last"] {
+  color: hsl(var(--gold));
+}
+
+.thread-board > span[data-visit="last"]::before {
+  width: 86%;
+  background: none;
+}
+
+/* A note without a figure of its own shows its number, and the thread underlines it. */
+.thread-plain {
+  font-size: clamp(4rem, 12vw, 9rem);
+  font-weight: 200;
+  line-height: 1;
+  letter-spacing: -0.05em;
+  color: hsl(var(--foreground) / 0.14);
+}
+
+@media (min-width: 1024px) {
+  .thread {
+    gap: 8rem;
+    margin-top: 7rem;
+  }
+
+  .thread-note {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: 5rem;
+  }
+
+  .thread-note[data-flip] {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  }
+
+  .thread-figure {
+    order: 0;
+  }
+
+  .thread-note[data-flip] .thread-figure {
+    order: -1;
+  }
+
+  .thread-note[data-flip] .thread-note-text {
+    padding-left: 2rem;
   }
 }
 

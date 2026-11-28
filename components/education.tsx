@@ -237,7 +237,7 @@ export function Education() {
         {draft === "bento" && <EducationBento progress={mscProgress} />}
         {draft === "spotlight" && <EducationSpotlight progress={mscProgress} />}
         {draft === "years" && <EducationYears />}
-        {draft === "cards" && <EducationCards progress={mscProgress} />}
+        {draft === "cards" && <EducationCards />}
         {draft === "rows" && <EducationRows />}
         {draft === "timeline" && (
           <motion.div
