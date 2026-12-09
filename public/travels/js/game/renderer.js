@@ -115,7 +115,7 @@ export function createRenderer(canvas, world) {
   }
 
   /**
-   * @param {object} s scene: { t, dt, player, npcs, collected:Set, particles, marker, talking }
+   * @param {object} s scene: { t, dt, player, npcs, collected:Set, particles, marker, emote, prompt }
    */
   function render(s) {
     const t = s.t;
@@ -229,6 +229,9 @@ export function createRenderer(canvas, world) {
     // 5. lighting
     if (night > 0.01) drawNight(ox, oy, t, s);
 
+    // 6. interact prompt (above the lighting so it reads at night too)
+    if (s.prompt) drawPrompt(s.prompt, t);
+
     ctx.setTransform(1, 0, 0, 1, 0, 0);
   }
 
@@ -271,6 +274,28 @@ export function createRenderer(canvas, world) {
     ctx.fillRect(x + 3, y + 11, 2, 1);
     if (emote === '!') { ctx.fillStyle = '#e83c3c'; ctx.fillRect(x + 3, y + 2, 2, 4); ctx.fillRect(x + 3, y + 7, 2, 1); }
     else { ctx.fillStyle = '#f2c23e'; ctx.fillRect(x + 1, y + 4, 6, 2); ctx.fillRect(x + 3, y + 2, 2, 6); }
+  }
+
+  // Head-room above each kind of faced entity, in world px
+  const PROMPT_LIFT = { npc: 15, sign: 12, ferry: 16, building: 4 };
+
+  // Tiny bobbing speech bubble "···" — tells players Space / A will interact
+  function drawPrompt(p, t) {
+    const bob = Math.round(Math.sin(t * 5) * 1);
+    const x = p.x * TILE + 3, y = p.y * TILE - (PROMPT_LIFT[p.kind] ?? 12) + bob;
+    ctx.fillStyle = '#1a1a24';
+    ctx.fillRect(x + 1, y - 1, 9, 1); ctx.fillRect(x + 1, y + 7, 9, 1);
+    ctx.fillRect(x, y, 1, 7); ctx.fillRect(x + 10, y, 1, 7);
+    ctx.fillRect(x + 4, y + 8, 3, 1); ctx.fillRect(x + 5, y + 9, 1, 1);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(x + 1, y, 9, 7);
+    ctx.fillRect(x + 5, y + 7, 1, 1);
+    // dots "type" in one by one, then hold
+    const shown = Math.floor(t * 3) % 4 || 3;
+    for (let i = 0; i < 3; i++) {
+      ctx.fillStyle = i < shown ? '#1a1a24' : '#c4c0d0';
+      ctx.fillRect(x + 3 + i * 2, y + 3, 1, 1);
+    }
   }
 
   function drawNight(ox, oy, t, s) {

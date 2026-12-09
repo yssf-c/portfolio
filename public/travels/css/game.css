@@ -177,7 +177,15 @@ button { font: inherit; color: inherit; }
 }
 .hud-btn:hover { border-color: var(--capsule-gold); transform: translateY(-1px); }
 .hud-btn:active { transform: translateY(1px); box-shadow: inset 0 0 0 2px var(--hud-inner); }
-.hud-btn.icon { font-size: 15px; width: 36px; justify-content: center; padding: 0; font-family: inherit; }
+.hud-btn.icon { width: 36px; justify-content: center; padding: 0; }
+/* Pixel-art SVG icons: 9×9 grid drawn at 18px → whole 2px "pixels" */
+.pxi { display: block; width: 18px; height: 18px; flex: none; }
+#btn-sound .i-sound-off, #btn-theme .i-sun { display: none; }
+#btn-sound[aria-pressed="true"] .i-sound-on { display: none; }
+#btn-sound[aria-pressed="true"] .i-sound-off { display: block; color: var(--hud-dim); }
+#btn-theme .i-moon { color: var(--hud-border); }
+[data-theme="day"] #btn-theme .i-moon { display: none; }
+[data-theme="day"] #btn-theme .i-sun { display: block; color: var(--capsule-gold); }
 .hud-btn.counter { color: var(--capsule-gold); }
 .hud-btn.counter.is-complete { animation: glow 1.6s ease-in-out infinite; }
 .hb-ico { font-size: 12px; font-family: system-ui, sans-serif; }
@@ -410,17 +418,58 @@ button { font: inherit; color: inherit; }
   .dialogue { bottom: calc(max(14px, env(safe-area-inset-bottom)) + 160px); }
   .hud-tr { max-width: calc(100vw - 24px); }
 }
-@media (max-width: 640px) {
-  .hud-tl { top: calc(max(12px, env(safe-area-inset-top)) + 44px); }
-  .hud-tr { left: max(12px, env(safe-area-inset-left)); justify-content: flex-start; }
+/* Phones: three clean bands, top to bottom —
+   1. one row of compact controls
+   2. trainer pill (left) · radar (right)
+   3. region banner, centred under both, then toasts */
+@media (max-width: 720px) {
+  .stage {
+    --gut-l: max(10px, env(safe-area-inset-left));
+    --gut-r: max(10px, env(safe-area-inset-right));
+    --row1: max(10px, env(safe-area-inset-top));
+    --bar-h: 38px;
+    --row2: calc(var(--row1) + var(--bar-h) + 8px);
+    --mm-h: 96px; /* 80px canvas + padding + border */
+    --row3: calc(var(--row2) + var(--mm-h) + 8px);
+  }
+  .hud-tr {
+    top: var(--row1); left: var(--gut-l); right: var(--gut-r);
+    max-width: none; flex-wrap: nowrap; justify-content: flex-start; gap: 6px;
+  }
+  .hud-tr .back { margin-left: auto; }
   .hb-lbl { display: none; }
-  .hud-btn { height: 34px; padding: 0 9px; }
-  .hud-br { top: calc(max(12px, env(safe-area-inset-top)) + 44px); }
+  .hud-btn { height: var(--bar-h); min-width: var(--bar-h); padding: 0 10px; justify-content: center; }
+  .hud-btn.icon { width: var(--bar-h); }
+  .hb-ico { font-size: 14px; }
+
+  .hud-tl { top: var(--row2); left: var(--gut-l); display: block; }
+  .hud-br { top: var(--row2); right: var(--gut-r); bottom: auto; }
+  .minimap canvas { width: 136px; height: 80px; }
   .pill-main { min-width: 92px; }
-  .trainer-pill { padding: 5px 10px 5px 6px; }
-  .zone-banner { min-width: 0; }
+  .trainer-pill { padding: 5px 10px 5px 6px; max-width: calc(100vw - 136px - 16px - var(--gut-l) - var(--gut-r) - 12px); }
+
+  /* Banner leaves the pill's column: centred under row 2, never on top of it */
+  .zone-banner {
+    position: absolute;
+    top: calc(var(--row3) - var(--row2));
+    left: calc(50vw - var(--gut-l));
+    width: max-content; max-width: calc(100vw - 32px); min-width: 0;
+    align-items: center; text-align: center;
+    border-left-width: 2px;
+    transform: translate(-50%, -12px);
+  }
+  .zone-banner.is-on { transform: translate(-50%, 0); }
+  .zb-sub { letter-spacing: 0.06em; }
+
+  .toast { top: calc(var(--row3) + 64px); }
+
   .dlg-text { font-size: 13px; }
   .dlg-box { padding: 18px 18px 20px; }
+}
+@media (max-width: 380px) {
+  .stage { --bar-h: 36px; }
+  .hud-tr { gap: 4px; }
+  .hud-btn { padding: 0 7px; }
 }
 
 .noscript {

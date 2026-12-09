@@ -665,7 +665,7 @@ export function buildWorld() {
       'Tide\'s going out. Want to walk the ocean floor around the Hopewell Rocks? Just south of here.',
       'Drive safe to Halifax. And try not to wipe out on your first wave!',
     ] },
-    { id: 'ferry', x: 77, y: 45, dir: 'down', sprite: 'captain', name: 'FERRY CAPTAIN', ferry: true, lines: [
+    { id: 'ferry', x: 77, y: 45, dir: 'down', sprite: 'captain', name: 'FERRY CAPTAIN', ferryIndex: 0, lines: [
       'Ahoy, traveller! The pier runs east across the Atlantic to Europe.',
     ] },
     { id: 'chef', x: 94, y: 56, dir: 'up', sprite: 'chef', name: 'CHEF', lines: [

@@ -15,12 +15,15 @@
   <meta property="og:title" content="Travel「رحلات」Journal — Youssef's Sticker Quest">
   <meta property="og:description" content="A Pokémon-style pixel overworld of Youssef's real travels. Explore Canada, Europe and Morocco and collect all 22 city stickers.">
   <meta property="og:url" content="https://youssefchouay.com/travels">
-  <meta property="og:image" content="https://youssefchouay.com/travels/assets/amsterdam.webp">
-  <meta property="og:image:alt" content="Pixel-art Amsterdam city sticker">
-  <meta name="twitter:card" content="summary">
+  <meta property="og:image" content="https://youssefchouay.com/opengraph-image">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Youssef Chouay · Software Engineer &amp; AI Researcher">
+  <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Travel「رحلات」Journal — Youssef's Sticker Quest">
   <meta name="twitter:description" content="Walk a pixel-art overworld of Youssef's travels and collect all 22 city stickers.">
-  <meta name="twitter:image" content="https://youssefchouay.com/travels/assets/amsterdam.webp">
+  <meta name="twitter:image" content="https://youssefchouay.com/opengraph-image">
+  <meta name="twitter:image:alt" content="Youssef Chouay · Software Engineer &amp; AI Researcher">
 
   <!-- Favicons -->
   <link rel="icon" href="/favicon.ico" sizes="any">
@@ -74,8 +77,14 @@
     <button id="btn-dex" class="hud-btn counter px" type="button" title="Stickerdex"><span class="ico" aria-hidden="true">★</span> <span id="dex-count">0/22</span><span class="sr-only"> stickers collected — open Stickerdex</span></button>
     <button id="btn-map" class="hud-btn px" type="button" title="Town Map & Fly (M)"><span class="hb-ico" aria-hidden="true">✈</span><span class="hb-lbl">MAP</span></button>
     <button id="btn-menu" class="hud-btn px" type="button" title="Start menu (Esc)"><span class="hb-ico" aria-hidden="true">☰</span><span class="hb-lbl">MENU</span></button>
-    <button id="btn-sound" class="hud-btn icon" type="button" aria-label="Mute sound" title="Sound">🔊</button>
-    <button id="btn-theme" class="hud-btn icon" type="button" data-action="theme" aria-label="Switch to Day" title="Day / Night">🌙</button>
+    <button id="btn-sound" class="hud-btn icon" type="button" aria-label="Mute sound" aria-pressed="false" title="Mute sound">
+      <svg class="pxi i-sound-on" viewBox="0 0 9 9" width="18" height="18" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><path d="M4 0h1v1h-1zM3 1h2v1h-2zM7 1h1v1h-1zM2 2h3v1h-3zM8 2h1v1h-1zM0 3h5v1h-5zM6 3h1v1h-1zM8 3h1v1h-1zM0 4h5v1h-5zM6 4h1v1h-1zM8 4h1v1h-1zM0 5h5v1h-5zM6 5h1v1h-1zM8 5h1v1h-1zM2 6h3v1h-3zM8 6h1v1h-1zM3 7h2v1h-2zM7 7h1v1h-1zM4 8h1v1h-1z"/></svg>
+      <svg class="pxi i-sound-off" viewBox="0 0 9 9" width="18" height="18" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><path d="M4 0h1v1h-1zM3 1h2v1h-2zM2 2h3v1h-3zM0 3h5v1h-5zM6 3h1v1h-1zM8 3h1v1h-1zM0 4h5v1h-5zM7 4h1v1h-1zM0 5h5v1h-5zM6 5h1v1h-1zM8 5h1v1h-1zM2 6h3v1h-3zM3 7h2v1h-2zM4 8h1v1h-1z"/></svg>
+    </button>
+    <button id="btn-theme" class="hud-btn icon" type="button" data-action="theme" aria-label="Switch to Day" title="Switch to Day">
+      <svg class="pxi i-moon" viewBox="0 0 9 9" width="18" height="18" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><path d="M2 0h2v1h-2zM1 1h2v1h-2zM0 2h2v1h-2zM7 2h1v1h-1zM0 3h2v1h-2zM6 3h3v1h-3zM0 4h2v1h-2zM7 4h1v1h-1zM0 5h3v1h-3zM1 6h3v1h-3zM8 6h1v1h-1zM2 7h6v1h-6zM4 8h3v1h-3z"/></svg>
+      <svg class="pxi i-sun" viewBox="0 0 9 9" width="18" height="18" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><path d="M4 0h1v1h-1zM1 1h1v1h-1zM7 1h1v1h-1zM3 2h3v1h-3zM2 3h5v1h-5zM0 4h1v1h-1zM2 4h5v1h-5zM8 4h1v1h-1zM2 5h5v1h-5zM3 6h3v1h-3zM1 7h1v1h-1zM7 7h1v1h-1zM4 8h1v1h-1z"/></svg>
+    </button>
     <a class="hud-btn px back" href="/" title="Back to the portfolio"><span class="ico" aria-hidden="true">←</span><span class="hb-lbl"> PORTFOLIO</span><span class="sr-only">Back to portfolio</span></a>
   </nav>
 

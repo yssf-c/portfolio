@@ -18,6 +18,23 @@ const TABS = [
 
 const norm = (s) => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z]/g, '');
 
+/** "1 step" / "2 steps" — counts get locale separators. */
+export function plural(n, one, many = `${one}s`) {
+  return `${Number(n).toLocaleString()} ${n === 1 ? one : many}`;
+}
+
+/** The fly point closest to (x, y) — where the map opens. */
+export function nearestFly(flyPoints, x, y) {
+  let best = flyPoints[0], bestD = Infinity;
+  for (const f of flyPoints) {
+    const d = (f.x - x) ** 2 + (f.y - y) ** 2;
+    if (d < bestD) { bestD = d; best = f; }
+  }
+  return best;
+}
+
+const DOUBLE_TAP_MS = 450;
+
 function compass(dx, dy) {
   const ang = Math.atan2(dy, dx) * 180 / Math.PI;
   const dirs = ['EAST', 'SOUTH-EAST', 'SOUTH', 'SOUTH-WEST', 'WEST', 'NORTH-WEST', 'NORTH', 'NORTH-EAST'];
@@ -32,6 +49,8 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
   let selected = stickers[0]?.id;
   let selectedFly = 'ottawa';
   let lastFocus = null;
+  let lastPick = { id: null, at: 0 }; // double-click / double-tap to fly
+  let mapObserver = null;
 
   const tooltip = el('div', { class: 'tip', role: 'tooltip', hidden: true },
     el('div', { class: 'tip-name' }), el('div', { class: 'tip-type' }), el('div', { class: 'tip-desc' }));
@@ -84,7 +103,15 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
     node.addEventListener('blur', hide);
   }
 
-  function select(id) {
+  /**
+   * Switch tabs. Entering the map (or opening the menu on it) centres the
+   * selection on the fly point nearest Youssef, unless `fly` picks one.
+   */
+  function select(id, { fly, entering = false } = {}) {
+    if (id === 'map' && (fly || tab !== 'map' || entering)) {
+      const p = getPlayer();
+      selectedFly = fly || nearestFly(world.flyPoints, p.x, p.y)?.id || selectedFly;
+    }
     if (tab !== id) audio.play('cursor');
     tab = id;
     tooltip.hidden = true;
@@ -99,6 +126,8 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
   }
 
   function render() {
+    mapObserver?.disconnect();
+    mapObserver = null;
     clear(body);
     body.scrollTop = 0;
     if (tab === 'dex') renderDex();
@@ -165,11 +194,18 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
       show && s.quest ? el('div', { class: 'dex-quest', text: `☞ ${s.quest}` }) : null,
       show ? el('p', { class: 'dex-memory', text: s.memory }) : el('p', { class: 'dex-memory', text: `CLUE: ${s.clue}` }),
       got ? el('div', { class: 'gold small', text: '★ Collected — in the Stickerdex' })
-        : el('div', { class: 'small hint', text: dist === 0 ? 'It\'s right here!' : `Not collected yet · head ${compass(dx, dy)} · ~${dist} tiles` }),
+        : el('div', { class: 'small hint', text: dist === 0 ? 'It\'s right here!' : `Not collected yet · head ${compass(dx, dy)} · ~${plural(dist, 'tile')}` }),
       el('div', { class: 'dex-actions' },
         got ? el('button', { type: 'button', class: 'btn', onclick: () => flyTo(s.id) }, ico('✈'), ' FLY HERE') : null,
+        !got && world.flyPoints.some((f) => f.id === s.id)
+          ? el('button', { type: 'button', class: 'btn', onclick: () => showOnMap(s.id) }, ico('◉'), ' SHOW ON MAP') : null,
         show ? el('button', { type: 'button', class: 'btn ghost', text: 'VIEW CARD', onclick: () => onPreview(s) }) : null),
     );
+  }
+
+  function showOnMap(id) {
+    select('map', { fly: id });
+    root.querySelector('[data-tab="map"]')?.focus({ preventScroll: true });
   }
 
   function flyTo(id) {
@@ -180,6 +216,23 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
   }
 
   // ═══ 2. WORLD MAP & FLY ═══
+  // Pick a fly point; picking the same one twice in quick succession flies there.
+  function pickFly(fp, focusSel) {
+    const now = performance.now();
+    if (lastPick.id === fp.id && now - lastPick.at < DOUBLE_TAP_MS) {
+      lastPick = { id: null, at: 0 };
+      close(false);
+      onFly(fp);
+      return;
+    }
+    lastPick = { id: fp.id, at: now };
+    if (selectedFly !== fp.id) { selectedFly = fp.id; audio.play('cursor'); }
+    const scroll = body.scrollTop;
+    render();
+    body.scrollTop = scroll;
+    root.querySelector(focusSel)?.focus({ preventScroll: true });
+  }
+
   function renderMap() {
     const p = getPlayer();
     const wrap = el('div', { class: 'map-wrap' });
@@ -216,14 +269,32 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
         class: `pin ${cls}${selectedFly === f.id ? ' is-sel' : ''}`,
         style: { left: `${((f.x + 0.5) / world.w) * 100}%`, top: `${((f.y + 0.5) / world.h) * 100}%` },
         'aria-label': `${f.name}${st ? (state.has(st.id) ? ', sticker collected' : ', sticker not collected') : ''}`,
-        title: f.name,
-        onclick: () => { selectedFly = f.id; audio.play('cursor'); render(); },
+        'aria-pressed': selectedFly === f.id ? 'true' : 'false',
+        title: `${f.name} — double-click to fly`,
+        dataset: { pin: f.id },
+        onclick: () => pickFly(f, `[data-pin="${f.id}"]`),
       }));
     }
     pins.append(el('span', { class: 'pin-you', style: { left: `${((p.x + 0.5) / world.w) * 100}%`, top: `${((p.y + 0.5) / world.h) * 100}%` }, 'aria-hidden': 'true', text: '▼' }));
-    wrap.append(mapImg, svg, pins);
 
     const f = world.flyPoints.find((x) => x.id === selectedFly) || world.flyPoints[0];
+    // Floating name tag over the selected pin, kept inside the map frame
+    const pinLabel = el('span', { class: 'pin-label px', 'aria-hidden': 'true', text: f.name.toUpperCase() });
+    pins.append(pinLabel);
+    wrap.append(mapImg, svg, pins);
+    const placeLabel = () => {
+      const W = wrap.clientWidth, H = wrap.clientHeight;
+      if (!W || !H) return;
+      const lw = pinLabel.offsetWidth, lh = pinLabel.offsetHeight;
+      const px = ((f.x + 0.5) / world.w) * W, py = ((f.y + 0.5) / world.h) * H;
+      const x = Math.max(4, Math.min(W - lw - 4, px - lw / 2));
+      let y = py - lh - 14;
+      const below = y < 4;
+      if (below) y = Math.min(H - lh - 4, py + 14);
+      pinLabel.classList.toggle('is-below', below);
+      pinLabel.style.setProperty('--tail', `${Math.round(Math.max(6, Math.min(lw - 6, px - x)))}px`);
+      pinLabel.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+    };
     const st = stickerById.get(f.id);
     const zone = world.cityZoneAt(f.x, f.y);
     const info = el('div', { class: 'map-info' },
@@ -241,8 +312,8 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
         return el('button', {
           type: 'button', class: `chip${x.id === selectedFly ? ' is-active' : ''}${s2 && state.has(s2.id) ? ' got' : ''}`,
           text: `${s2 ? (state.has(s2.id) ? '★ ' : s2.status === 'planned' ? '✦ ' : '☆ ') : '· '}${x.name}`,
-          onclick: () => { selectedFly = x.id; audio.play('cursor'); render(); },
-          ondblclick: () => { close(false); onFly(x); },
+          dataset: { flyChip: x.id },
+          onclick: () => pickFly(x, `[data-fly-chip="${x.id}"]`),
         });
       })),
     )));
@@ -255,6 +326,11 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
         el('span', { class: 'muted', text: '— flights · - - planned' })),
       el('div', { class: 'map-layout' }, wrap, el('div', { class: 'map-side' }, info, groups)),
     );
+    placeLabel();
+    if (typeof ResizeObserver !== 'undefined') {
+      mapObserver = new ResizeObserver(placeLabel);
+      mapObserver.observe(wrap);
+    }
   }
 
   // ═══ 3. QUESTS ═══
@@ -312,7 +388,7 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
       el('div', { class: 'tc-face', title: `${c.name} ${c.emoji}` }, portrait ? portrait() : el('span', { 'aria-hidden': 'true', text: c.emoji })),
       el('div', { class: 'tc-id' },
         el('div', { class: 'tc-name' }, el('span', { class: 'px', text: c.name }), c.nameArabic ? el('span', { class: 'arabic', lang: 'ar', dir: 'rtl', text: c.nameArabic }) : null),
-        el('div', { class: 'muted small', text: `${c.class} · JOURNAL LV ${c.level}` }),
+        el('div', { class: 'muted small', text: c.class }),
         el('div', { class: 'tc-lv' }, el('span', { class: 'px gold', text: `LV ${lv.level}` }), el('span', { class: 'small muted', text: `${state.xp} XP total · ${lv.need - lv.into} to next` })),
         bar('XP', lv.into, lv.need, 'xp'),
         bar('HP', c.hp.current, c.hp.max, 'hp'),
@@ -320,7 +396,7 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
       el('div', { class: 'tc-badges' },
         el('div', { class: 'tc-big px' }, ico('★'), ` ${state.collectedCount}/${state.total}`),
         el('div', { class: 'small muted', text: 'STICKERS' }),
-        el('div', { class: 'small', text: `${state.data.steps.toLocaleString()} steps · ${state.data.discovered.length} places · ${state.data.encounters.length} encounters` })),
+        el('div', { class: 'small', text: `${plural(state.data.steps, 'step')} · ${plural(state.data.discovered.length, 'place')} · ${plural(state.data.encounters.length, 'encounter')}` })),
     );
 
     const slotLabels = { head: 'HEAD', weapon: 'MAIN', body: 'BODY', accessory: 'ACC', feet: 'FEET' };
@@ -407,7 +483,8 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
     root.hidden = false;
     requestAnimationFrame(() => root.classList.add('is-open'));
     audio.play('select');
-    select(which);
+    lastPick = { id: null, at: 0 };
+    select(which, { entering: true });
     root.querySelector(`[data-tab="${which}"]`)?.focus({ preventScroll: true });
   }
 
@@ -415,6 +492,8 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
     if (root.hidden) return;
     root.classList.remove('is-open');
     root.hidden = true;
+    mapObserver?.disconnect();
+    mapObserver = null;
     tooltip.hidden = true;
     if (sound) audio.play('back');
     if (lastFocus && lastFocus.focus) lastFocus.focus({ preventScroll: true });

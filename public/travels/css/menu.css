@@ -176,6 +176,23 @@
   color: #e83c3c; font-size: 14px; text-shadow: 0 0 2px #fff, 0 0 2px #fff;
   animation: nudge 0.6s steps(2) infinite; pointer-events: none;
 }
+/* Floating name tag over the selected pin (placed & clamped from JS) */
+.pin-label {
+  position: absolute; left: 0; top: 0; z-index: 3;
+  font-size: 7px; line-height: 1; white-space: nowrap;
+  padding: 5px 6px 4px; border-radius: 2px;
+  background: #1a1a24; color: #fff;
+  border: 2px solid #fff;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+.pin-label::after {
+  content: ''; position: absolute; top: 100%; left: var(--tail, 50%);
+  width: 6px; height: 4px; margin: 2px 0 0 -5px;
+  background: #fff;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+.pin-label.is-below::after { top: auto; bottom: 100%; margin: 0 0 2px -5px; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
 .map-side { display: flex; flex-direction: column; gap: 12px; }
 .map-info { background: var(--panel); border: 2px solid var(--panel-border); border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
 .map-info-title { display: flex; flex-direction: column; gap: 6px; }

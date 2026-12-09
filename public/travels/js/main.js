@@ -131,15 +131,17 @@ function showBanner(zone, isNew) {
   bannerTimer = setTimeout(() => b.classList.remove('is-on'), 2600);
 }
 
+// The pixel SVG icons live in index.html; CSS shows the right one
+// from aria-pressed (sound) and data-theme (day / night).
 function paintSoundBtn() {
   const btn = $('#btn-sound');
-  btn.textContent = audio.muted ? '🔇' : '🔊';
-  btn.setAttribute('aria-label', audio.muted ? 'Unmute sound' : 'Mute sound');
+  const label = audio.muted ? 'Unmute sound' : 'Mute sound';
+  btn.setAttribute('aria-label', label);
+  btn.title = label;
   btn.setAttribute('aria-pressed', audio.muted ? 'true' : 'false');
 }
 function paintThemeBtn(theme = getTheme()) {
   const btn = $('#btn-theme');
-  btn.textContent = theme === 'night' ? '🌙' : '☀️';
   const label = theme === 'night' ? 'Switch to Day' : 'Switch to Night';
   btn.setAttribute('aria-label', label);
   btn.title = label;
@@ -194,6 +196,7 @@ function openMenu(tab) {
   if (mode() !== 'play') return;
   input.clear();
   menu.show(tab);
+  syncMode();
 }
 
 function saveGame() {
@@ -233,6 +236,7 @@ const hooks = {
   async collect(sticker) {
     const res = state.collect(sticker.id);
     if (!res.isNew) return;
+    menu.selectSticker(sticker.id); // the Stickerdex opens on the newest sticker
     audio.play('itemGet');
     particles.burst(sticker.x * TILE + 8, sticker.y * TILE + 4, sticker.status === 'planned' ? '#9cf0fa' : '#ffe48a');
     if (res.leveledUp) setTimeout(() => audio.play('levelUp'), 1300);
@@ -253,7 +257,8 @@ const hooks = {
   },
 
   async npc(npc) {
-    if (npc.ferry) return hooks.ferry(world.ferries[0], npc);
+    const boat = Number.isInteger(npc.ferryIndex) ? world.ferries[npc.ferryIndex] : null;
+    if (boat) return hooks.ferry(boat, npc);
     let lines = npc.lines;
     if (npc.id === 'prof') {
       const n = state.collectedCount;
@@ -308,20 +313,24 @@ const hooks = {
   },
 };
 
-let booted = false;
-const engine = createEngine({ world, state, renderer, particles, input, audio, hooks, blocked: () => mode() !== 'play' });
-
-// Minimap redraw (~10 fps) piggybacks on the animation frame
-let mmLast = 0;
-function minimapLoop(now) {
+// Mirrors the UI mode on <body> so CSS can hide HUD bits under overlays
+function syncMode() {
   const m = mode();
   if (document.body.dataset.mode !== m) document.body.dataset.mode = m;
-  if (document.visibilityState !== 'hidden' && now - mmLast > 100) {
-    mmLast = now;
-    minimap.draw(engine.player, new Set(state.data.collected), now / 1000);
-  }
-  requestAnimationFrame(minimapLoop);
 }
+
+// Runs after each engine frame on the engine's single rAF loop, which
+// already stops while the tab is hidden. The minimap redraws at ~10 fps.
+let mmLast = -Infinity;
+function onFrame(now) {
+  syncMode();
+  if (now - mmLast < 100) return;
+  mmLast = now;
+  minimap.draw(engine.player, state.collectedSet, now / 1000);
+}
+
+let booted = false;
+const engine = createEngine({ world, state, renderer, particles, input, audio, hooks, blocked: () => mode() !== 'play', onFrame });
 
 // ── 7. Resize / save lifecycle ──
 let resizeRaf = 0;
@@ -335,8 +344,8 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 window.addEventListener('pagehide', persist);
 
 // ── 8. Go! ──
+syncMode();
 engine.start();
-requestAnimationFrame(minimapLoop);
 requestAnimationFrame(() => {
   $('#boot')?.classList.add('is-done');
   setTimeout(() => $('#boot')?.remove(), 700);
@@ -355,5 +364,7 @@ if (!state.data.introSeen) {
   setTimeout(() => showToast('📍', config.site.welcomeMessage, 1800), 800);
 }
 
-// Handy for debugging in the console
-Object.defineProperty(window, '__travels', { value: { world, state, engine, renderer, menu }, configurable: true });
+// Debug handle for tests & the console — only with ?debug in the URL
+if (new URLSearchParams(window.location.search).has('debug')) {
+  Object.defineProperty(window, '__travels', { value: { world, state, engine, renderer, menu }, configurable: true });
+}

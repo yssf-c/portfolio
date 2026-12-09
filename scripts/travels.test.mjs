@@ -11,6 +11,8 @@ import { G, groundSolid } from "../public/travels/js/game/tiles.js";
 import { findPath } from "../public/travels/js/game/pathfinding.js";
 import { buildStickers, stickerId } from "../public/travels/js/game/stickers.js";
 import { createGameState, levelForXp, xpToNext, XP_REWARD, STORAGE_KEY } from "../public/travels/js/game/state.js";
+import { isInteractive } from "../public/travels/js/game/engine.js";
+import { plural, nearestFly } from "../public/travels/js/ui/menu.js";
 
 const ROOT = join(import.meta.dirname, "..", "public", "travels");
 const world = buildWorld();
@@ -106,6 +108,30 @@ describe("world map", () => {
     for (const f of world.ferries) assert.ok(canReachOrFace(world, seen, f.x, f.y), "ferry unreachable");
     assert.ok(world.npcs.length >= 8 && world.npcs.length <= 10, `expected 8–10 NPCs, got ${world.npcs.length}`);
     assert.ok(world.npcs.some((n) => n.name === "AYA"), "Aya lives in Moncton");
+  });
+
+  test("the Ferry Captain dispatches a real ferry by index (no hardcoded boat)", () => {
+    const captain = world.npcs.find((n) => n.id === "ferry");
+    assert.ok(captain && !("ferry" in captain), "use ferryIndex, not ferry: true");
+    assert.ok(Number.isInteger(captain.ferryIndex));
+    const boat = world.ferries[captain.ferryIndex];
+    assert.ok(boat, "ferryIndex points at a ferry");
+    assert.equal(boat.dest, "EUROPE");
+    for (const n of world.npcs) if ("ferryIndex" in n) assert.ok(world.ferries[n.ferryIndex], `${n.id} ferryIndex out of range`);
+  });
+
+  test("isInteractive: NPCs, signs, ferries and buildings with info — never stickers or bare walls", () => {
+    const npc = world.npcs[0], sign = world.signs[0], ferry = world.ferries[0];
+    assert.ok(isInteractive(world.entityAt(npc.x, npc.y)));
+    assert.ok(isInteractive(world.entityAt(sign.x, sign.y)));
+    assert.ok(isInteractive(world.entityAt(ferry.x, ferry.y)));
+    const withInfo = world.buildings.find((b) => b.info);
+    const bare = world.buildings.find((b) => !b.info);
+    assert.ok(isInteractive(world.entityAt(withInfo.x, withInfo.y)));
+    if (bare) assert.equal(isInteractive(world.entityAt(bare.x, bare.y)), false);
+    const st = world.stickers[0];
+    assert.equal(isInteractive(world.entityAt(st.x, st.y)), false);
+    assert.equal(isInteractive(null), false);
   });
 
   test("BFS: every Fly destination and ferry landing is walkable and reachable", () => {
@@ -283,6 +309,37 @@ describe("game state", () => {
     assert.doesNotThrow(() => { none.load(); none.collect("rabat"); none.save(); });
   });
 
+  test("collectedSet is cached and stays in sync on load, collect and reset", () => {
+    const storage = memoryStorage();
+    const st = newState(storage);
+    const empty = st.collectedSet;
+    assert.ok(empty instanceof Set);
+    assert.equal(empty.size, 0);
+    assert.equal(st.collectedSet, empty, "same instance between reads (no per-frame allocation)");
+    st.collect("nice");
+    st.collect("rabat");
+    assert.deepEqual([...st.collectedSet].sort(), ["nice", "rabat"]);
+    assert.equal(st.collectedSet, st.collectedSet);
+    st.collect("nice"); // duplicate is a no-op
+    assert.equal(st.collectedSet.size, 2);
+    assert.ok(st.has("rabat") && !st.has("paris"));
+
+    const b = newState(storage);
+    assert.equal(b.collectedSet.size, 0, "fresh state starts empty before load");
+    b.load();
+    assert.deepEqual([...b.collectedSet].sort(), ["nice", "rabat"]);
+    assert.ok(b.has("nice"));
+
+    b.reset();
+    assert.equal(b.collectedSet.size, 0);
+    assert.equal(b.has("nice"), false);
+    b.collect("paris"); // (autosaves)
+    assert.ok(b.collectedSet.has("paris"));
+    storage.setItem(STORAGE_KEY, "{broken");
+    b.load();
+    assert.equal(b.collectedSet.size, 0, "a failed load clears the cached set too");
+  });
+
   test("reset clears progress but keeps settings", () => {
     const st = newState();
     st.setting("muted", true);
@@ -291,6 +348,24 @@ describe("game state", () => {
     assert.equal(st.collectedCount, 0);
     assert.equal(st.xp, 0);
     assert.equal(st.setting("muted"), true);
+  });
+});
+
+describe("menu helpers", () => {
+  test("plural() picks singular / plural and formats big numbers", () => {
+    assert.equal(plural(0, "step"), "0 steps");
+    assert.equal(plural(1, "step"), "1 step");
+    assert.equal(plural(2, "place"), "2 places");
+    assert.equal(plural(1, "encounter"), "1 encounter");
+    assert.equal(plural(1234, "step"), `${(1234).toLocaleString()} steps`);
+    assert.equal(plural(3, "city", "cities"), "3 cities");
+  });
+
+  test("nearestFly() opens the map on the fly point closest to Youssef", () => {
+    assert.equal(nearestFly(world.flyPoints, world.spawn.x, world.spawn.y).id, "ottawa");
+    for (const f of world.flyPoints) assert.equal(nearestFly(world.flyPoints, f.x, f.y).id, f.id);
+    const larache = world.flyPoints.find((f) => f.id === "larache");
+    assert.equal(nearestFly(world.flyPoints, larache.x + 1, larache.y).id, "larache");
   });
 });
 
@@ -308,6 +383,38 @@ describe("page shell", () => {
     for (const css of ["tokens.css", "game.css", "menu.css"]) {
       assert.doesNotMatch(readFileSync(join(ROOT, "css", css), "utf8"), /@import/);
     }
+  });
+  test("shares the portfolio's large Open Graph image", () => {
+    assert.match(html, /<meta property="og:image" content="https:\/\/youssefchouay\.com\/opengraph-image">/);
+    assert.match(html, /<meta name="twitter:image" content="https:\/\/youssefchouay\.com\/opengraph-image">/);
+    assert.match(html, /<meta name="twitter:card" content="summary_large_image">/);
+    assert.doesNotMatch(html, /og:image:alt" content="Pixel-art Amsterdam/);
+  });
+  test("sound & theme buttons use crisp pixel SVG icons, not emoji", () => {
+    for (const id of ["btn-sound", "btn-theme"]) {
+      const m = html.match(new RegExp(`<button id="${id}"[\\s\\S]*?</button>`));
+      assert.ok(m, id);
+      assert.doesNotMatch(m[0], /🔊|🔇|🌙|☀/u, `${id} still uses emoji`);
+      assert.equal((m[0].match(/<svg /g) || []).length, 2, `${id} has both state icons`);
+      assert.match(m[0], /shape-rendering="crispEdges"/);
+      assert.match(m[0], /fill="currentColor"/);
+      assert.match(m[0], /aria-hidden="true"/);
+      assert.match(m[0], /aria-label="/);
+    }
+  });
+  test("one render loop: no per-frame Set allocations or a second rAF loop", () => {
+    const main = readFileSync(join(ROOT, "js", "main.js"), "utf8");
+    const engine = readFileSync(join(ROOT, "js", "game", "engine.js"), "utf8");
+    for (const src of [main, engine]) assert.doesNotMatch(src, /new Set\(state\.data\.collected\)/);
+    assert.doesNotMatch(main, /requestAnimationFrame\(minimapLoop\)/);
+    assert.match(main, /createEngine\(\{[^}]*onFrame/);
+    assert.match(engine, /onFrame\?\.\(/);
+  });
+  test("the debug handle is only exposed with ?debug", () => {
+    const main = readFileSync(join(ROOT, "js", "main.js"), "utf8");
+    const i = main.indexOf("'__travels'");
+    assert.ok(i > 0);
+    assert.match(main.slice(Math.max(0, i - 260), i), /new URLSearchParams\(window\.location\.search\)\.has\('debug'\)/);
   });
   test("the legacy draft page is gone", () => {
     assert.ok(!existsSync(join(ROOT, "draft3-adventure-journal.html")));

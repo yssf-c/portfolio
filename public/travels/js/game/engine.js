@@ -20,7 +20,17 @@ export function dirTo(fx, fy, tx, ty) {
   return 'up';
 }
 
-export function createEngine({ world, state, renderer, particles, input, audio, hooks, blocked = () => false }) {
+/** True for things Youssef can talk to / read / board by pressing A. */
+export function isInteractive(e) {
+  return !!e && (e.type === 'npc' || e.type === 'sign' || e.type === 'ferry' || (e.type === 'building' && !!e.ref.info));
+}
+
+/**
+ * @param {object} opts
+ * @param {(now:number, time:number)=>void} [opts.onFrame] runs after every rendered
+ *   frame on the engine's single rAF loop (stops while the tab is hidden).
+ */
+export function createEngine({ world, state, renderer, particles, input, audio, hooks, blocked = () => false, onFrame }) {
   const start = state.data.pos;
   const player = {
     x: start.x, y: start.y, dir: start.dir || 'down',
@@ -168,7 +178,7 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
   function walkTo(tx, ty) {
     if (busy() || !world.inBounds(tx, ty)) return false;
     const e = world.entityAt(tx, ty);
-    const interactive = e && (e.type === 'npc' || e.type === 'sign' || e.type === 'ferry' || (e.type === 'building' && e.ref.info));
+    const interactive = isInteractive(e);
     const solid = world.isSolid(tx, ty);
     let steps;
     if (!solid) steps = findPath(world, player.x, player.y, tx, ty);
@@ -274,6 +284,14 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
     renderer.follow(player.px, player.py, dt);
   }
 
+  // "Press A" bubble over whatever interactive thing Youssef is idly facing
+  function interactPrompt() {
+    if (player.moving || busy() || path || time - lastArrive < 0.18) return null;
+    const f = facingTile();
+    const e = world.entityAt(f.x, f.y);
+    return isInteractive(e) ? { x: f.x, y: f.y, kind: e.type } : null;
+  }
+
   function frame(now) {
     raf = 0;
     if (!running) return;
@@ -285,10 +303,12 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
       update(dt);
       renderer.render({
         t: time, dt, player, npcs,
-        collected: new Set(state.data.collected),
+        collected: state.collectedSet,
         particles, marker,
         emote: emote ? emote.kind : null,
+        prompt: emote ? null : interactPrompt(),
       });
+      onFrame?.(now, time);
     } catch (err) {
       console.error('[travels] frame error', err);
     }

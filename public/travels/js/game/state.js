@@ -75,6 +75,10 @@ export function createGameState({ storage, stickers, spawn, isWalkable, now = ()
   const store = safeStorage(storage);
   const byId = new Map(stickers.map((s) => [s.id, s]));
   let data = freshData(spawn);
+  // Cached Set view of data.collected — rebuilt only when the list changes,
+  // so the render loop never allocates a Set per frame.
+  let collectedSet = new Set();
+  const syncCollected = () => { collectedSet = new Set(data.collected); };
   const listeners = new Set();
 
   const emit = () => listeners.forEach((fn) => fn(api));
@@ -108,12 +112,15 @@ export function createGameState({ storage, stickers, spawn, isWalkable, now = ()
     get level() { return levelForXp(data.xp).level; },
     get levelInfo() { return levelForXp(data.xp); },
     get collectedCount() { return data.collected.length; },
+    /** Read-only Set of collected sticker ids (do not mutate). */
+    get collectedSet() { return collectedSet; },
     get total() { return stickers.length; },
 
     load() {
       const raw = store.get(STORAGE_KEY);
-      if (!raw) { data = freshData(spawn); return false; }
-      try { data = sanitize(JSON.parse(raw)); } catch { data = freshData(spawn); return false; }
+      if (!raw) { data = freshData(spawn); syncCollected(); return false; }
+      try { data = sanitize(JSON.parse(raw)); } catch { data = freshData(spawn); syncCollected(); return false; }
+      syncCollected();
       emit();
       return true;
     },
@@ -126,6 +133,7 @@ export function createGameState({ storage, stickers, spawn, isWalkable, now = ()
       const settings = { ...data.settings };
       data = freshData(spawn);
       data.settings = settings;
+      syncCollected();
       store.remove(STORAGE_KEY);
       api.save();
       emit();
@@ -133,7 +141,7 @@ export function createGameState({ storage, stickers, spawn, isWalkable, now = ()
 
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
 
-    has(id) { return data.collected.includes(id); },
+    has(id) { return collectedSet.has(id); },
 
     addXp(amount) {
       const before = levelForXp(data.xp).level;
@@ -154,6 +162,7 @@ export function createGameState({ storage, stickers, spawn, isWalkable, now = ()
 
       const before = levelForXp(data.xp).level;
       data.collected.push(id);
+      collectedSet.add(id);
       data.collectedAt[id] = now();
       let xp = s.status === 'planned' ? XP_REWARD.planned : XP_REWARD.visited;
 
