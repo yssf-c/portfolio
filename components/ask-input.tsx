@@ -24,6 +24,9 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+// Matches MAX_MESSAGE_LENGTH in app/api/ask/route.ts.
+const MAX_QUESTION_LENGTH = 2000;
+
 // --- Message Type Definition ---
 interface Message {
   id: number;
@@ -422,8 +425,8 @@ export function AskInput({ sources }: { sources: CitationSource[] }) {
       if (!isExpanded) setIsExpanded(true);
 
       // Prior turns only - the current question goes in `message`, the
-      // server appends it itself. Keep the last 10 turns to stay well under
-      // URL length limits on the streaming GET endpoint.
+      // server appends it itself. Keep the last 10 turns so each request
+      // stays small.
       const history: ApiHistoryItem[] = messages
         .filter((msg) => msg.text)
         .map(
@@ -791,6 +794,8 @@ export function AskInput({ sources }: { sources: CitationSource[] }) {
               "transition-colors duration-100",
             )}
             disabled={isStreaming}
+            // The API turns away questions longer than this.
+            maxLength={MAX_QUESTION_LENGTH}
             autoComplete="off"
             enterKeyHint="send"
             spellCheck="true"
