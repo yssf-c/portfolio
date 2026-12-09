@@ -260,16 +260,18 @@ export function Pending({
   children: string;
   reserve?: readonly [number, number, number];
 }) {
-  const style = reserve
+  // The error line is short: only a figure still on its way holds its space.
+  const held = reserve && !failed ? reserve : undefined;
+  const style = held
     ? ({
-        "--cl-reserve-lg": `${reserve[0] - PENDING_MARGINS}px`,
-        "--cl-reserve-md": `${reserve[1] - PENDING_MARGINS}px`,
-        "--cl-reserve-sm": `${reserve[2] - PENDING_MARGINS}px`,
+        "--cl-reserve-lg": `${held[0] - PENDING_MARGINS}px`,
+        "--cl-reserve-md": `${held[1] - PENDING_MARGINS}px`,
+        "--cl-reserve-sm": `${held[2] - PENDING_MARGINS}px`,
       } as CSSProperties)
     : undefined;
   return (
     <p className="cl-pending" role="status" style={style}>
-      {reserve && (
+      {held && (
         <style href="cl-pending-reserve" precedence="default">
           {RESERVE_CSS}
         </style>
