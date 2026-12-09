@@ -101,53 +101,6 @@ export function getPostBySlug(slug: string): BlogPost | undefined {
 }
 
 /**
- * Filter posts by tag (case-insensitive), newest first.
- */
-export function getPostsByTag(tag: string): BlogPost[] {
-  const needle = tag.trim().toLowerCase();
-  return getAllPosts().filter((p) =>
-    p.tags.some((t) => t.toLowerCase() === needle),
-  );
-}
-
-/**
- * Simple pagination helper over all published posts (newest first).
- * Returns the current page of posts and metadata.
- */
-export function paginatePosts(params: {
-  page?: number; // 1-based
-  pageSize?: number;
-}): {
-  posts: BlogPost[];
-  page: number;
-  pageSize: number;
-  total: number;
-  totalPages: number;
-  hasPrev: boolean;
-  hasNext: boolean;
-} {
-  const page = Math.max(1, Math.floor(params.page ?? 1));
-  const pageSize = Math.max(1, Math.floor(params.pageSize ?? 10));
-  const all = getAllPosts();
-  const total = all.length;
-  const totalPages = Math.max(1, Math.ceil(total / pageSize));
-  const clampedPage = Math.min(page, totalPages);
-  const start = (clampedPage - 1) * pageSize;
-  const end = start + pageSize;
-  const posts = all.slice(start, end);
-
-  return {
-    posts,
-    page: clampedPage,
-    pageSize,
-    total,
-    totalPages,
-    hasPrev: clampedPage > 1,
-    hasNext: clampedPage < totalPages,
-  };
-}
-
-/**
  * Utility to format a post date for display (e.g., "Aug 1, 2025").
  * Locale defaults to 'en-US'.
  */
@@ -160,9 +113,3 @@ export function formatPostDate(date: string, locale = "en-US"): string {
     day: "numeric",
   });
 }
-
-/**
- * Raw data export (avoid mutating).
- * Prefer calling helpers above for most use-cases.
- */
-export const __rawBlogPosts = clone(blogPostsData);

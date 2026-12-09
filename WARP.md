@@ -17,9 +17,6 @@ npm start
 
 # Run linting (ESLint 9 flat config — `next lint` was removed in Next 16)
 npm run lint
-
-# Populate/refresh Supabase database with embeddings (optional, legacy RAG)
-npm run populate-db
 ```
 
 ### Testing and Development
@@ -29,7 +26,7 @@ npx tsc --noEmit
 
 # Unit tests (Node strips the TypeScript types; lib modules under test must
 # only have type imports)
-node --test scripts/*.test.mjs
+npm test
 ```
 
 ## Environment Setup
@@ -42,11 +39,6 @@ OPENROUTER_API_KEY=your_openrouter_api_key
 # Optional analytics / logging
 NEXT_PUBLIC_POSTHOG_KEY=your_posthog_key
 NEXT_PUBLIC_POSTHOG_HOST=https://us.i.posthog.com
-
-# Only needed for the legacy populate-db script
-OPENAI_API_KEY=your_openai_api_key
-NEXT_PUBLIC_SUPABASE_URL=your_supabase_url
-SUPABASE_SERVICE_ROLE_KEY=your_supabase_service_key
 ```
 
 ## Architecture Overview
@@ -146,10 +138,9 @@ lib/                   # Utilities and data
   citations.ts         # Citation types and helpers (client-safe)
   blog-data.ts         # Blog post metadata
   blog-content.ts      # Server-side markdown reading
-  utils.ts             # Helper functions
 
 blogs/                 # Markdown content for blog posts
-scripts/               # populateSupabase.js (legacy RAG seeding)
+scripts/               # Unit tests and asset/data tooling
 ```
 
 ### Key Development Guidelines
