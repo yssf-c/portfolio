@@ -538,10 +538,8 @@ export function Experience() {
 
       {/* Static noise with fade */}
       <div
-        className="absolute inset-0 pointer-events-none z-[1]"
+        className="grain-section absolute inset-0 pointer-events-none z-[1]"
         style={{
-          backgroundImage: "url(/textures/grain.webp)",
-          backgroundSize: "96px",
           maskImage: `linear-gradient(to bottom, transparent 0%, black 15%, black 85%, transparent 100%)`,
           WebkitMaskImage: `linear-gradient(to bottom, transparent 0%, black 15%, black 85%, transparent 100%)`,
           opacity: 0.06,

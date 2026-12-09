@@ -14,10 +14,8 @@ export function Education() {
     <section id="education" className="relative overflow-hidden py-32">
       {/* Static noise with fade */}
       <div
-        className="pointer-events-none absolute inset-0"
+        className="grain-section pointer-events-none absolute inset-0"
         style={{
-          backgroundImage: "url(/textures/grain.webp)",
-          backgroundSize: "96px",
           maskImage: `linear-gradient(to bottom, transparent 0%, black 15%, black 85%, transparent 100%)`,
           WebkitMaskImage: `linear-gradient(to bottom, transparent 0%, black 15%, black 85%, transparent 100%)`,
           opacity: 0.06,

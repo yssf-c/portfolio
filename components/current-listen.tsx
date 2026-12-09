@@ -267,10 +267,8 @@ export function CurrentListen() {
     >
       {/* Static noise background with vertical fade */}
       <div
-        className="absolute inset-0 pointer-events-none"
+        className="grain-section absolute inset-0 pointer-events-none"
         style={{
-          backgroundImage: "url(/textures/grain.webp)",
-          backgroundSize: "96px",
           maskImage: `linear-gradient(to bottom, transparent 0%, black 15%, black 85%, transparent 100%)`,
           WebkitMaskImage: `linear-gradient(to bottom, transparent 0%, black 15%, black 85%, transparent 100%)`,
           opacity: 0.08,
@@ -400,10 +398,7 @@ export function CurrentListen() {
                       />
                       {/* Subtle film grain on each photo */}
                       <div
-                        className="absolute inset-0 pointer-events-none opacity-[0.12] mix-blend-overlay"
-                        style={{
-                          backgroundImage: "url(/textures/grain-fine.webp)",
-                        }}
+                        className="grain-fine absolute inset-0 pointer-events-none opacity-[0.12] mix-blend-overlay"
                       />
                       {/* Warm vignette */}
                       <div
@@ -707,10 +702,7 @@ export function CurrentListen() {
                   />
                   <span className="absolute inset-0 bg-gradient-to-br from-white/5 to-transparent" />
                   <span
-                    className="absolute inset-0 pointer-events-none opacity-[0.15] mix-blend-overlay"
-                    style={{
-                      backgroundImage: "url(/textures/grain-fine.webp)",
-                    }}
+                    className="grain-fine absolute inset-0 pointer-events-none opacity-[0.15] mix-blend-overlay"
                   />
                   <span
                     className="absolute inset-0 opacity-10 pointer-events-none"
