@@ -381,12 +381,11 @@ export function AskInput({ sources }: { sources: CitationSource[] }) {
 
       // --- API Call (SSE streaming) ---
       try {
-        const params = new URLSearchParams({ message: currentInput });
-        if (history.length > 0) {
-          params.set("history", JSON.stringify(history));
-        }
-
-        const response = await fetch(`/api/ask?${params.toString()}`);
+        const response = await fetch("/api/ask", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message: currentInput, history, stream: true }),
+        });
 
         if (!response.ok || !response.body) {
           throw new Error(`API Error (${response.status})`);
