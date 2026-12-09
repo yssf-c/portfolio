@@ -3,16 +3,21 @@ import { ArrowDown, ArrowUpRight } from "lucide-react";
 import type { SerializableProject } from "@/components/project-detail";
 import { Facts, Hero, ProjectPage, ReducedMotion, Rows, Section } from "@/components/projects/case-study-chrome";
 import { Scanner } from "@/components/projects/lazy-client";
+import { preloadThemePair } from "@/components/projects/theme-preload";
 
 const REPO_URL = "https://github.com/capstone-2024-T91/Image-Processing-and-NLP-for-Brand-Protection";
 const EXTENSION_REPO_URL = "https://github.com/capstone-2024-T91/Frontend-Backend";
 
 const PIPELINE = ["Open Gmail message", "Content script", "HTTPS request", "Flask API", "Clean the text", "Pick a model", "Badge in Gmail"];
 
+// Lazy, so the image the theme hides is never fetched.
 function Shot({ base, alt, priority = false }: { base: string; alt: string; priority?: boolean }) {
+  const fetchPriority = priority ? "high" : undefined;
+  const sizes = "(max-width: 860px) 90vw, 560px";
+  if (priority) preloadThemePair({ src: `${base}-light.png`, alt, fill: true, sizes }, { src: `${base}-dark.png`, alt, fill: true, sizes });
   return <div className="phish-shot">
-    <Image src={`${base}-light.png`} alt={alt} fill priority={priority} sizes="(max-width: 860px) 90vw, 560px" className="dark:hidden" />
-    <Image src={`${base}-dark.png`} alt="" aria-hidden fill priority={priority} sizes="(max-width: 860px) 90vw, 560px" className="hidden dark:block" />
+    <Image src={`${base}-light.png`} alt={alt} fill fetchPriority={fetchPriority} sizes="(max-width: 860px) 90vw, 560px" className="dark:hidden" />
+    <Image src={`${base}-dark.png`} alt={alt} fill fetchPriority={fetchPriority} sizes="(max-width: 860px) 90vw, 560px" className="hidden dark:block" />
   </div>;
 }
 

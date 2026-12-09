@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { preloadThemePair } from "@/components/projects/theme-preload";
 
 /**
  * Minimal device skeletons for product screenshots.
@@ -6,7 +7,9 @@ import Image from "next/image";
  *
  * `src` is a base path (no suffix); the light/dark captures at
  * `${src}-light.png` and `${src}-dark.png` are swapped with the theme via the
- * `.dark` class, so there is no flash and no client theme read.
+ * `.dark` class, so there is no flash and no client theme read. Both stay
+ * lazy, so the hidden one is never fetched; a priority shot preloads the one
+ * the system scheme shows.
  */
 
 type ShotProps = {
@@ -24,22 +27,24 @@ function ThemeShot({
   priority,
   sizes,
 }: ShotProps & { objectClass: string; shotClass?: string }) {
+  if (priority) {
+    preloadThemePair({ src: `${src}-light.png`, alt, fill: true, sizes }, { src: `${src}-dark.png`, alt, fill: true, sizes });
+  }
   return (
     <>
       <Image
         src={`${src}-light.png`}
         alt={alt}
         fill
-        priority={priority}
+        fetchPriority={priority ? "high" : undefined}
         sizes={sizes}
         className={`device-shot ${shotClass ?? ""} ${objectClass} dark:hidden`}
       />
       <Image
         src={`${src}-dark.png`}
-        alt=""
-        aria-hidden
+        alt={alt}
         fill
-        priority={priority}
+        fetchPriority={priority ? "high" : undefined}
         sizes={sizes}
         className={`device-shot ${shotClass ?? ""} hidden ${objectClass} dark:block`}
       />
