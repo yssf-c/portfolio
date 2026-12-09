@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, Pause, Play, RotateCcw, SkipForward } from "lucide-react";
 import { applyUci, parseBoard } from "@/lib/chess-board";
-import { FenBoard, Pending, useRunData, type Incident, type ToolStep } from "./chess-lab";
+import { FenBoard, Pending, RESERVE, useRunData, type Incident, type ToolStep } from "./chess-lab";
+import { useOnScreen } from "./use-on-screen";
 
 /* ------------------------------------------------ the harness's own forfeit */
 
@@ -22,8 +23,12 @@ const FALSE_START = { games: 12, rejected: 36, seconds: 103 };
 export function FalseStart() {
   const [step, setStep] = useState(0);
   const [games, setGames] = useState(0);
+  const [section, setSection] = useState<HTMLElement | null>(null);
+  // Hold the sequence offscreen or in a background tab; it resumes at the same step.
+  const onScreen = useOnScreen(section);
   const total = CLAUDE_EVENTS.length + 3;
   useEffect(() => {
+    if (!onScreen) return;
     if (step < total) {
       const t = setTimeout(() => setStep((s) => s + 1), step === 0 ? 700 : 850);
       return () => clearTimeout(t);
@@ -32,10 +37,12 @@ export function FalseStart() {
       const t = setTimeout(() => setGames((g) => g + 1), 140);
       return () => clearTimeout(t);
     }
-  }, [step, games, total]);
+  }, [step, games, total, onScreen]);
   const reads = step - CLAUDE_EVENTS.length;
+  const settled = games === FALSE_START.games;
+  const tally = `${games} of ${FALSE_START.games} games forfeited · ${FALSE_START.rejected} rejected requests · ${Math.floor(FALSE_START.seconds / 60)}m ${FALSE_START.seconds % 60}s`;
   return (
-    <section className="fn-experiment cl-falsestart" aria-label="The harness forfeits its own model">
+    <section ref={setSection} className="fn-experiment cl-falsestart" aria-label="The harness forfeits its own model">
       <div className="fn-lab-top">
         <span className="fn-kicker">Exhibit / The first v3 run, 23:54 UTC</span>
         <button
@@ -72,7 +79,11 @@ export function FalseStart() {
               </li>
             ))}
           </ol>
-          <div className={`cl-fs-tally ${reads >= 3 ? "is-in" : ""}`} aria-live="polite">
+          {/* The count ticks every 140 ms: announce the final tally once, not each step. */}
+          <span className="sr-only" aria-live="polite">
+            {settled && tally}
+          </span>
+          <div className={`cl-fs-tally ${reads >= 3 ? "is-in" : ""}`}>
             <div className="cl-fs-games" aria-hidden="true">
               {Array.from({ length: FALSE_START.games }, (_, i) => (
                 <i key={i} className={i < games ? "is-lost" : ""} />
@@ -132,7 +143,9 @@ export function RetryTrace() {
   if (!data || !cases.length)
     return (
       <section className="fn-experiment">
-        <Pending failed={failed}>the retries</Pending>
+        <Pending failed={failed} reserve={RESERVE.retry}>
+          the retries
+        </Pending>
       </section>
     );
   const { bad, fix } = cases[pick];
@@ -212,7 +225,8 @@ type Step = ToolStep;
 /** Milliseconds each kind of event stays on screen at 1× speed. */
 const DWELL: Record<string, number> = { thought: 1100, tool: 2200, permission: 2400, denied: 2000, answer: 1800 };
 
-function useTyped(text: string, run: boolean, perTick = 3) {
+/** `paused` holds the typing where it is; `run: false` shows the whole text. */
+function useTyped(text: string, run: boolean, perTick = 3, paused = false) {
   const [n, setN] = useState(0);
   const [prev, setPrev] = useState(text);
   if (prev !== text) {
@@ -220,10 +234,10 @@ function useTyped(text: string, run: boolean, perTick = 3) {
     setN(0);
   }
   useEffect(() => {
-    if (!run || n >= text.length) return;
+    if (!run || paused || n >= text.length) return;
     const t = setTimeout(() => setN((x) => Math.min(text.length, x + perTick)), 16);
     return () => clearTimeout(t);
-  }, [run, n, text, perTick]);
+  }, [run, paused, n, text, perTick]);
   return run ? text.slice(0, n) : text;
 }
 
@@ -233,14 +247,16 @@ export function ToolIncident() {
   const [at, setAt] = useState(-1);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
-  const sectionRef = useRef<HTMLElement>(null);
+  const [section, setSection] = useState<HTMLElement | null>(null);
   const [seen, setSeen] = useState(false);
+  // Playback holds offscreen or in a background tab, and resumes on the same event.
+  const onScreen = useOnScreen(section);
   const toolAt = steps.findIndex((s) => s.kind === "tool");
   const turnAt = steps.findIndex((s, i) => i > toolAt && s.kind === "thought");
   const last = steps.length - 1;
   const active = playing && at < last;
   useEffect(() => {
-    const el = sectionRef.current;
+    const el = section;
     if (!el || seen) return;
     const observer = new IntersectionObserver(
       ([entry]) => {
@@ -254,30 +270,32 @@ export function ToolIncident() {
     );
     observer.observe(el);
     return () => observer.disconnect();
-  }, [seen, steps.length]);
+  }, [section, seen, steps.length]);
   useEffect(() => {
-    if (!active) return;
+    if (!active || !onScreen) return;
     const kind = at >= 0 ? steps[at].kind : "thought";
     const t = setTimeout(() => setAt((i) => i + 1), (at < 0 ? 400 : DWELL[kind]) / speed);
     return () => clearTimeout(t);
-  }, [active, at, steps, speed]);
+  }, [active, onScreen, at, steps, speed]);
   const current = at >= 0 ? steps[at] : null;
   const thoughtIdx = (() => {
     for (let i = at; i >= 0; i--) if (steps[i]?.kind === "thought") return i;
     return -1;
   })();
   const thought = thoughtIdx >= 0 ? (steps[thoughtIdx] as Extract<Step, { kind: "thought" }>) : null;
-  const typed = useTyped(thought?.text ?? "", active && current?.kind === "thought", Math.ceil(4 * speed));
+  const typed = useTyped(thought?.text ?? "", active && current?.kind === "thought", Math.ceil(4 * speed), !onScreen);
   const earlier = steps
     .slice(0, Math.max(0, thoughtIdx))
     .filter((s): s is Extract<Step, { kind: "thought" }> => s.kind === "thought")
     .slice(-3);
   const toolStage = at >= toolAt ? Math.min(3, at - toolAt + 1) : 0; // 1 command, 2 dialog, 3 denied
-  const command = useTyped(`echo "e1g1"`, active && current?.kind === "tool", 1);
+  const command = useTyped(`echo "e1g1"`, active && current?.kind === "tool", 1, !onScreen);
   if (!data?.toolIncident)
     return (
       <section className="fn-experiment">
-        <Pending failed={failed}>the trace</Pending>
+        <Pending failed={failed} reserve={RESERVE.tool}>
+          the trace
+        </Pending>
       </section>
     );
   const incident = data.toolIncident;
@@ -290,7 +308,7 @@ export function ToolIncident() {
     setAt(Math.max(-1, Math.min(last, i)));
   };
   return (
-    <section ref={sectionRef} className="fn-experiment cl-trace" aria-label="Gemini 3.1 Pro attempts a tool call">
+    <section ref={setSection} className="fn-experiment cl-trace" aria-label="Gemini 3.1 Pro attempts a tool call">
       <div className="fn-lab-top">
         <span className="fn-kicker">Experiment 04 / The model that reached for a terminal</span>
         <span className="fn-live-label">

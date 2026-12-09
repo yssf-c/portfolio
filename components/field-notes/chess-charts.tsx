@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { resolveMove } from "@/lib/move-resolver";
-import { Pending, useRunData, type Model, type Outcome, type RunData } from "./chess-lab";
+import { Pending, RESERVE, useRunData, type Model, type Outcome, type RunData } from "./chess-lab";
 
 /**
  * True once the element has been at least `threshold` visible. A callback ref,
@@ -50,11 +50,19 @@ export function ForfeitFlip() {
   if (!data)
     return (
       <section className="fn-experiment">
-        <Pending failed={failed}>the forfeits</Pending>
+        <Pending failed={failed} reserve={RESERVE.flip}>
+          the forfeits
+        </Pending>
       </section>
     );
   const short = (bot: string) =>
     (data.models.find((m) => m.id === bot)?.label ?? bot).replace(/^Claude /, "");
+  const settled =
+    flipped === total
+      ? "under v3, which reads every one of them correctly"
+      : flipped === 0
+        ? "under v2, all by legal moves with sentences attached"
+        : null;
   return (
     <section ref={ref} className="fn-experiment cc-chart cc-flip" aria-label="The twelve v2 forfeits, judged again by v3">
       <div className="fn-lab-top">
@@ -68,14 +76,16 @@ export function ForfeitFlip() {
           </button>
         </div>
       </div>
+      {/* The count ticks every 110 ms while the cards flip: announce only where it settles. */}
+      <span className="sr-only" aria-live="polite">
+        {settled && `${total - flipped} games lost to formatting, ${settled}.`}
+      </span>
       <div className="cc-flip-head">
-        <strong aria-live="polite">{total - flipped}</strong>
+        <strong>{total - flipped}</strong>
         <p>
           games lost to formatting
           <br />
-          <span>
-            {flipped === total ? "under v3, which reads every one of them correctly" : flipped === 0 ? "under v2, all by legal moves with sentences attached" : "re-judging…"}
-          </span>
+          <span>{settled ?? "re-judging…"}</span>
         </p>
       </div>
       <ol className="cc-flip-grid">
@@ -128,24 +138,61 @@ const OUTCOMES: { key: Outcome; label: string; note: string }[] = [
 const byOrder = (a: Model, b: Model) => ORDER.indexOf(a.id) - ORDER.indexOf(b.id);
 const fmtSeconds = (s: number) => (s >= 100 ? `${Math.round(s)}s` : s >= 10 ? `${s.toFixed(0)}s` : `${s.toFixed(1)}s`);
 
-/** A tooltip that follows the pointer inside a positioned figure. */
+type Tip = { x: number; y: number; body: ReactNode } | null;
+type TipStore = {
+  get: () => Tip;
+  set: (tip: Tip) => void;
+  subscribe: (listener: () => void) => () => void;
+};
+function createTipStore(): TipStore {
+  let tip: Tip = null;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => tip,
+    set: (next) => {
+      if (next === tip) return;
+      tip = next;
+      listeners.forEach((l) => l());
+    },
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+}
+const noTip = () => null;
+/** The only thing that re-renders as the pointer moves. */
+function TipLayer({ store }: { store: TipStore }) {
+  const tip = useSyncExternalStore(store.subscribe, store.get, noTip);
+  return (
+    tip && (
+      <div className="cc-tip" role="tooltip" style={{ left: tip.x, top: tip.y }}>
+        {tip.body}
+      </div>
+    )
+  );
+}
+
+/**
+ * A tooltip that follows the pointer inside a positioned figure. Its position
+ * lives in a small store read by `TipLayer`, not in the chart's state, so a
+ * pointermove re-renders the tooltip alone, never the marks underneath.
+ */
 function useTip() {
   const ref = useRef<HTMLDivElement>(null);
-  const [tip, setTip] = useState<{ x: number; y: number; body: ReactNode } | null>(null);
-  const show = (event: React.PointerEvent | React.MouseEvent, body: ReactNode) => {
-    const box = ref.current?.getBoundingClientRect();
-    if (!box) return;
-    // Clamp here, in the handler, so rendering never has to measure the figure.
-    const x = Math.min(event.clientX - box.left + 14, box.width - 230);
-    setTip({ x, y: event.clientY - box.top + 14, body });
-  };
-  const hide = () => setTip(null);
-  const node = tip && (
-    <div className="cc-tip" role="tooltip" style={{ left: tip.x, top: tip.y }}>
-      {tip.body}
-    </div>
-  );
-  return [ref, show, hide, node] as const;
+  const [tools] = useState(() => {
+    const store = createTipStore();
+    const show = (event: React.PointerEvent | React.MouseEvent, body: ReactNode) => {
+      const box = ref.current?.getBoundingClientRect();
+      if (!box) return;
+      // Clamp here, in the handler, so rendering never has to measure the figure.
+      const x = Math.min(event.clientX - box.left + 14, box.width - 230);
+      store.set({ x, y: event.clientY - box.top + 14, body });
+    };
+    const hide = () => store.set(null);
+    return { show, hide, node: <TipLayer store={store} /> };
+  });
+  return [ref, tools.show, tools.hide, tools.node] as const;
 }
 
 function useBoth() {
@@ -227,7 +274,9 @@ export function DecisionFlow() {
   if (!v2 || !v3)
     return (
       <section className="fn-experiment">
-        <Pending failed={failed}>both runs</Pending>
+        <Pending failed={failed} reserve={RESERVE.flow}>
+          both runs
+        </Pending>
       </section>
     );
   const rows = [...v3.models].sort(byOrder).map((m) => ({ v3: m, v2: v2.models.find((x) => x.id === m.id)! }));
@@ -338,7 +387,9 @@ export function PriceOfThinking({ number = "2" }: { number?: string }) {
   if (!v2 || !v3)
     return (
       <section className="fn-experiment">
-        <Pending failed={failed}>both runs</Pending>
+        <Pending failed={failed} reserve={RESERVE.price}>
+          both runs
+        </Pending>
       </section>
     );
   const H = 360,
@@ -468,31 +519,118 @@ export function PriceOfThinking({ number = "2" }: { number?: string }) {
 
 /* -------------------------------------------------------- every wait, dotted */
 
+const median = (xs: number[]) => {
+  const s = [...xs].sort((a, b) => a - b);
+  return s.length ? (s[(s.length - 1) >> 1] + s[s.length >> 1]) / 2 : 0;
+};
+
 export function LatencyStrip() {
   const { v2, v3, failed } = useBoth();
   const [tipRef, showTip, hideTip, tipNode] = useTip();
-  if (!v2 || !v3)
+  // ~1,250 dots: built once per data load, never on pointermove.
+  const chart = useMemo(() => {
+    if (!v2 || !v3) return null;
+    const models = [...v3.models].sort(byOrder);
+    const L = 128,
+      R = 20,
+      rowH = 44,
+      T = 26,
+      H = T + models.length * rowH + 30;
+    const x = (s: number) => L + ((Math.log10(Math.max(1, s)) - 0) / Math.log10(600)) * (W - L - R);
+    // Deterministic jitter keeps the dots still between renders.
+    const jitter = (i: number) => ((Math.sin(i * 12.9898) * 43758.5453) % 1) * 5;
+    const count = models.reduce((a, m) => a + m.seconds.length, 0) + v2.models.reduce((a, m) => a + m.seconds.length, 0);
+    const svg = (
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Strip plot of seconds per decision by model, v2 and v3, on a log scale">
+        {[1, 3, 10, 30, 100, 300].map((s) => (
+          <g key={s}>
+            <line x1={x(s)} x2={x(s)} y1={T - 6} y2={H - 26} className="cc-grid" />
+            <text x={x(s)} y={H - 10} textAnchor="middle" className="cc-tick">
+              {s}s
+            </text>
+          </g>
+        ))}
+        {[
+          [120, "v2 timeout"],
+          [360, "v3 timeout"],
+        ].map(([s, label]) => (
+          <g key={label}>
+            <line x1={x(s as number)} x2={x(s as number)} y1={T - 10} y2={H - 26} className="cc-limit" />
+            <text x={x(s as number) - 4} y={T - 14} textAnchor="end" className="cc-tick">
+              {label}
+            </text>
+          </g>
+        ))}
+        {models.map((m, row) => {
+          const before = v2.models.find((a) => a.id === m.id)!;
+          const y0 = T + row * rowH;
+          return (
+            <g key={m.id}>
+              <text x={0} y={y0 + 18} className="cc-row-label">
+                {m.label}
+              </text>
+              {[
+                [before.seconds, y0 + 8, "cc-dot-v2", "v2"],
+                [m.seconds, y0 + 24, "cc-dot-v3", "v3"],
+              ].map(([secs, cy, cls, c]) => {
+                const list = secs as number[];
+                const md = median(list);
+                return (
+                  <g key={c as string}>
+                    {list.map((s, i) => (
+                      <circle key={i} cx={x(s)} cy={(cy as number) + jitter(i + row * 997) - 2.5} r="2.2" className={cls as string} />
+                    ))}
+                    {list.length > 0 && (
+                      <>
+                        <line x1={x(md)} x2={x(md)} y1={(cy as number) - 7} y2={(cy as number) + 7} className="cc-median" />
+                        <rect
+                          x={L}
+                          y={(cy as number) - 8}
+                          width={W - L - R}
+                          height={16}
+                          className="cc-hit"
+                          onPointerMove={(e) =>
+                            showTip(
+                              e,
+                              <>
+                                <strong>
+                                  {m.label} · {c as string}
+                                </strong>
+                                <span>median {fmtSeconds(md)} per move</span>
+                                <span>
+                                  slowest {fmtSeconds(Math.max(...list))} · fastest {fmtSeconds(Math.min(...list))}
+                                </span>
+                                <small>{list.length} accepted decisions</small>
+                              </>,
+                            )
+                          }
+                          onPointerLeave={hideTip}
+                        />
+                      </>
+                    )}
+                  </g>
+                );
+              })}
+            </g>
+          );
+        })}
+      </svg>
+    );
+    return { count, svg };
+  }, [v2, v3, showTip, hideTip]);
+  if (!chart)
     return (
       <section className="fn-experiment">
-        <Pending failed={failed}>both runs</Pending>
+        <Pending failed={failed} reserve={RESERVE.latency}>
+          both runs
+        </Pending>
       </section>
     );
-  const models = [...v3.models].sort(byOrder);
-  const L = 128,
-    R = 20,
-    rowH = 44,
-    T = 26,
-    H = T + models.length * rowH + 30;
-  const x = (s: number) => L + ((Math.log10(Math.max(1, s)) - 0) / Math.log10(600)) * (W - L - R);
-  // Deterministic jitter keeps the dots still between renders.
-  const jitter = (i: number) => ((Math.sin(i * 12.9898) * 43758.5453) % 1) * 5;
   return (
     <section className="fn-experiment cc-chart" aria-label="Every accepted decision's wall-clock time">
       <div className="fn-lab-top">
         <span className="fn-kicker">Figure 5 / Every wait, one dot each</span>
-        <span className="fn-live-label">
-          {models.reduce((a, m) => a + m.seconds.length, 0) + v2.models.reduce((a, m) => a + m.seconds.length, 0)} decisions
-        </span>
+        <span className="fn-live-label">{chart.count} decisions</span>
       </div>
       <div className="cc-legend">
         <span>
@@ -506,84 +644,7 @@ export function LatencyStrip() {
         </span>
       </div>
       <div className="cc-plot" ref={tipRef}>
-        <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Strip plot of seconds per decision by model, v2 and v3, on a log scale">
-          {[1, 3, 10, 30, 100, 300].map((s) => (
-            <g key={s}>
-              <line x1={x(s)} x2={x(s)} y1={T - 6} y2={H - 26} className="cc-grid" />
-              <text x={x(s)} y={H - 10} textAnchor="middle" className="cc-tick">
-                {s}s
-              </text>
-            </g>
-          ))}
-          {[
-            [120, "v2 timeout"],
-            [360, "v3 timeout"],
-          ].map(([s, label]) => (
-            <g key={label}>
-              <line x1={x(s as number)} x2={x(s as number)} y1={T - 10} y2={H - 26} className="cc-limit" />
-              <text x={x(s as number) - 4} y={T - 14} textAnchor="end" className="cc-tick">
-                {label}
-              </text>
-            </g>
-          ))}
-          {models.map((m, row) => {
-            const before = v2.models.find((a) => a.id === m.id)!;
-            const y0 = T + row * rowH;
-            const med = (xs: number[]) => {
-              const s = [...xs].sort((a, b) => a - b);
-              return s.length ? (s[(s.length - 1) >> 1] + s[s.length >> 1]) / 2 : 0;
-            };
-            return (
-              <g key={m.id}>
-                <text x={0} y={y0 + 18} className="cc-row-label">
-                  {m.label}
-                </text>
-                {[
-                  [before.seconds, y0 + 8, "cc-dot-v2", "v2"],
-                  [m.seconds, y0 + 24, "cc-dot-v3", "v3"],
-                ].map(([secs, cy, cls, c]) => {
-                  const list = secs as number[];
-                  const md = med(list);
-                  return (
-                    <g key={c as string}>
-                      {list.map((s, i) => (
-                        <circle key={i} cx={x(s)} cy={(cy as number) + jitter(i + row * 997) - 2.5} r="2.2" className={cls as string} />
-                      ))}
-                      {list.length > 0 && (
-                        <>
-                          <line x1={x(md)} x2={x(md)} y1={(cy as number) - 7} y2={(cy as number) + 7} className="cc-median" />
-                          <rect
-                            x={L}
-                            y={(cy as number) - 8}
-                            width={W - L - R}
-                            height={16}
-                            className="cc-hit"
-                            onPointerMove={(e) =>
-                              showTip(
-                                e,
-                                <>
-                                  <strong>
-                                    {m.label} · {c as string}
-                                  </strong>
-                                  <span>median {fmtSeconds(md)} per move</span>
-                                  <span>
-                                    slowest {fmtSeconds(Math.max(...list))} · fastest {fmtSeconds(Math.min(...list))}
-                                  </span>
-                                  <small>{list.length} accepted decisions</small>
-                                </>,
-                              )
-                            }
-                            onPointerLeave={hideTip}
-                          />
-                        </>
-                      )}
-                    </g>
-                  );
-                })}
-              </g>
-            );
-          })}
-        </svg>
+        {chart.svg}
         {tipNode}
       </div>
       <p className="fn-caption">
@@ -620,37 +681,17 @@ const KIND_LABEL: Record<string, string> = {
 export function RunTimeline() {
   const { data, failed } = useRunData("v3");
   const [tipRef, showTip, hideTip, tipNode] = useTip();
-  if (!data?.timeline)
+  // Every request as a rect: built once per data load, never on pointermove.
+  const chart = useMemo(() => (data?.timeline ? timelineChart(data, showTip, hideTip) : null), [data, showTip, hideTip]);
+  if (!data || !chart)
     return (
       <section className="fn-experiment">
-        <Pending failed={failed}>the timeline</Pending>
+        <Pending failed={failed} reserve={RESERVE.timeline}>
+          the timeline
+        </Pending>
       </section>
     );
-  const { timeline } = data;
-  const t0 = Date.parse(timeline.start);
-  const models = [...data.models].sort(byOrder);
-  const L = 128,
-    R = 16,
-    T = 54,
-    lane = 30,
-    H = T + models.length * lane + 34;
-  const x = (s: number) => L + (s / timeline.seconds) * (W - L - R);
-  const firstHour = Math.ceil(t0 / 3_600_000) * 3_600_000;
-  const hours = [];
-  for (let t = firstHour; t < t0 + timeline.seconds * 1000; t += 3_600_000) hours.push(t);
-  const markers = [
-    ...data.executions.slice(1).map((e, i) => ({
-      at: Date.parse(e.at),
-      label: `resume ${i + 1}`,
-    })),
-  ];
-  const amendments = data.amendments.map((a) => ({
-    at: Date.parse(a.at),
-    label: a.games ? `schedule ${a.games[0]} → ${a.games[1]} games` : a.concurrency ? `GPT slots ${a.concurrency[0]} → ${a.concurrency[1]}` : "amended",
-  }));
-  const requests = Object.values(timeline.lanes).reduce((a, l) => a + l.length, 0);
-  const busy = Object.values(timeline.lanes).reduce((a, l) => a + l.reduce((s, r) => s + r[1], 0), 0);
-  const clock = (ms: number) => new Date(ms).toISOString().slice(11, 16);
+  const { timeline, t0, requests, busy, clock, svg } = chart;
   return (
     <section className="fn-experiment cc-chart" aria-label="Every request of the v3 run on a wall clock">
       <div className="fn-lab-top">
@@ -683,96 +724,7 @@ export function RunTimeline() {
         ))}
       </div>
       <div className="cc-plot" ref={tipRef}>
-        <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Timeline of all v3 requests by model, with restarts and amendments marked">
-          {hours.map((h) => (
-            <g key={h}>
-              <line x1={x((h - t0) / 1000)} x2={x((h - t0) / 1000)} y1={T - 4} y2={H - 28} className="cc-grid" />
-              <text x={x((h - t0) / 1000)} y={H - 12} textAnchor="middle" className="cc-tick">
-                {clock(h)}
-              </text>
-            </g>
-          ))}
-          {[...markers, ...amendments].map((m, i) => {
-            const mx = x((m.at - t0) / 1000);
-            const isAmend = i >= markers.length;
-            // The first amendment and restart sit close together: label it leftwards.
-            const left = (isAmend ? i - markers.length : i) === 0;
-            return (
-              <g key={`${m.label}-${i}`}>
-                <line x1={mx} x2={mx} y1={isAmend ? 12 : 30} y2={H - 28} className={isAmend ? "cc-amend" : "cc-resume"} />
-                <text
-                  x={left ? mx - 4 : mx + 4}
-                  y={isAmend ? 20 : 38}
-                  textAnchor={left ? "end" : "start"}
-                  className="cc-marker"
-                >
-                  {m.label}
-                </text>
-              </g>
-            );
-          })}
-          {models.map((m, row) => {
-            const y = T + row * lane;
-            const reqs = timeline.lanes[m.id] ?? [];
-            return (
-              <g key={m.id}>
-                <text x={0} y={y + lane / 2 + 3} className="cc-row-label">
-                  {m.label}
-                </text>
-                <line x1={L} x2={W - R} y1={y + lane / 2} y2={y + lane / 2} className="cc-lane" />
-                {reqs.map(([start, dur, kind], i) => (
-                  <rect
-                    key={i}
-                    x={x(start)}
-                    y={y + 7 + (kind === "ok" ? 3 : 0)}
-                    width={Math.max(1.2, x(start + dur) - x(start) - 0.6)}
-                    height={kind === "ok" ? lane - 20 : lane - 14}
-                    rx="1"
-                    className={`tl-req ${KIND_CLASS[kind] ?? "tl-ok"}`}
-                  />
-                ))}
-                {m.status === "blocked" && (
-                  <text x={x(reqs.at(-1)![0] + reqs.at(-1)![1]) + 6} y={y + lane / 2 + 3} className="cc-marker is-alert">
-                    disqualified
-                  </text>
-                )}
-                <rect
-                  x={L}
-                  y={y}
-                  width={W - L - R}
-                  height={lane}
-                  className="cc-hit"
-                  onPointerMove={(e) => {
-                    const box = (e.currentTarget.ownerSVGElement as SVGSVGElement).getBoundingClientRect();
-                    const at = ((((e.clientX - box.left) / box.width) * W - L) / (W - L - R)) * timeline.seconds;
-                    const hit =
-                      reqs.find(([s, d]) => at >= s && at <= s + d) ??
-                      reqs.reduce((best, r) => (Math.abs(r[0] - at) < Math.abs(best[0] - at) ? r : best), reqs[0]);
-                    if (!hit) return;
-                    const [s, d, kind, ply, attempt, game] = hit;
-                    showTip(
-                      e,
-                      <>
-                        <strong>{m.label}</strong>
-                        <span>
-                          game {game} · ply {ply}
-                          {attempt > 1 ? ` · attempt ${attempt}` : ""}
-                        </span>
-                        <span>
-                          <i className={`cc-key ${KIND_CLASS[kind]}`} /> {KIND_LABEL[kind] ?? kind}
-                        </span>
-                        <small>
-                          {clock(t0 + s * 1000)} UTC · {fmtSeconds(d)}
-                        </small>
-                      </>,
-                    );
-                  }}
-                  onPointerLeave={hideTip}
-                />
-              </g>
-            );
-          })}
-        </svg>
+        {svg}
         {tipNode}
       </div>
       <p className="fn-caption">
@@ -782,4 +734,129 @@ export function RunTimeline() {
       </p>
     </section>
   );
+}
+
+function timelineChart(
+  data: RunData,
+  showTip: (e: React.PointerEvent, body: ReactNode) => void,
+  hideTip: () => void,
+) {
+  const timeline = data.timeline!;
+  const t0 = Date.parse(timeline.start);
+  const models = [...data.models].sort(byOrder);
+  const L = 128,
+    R = 16,
+    T = 54,
+    lane = 30,
+    H = T + models.length * lane + 34;
+  const x = (s: number) => L + (s / timeline.seconds) * (W - L - R);
+  const firstHour = Math.ceil(t0 / 3_600_000) * 3_600_000;
+  const hours = [];
+  for (let t = firstHour; t < t0 + timeline.seconds * 1000; t += 3_600_000) hours.push(t);
+  const markers = [
+    ...data.executions.slice(1).map((e, i) => ({
+      at: Date.parse(e.at),
+      label: `resume ${i + 1}`,
+    })),
+  ];
+  const amendments = data.amendments.map((a) => ({
+    at: Date.parse(a.at),
+    label: a.games ? `schedule ${a.games[0]} → ${a.games[1]} games` : a.concurrency ? `GPT slots ${a.concurrency[0]} → ${a.concurrency[1]}` : "amended",
+  }));
+  const requests = Object.values(timeline.lanes).reduce((a, l) => a + l.length, 0);
+  const busy = Object.values(timeline.lanes).reduce((a, l) => a + l.reduce((s, r) => s + r[1], 0), 0);
+  const clock = (ms: number) => new Date(ms).toISOString().slice(11, 16);
+  const svg = (
+    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Timeline of all v3 requests by model, with restarts and amendments marked">
+      {hours.map((h) => (
+        <g key={h}>
+          <line x1={x((h - t0) / 1000)} x2={x((h - t0) / 1000)} y1={T - 4} y2={H - 28} className="cc-grid" />
+          <text x={x((h - t0) / 1000)} y={H - 12} textAnchor="middle" className="cc-tick">
+            {clock(h)}
+          </text>
+        </g>
+      ))}
+      {[...markers, ...amendments].map((m, i) => {
+        const mx = x((m.at - t0) / 1000);
+        const isAmend = i >= markers.length;
+        // The first amendment and restart sit close together: label it leftwards.
+        const left = (isAmend ? i - markers.length : i) === 0;
+        return (
+          <g key={`${m.label}-${i}`}>
+            <line x1={mx} x2={mx} y1={isAmend ? 12 : 30} y2={H - 28} className={isAmend ? "cc-amend" : "cc-resume"} />
+            <text
+              x={left ? mx - 4 : mx + 4}
+              y={isAmend ? 20 : 38}
+              textAnchor={left ? "end" : "start"}
+              className="cc-marker"
+            >
+              {m.label}
+            </text>
+          </g>
+        );
+      })}
+      {models.map((m, row) => {
+        const y = T + row * lane;
+        const reqs = timeline.lanes[m.id] ?? [];
+        return (
+          <g key={m.id}>
+            <text x={0} y={y + lane / 2 + 3} className="cc-row-label">
+              {m.label}
+            </text>
+            <line x1={L} x2={W - R} y1={y + lane / 2} y2={y + lane / 2} className="cc-lane" />
+            {reqs.map(([start, dur, kind], i) => (
+              <rect
+                key={i}
+                x={x(start)}
+                y={y + 7 + (kind === "ok" ? 3 : 0)}
+                width={Math.max(1.2, x(start + dur) - x(start) - 0.6)}
+                height={kind === "ok" ? lane - 20 : lane - 14}
+                rx="1"
+                className={`tl-req ${KIND_CLASS[kind] ?? "tl-ok"}`}
+              />
+            ))}
+            {m.status === "blocked" && (
+              <text x={x(reqs.at(-1)![0] + reqs.at(-1)![1]) + 6} y={y + lane / 2 + 3} className="cc-marker is-alert">
+                disqualified
+              </text>
+            )}
+            <rect
+              x={L}
+              y={y}
+              width={W - L - R}
+              height={lane}
+              className="cc-hit"
+              onPointerMove={(e) => {
+                const box = (e.currentTarget.ownerSVGElement as SVGSVGElement).getBoundingClientRect();
+                const at = ((((e.clientX - box.left) / box.width) * W - L) / (W - L - R)) * timeline.seconds;
+                const hit =
+                  reqs.find(([s, d]) => at >= s && at <= s + d) ??
+                  reqs.reduce((best, r) => (Math.abs(r[0] - at) < Math.abs(best[0] - at) ? r : best), reqs[0]);
+                if (!hit) return;
+                const [s, d, kind, ply, attempt, game] = hit;
+                showTip(
+                  e,
+                  <>
+                    <strong>{m.label}</strong>
+                    <span>
+                      game {game} · ply {ply}
+                      {attempt > 1 ? ` · attempt ${attempt}` : ""}
+                    </span>
+                    <span>
+                      <i className={`cc-key ${KIND_CLASS[kind]}`} /> {KIND_LABEL[kind] ?? kind}
+                    </span>
+                    <small>
+                      {clock(t0 + s * 1000)} UTC · {fmtSeconds(d)}
+                    </small>
+                  </>,
+                );
+              }}
+              onPointerLeave={hideTip}
+            />
+          </g>
+        );
+      })}
+    </svg>
+  );
+  return { timeline, t0, requests, busy, clock, svg };
 }

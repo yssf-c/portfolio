@@ -6,6 +6,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type ReactNode,
 } from "react";
 import {
@@ -23,6 +24,7 @@ import {
 } from "@/lib/chess-board";
 import { resolveMove } from "@/lib/move-resolver";
 import { SecretRoom } from "./secret-room";
+import { useNearViewport, useOnScreen } from "./use-on-screen";
 
 /* ------------------------------------------------------------------ data */
 
@@ -149,40 +151,55 @@ export type RunData = {
   analysis: { engine: string; nodes: number };
   models: Model[];
   forfeits: Forfeit[];
-  games: Game[];
 };
 
-const requests = new Map<Cohort, Promise<RunData>>();
-/** Each protocol lives in its own file; both are fetched once and shared. */
-export function useRunData(cohort: Cohort = "v2") {
-  const [state, setState] = useState<{ cohort: Cohort; data: RunData | null; failed: boolean }>({
-    cohort,
+const requests = new Map<string, Promise<unknown>>();
+/** Fetches `url` once per page and shares it; `null` waits without fetching. */
+function useJson<T>(url: string | null) {
+  const [state, setState] = useState<{ url: string | null; data: T | null; failed: boolean }>({
+    url,
     data: null,
     failed: false,
   });
   useEffect(() => {
-    if (!requests.has(cohort))
+    if (!url) return;
+    if (!requests.has(url))
       requests.set(
-        cohort,
-        fetch(`/blog/data/chessllm-${cohort}.json`).then((r) => {
+        url,
+        fetch(url).then((r) => {
           if (!r.ok) throw new Error(String(r.status));
           return r.json();
         }),
       );
     let live = true;
-    requests.get(cohort)!.then(
-      (data) => live && setState({ cohort, data, failed: false }),
+    requests.get(url)!.then(
+      (data) => live && setState({ url, data: data as T, failed: false }),
       () => {
-        requests.delete(cohort);
-        if (live) setState({ cohort, data: null, failed: true });
+        requests.delete(url);
+        if (live) setState({ url, data: null, failed: true });
       },
     );
     return () => {
       live = false;
     };
-  }, [cohort]);
-  // Never hand back the previous cohort's data while the new one loads.
-  return state.cohort === cohort ? state : { cohort, data: null, failed: false };
+  }, [url]);
+  // Never hand back the previous file's data while the new one loads.
+  return url && state.url === url ? state : { url, data: null, failed: false };
+}
+/**
+ * Each protocol lives in its own file; both are fetched once and shared. The
+ * replayable games are split into a separate `-games` file (most of the bytes)
+ * that only the replay figure loads, via `useRunGames`.
+ */
+export function useRunData(cohort: Cohort = "v2") {
+  const { data, failed } = useJson<RunData>(`/blog/data/chessllm-${cohort}.json`);
+  return { cohort, data, failed };
+}
+function useRunGames(cohort: Cohort, enabled: boolean) {
+  const { data, failed } = useJson<{ games: Game[] }>(
+    enabled ? `/blog/data/chessllm-${cohort}-games.json` : null,
+  );
+  return { games: data?.games ?? null, failed };
 }
 export const labelOf = (data: RunData, bot: string) =>
   data.models.find((m) => m.id === bot)?.label ?? bot;
@@ -207,9 +224,56 @@ export function CohortSwitch({
   );
 }
 
-export function Pending({ failed, children }: { failed: boolean; children: string }) {
+/**
+ * Content heights (px) of each figure once loaded, at the stylesheet's three
+ * widths: above 1000px, 761 to 1000px, and phones. The loading placeholder
+ * reserves them so the article doesn't jump as the figures hydrate. They were
+ * measured at 1280, 880 and 390px; the SVG figures scale with the column, so
+ * at other widths the reserve is close rather than exact.
+ */
+export const RESERVE = {
+  flip: [554, 554, 990],
+  flow: [599, 599, 874],
+  price: [505, 464, 383],
+  latency: [501, 479, 357],
+  timeline: [573, 539, 529],
+  model: [569, 590, 768],
+  parsers: [753, 773, 892],
+  replay: [843, 770, 984],
+  results: [765, 765, 869],
+  retry: [717, 735, 1195],
+  tool: [592, 592, 844],
+} as const satisfies Record<string, readonly [number, number, number]>;
+/** The placeholder paragraph's own prose margins (16.25px + 25px). */
+const PENDING_MARGINS = 41;
+const RESERVE_CSS =
+  ".cl-pending{min-height:var(--cl-reserve-lg)}" +
+  "@media (max-width:1000px){.cl-pending{min-height:var(--cl-reserve-md)}}" +
+  "@media (max-width:760px){.cl-pending{min-height:var(--cl-reserve-sm)}}";
+
+export function Pending({
+  failed,
+  children,
+  reserve,
+}: {
+  failed: boolean;
+  children: string;
+  reserve?: readonly [number, number, number];
+}) {
+  const style = reserve
+    ? ({
+        "--cl-reserve-lg": `${reserve[0] - PENDING_MARGINS}px`,
+        "--cl-reserve-md": `${reserve[1] - PENDING_MARGINS}px`,
+        "--cl-reserve-sm": `${reserve[2] - PENDING_MARGINS}px`,
+      } as CSSProperties)
+    : undefined;
   return (
-    <p className="cl-pending" role="status">
+    <p className="cl-pending" role="status" style={style}>
+      {reserve && (
+        <style href="cl-pending-reserve" precedence="default">
+          {RESERVE_CSS}
+        </style>
+      )}
       {failed
         ? "The run data didn’t load. Refresh to try again."
         : `Loading ${children}…`}
@@ -621,6 +685,8 @@ export function YouAreTheModel() {
   const [finalReply, setFinalReply] = useState("");
   const [showFull, setShowFull] = useState(false);
   const promptRef = useRef<HTMLPreElement>(null);
+  const [section, setSection] = useState<HTMLElement | null>(null);
+  const onScreen = useOnScreen(section);
   const positions = useMemo(
     () => [...(data?.forfeits ?? [])].sort((a, b) => a.ply - b.ply),
     [data],
@@ -631,14 +697,17 @@ export function YouAreTheModel() {
     if (el) el.scrollTop = transcript.length ? el.scrollHeight : 0;
   }, [transcript, index]);
   useEffect(() => {
-    if (startedAt === null || answered) return;
+    // The clock reads wall time, so pausing the ticks offscreen loses nothing.
+    if (startedAt === null || answered || !onScreen) return;
     const timer = setInterval(() => setElapsed(Date.now() - startedAt), 100);
     return () => clearInterval(timer);
-  }, [startedAt, answered]);
+  }, [startedAt, answered, onScreen]);
   if (!data || !positions.length)
     return (
       <section className="fn-experiment cl-model">
-        <Pending failed={failed}>the positions</Pending>
+        <Pending failed={failed} reserve={RESERVE.model}>
+          the positions
+        </Pending>
       </section>
     );
   const f = positions[index % positions.length];
@@ -655,6 +724,8 @@ export function YouAreTheModel() {
       setReply("");
     }
     if (v.counts) setFinalReply(reply);
+    // The clock only ticks on screen; take the final time from the wall clock.
+    if (v.counts && startedAt !== null) setElapsed(Date.now() - startedAt);
     if (v.counts)
       setTally((t) =>
         v.tone === "legal" ? { ...t, legal: t.legal + 1 } : { ...t, forfeit: t.forfeit + 1 },
@@ -671,7 +742,7 @@ export function YouAreTheModel() {
     setShowFull(false);
   }
   return (
-    <section className={`fn-experiment cl-model is-${protocol}`} aria-label="Play one move as the model">
+    <section ref={setSection} className={`fn-experiment cl-model is-${protocol}`} aria-label="Play one move as the model">
       <div className="fn-lab-top">
         <span className="fn-kicker">Experiment 01 / You are the model</span>
         <span className="fn-live-label">
@@ -910,7 +981,9 @@ export function ParserLab() {
   if (!data)
     return (
       <section className="fn-experiment">
-        <Pending failed={failed}>the forfeits</Pending>
+        <Pending failed={failed} reserve={RESERVE.parsers}>
+          the forfeits
+        </Pending>
       </section>
     );
   const key = (f: Forfeit) => `${f.bot}-${f.game}`;
@@ -1093,7 +1166,15 @@ export function GameReplay({
   const [gameId, setGameId] = useState(REPLAY_START[initialCohort][1]);
   const [at, setAt] = useState(0);
   const listRef = useRef<HTMLOListElement>(null);
-  const game = data?.games.find((g) => g.bot === bot && g.id === gameId);
+  // The games are most of the run data: fetch them only as the figure nears.
+  const [section, setSection] = useState<HTMLElement | null>(null);
+  const near = useNearViewport(section);
+  const { games: allGames, failed: gamesFailed } = useRunGames(cohort, near);
+  // Warm the other run's games once a reader reaches for the figure, so the
+  // first switch of run doesn't wait on the network.
+  const [warmOther, setWarmOther] = useState(false);
+  useRunGames(cohort === "v2" ? "v3" : "v2", warmOther);
+  const game = allGames?.find((g) => g.bot === bot && g.id === gameId);
   const n = game?.plies.length ?? 0;
   useEffect(() => {
     // Scroll only the move list; scrollIntoView would also move the page.
@@ -1104,14 +1185,16 @@ export function GameReplay({
     if (top < list.scrollTop || top > list.scrollTop + list.clientHeight - 30)
       list.scrollTop = top - list.clientHeight / 2;
   }, [at, gameId, bot]);
-  if (!data || !game || !game.start)
+  if (!data || !allGames || !game || !game.start)
     return (
-      <section className="fn-experiment cl-replay">
-        <Pending failed={failed}>the games</Pending>
+      <section ref={setSection} className="fn-experiment cl-replay">
+        <Pending failed={failed || gamesFailed} reserve={RESERVE.replay}>
+          the games
+        </Pending>
       </section>
     );
-  const bots = data.models.filter((m) => data.games.some((g) => g.bot === m.id && g.plies.length));
-  const games = data.games.filter((g) => g.bot === bot && g.plies.length);
+  const bots = data.models.filter((m) => allGames.some((g) => g.bot === m.id && g.plies.length));
+  const games = allGames.filter((g) => g.bot === bot && g.plies.length);
   const ply = at > 0 ? game.plies[at - 1] : null;
   const board = parseBoard(ply ? ply.f : game.start);
   const model = labelOf(data, bot);
@@ -1161,9 +1244,12 @@ export function GameReplay({
   }
   return (
     <section
+      ref={setSection}
       className="fn-experiment cl-replay"
       aria-label="Replay a benchmark game"
       tabIndex={0}
+      onPointerEnter={() => setWarmOther(true)}
+      onFocus={() => setWarmOther(true)}
       onKeyDown={(e) => {
         const step = { ArrowLeft: -1, ArrowRight: 1, Home: -n, End: n }[e.key];
         if (step !== undefined) {
@@ -1193,7 +1279,7 @@ export function GameReplay({
               key={m.id}
               aria-pressed={bot === m.id}
               onClick={() => {
-                const first = data.games.find((g) => g.bot === m.id && g.plies.length);
+                const first = allGames.find((g) => g.bot === m.id && g.plies.length);
                 if (first) pick(m.id, first.id);
               }}
             >
@@ -1336,7 +1422,9 @@ export function RunResults({ initialCohort = "v2" }: { initialCohort?: Cohort })
   if (!data)
     return (
       <section className="fn-experiment">
-        <Pending failed={failed}>the results</Pending>
+        <Pending failed={failed} reserve={RESERVE.results}>
+          the results
+        </Pending>
       </section>
     );
   const rows = [...data.models].sort(
