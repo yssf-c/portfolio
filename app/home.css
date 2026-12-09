@@ -1,0 +1,203 @@
+/*
+ * What `/` needs from the route stylesheets (field-notes.css is imported by
+ * app/blog, project-pages.css and glui.css by app/projects), plus the project
+ * transition overlay, which can open from any page.
+ */
+
+/* Blog section header & CTA on `/` (also shared by `/blog`). */
+.fn-kicker {
+  font-family: var(--font-roboto-mono), monospace;
+  font-size: 10px;
+  font-weight: 400;
+  line-height: 1.8;
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  color: hsl(var(--foreground-muted));
+}
+.fn-index-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 48px;
+  margin-bottom: 44px;
+}
+.fn-blog-title {
+  display: flex;
+  align-items: center;
+  gap: 26px;
+  font-size: clamp(76px, 12vw, 150px);
+  line-height: 1;
+  font-weight: 300;
+  letter-spacing: -0.04em;
+  margin-bottom: 25px;
+}
+.fn-arabic-title {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  color: hsl(var(--gold));
+  font:
+    400 30px/1.4 var(--font-aref-ruqaa),
+    serif;
+  letter-spacing: 0;
+}
+.fn-arabic-title small {
+  font:
+    300 18px var(--font-inter),
+    sans-serif;
+  color: hsl(var(--foreground-muted));
+}
+.fn-introduction {
+  max-width: 265px;
+  font-size: 13px;
+  line-height: 1.9;
+  color: hsl(var(--foreground-muted));
+}
+.fn-text-button {
+  display: inline-flex;
+  gap: 10px;
+  align-items: center;
+  font:
+    10px/1.8 var(--font-roboto-mono),
+    monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: hsl(var(--gold));
+}
+.fn-text-button:hover {
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+
+@media (max-width: 760px) {
+  .fn-index-heading {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 22px;
+    margin-bottom: 30px;
+  }
+  .fn-introduction {
+    max-width: 420px;
+    font-size: 12px;
+  }
+  .fn-blog-title {
+    gap: 17px;
+  }
+  .fn-arabic-title {
+    font-size: 24px;
+  }
+  .fn-arabic-title small {
+    font-size: 14px;
+  }
+}
+
+/* Home-page hover previews (Gallery Glow TV frame & BikeTrack Watch frame). */
+.bike-watch {
+  position: relative;
+  width: 280px;
+  padding: 10px;
+  border: 1px solid #72756c;
+  border-radius: 66px;
+  background: linear-gradient(125deg, #62635f, #222421 35%, #090a08 66%, #4a4c46);
+  box-shadow: 0 22px 40px -15px #000b, 0 0 0 4px #141613;
+}
+.bike-watch-screen {
+  overflow: hidden;
+  border: 3px solid #050605;
+  border-radius: 56px;
+  background: black;
+}
+.bike-watch img {
+  width: 100%;
+  height: auto;
+}
+.bike-watch-crown {
+  position: absolute;
+  top: 78px;
+  right: -10px;
+  z-index: -1;
+  width: 9px;
+  height: 43px;
+  border-radius: 0 5px 5px 0;
+  background: repeating-linear-gradient(#676960 0 2px, #33362e 2px 4px);
+}
+.gallery-card-preview {
+  position: relative;
+  width: 420px;
+  padding: 7px;
+  border: 1px solid #676861;
+  border-radius: 11px;
+  background: #1c1d1a;
+  box-shadow: 0 25px 50px -20px #0006;
+}
+.gallery-card-preview > div {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: 5px;
+}
+.gallery-card-preview::after {
+  content: "";
+  display: block;
+  width: 5px;
+  height: 4px;
+  margin: 4px auto -3px;
+  border-radius: 50%;
+  background: #b8bbad;
+}
+.bike-card-preview {
+  padding: 15px;
+}
+.bike-card-preview .bike-watch {
+  width: 210px;
+  padding: 8px;
+  border-radius: 52px;
+}
+.bike-card-preview .bike-watch-screen {
+  border-radius: 43px;
+}
+
+/* ── Transitions: each project opens on its own color ─────── */
+.project-loader { position: fixed; inset: 0; z-index: 10000; display: grid; place-items: center; overflow: clip; background: var(--pl-bg); color: var(--pl-fg); }
+.pl-center { display: flex; flex-direction: column; align-items: center; padding: 24px; text-align: center; }
+.pl-art { width: 88px; height: 88px; margin-bottom: 28px; animation: pl-in .7s .2s cubic-bezier(.2, .7, .1, 1) both; }
+.pl-title { overflow: hidden; padding-bottom: .08em; font-family: var(--pl-font); font-size: clamp(40px, 7vw, 72px); font-weight: 500; line-height: 1.05; letter-spacing: -.035em; }
+.pl-title > span { display: block; animation: pl-up .8s .25s cubic-bezier(.2, .7, .1, 1) both; }
+[data-project-loader="biketrack"] .pl-title { text-transform: uppercase; letter-spacing: -.01em; }
+[data-project-loader="ternpost"] .pl-title { font-weight: 780; font-stretch: 78%; letter-spacing: -.01em; }
+[data-project-loader="nlp-phishing-detection"] .pl-title { font-size: clamp(30px, 5vw, 52px); letter-spacing: -.06em; }
+.pl-line { margin-top: 12px; font-family: var(--font-hanken), sans-serif; font-size: 14px; opacity: .7; animation: pl-in .7s .4s ease both; }
+.pl-action { position: absolute; right: 28px; bottom: 24px; padding: 8px 4px; font-family: var(--font-hanken), sans-serif; font-size: 13px; opacity: .65; transition: opacity .2s; }
+.pl-action:hover, .pl-action:focus-visible { opacity: 1; }
+.pl-action:focus-visible { outline: 1px solid currentColor; outline-offset: 4px; border-radius: 4px; }
+@keyframes pl-in { from { opacity: 0; transform: translateY(10px) scale(.96); } }
+@keyframes pl-up { from { transform: translateY(105%); } }
+
+/* The drawings loop every 1.6s: draw, hold, release. */
+.pl-draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: pl-draw 1.6s cubic-bezier(.65, 0, .35, 1) infinite; }
+@keyframes pl-draw { 55%, 80% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: -1; } }
+.pl-branch { animation-delay: calc(.18s + var(--n) * .08s); }
+.pl-pop { transform-box: fill-box; transform-origin: center; animation: pl-pop 1.6s cubic-bezier(.3, 1.5, .5, 1) infinite; animation-delay: calc(.55s + var(--n, 0) * .08s); }
+@keyframes pl-pop { 0%, 8% { transform: scale(0); } 22%, 52% { transform: scale(1); } 70%, 100% { transform: scale(0); } }
+.pl-blink { animation: pl-blink .8s steps(1) infinite; }
+@keyframes pl-blink { 50% { opacity: 0; } }
+.pl-fade { animation: pl-fade 1.6s ease infinite; }
+@keyframes pl-fade { 0%, 40% { opacity: 0; } 60%, 82% { opacity: 1; } 100% { opacity: 0; } }
+.pl-trace { stroke-dasharray: .3 .7; animation: pl-trace 1.4s linear infinite; }
+@keyframes pl-trace { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+.pl-beat { transform-box: fill-box; transform-origin: center; animation: pl-beat .7s ease-out infinite; }
+@keyframes pl-beat { 0% { transform: scale(1); } 15% { transform: scale(1.5); } 30%, 100% { transform: scale(1); } }
+.pl-fill { transform-box: fill-box; transform-origin: bottom; animation: pl-fill 1.6s cubic-bezier(.65, 0, .35, 1) infinite; }
+@keyframes pl-fill { 0% { transform: scaleY(0); } 60%, 85% { transform: scaleY(.8); } 100% { transform: scaleY(0); } }
+.pl-steam { opacity: 0; animation: pl-steam 1.6s ease-out infinite; animation-delay: calc(.5s + var(--n) * .18s); }
+@keyframes pl-steam { 0% { opacity: 0; transform: translateY(4px); } 30% { opacity: .9; } 80%, 100% { opacity: 0; transform: translateY(-6px); } }
+.pl-scan { animation: pl-scan 1.6s cubic-bezier(.65, 0, .35, 1) infinite; }
+@keyframes pl-scan { 0% { transform: translateY(0); opacity: 0; } 10% { opacity: 1; } 50% { transform: translateY(32px); opacity: 1; } 60%, 100% { transform: translateY(32px); opacity: 0; } }
+.pl-verdict { animation-delay: .8s; }
+.pl-verdict-tick { animation-delay: .85s; }
+
+@media (prefers-reduced-motion: reduce) {
+  .pl-art, .pl-title > span, .pl-line { animation: none; }
+  .pl-art * { animation: none !important; stroke-dashoffset: 0; opacity: 1; transform: none; }
+}

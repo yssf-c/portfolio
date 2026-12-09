@@ -2,9 +2,7 @@ import type React from "react";
 import type { Metadata } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
-import "./project-pages.css";
-import "./glui.css";
-import "./field-notes.css";
+import "./home.css";
 import { ThemeProvider } from "@/components/theme-provider";
 import { PostHogProvider } from "./providers";
 import { CustomCursor } from "@/components/custom-cursor";
@@ -17,13 +15,14 @@ import { Analytics } from "@vercel/analytics/next";
 // answers with /l/font?kit= URLs (vercel/next.js#99114), so the files live in
 // app/fonts, subset to Latin, Latin Extended, Greek, Arabic, math and symbols
 // (scripts/self-host-google-fonts.py rebuilds them).
+// Only the faces the first screen of `/` paints (Inter, Aref Ruqaa, Roboto Mono)
+// preload; project-page-only faces live in app/projects/layout.tsx.
+// Inter is one variable file (wght 300-600, opsz pinned to the static
+// instances' 14) since `/` uses all four weights.
 const inter = localFont({
-  src: [
-    { path: "./fonts/inter/inter-300.woff2", weight: "300", style: "normal" },
-    { path: "./fonts/inter/inter-400.woff2", weight: "400", style: "normal" },
-    { path: "./fonts/inter/inter-500.woff2", weight: "500", style: "normal" },
-    { path: "./fonts/inter/inter-600.woff2", weight: "600", style: "normal" },
-  ],
+  src: "./fonts/inter/inter-wght.woff2",
+  weight: "300 600",
+  style: "normal",
   variable: "--font-inter",
   display: "swap",
 });
@@ -37,26 +36,26 @@ const hanken = localFont({
   ],
   variable: "--font-hanken",
   display: "swap",
+  preload: false,
 });
 
 const arefRuqaa = localFont({
-  src: [
-    { path: "./fonts/aref-ruqaa/aref-ruqaa-400.woff2", weight: "400", style: "normal" },
-    { path: "./fonts/aref-ruqaa/aref-ruqaa-700.woff2", weight: "700", style: "normal" },
-  ],
+  src: "./fonts/aref-ruqaa/aref-ruqaa-400.woff2",
+  weight: "400",
+  style: "normal",
   variable: "--font-aref-ruqaa",
   display: "swap",
   adjustFontFallback: "Times New Roman",
 });
 
 const amiri = localFont({
-  src: [
-    { path: "./fonts/amiri/amiri-400.woff2", weight: "400", style: "normal" },
-    { path: "./fonts/amiri/amiri-700.woff2", weight: "700", style: "normal" },
-  ],
+  src: "./fonts/amiri/amiri-400.woff2",
+  weight: "400",
+  style: "normal",
   variable: "--font-amiri",
   display: "swap",
   adjustFontFallback: "Times New Roman",
+  preload: false,
 });
 
 const robotoMono = localFont({
@@ -74,11 +73,10 @@ const oswald = localFont({
   src: [
     { path: "./fonts/oswald/oswald-400.woff2", weight: "400", style: "normal" },
     { path: "./fonts/oswald/oswald-500.woff2", weight: "500", style: "normal" },
-    { path: "./fonts/oswald/oswald-600.woff2", weight: "600", style: "normal" },
-    { path: "./fonts/oswald/oswald-700.woff2", weight: "700", style: "normal" },
   ],
   variable: "--font-oswald",
   display: "swap",
+  preload: false,
 });
 
 const pinyonScript = localFont({
@@ -86,6 +84,7 @@ const pinyonScript = localFont({
   variable: "--font-pinyon-script",
   display: "swap",
   adjustFontFallback: "Times New Roman",
+  preload: false,
 });
 
 const newsreader = localFont({
@@ -100,17 +99,6 @@ const newsreader = localFont({
   variable: "--font-newsreader",
   display: "swap",
   adjustFontFallback: "Times New Roman",
-});
-
-const dmMono = localFont({
-  src: [
-    { path: "./fonts/dm-mono/dm-mono-300.woff2", weight: "300", style: "normal" },
-    { path: "./fonts/dm-mono/dm-mono-400.woff2", weight: "400", style: "normal" },
-    { path: "./fonts/dm-mono/dm-mono-500.woff2", weight: "500", style: "normal" },
-  ],
-  variable: "--font-dm-mono",
-  display: "swap",
-  adjustFontFallback: false,
   preload: false,
 });
 
@@ -139,8 +127,8 @@ const ibmPlexMono = localFont({
   preload: false,
 });
 
-// Mugshot identity: a soft, warm display serif (its "MUGSHOT" placard voice)
-// paired with a rounded sans that stands in for the app's SF Rounded utility type.
+// Mugshot identity: a soft, warm display serif (its "MUGSHOT" placard voice);
+// its rounded sans lives in app/projects/layout.tsx.
 const fraunces = localFont({
   src: [
     { path: "./fonts/fraunces/fraunces-400.woff2", weight: "400", style: "normal" },
@@ -160,44 +148,12 @@ const fraunces = localFont({
   preload: false,
 });
 
-const nunito = localFont({
-  src: [
-    { path: "./fonts/nunito/nunito-400.woff2", weight: "400", style: "normal" },
-    { path: "./fonts/nunito/nunito-500.woff2", weight: "500", style: "normal" },
-    { path: "./fonts/nunito/nunito-600.woff2", weight: "600", style: "normal" },
-    { path: "./fonts/nunito/nunito-700.woff2", weight: "700", style: "normal" },
-    { path: "./fonts/nunito/nunito-800.woff2", weight: "800", style: "normal" },
-    { path: "./fonts/nunito/nunito-900.woff2", weight: "900", style: "normal" },
-  ],
-  variable: "--font-nunito",
-  display: "swap",
-  preload: false,
-});
-
 // Querno identity: Latin Modern, the typeface of a LaTeX page (GUST Font
-// License; the math font is subset to the demo's glyphs). Only its page uses
-// it, so nothing preloads.
+// License). The display size names Querno on `/` and in its transition; the
+// body and math faces live in app/projects/layout.tsx.
 const lmDisplay = localFont({
-  src: "./fonts/lmroman17-regular.otf",
+  src: "./fonts/latin-modern/lmroman17-regular.woff2",
   variable: "--font-lm-display",
-  display: "swap",
-  preload: false,
-});
-
-const lmRoman = localFont({
-  src: [
-    { path: "./fonts/lmroman10-regular.otf", weight: "400", style: "normal" },
-    { path: "./fonts/lmroman10-italic.otf", weight: "400", style: "italic" },
-    { path: "./fonts/lmroman10-bold.otf", weight: "700", style: "normal" },
-  ],
-  variable: "--font-lm-roman",
-  display: "swap",
-  preload: false,
-});
-
-const lmMath = localFont({
-  src: "./fonts/latinmodern-math-subset.woff2",
-  variable: "--font-lm-math",
   display: "swap",
   preload: false,
 });
@@ -222,14 +178,10 @@ const fontVariables = [
   oswald.variable,
   pinyonScript.variable,
   newsreader.variable,
-  dmMono.variable,
   cormorantGaramond.variable,
   ibmPlexMono.variable,
   fraunces.variable,
-  nunito.variable,
   lmDisplay.variable,
-  lmRoman.variable,
-  lmMath.variable,
   archivo.variable,
 ].join(" ");
 
