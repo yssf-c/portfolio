@@ -53,10 +53,10 @@ export function Hero() {
               fontSize: Math.max(22, layout.size * 0.2),
             }}
           >
-            <span className="arabic-bracket text-[0.6em] leading-none">「</span>
-            <span className="font-arabic leading-[1.25] text-[hsl(var(--gold))]">يوسف</span>
-            <span className="font-arabic leading-[1.25] text-[hsl(var(--gold))]">شواي</span>
-            <span className="arabic-bracket text-[0.6em] leading-none">」</span>
+            <span className="arabic-bracket text-[0.6em] leading-none" aria-hidden="true">「</span>
+            <span className="font-arabic leading-[1.25] text-[hsl(var(--gold))]" lang="ar" dir="rtl">يوسف</span>
+            <span className="font-arabic leading-[1.25] text-[hsl(var(--gold))]" lang="ar" dir="rtl">شواي</span>
+            <span className="arabic-bracket text-[0.6em] leading-none" aria-hidden="true">」</span>
           </motion.div>
 
           {/* Name and roles */}

@@ -6,7 +6,8 @@ import "./project-pages.css";
 import "./glui.css";
 import "./field-notes.css";
 import { ThemeProvider } from "@/components/theme-provider";
-import { PostHogProvider } from "./providers";
+import { MotionPreferences, PostHogProvider } from "./providers";
+import { SkipLink } from "@/components/skip-link";
 import { CustomCursor } from "@/components/custom-cursor";
 import { ThemeFavicon, themeFaviconScript } from "@/components/theme-favicon";
 import { ProjectSignatureTransitionProvider } from "@/components/project-signature-transition";
@@ -249,9 +250,6 @@ export const metadata: Metadata = {
   authors: [{ name: "Youssef Chouay" }],
   creator: "Youssef Chouay",
   publisher: "Youssef Chouay",
-  alternates: {
-    canonical: "/",
-  },
   robots: {
     index: true,
     follow: true,
@@ -291,13 +289,16 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: themeFaviconScript }} />
       </head>
       <body className="bg-background text-foreground antialiased">
+        <SkipLink />
         <PostHogProvider>
           <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
-            <ThemeFavicon />
-            <CustomCursor />
-            {children}
-            <ProjectSignatureTransitionProvider />
-            <CitationFocusProvider />
+            <MotionPreferences>
+              <ThemeFavicon />
+              <CustomCursor />
+              {children}
+              <ProjectSignatureTransitionProvider />
+              <CitationFocusProvider />
+            </MotionPreferences>
           </ThemeProvider>
         </PostHogProvider>
         <Analytics />

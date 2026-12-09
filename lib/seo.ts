@@ -3,6 +3,26 @@ export const SITE_NAME = "Youssef Chouay";
 export const SITE_DESCRIPTION =
   "Portfolio of Youssef Chouay, Software Engineer and AI Researcher based in Ottawa, Canada.";
 
+/**
+ * A page that sets its own `openGraph` replaces the root one whole, so it spreads this in
+ * to keep the site name and locale.
+ */
+export const baseOpenGraph = {
+  siteName: SITE_NAME,
+  locale: "en_US",
+} as const;
+
+/**
+ * The card drawn by app/opengraph-image.tsx. Next.js only applies that file to pages that
+ * don't set `openGraph` themselves, so those pages name it when they have no image of their own.
+ */
+export const DEFAULT_SHARE_IMAGE = {
+  url: "/opengraph-image",
+  width: 1200,
+  height: 630,
+  alt: "Youssef Chouay · Software Engineer & AI Researcher",
+} as const;
+
 export const SOCIAL_LINKS = [
   "https://github.com/yssf-c",
   "https://linkedin.com/in/youssef-chouay",

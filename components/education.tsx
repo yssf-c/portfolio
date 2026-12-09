@@ -26,7 +26,7 @@ export function Education() {
       <div className="container mx-auto px-6 md:px-12">
         {/* Section Title */}
         <div ref={titleRef} className="relative mb-16 md:mb-24">
-          <div className="flex items-center">
+          <h2 className="flex items-center" aria-label="Education">
             <motion.span
               initial={{ opacity: 0, x: -50 }}
               animate={isInView ? { opacity: 1, x: 0 } : { opacity: 0, x: -50 }}
@@ -36,18 +36,19 @@ export function Education() {
               ED
             </motion.span>
 
-            <motion.div
+            <motion.span
               initial={{ opacity: 0, scale: 0.8 }}
               animate={isInView ? { opacity: 1, scale: 1 } : { opacity: 0, scale: 0.8 }}
               transition={{ duration: 0.8, delay: 0.2, ease: EASE }}
               className="mx-2 flex flex-col items-center md:mx-4"
+              aria-hidden="true"
             >
               <span className="arabic-bracket text-lg md:text-xl">「</span>
-              <span className="font-arabic text-xl text-[hsl(var(--gold))] md:text-3xl">
+              <span className="font-arabic text-xl text-[hsl(var(--gold))] md:text-3xl" lang="ar" dir="rtl">
                 تعليم
               </span>
               <span className="arabic-bracket text-lg md:text-xl">」</span>
-            </motion.div>
+            </motion.span>
 
             <motion.span
               initial={{ opacity: 0, x: 50 }}
@@ -57,7 +58,7 @@ export function Education() {
             >
               U
             </motion.span>
-          </div>
+          </h2>
         </div>
 
         <Diplomas />

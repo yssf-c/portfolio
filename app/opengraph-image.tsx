@@ -1,8 +1,9 @@
 import { ImageResponse } from "next/og";
+import { DEFAULT_SHARE_IMAGE } from "@/lib/seo";
 
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
-export const alt = "Youssef Chouay · Software Engineer & AI Researcher";
+export const alt = DEFAULT_SHARE_IMAGE.alt;
 
 export default function OpengraphImage() {
   return new ImageResponse(
@@ -30,7 +31,7 @@ export default function OpengraphImage() {
         >
           Portfolio
         </div>
-        <div style={{ fontSize: 72, fontWeight: 300, marginBottom: 16 }}>
+        <div style={{ fontSize: 72, fontWeight: 400, marginBottom: 16 }}>
           Youssef Chouay
         </div>
         <div style={{ fontSize: 32, color: "#a3a3a3" }}>

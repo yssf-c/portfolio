@@ -27,10 +27,15 @@ export function NotesGrid({
     <div className="fn-index">
       {filters && (
         <div className="fn-filterbar">
-          <div className="fn-filters" aria-label="Filter field notes">
+          <div
+            className="fn-filters"
+            role="group"
+            aria-label="Filter field notes"
+          >
             {categories.map((c) => (
               <button
                 key={c}
+                type="button"
                 aria-pressed={category === c}
                 onClick={() => setCategory(c)}
               >
@@ -86,7 +91,7 @@ export function NotesGrid({
                   Open the note{" "}
                   <span className="fn-date">· {formatPostDate(post.date)}</span>
                 </span>
-                <ArrowUpRight size={22} />
+                <ArrowUpRight size={22} aria-hidden="true" />
               </Link>
             </article>
           );

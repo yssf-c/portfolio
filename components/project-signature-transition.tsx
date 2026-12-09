@@ -245,7 +245,8 @@ export function ProjectSignatureTransitionProvider() {
     if (!transition) return;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    const main = document.querySelector("main");
+    // The page's top-level box, so the navbar and footer beside <main> are shut too.
+    const main = document.querySelector("main")?.closest<HTMLElement>("body > *");
     const wasInert = main?.inert ?? false;
     if (main) main.inert = true;
     return () => {
