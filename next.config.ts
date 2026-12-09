@@ -31,6 +31,28 @@ const nextConfig: NextConfig = {
       },
     ];
   },
+  // Baseline hardening for every response. No script CSP yet: the shaders,
+  // PostHog and Vercel Analytics would each need allowances worked out first.
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          // PostHog's heatmap and toolbar views frame the site.
+          {
+            key: "Content-Security-Policy",
+            value: "frame-ancestors 'self' https://*.posthog.com",
+          },
+          {
+            key: "Permissions-Policy",
+            value: "camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()",
+          },
+        ],
+      },
+    ];
+  },
 };
 
 export default nextConfig;
