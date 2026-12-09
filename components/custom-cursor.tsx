@@ -1,11 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion, useSpring, useMotionValue } from "framer-motion";
 
+const HOVERABLE_SELECTOR = "a, button, .cursor-pointer";
+
 export function CustomCursor() {
+  const [enabled, setEnabled] = useState(false);
   const [isVisible, setIsVisible] = useState(false);
   const [isHovering, setIsHovering] = useState(false);
+  const visibleRef = useRef(false);
+  const hoveringRef = useRef(false);
   const cursorX = useMotionValue(-100);
   const cursorY = useMotionValue(-100);
 
@@ -15,54 +20,77 @@ export function CustomCursor() {
   const cursorYSpring = useSpring(cursorY, springConfig);
 
   useEffect(() => {
-    const moveCursor = (e: MouseEvent) => {
+    // Only a real mouse gets the custom cursor; touch and pen-only devices
+    // never attach the move listeners.
+    const pointerQuery = window.matchMedia("(hover: hover) and (pointer: fine)");
+
+    const sync = () => {
+      const next = pointerQuery.matches;
+      setEnabled(next);
+      if (!next) {
+        visibleRef.current = false;
+        hoveringRef.current = false;
+        setIsVisible(false);
+        setIsHovering(false);
+      }
+    };
+
+    sync();
+    pointerQuery.addEventListener("change", sync);
+    return () => pointerQuery.removeEventListener("change", sync);
+  }, []);
+
+  useEffect(() => {
+    if (!enabled) return;
+
+    const handleMouseMove = (e: MouseEvent) => {
       cursorX.set(e.clientX);
       cursorY.set(e.clientY);
-      setIsVisible(true);
-    };
 
-    const handleMouseEnter = () => setIsVisible(true);
-    const handleMouseLeave = () => setIsVisible(false);
-
-    // Check for hoverable elements
-    const handleElementHover = (e: MouseEvent) => {
-      const target = e.target as Element;
-      if (!target || typeof target.closest !== "function") {
-        setIsHovering(false);
-        return;
+      if (!visibleRef.current) {
+        visibleRef.current = true;
+        setIsVisible(true);
       }
 
-      const isHoverable =
-        target.tagName === "A" ||
-        target.tagName === "BUTTON" ||
-        target.closest("a") ||
-        target.closest("button") ||
-        target.closest(".cursor-pointer");
-
-      setIsHovering(!!isHoverable);
+      const target = e.target;
+      const hoverable =
+        target instanceof Element && target.closest(HOVERABLE_SELECTOR) !== null;
+      if (hoverable !== hoveringRef.current) {
+        hoveringRef.current = hoverable;
+        setIsHovering(hoverable);
+      }
     };
 
-    window.addEventListener("mousemove", moveCursor);
-    window.addEventListener("mousemove", handleElementHover);
-    document.addEventListener("mouseenter", handleMouseEnter);
-    document.addEventListener("mouseleave", handleMouseLeave);
+    const handleMouseEnter = () => {
+      if (!visibleRef.current) {
+        visibleRef.current = true;
+        setIsVisible(true);
+      }
+    };
+
+    const handleMouseLeave = () => {
+      if (visibleRef.current) {
+        visibleRef.current = false;
+        setIsVisible(false);
+      }
+      if (hoveringRef.current) {
+        hoveringRef.current = false;
+        setIsHovering(false);
+      }
+    };
+
+    window.addEventListener("mousemove", handleMouseMove, { passive: true });
+    document.addEventListener("mouseenter", handleMouseEnter, { passive: true });
+    document.addEventListener("mouseleave", handleMouseLeave, { passive: true });
 
     return () => {
-      window.removeEventListener("mousemove", moveCursor);
-      window.removeEventListener("mousemove", handleElementHover);
+      window.removeEventListener("mousemove", handleMouseMove);
       document.removeEventListener("mouseenter", handleMouseEnter);
       document.removeEventListener("mouseleave", handleMouseLeave);
     };
-  }, [cursorX, cursorY]);
+  }, [enabled, cursorX, cursorY]);
 
-  // Don't show on touch devices
-  const [isTouchDevice, setIsTouchDevice] = useState(false);
-
-  useEffect(() => {
-    setIsTouchDevice("ontouchstart" in window || navigator.maxTouchPoints > 0);
-  }, []);
-
-  if (isTouchDevice) return null;
+  if (!enabled) return null;
 
   return (
     <motion.div
@@ -72,21 +100,20 @@ export function CustomCursor() {
         y: cursorYSpring,
         mixBlendMode: "difference",
       }}
+      aria-hidden="true"
     >
       <motion.div
-        className="rounded-full bg-white"
+        className="h-10 w-10 rounded-full bg-white will-change-transform"
         style={{
           translateX: "-50%",
           translateY: "-50%",
         }}
         animate={{
-          width: isHovering ? 40 : 12,
-          height: isHovering ? 40 : 12,
+          scale: isHovering ? 1 : 0.3,
           opacity: isVisible ? 1 : 0,
         }}
         transition={{
-          width: { type: "spring", damping: 20, stiffness: 300 },
-          height: { type: "spring", damping: 20, stiffness: 300 },
+          scale: { type: "spring", damping: 20, stiffness: 300 },
           opacity: { duration: 0.2 },
         }}
       />
