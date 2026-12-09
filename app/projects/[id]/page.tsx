@@ -8,6 +8,7 @@ import {
 import { projectExperiences } from "@/components/projects/experiences";
 import { JsonLd } from "@/components/json-ld";
 import {
+  baseOpenGraph,
   jsonLdGraph,
   personSchema,
   breadcrumbSchema,
@@ -34,6 +35,7 @@ export async function generateMetadata({
 
   const title = `${project.title} | Youssef Chouay`;
   const description = project.description[0] ?? project.category;
+  const isSquareIcon = /(?:^|\/)icon\.[^/]+$/i.test(project.image);
 
   return {
     title,
@@ -42,7 +44,10 @@ export async function generateMetadata({
     alternates: {
       canonical: `/projects/${project.id}`,
     },
+    // A parked project keeps its page for old links, but stays out of search results.
+    ...(project.parked ? { robots: { index: false, follow: true } } : {}),
     openGraph: {
+      ...baseOpenGraph,
       title,
       description,
       type: "article",
@@ -50,7 +55,7 @@ export async function generateMetadata({
       images: [{ url: project.image }],
     },
     twitter: {
-      card: "summary_large_image",
+      card: isSquareIcon ? "summary" : "summary_large_image",
       title,
       description,
       images: [project.image],

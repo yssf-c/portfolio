@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Navbar } from "@/components/navbar";
 import { Hero } from "@/components/hero";
 import { About } from "@/components/about";
@@ -14,6 +15,12 @@ import { Preloader } from "@/components/preloader";
 import { JsonLd } from "@/components/json-ld";
 import { jsonLdGraph, personSchema, websiteSchema, SITE_URL } from "@/lib/seo";
 import { getCitationSources } from "@/lib/site-knowledge";
+
+export const metadata: Metadata = {
+  alternates: {
+    canonical: "/",
+  },
+};
 
 export default async function Home() {
   // Read at build time; the chat links its answers to these.

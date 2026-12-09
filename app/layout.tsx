@@ -249,9 +249,6 @@ export const metadata: Metadata = {
   authors: [{ name: "Youssef Chouay" }],
   creator: "Youssef Chouay",
   publisher: "Youssef Chouay",
-  alternates: {
-    canonical: "/",
-  },
   robots: {
     index: true,
     follow: true,

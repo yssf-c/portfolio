@@ -27,6 +27,8 @@ import {
 import { getPostContent } from "@/lib/blog-content";
 import { JsonLd } from "@/components/json-ld";
 import {
+  baseOpenGraph,
+  DEFAULT_SHARE_IMAGE,
   jsonLdGraph,
   personSchema,
   breadcrumbSchema,
@@ -146,20 +148,22 @@ export async function generateMetadata({
       canonical: `/blog/${post.slug}`,
     },
     openGraph: {
+      ...baseOpenGraph,
       title,
       description,
       type: "article",
       url: `/blog/${post.slug}`,
       publishedTime: post.date,
+      ...(post.updated ? { modifiedTime: post.updated } : {}),
       authors: ["Youssef Chouay"],
       tags: post.tags,
-      images: post.coverImage ? [{ url: post.coverImage }] : undefined,
+      images: [post.coverImage ? { url: post.coverImage } : DEFAULT_SHARE_IMAGE],
     },
     twitter: {
       card: "summary_large_image",
       title,
       description,
-      images: post.coverImage ? [post.coverImage] : undefined,
+      images: [post.coverImage ? post.coverImage : DEFAULT_SHARE_IMAGE],
     },
   };
 }

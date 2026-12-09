@@ -7,6 +7,8 @@ import { Footer } from "@/components/footer";
 import { getAllPosts } from "@/lib/blog-data";
 import { JsonLd } from "@/components/json-ld";
 import {
+  baseOpenGraph,
+  DEFAULT_SHARE_IMAGE,
   jsonLdGraph,
   personSchema,
   breadcrumbSchema,
@@ -23,15 +25,18 @@ export const metadata: Metadata = {
     canonical: "/blog",
   },
   openGraph: {
+    ...baseOpenGraph,
     title: "Blog | Youssef Chouay",
     description: BLOG_DESCRIPTION,
     type: "website",
     url: "/blog",
+    images: [DEFAULT_SHARE_IMAGE],
   },
   twitter: {
     card: "summary_large_image",
     title: "Blog | Youssef Chouay",
     description: BLOG_DESCRIPTION,
+    images: [DEFAULT_SHARE_IMAGE],
   },
 };
 
