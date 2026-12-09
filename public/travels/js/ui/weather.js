@@ -18,6 +18,12 @@ export function weatherEmoji(code) {
 let cache = null;
 let inflight = null;
 
+/** Clear cached weather (for tests). */
+export function resetWeatherCache() {
+  cache = null;
+  inflight = null;
+}
+
 /** Resolves to { icon, temp, description, location } or null. Never throws. */
 export function fetchWeather() {
   if (cache) return Promise.resolve(cache);
@@ -31,7 +37,7 @@ export function fetchWeather() {
       if (!cur) return null;
       cache = {
         icon: weatherEmoji(cur.weatherCode),
-        temp: `${String(cur.temp_C ?? '--')}°C`,
+        temp: cur.temp_C != null ? `${String(cur.temp_C)}°C` : '',
         description: String(cur.weatherDesc?.[0]?.value ?? ''),
         location: [area?.areaName?.[0]?.value, area?.country?.[0]?.value].filter(Boolean).map(String).join(', ').toUpperCase(),
       };
@@ -44,7 +50,7 @@ export function fetchWeather() {
 
 /** Fill an element built by the Trainer Card (children with data-w="icon|temp|desc|loc"). */
 export function paintWeather(root, w) {
-  const set = (k, v) => { const n = root.querySelector(`[data-w="${k}"]`); if (n) n.textContent = v; };
+  const set = (k, v) => { const n = root.querySelector(`[data-w="${k}"]`); if (n && v) n.textContent = v; };
   set('icon', w.icon);
   set('temp', w.temp);
   set('desc', w.description);

@@ -6,7 +6,7 @@
 import { safeStorage } from '../game/state.js';
 
 const THEME_STORAGE_KEY = 'travel-journal-theme';
-const store = safeStorage(typeof localStorage !== 'undefined' ? (() => { try { return localStorage; } catch { return null; } })() : null);
+const store = safeStorage((() => { try { return typeof localStorage !== 'undefined' ? localStorage : null; } catch { return null; } })());
 const listeners = new Set();
 
 export function getTheme() {

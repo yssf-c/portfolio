@@ -180,9 +180,11 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
     const e = world.entityAt(tx, ty);
     const interactive = isInteractive(e);
     const solid = world.isSolid(tx, ty);
+    const startX = player.moving ? player.toX : player.x;
+    const startY = player.moving ? player.toY : player.y;
     let steps;
-    if (!solid) steps = findPath(world, player.x, player.y, tx, ty);
-    else steps = findPath(world, player.x, player.y, tx, ty, { adjacent: true });
+    if (!solid) steps = findPath(world, startX, startY, tx, ty);
+    else steps = findPath(world, startX, startY, tx, ty, { adjacent: true });
     marker = { x: tx, y: ty, age: 0, life: 1.2 };
     if (!steps) {
       emote = { kind: '?', until: time + 0.9 };
@@ -192,7 +194,7 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
     audio.play('cursor');
     path = steps;
     pathGoal = { x: tx, y: ty, interact: solid && !!interactive };
-    if (steps.length === 0) finishPath();
+    if (steps.length === 0 && !player.moving) finishPath();
     return true;
   }
 

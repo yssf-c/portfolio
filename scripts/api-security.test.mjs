@@ -16,7 +16,7 @@ const { getSiteKnowledge, pagesOrigin } = await import("../lib/site-knowledge.ts
 const { SITE_URL } = await import("../lib/seo.ts");
 const askRoute = await import("../app/api/ask/route.ts");
 const musicRoute = await import("../app/api/music/preview/route.ts");
-const { initLiveWeather } = await import("../public/travels/js/render/rightpanel.js");
+const { fetchWeather, paintWeather, resetWeatherCache } = await import("../public/travels/js/ui/weather.js");
 
 const ASK_URL = "https://youssefchouay.com/api/ask";
 const originalFetch = globalThis.fetch;
@@ -543,81 +543,68 @@ test("/api/music/preview serves only the site's track, with a timeout and a shor
   );
 });
 
-test("initLiveWeather writes wttr.in data as text, never HTML, and times out", async () => {
+test("travels weather writes wttr.in data as text, never HTML, and times out", async () => {
+  resetWeatherCache();
   const children = new Map();
   let innerHtmlAssigned = false;
-  for (const cls of ["weather-icon", "weather-temp", "weather-desc", "weather-location"]) {
-    children.set(`.${cls}`, { className: cls, textContent: "" });
+  for (const key of ["icon", "temp", "desc", "loc"]) {
+    children.set(`[data-w="${key}"]`, { textContent: "" });
   }
   const fakeWidget = {
     querySelector: (selector) => children.get(selector) ?? null,
-    appendChild: (node) => children.set(`.${node.className}`, node),
     set innerHTML(_v) {
       innerHtmlAssigned = true;
     },
   };
 
-  const prevDocument = globalThis.document;
-  globalThis.document = {
-    getElementById: (id) => (id === "weather-widget" ? fakeWidget : null),
-    createElement: () => ({ className: "", textContent: "" }),
-  };
-
   let receivedSignal = null;
-  try {
-    await withMockFetch(
-      async (_url, init) => {
-        receivedSignal = init?.signal;
-        return Response.json({
-          current_condition: [
-            {
-              weatherCode: "113",
-              temp_C: "<script>alert(1)</script>",
-              weatherDesc: [{ value: '<img src=x onerror="alert(1)">' }],
-            },
-          ],
-          nearest_area: [{ areaName: [{ value: "<b>Ottawa</b>" }], country: [{ value: "Canada" }] }],
-        });
-      },
-      () => initLiveWeather(),
-    );
-  } finally {
-    if (prevDocument === undefined) delete globalThis.document;
-    else globalThis.document = prevDocument;
-  }
+  const data = await withMockFetch(
+    async (_url, init) => {
+      receivedSignal = init?.signal;
+      return Response.json({
+        current_condition: [
+          {
+            weatherCode: "113",
+            temp_C: "<script>alert(1)</script>",
+            weatherDesc: [{ value: '<img src=x onerror="alert(1)">' }],
+          },
+        ],
+        nearest_area: [{ areaName: [{ value: "<b>Ottawa</b>" }], country: [{ value: "Canada" }] }],
+      });
+    },
+    () => fetchWeather(),
+  );
+  assert.ok(data);
+  paintWeather(fakeWidget, data);
 
   assert.equal(innerHtmlAssigned, false);
   assert.ok(receivedSignal instanceof AbortSignal);
-  assert.equal(children.get(".weather-icon").textContent, "☀️");
-  assert.equal(children.get(".weather-temp").textContent, "<script>alert(1)</script>°C");
-  assert.equal(children.get(".weather-desc").textContent, '<img src=x onerror="alert(1)">');
-  assert.equal(children.get(".weather-location").textContent, "<B>OTTAWA</B>, CANADA");
+  assert.equal(children.get('[data-w="icon"]').textContent, "☀️");
+  assert.equal(children.get('[data-w="temp"]').textContent, "<script>alert(1)</script>°C");
+  assert.equal(children.get('[data-w="desc"]').textContent, '<img src=x onerror="alert(1)">');
+  assert.equal(children.get('[data-w="loc"]').textContent, "<B>OTTAWA</B>, CANADA");
 });
 
-test("initLiveWeather keeps the fallback for fields wttr.in leaves out", async () => {
-  const children = new Map([[".weather-desc", { className: "weather-desc", textContent: "Fallback" }]]);
+test("travels weather keeps the fallback for fields wttr.in leaves out", async () => {
+  resetWeatherCache();
+  const children = new Map([
+    ['[data-w="desc"]', { textContent: "Fallback" }],
+    ['[data-w="temp"]', { textContent: "--°C" }],
+  ]);
   const widget = {
     querySelector: (selector) => children.get(selector) ?? null,
-    appendChild: (node) => children.set(`.${node.className}`, node),
   };
-  const prevDocument = globalThis.document;
-  globalThis.document = {
-    getElementById: () => widget,
-    createElement: () => ({ className: "", textContent: "" }),
-  };
-  try {
-    await withMockFetch(
-      async () =>
-        Response.json({
-          current_condition: [{ weatherCode: "113", temp_C: "4" }],
-          nearest_area: [{ areaName: [{ value: "Ottawa" }] }],
-        }),
-      () => initLiveWeather(),
-    );
-  } finally {
-    if (prevDocument === undefined) delete globalThis.document;
-    else globalThis.document = prevDocument;
-  }
-  assert.equal(children.get(".weather-desc").textContent, "Fallback");
-  assert.equal(children.get(".weather-temp").textContent, "4°C");
+  const data = await withMockFetch(
+    async () =>
+      Response.json({
+        current_condition: [{ weatherCode: "113", temp_C: "4" }],
+        nearest_area: [{ areaName: [{ value: "Ottawa" }] }],
+      }),
+    () => fetchWeather(),
+  );
+  assert.ok(data);
+  paintWeather(widget, data);
+
+  assert.equal(children.get('[data-w="desc"]').textContent, "Fallback");
+  assert.equal(children.get('[data-w="temp"]').textContent, "4°C");
 });
