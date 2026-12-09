@@ -53,24 +53,22 @@ export function initTabs() {
     btn.addEventListener('click', () => showToast('★', 'PROGRESS SAVED.'));
   });
 
-  // Bottom bar hotkey clicks
+  // Bottom bar hotkey clicks (the save hotkey is wired above via [data-action="save"])
   document.querySelectorAll('.hotkey[data-tab]').forEach(btn => {
     btn.addEventListener('click', () => switchTab(btn.dataset.tab));
   });
-  document.querySelectorAll('.hotkey[data-action="save"]').forEach(btn => {
-    btn.addEventListener('click', () => showToast('★', 'PROGRESS SAVED.'));
-  });
 
-  // Keyboard shortcuts
+  // Keyboard shortcuts. Leave modified combos (Cmd/Ctrl+C, Ctrl+A, ...) and
+  // typing in form fields to the browser.
   document.addEventListener('keydown', e => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const t = e.target;
+    if (t instanceof HTMLElement && (t.isContentEditable || t.matches('input, textarea, select'))) return;
     const key = e.key.toLowerCase();
     if (key === 'q') switchTab('quests');
     if (key === 'm') switchTab('map');
     if (key === 'a') switchTab('achievements');
     if (key === 'c') switchTab('magnets');
-    if (e.key === 'F5') {
-      e.preventDefault();
-      showToast('★', 'PROGRESS SAVED.');
-    }
+    if (key === 's') showToast('★', 'PROGRESS SAVED.');
   });
 }

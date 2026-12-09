@@ -1,17 +1,18 @@
 import {
   CAMERA_Z,
   LENS,
-  prism_center,
   Params,
   PathSample,
+  PrismBasis,
   SPECTRUM_SAMPLES,
   WALL_Z,
-  beam_direction,
-  beam_origin,
-  to_local_dir,
-  to_local_point,
-  to_world_dir,
-  to_world_point,
+  basis_to_local_dir,
+  basis_to_local_point,
+  basis_to_world_dir,
+  basis_to_world_point,
+  beam_direction_with_basis,
+  beam_origin_with_basis,
+  prism_basis,
 } from "./prism-params.wgsl";
 import {
   APOTHEM,
@@ -36,22 +37,6 @@ import {
 // Spectral bands used for transmission through the body of the glass. The beam
 // itself is resolved far more finely, in the compute pass.
 const BANDS: i32 = 6;
-
-fn local_point(p: vec3f) -> vec3f {
-  return to_local_point(params, p);
-}
-
-fn local_dir(v: vec3f) -> vec3f {
-  return to_local_dir(params, v);
-}
-
-fn world_dir(v: vec3f) -> vec3f {
-  return to_world_dir(params, v);
-}
-
-fn world_point(p: vec3f) -> vec3f {
-  return to_world_point(params, p);
-}
 
 fn hash21(p: vec2f) -> f32 {
   return fract(sin(dot(p, vec2f(127.1, 311.7))) * 43758.5453123);
@@ -116,7 +101,7 @@ fn softbox(rd: vec3f) -> vec3f {
 // Motes of dust hanging in front of the backdrop, picked out by the beam. They
 // fade off well inside the panel so the canvas never reads as a lit rectangle
 // sitting on the page.
-fn dust(wall_point: vec3f) -> f32 {
+fn dust(wall_point: vec3f, center_xy: vec2f) -> f32 {
   let scaled = wall_point.xy * 24.0;
   let cell = floor(scaled);
   let seed = hash21(cell);
@@ -126,7 +111,7 @@ fn dust(wall_point: vec3f) -> f32 {
   let jitter = vec2f(hash21(cell + vec2f(11.3, 4.7)), hash21(cell + vec2f(27.7, 19.1)));
   let offset = fract(scaled) - jitter;
   let mote = exp(-dot(offset, offset) * 240.0);
-  let toward_prism = wall_point.xy - prism_center(params).xy;
+  let toward_prism = wall_point.xy - center_xy;
   let reach = exp(-dot(toward_prism, toward_prism) * 0.20);
   return mote * reach * (0.35 + hash21(cell + vec2f(5.1, 2.3)) * 0.9);
 }
@@ -134,8 +119,8 @@ fn dust(wall_point: vec3f) -> f32 {
 // What the panel shows where nothing is in the way: the page, and nothing else.
 // Anything painted here would have to fade out before the canvas border or the
 // panel would announce itself as a rectangle on the page.
-fn backdrop(wall_point: vec3f) -> vec3f {
-  return params.background.rgb + vec3f(dust(wall_point) * params.theme * 0.85);
+fn backdrop(wall_point: vec3f, center_xy: vec2f) -> vec3f {
+  return params.background.rgb + vec3f(dust(wall_point, center_xy) * params.theme * 0.85);
 }
 
 // What the glass sees of that same backdrop. Looking through a slab of glass at
@@ -197,9 +182,9 @@ struct March {
 // Sphere tracing on an exact distance field means steps are full length, and
 // the running cone ratio yields a sub-pixel coverage estimate for free, which
 // is what antialiases the silhouette.
-fn march(ro: vec3f, rd: vec3f) -> March {
-  let local_ro = local_point(ro);
-  let local_rd = local_dir(rd);
+fn march(basis: PrismBasis, ro: vec3f, rd: vec3f) -> March {
+  let local_ro = basis_to_local_point(basis, ro);
+  let local_rd = basis_to_local_dir(basis, rd);
   let hull = intersect_prism(local_ro, local_rd);
   if (hull.hit < 0.5 || hull.far < 0.0) {
     return March(0.0, 0.0, 0.0);
@@ -260,20 +245,26 @@ fn polish_normal(local_p: vec3f, local_n: vec3f, footprint: f32) -> vec3f {
 // the entry face with its own index, carried through the solid by
 // transport_inside (which handles total internal reflection), attenuated by
 // Beer-Lambert, and finally resolved against the room.
-fn shade_glass(world_p: vec3f, rd: vec3f, normal: vec3f, footprint: f32) -> vec3f {
+fn shade_glass(
+  basis: PrismBasis,
+  world_p: vec3f,
+  local_p: vec3f,
+  rd: vec3f,
+  normal: vec3f,
+  local_n: vec3f,
+  footprint: f32,
+) -> vec3f {
   let cos_i = clamp(dot(-rd, normal), 0.0, 1.0);
   let reference_ior = glass_ior(550.0);
   let reflectance = fresnel(cos_i, reference_ior);
   let material_reflectance = mix(min(0.34, reflectance * 2.35 + 0.012), reflectance, params.theme);
 
-  let local_p = local_point(world_p);
-  let local_d = local_dir(rd);
-  let local_n = local_dir(normal);
+  let local_d = basis_to_local_dir(basis, rd);
 
   // The body stays optically smooth; the micro-normal only perturbs what the
   // surface reflects, never what it transmits, because polish scatters a
   // mirror image far more visibly than it does an image seen through the slab.
-  let micro_normal = world_dir(polish_normal(local_p, local_n, footprint));
+  let micro_normal = basis_to_world_dir(basis, polish_normal(local_p, local_n, footprint));
   let frame_axis = select(vec3f(0.0, 1.0, 0.0), vec3f(1.0, 0.0, 0.0), abs(normal.y) > 0.82);
   let tangent = normalize(cross(frame_axis, normal));
   let bitangent = normalize(cross(normal, tangent));
@@ -308,7 +299,10 @@ fn shade_glass(world_p: vec3f, rd: vec3f, normal: vec3f, footprint: f32) -> vec3
       midpoint.xy * 2.4 + vec2f(midpoint.z * 1.9, -midpoint.z * 2.6)
     ) - 0.5) * 0.55;
     let absorption = exp(-path.path_length * glass_extinction() * striae);
-    let radiance = environment(world_point(path.position), world_dir(path.direction));
+    let radiance = environment(
+      basis_to_world_point(basis, path.position),
+      basis_to_world_dir(basis, path.direction),
+    );
     transmitted += band * radiance * absorption * entry_transmittance * path.throughput;
   }
   transmitted /= max(band_total, vec3f(1.0e-4));
@@ -359,19 +353,19 @@ fn segment_line(ro: vec3f, rd: vec3f, a: vec3f, b: vec3f, width: f32) -> f32 {
 // The rear face and the three depth rails are visible through the front pane.
 // Perspective makes the rear triangle project smaller, producing the
 // inward-looking side planes in the reference sketch without faking a hole.
-fn prism_structure(ro: vec3f, rd: vec3f) -> StructureLines {
+fn prism_structure(basis: PrismBasis, ro: vec3f, rd: vec3f) -> StructureLines {
   let half_side = APOTHEM * 1.7320508075688772 * 0.94;
   let floor_y = -APOTHEM * 0.94;
   let apex_y = APOTHEM * 1.88;
   let front_z = HALF_DEPTH - 0.018;
   let rear_z = -HALF_DEPTH + 0.028;
 
-  let f0 = world_point(vec3f(-half_side, floor_y, front_z));
-  let f1 = world_point(vec3f(half_side, floor_y, front_z));
-  let f2 = world_point(vec3f(0.0, apex_y, front_z));
-  let r0 = world_point(vec3f(-half_side, floor_y, rear_z));
-  let r1 = world_point(vec3f(half_side, floor_y, rear_z));
-  let r2 = world_point(vec3f(0.0, apex_y, rear_z));
+  let f0 = basis_to_world_point(basis, vec3f(-half_side, floor_y, front_z));
+  let f1 = basis_to_world_point(basis, vec3f(half_side, floor_y, front_z));
+  let f2 = basis_to_world_point(basis, vec3f(0.0, apex_y, front_z));
+  let r0 = basis_to_world_point(basis, vec3f(-half_side, floor_y, rear_z));
+  let r1 = basis_to_world_point(basis, vec3f(half_side, floor_y, rear_z));
+  let r2 = basis_to_world_point(basis, vec3f(0.0, apex_y, rear_z));
 
   let rear =
     segment_line(ro, rd, r0, r1, 0.0085) +
@@ -428,9 +422,9 @@ fn beam_glow_spread(
 // Every wavelength the compute pass resolved, drawn as the polyline it actually
 // travelled: white into the glass, split inside it, fanned out on the way to
 // the backdrop, and pooling where it lands.
-fn spectral_light(ro: vec3f, rd: vec3f, wall_point: vec3f) -> vec3f {
+fn spectral_light(basis: PrismBasis, ro: vec3f, rd: vec3f, wall_point: vec3f) -> vec3f {
   var light = vec3f(0.0);
-  let source = beam_origin(params);
+  let source = beam_origin_with_basis(params, basis);
   let centre = paths[SPECTRUM_SAMPLES / 2u];
   let white = vec3f(1.0);
   let incoming_strength = mix(0.70, 0.92, params.theme);
@@ -450,7 +444,7 @@ fn spectral_light(ro: vec3f, rd: vec3f, wall_point: vec3f) -> vec3f {
       incoming_strength * turned_away.w;
   } else {
     // Nothing to disperse: the beam simply crosses the frame.
-    light += white * beam_glow(ro, rd, source, source + beam_direction(params) * 12.0, 0.0125) * incoming_strength;
+    light += white * beam_glow(ro, rd, source, source + beam_direction_with_basis(params, basis) * 12.0, 0.0125) * incoming_strength;
     return light;
   }
 
@@ -497,46 +491,52 @@ fn fs_main(@location(0) uv: vec2f) -> @location(0) vec4f {
   screen.y = -screen.y;
   screen.x *= params.resolution.x / max(params.resolution.y, 1.0);
 
+  let basis = prism_basis(params);
   let ro = vec3f(0.0, 0.0, CAMERA_Z);
   let rd = normalize(vec3f(screen * LENS, -1.0));
 
   // The backdrop is the base layer: the prism's shadow and the light pool are
   // part of the room, not decoration painted around the object.
   let wall_travel = (WALL_Z - ro.z) / rd.z;
-  var color = backdrop(ro + rd * wall_travel);
-
   let wall_point = ro + rd * wall_travel;
-  let hit = march(ro, rd);
+  var color = backdrop(wall_point, basis.center.xy);
+
+  let hit = march(basis, ro, rd);
   let coverage = select(hit.coverage, 1.0, hit.hit > 0.5);
   if (coverage > 0.001) {
     let p = ro + rd * hit.distance;
-    let normal = world_dir(prism_normal(local_point(p)));
+    let local_p = basis_to_local_point(basis, p);
+    let local_n = prism_normal(local_p);
+    let normal = basis_to_world_dir(basis, local_n);
     // World-space width of one pixel at the surface, used to fade surface
     // detail out before it can alias.
     let footprint = hit.distance * LENS * 2.0 / max(params.resolution.y, 1.0);
-    color = mix(color, shade_glass(p, rd, normal, footprint), coverage);
-  }
+    color = mix(color, shade_glass(basis, p, local_p, rd, normal, local_n, footprint), coverage);
 
-  let structure = prism_structure(ro, rd);
-  let light_structure = structure.rear * 0.42 + structure.rails * 0.24;
-  let dark_structure = structure.rear * 0.18 + structure.rails * 0.11;
-  let structure_coverage = clamp(
-    mix(light_structure, dark_structure, params.theme),
-    0.0,
-    0.52,
-  );
-  let structure_color = mix(
-    params.background.rgb * 0.48,
-    vec3f(0.52, 0.62, 0.82),
-    params.theme,
-  );
-  color = mix(color, structure_color, structure_coverage * coverage);
+    let structure = prism_structure(basis, ro, rd);
+    let light_structure = structure.rear * 0.42 + structure.rails * 0.24;
+    let dark_structure = structure.rear * 0.18 + structure.rails * 0.11;
+    let structure_coverage = clamp(
+      mix(light_structure, dark_structure, params.theme),
+      0.0,
+      0.52,
+    );
+    let structure_color = mix(
+      params.background.rgb * 0.48,
+      vec3f(0.52, 0.62, 0.82),
+      params.theme,
+    );
+    color = mix(color, structure_color, structure_coverage * coverage);
+  }
 
   // On a nearly-white surface, a purely additive spectrum converges back to
   // white. The spectrum is intentionally left additive now: retaining the CIE
   // weighting and using a broader fan creates realistic pastel separation.
-  let spectral = spectral_light(ro, rd, wall_point) * params.energy * edge_fade(uv);
-  color += spectral * mix(1.10, 1.0, params.theme);
+  let fade = edge_fade(uv);
+  if (fade > 0.0) {
+    let spectral = spectral_light(basis, ro, rd, wall_point) * params.energy * fade;
+    color += spectral * mix(1.10, 1.0, params.theme);
+  }
 
   // reveal fades the whole panel back to the flat page colour, so the canvas is
   // invisible until the scene has faded in.

@@ -1,13 +1,10 @@
-"use client";
-
 import Image from "next/image";
 import { ArrowUpRight } from "lucide-react";
-import { MotionConfig } from "framer-motion";
 import type { SerializableProject } from "@/components/project-detail";
-import { AtlasWorkflow } from "@/components/projects/atlasllm-workflow";
+import { AtlasWorkflow } from "@/components/projects/lazy-client";
 import { MacBook, IPad, IPhone } from "@/components/projects/device-frames";
 import { PROVIDERS } from "@/components/projects/provider-icons";
-import { Facts, Hero, ProjectPage, Section } from "@/components/projects/case-study-chrome";
+import { Facts, Hero, ProjectPage, ReducedMotion, Section } from "@/components/projects/case-study-chrome";
 
 const REPO_URL = "https://github.com/yssf-c/llmchat";
 
@@ -25,7 +22,7 @@ function RamelliLogo() {
 }
 
 export function RamelliExperience({ project }: { project: SerializableProject }) {
-  return <MotionConfig reducedMotion="user"><ProjectPage id="ramelli" theme="atlas-theme">
+  return <ReducedMotion><ProjectPage id="ramelli" theme="atlas-theme">
     <Hero
       layout="stacked"
       mark={<RamelliLogo />}
@@ -76,5 +73,5 @@ export function RamelliExperience({ project }: { project: SerializableProject })
     }>
       <p>Nine providers, reached through one API.</p>
     </Section>
-  </ProjectPage></MotionConfig>;
+  </ProjectPage></ReducedMotion>;
 }

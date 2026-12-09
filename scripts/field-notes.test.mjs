@@ -136,10 +136,18 @@ test("board helper applies castling, en passant and promotion", async () => {
   assert.equal(at(applyUci(promoted, "h2h1q"), "h1"), "q");
 });
 
+/** Each cohort is exported as a summary file plus a `-games` file; read both. */
+const readRun = (cohort) => {
+  const data = JSON.parse(readFileSync(`public/blog/data/chessllm-${cohort}.json`, "utf8"));
+  const { games } = JSON.parse(readFileSync(`public/blog/data/chessllm-${cohort}-games.json`, "utf8"));
+  return { ...data, games };
+};
+
 test("exported chess runs are internally consistent", () => {
   for (const cohort of ["v2", "v3"]) {
-    const data = JSON.parse(readFileSync(`public/blog/data/chessllm-${cohort}.json`, "utf8"));
+    const data = readRun(cohort);
     assert.equal(data.cohort, cohort);
+    assert.ok(Array.isArray(data.games) && data.games.length > 0, "games file is empty");
     for (const f of data.forfeits) {
       assert.ok(!f.legalMoves.includes(f.response.trim().toLowerCase()), "forfeit reply was a bare legal move");
       const game = data.games.find((g) => g.bot === f.bot && g.id === String(f.game));
@@ -160,7 +168,7 @@ test("exported chess runs are internally consistent", () => {
 
 test("v3 recovers every v2 forfeit with the move its author intended", async () => {
   const { resolveMove } = await import("../lib/move-resolver.ts");
-  const v2 = JSON.parse(readFileSync("public/blog/data/chessllm-v2.json", "utf8"));
+  const v2 = readRun("v2");
   assert.ok(v2.forfeits.length > 0);
   for (const f of v2.forfeits) assert.equal(resolveMove(f.response, f.legalMoves).move, f.lastToken);
 });

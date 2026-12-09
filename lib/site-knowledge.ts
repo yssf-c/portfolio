@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { getAllPosts } from "./blog-data";
 import { getPostContent } from "./blog-content";
 import { noteIdentity, parseFieldNote } from "./field-notes";
@@ -13,7 +14,9 @@ import { SITE_URL } from "./seo";
  * rendered About section and project case studies.
  */
 
-const PAGE_TIMEOUT_MS = 15_000;
+// Short: the first question after a cold start waits for these pages. Longer
+// in development, where each page compiles on its first request.
+const PAGE_TIMEOUT_MS = process.env.NODE_ENV === "development" ? 20_000 : 8_000;
 // A page that couldn't be read is retried this much later, not on every question.
 const RETRY_MS = 60_000;
 
@@ -36,12 +39,20 @@ function loadNotes() {
 }
 
 /**
- * Where to read the rendered pages: a local server reads itself; anywhere
- * else reads the public site, so a forged Host header can't choose the source.
+ * Where to read the rendered pages: in local development a local server reads
+ * itself; everywhere else (including production) always reads the public site,
+ * so a forged Host header can't trigger loopback SSRF or choose the source.
  */
 export function pagesOrigin(requestUrl: string) {
-  const { hostname, origin } = new URL(requestUrl);
-  return hostname === "localhost" || hostname === "127.0.0.1" ? origin : SITE_URL;
+  if (process.env.NODE_ENV !== "development") {
+    return SITE_URL;
+  }
+  try {
+    const { hostname, origin } = new URL(requestUrl);
+    return hostname === "localhost" || hostname === "127.0.0.1" ? origin : SITE_URL;
+  } catch {
+    return SITE_URL;
+  }
 }
 
 async function readPages(origin: string) {
@@ -66,25 +77,72 @@ async function readPages(origin: string) {
   return { pages, missing };
 }
 
-let loaded: { origin: string; at: number; result: Promise<{ knowledge: SiteKnowledge; missing: string[] }> } | undefined;
+interface LoadedKnowledge {
+  origin: string;
+  at: number;
+  knowledge: SiteKnowledge;
+  missing: string[];
+}
 
+let loaded: LoadedKnowledge | undefined;
+let inflight: { origin: string; promise: Promise<LoadedKnowledge> } | undefined;
+
+function load(origin: string) {
+  if (inflight?.origin === origin) return inflight.promise;
+  const current: NonNullable<typeof inflight> = {
+    origin,
+    promise: Promise.all([loadNotes(), readPages(origin)])
+      .then(([loadedNotes, { pages, missing }]) => {
+        const entry = {
+          origin,
+          at: Date.now(),
+          knowledge: buildKnowledge({ roles, degrees, projects, notes: loadedNotes, pages }),
+          missing,
+        };
+        // A retry that still misses pages only replaces what we had if it
+        // isn't worse; either way the next retry waits another RETRY_MS.
+        if (!loaded || loaded.origin !== origin || entry.missing.length <= loaded.missing.length) {
+          loaded = entry;
+        } else {
+          loaded = { ...loaded, at: entry.at };
+        }
+        return loaded;
+      })
+      .catch((error) => {
+        if (loaded?.origin === origin) loaded = { ...loaded, at: Date.now() };
+        throw error;
+      })
+      .finally(() => {
+        if (inflight === current) inflight = undefined;
+      }),
+  };
+  inflight = current;
+  return current.promise;
+}
+
+/**
+ * Concurrent first questions share one load. Once loaded, answers never wait
+ * on the network again: pages that couldn't be read are retried in the
+ * background at most every RETRY_MS while the partial knowledge is served.
+ */
 export async function getSiteKnowledge(origin: string) {
-  if (!loaded || loaded.origin !== origin) {
-    const result = Promise.all([loadNotes(), readPages(origin)]).then(([notes, { pages, missing }]) => ({
-      knowledge: buildKnowledge({ roles, degrees, projects, notes, pages }),
-      missing,
-    }));
-    loaded = { origin, at: Date.now(), result };
+  if (loaded?.origin === origin) {
+    if (loaded.missing.length > 0 && Date.now() - loaded.at > RETRY_MS) {
+      // Several questions may schedule this; only the first still needs it.
+      const reload = async () => {
+        if (loaded?.origin === origin && (loaded.missing.length === 0 || Date.now() - loaded.at <= RETRY_MS)) return;
+        await load(origin).catch((error) => console.error("Site guide: reload failed", error));
+      };
+      try {
+        // Keeps a serverless instance alive until the retry finishes.
+        after(reload);
+      } catch {
+        void reload(); // outside a request (tests)
+      }
+    }
+    return loaded.knowledge;
   }
-  const current = loaded;
-  try {
-    const { knowledge, missing } = await current.result;
-    if (missing.length > 0 && loaded === current && Date.now() - current.at > RETRY_MS) loaded = undefined;
-    return knowledge;
-  } catch (error) {
-    if (loaded === current) loaded = undefined;
-    throw error;
-  }
+  return (await load(origin)).knowledge;
 }
 
 /** The client's citation manifest. Built from data alone, so it's ready at build time. */

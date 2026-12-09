@@ -2,18 +2,30 @@
 
 import type React from "react";
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import dynamic from "next/dynamic";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { X, Send, Trash2 } from "lucide-react";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
-import { AssistantMessage } from "@/components/assistant-message";
 import { followCitation } from "@/components/citation-focus";
 import type { CitationSource } from "@/lib/citations";
+
+// The answer renderer (react-markdown and the thinking orb) stays out of the
+// home page bundle until someone reaches for the chat.
+const loadAssistantMessage = () =>
+  import("@/components/assistant-message").then((mod) => mod.AssistantMessage);
+const AssistantMessage = dynamic(loadAssistantMessage, { ssr: false });
+const preloadAssistantMessage = () => {
+  void loadAssistantMessage();
+};
 
 // Utility function for combining class names
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
+
+// Matches MAX_MESSAGE_LENGTH in app/api/ask/route.ts.
+const MAX_QUESTION_LENGTH = 2000;
 
 // --- Message Type Definition ---
 interface Message {
@@ -22,32 +34,34 @@ interface Message {
   type: "question" | "answer";
 }
 
+function isValidMessage(value: unknown): value is Message {
+  if (typeof value !== "object" || value === null) return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    typeof candidate.id === "number" &&
+    Number.isFinite(candidate.id) &&
+    typeof candidate.text === "string" &&
+    (candidate.type === "question" || candidate.type === "answer")
+  );
+}
+
 // --- API History Item Type Definition ---
 interface ApiHistoryItem {
   role: "user" | "assistant";
   content: string;
 }
 
-// Pixel sampled from the input text rendered to canvas
-interface PixelSample {
-  x: number;
-  y: number;
-  originX: number;
-  originY: number;
-  color: number[];
-}
-
 // Animated particle in the vanish effect
 interface Particle {
   x: number;
   y: number;
-  originX: number;
-  originY: number;
   r: number;
   vx: number;
   vy: number;
   opacity: number;
-  color: string;
+  red: number;
+  green: number;
+  blue: number;
 }
 
 // --- Main AskInput Component ---
@@ -64,6 +78,7 @@ export function AskInput({ sources }: { sources: CitationSource[] }) {
   const [nextId, setNextId] = useState(0);
   const [isExpanded, setIsExpanded] = useState(false);
   const [isTyping, setIsTyping] = useState(false);
+  const [isStreaming, setIsStreaming] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
   const [animating, setAnimating] = useState(false);
 
@@ -75,58 +90,119 @@ export function AskInput({ sources }: { sources: CitationSource[] }) {
   const chatContainerRef = useRef<HTMLDivElement>(null);
   const submitButtonRef = useRef<HTMLButtonElement>(null);
   const isStreamingRef = useRef(false);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const tokenFlushFrameRef = useRef<number | null>(null);
+  const focusScrollTimerRef = useRef<number | null>(null);
+  const hasHydratedRef = useRef(false);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const newDataRef = useRef<Particle[]>([]);
   const animationFrameRef = useRef<number | null>(null);
 
   // --- Load/Save Messages & Visibility Checks ---
   useEffect(() => {
-    const savedMessages = localStorage.getItem("chatMessages");
-    const savedNextId = localStorage.getItem("chatNextId");
-    if (savedMessages) {
-      try {
-        setMessages(JSON.parse(savedMessages));
-        setIsTyping(false);
-      } catch (e) {
-        console.error("Failed to parse saved messages", e);
-        localStorage.removeItem("chatMessages");
+    try {
+      const savedMessages = localStorage.getItem("chatMessages");
+      const savedNextId = localStorage.getItem("chatNextId");
+      let loadedMessages: Message[] = [];
+
+      if (savedMessages) {
+        try {
+          const parsed: unknown = JSON.parse(savedMessages);
+          if (Array.isArray(parsed) && parsed.every(isValidMessage)) {
+            loadedMessages = parsed;
+            if (parsed.length > 0) preloadAssistantMessage();
+            setMessages(parsed);
+            setIsTyping(false);
+          } else {
+            localStorage.removeItem("chatMessages");
+          }
+        } catch (e) {
+          console.error("Failed to parse saved messages", e);
+          try {
+            localStorage.removeItem("chatMessages");
+          } catch {
+            // Ignore storage errors (private mode / quota)
+          }
+        }
       }
-    }
-    if (savedNextId) {
-      try {
-        setNextId(JSON.parse(savedNextId));
-      } catch (e) {
-        console.error("Failed to parse saved nextId", e);
-        localStorage.removeItem("chatNextId");
+
+      if (savedNextId) {
+        try {
+          const parsed: unknown = JSON.parse(savedNextId);
+          if (typeof parsed === "number" && Number.isInteger(parsed) && parsed >= 0) {
+            setNextId(parsed);
+          } else {
+            const fallbackId = loadedMessages.reduce((max, m) => Math.max(max, m.id + 1), 0);
+            setNextId(fallbackId);
+            localStorage.removeItem("chatNextId");
+          }
+        } catch (e) {
+          console.error("Failed to parse saved nextId", e);
+          setNextId(loadedMessages.reduce((max, m) => Math.max(max, m.id + 1), 0));
+          try {
+            localStorage.removeItem("chatNextId");
+          } catch {
+            // Ignore storage errors
+          }
+        }
+      } else if (loadedMessages.length > 0) {
+        setNextId(loadedMessages.reduce((max, m) => Math.max(max, m.id + 1), 0));
       }
+    } catch {
+      // Ignore storage access errors (e.g. disabled storage / restricted iframe)
     }
+
+    return () => {
+      hasHydratedRef.current = false;
+    };
   }, []);
 
   useEffect(() => {
-    const messagesToSave = messages.filter(
-      (msg) => msg.text || msg.type === "question",
-    );
-    if (messagesToSave.length > 0)
-      localStorage.setItem("chatMessages", JSON.stringify(messagesToSave));
-    else localStorage.removeItem("chatMessages");
-    localStorage.setItem("chatNextId", JSON.stringify(nextId));
+    if (!hasHydratedRef.current) {
+      hasHydratedRef.current = true;
+      return;
+    }
+    try {
+      const messagesToSave = messages.filter(
+        (msg) => msg.text || msg.type === "question",
+      );
+      if (messagesToSave.length > 0) {
+        localStorage.setItem("chatMessages", JSON.stringify(messagesToSave));
+      } else {
+        localStorage.removeItem("chatMessages");
+      }
+      localStorage.setItem("chatNextId", JSON.stringify(nextId));
+    } catch {
+      // Ignore storage errors (private mode / quota exceeded)
+    }
   }, [messages, nextId]);
 
   useEffect(() => {
-    const checkFooterVisibility = () => {
-      const footer = document.querySelector("footer");
-      if (footer) {
-        const footerRect = footer.getBoundingClientRect();
-        const mobileOffset = window.innerWidth < 640 ? 150 : 100;
-        setIsVisible(!(footerRect.top < window.innerHeight + mobileOffset));
-      }
+    // The site footer specifically: the diplomas above it have <footer>s too.
+    const footer = document.querySelector("footer.site-footer");
+    if (!footer) return;
+
+    const media = window.matchMedia("(max-width: 639px)");
+    let observer: IntersectionObserver | undefined;
+
+    const observe = () => {
+      observer?.disconnect();
+      const offset = media.matches ? 150 : 100;
+      observer = new IntersectionObserver(
+        ([entry]) => {
+          if (!entry) return;
+          setIsVisible(!entry.isIntersecting);
+        },
+        { rootMargin: `0px 0px ${offset}px 0px`, threshold: 0 },
+      );
+      observer.observe(footer);
     };
-    window.addEventListener("scroll", checkFooterVisibility);
-    window.addEventListener("resize", checkFooterVisibility);
-    checkFooterVisibility();
+
+    observe();
+    media.addEventListener("change", observe);
     return () => {
-      window.removeEventListener("scroll", checkFooterVisibility);
-      window.removeEventListener("resize", checkFooterVisibility);
+      media.removeEventListener("change", observe);
+      observer?.disconnect();
     };
   }, []);
 
@@ -147,31 +223,11 @@ export function AskInput({ sources }: { sources: CitationSource[] }) {
     return () => observer.disconnect();
   }, [isExpanded]);
 
-  // Clean implementation to prevent scroll-to-top on mobile input focus
   useEffect(() => {
-    const preventScrollOnFocus = () => {
-      const scrollPosition = window.pageYOffset;
-      setTimeout(() => {
-        window.scrollTo(0, scrollPosition);
-      }, 0);
-    };
-
-    if (inputRef.current) {
-      inputRef.current.addEventListener("focus", preventScrollOnFocus);
-    }
-
-    return () => {
-      if (inputRef.current) {
-        inputRef.current.removeEventListener("focus", preventScrollOnFocus);
-      }
-    };
-  }, []);
-
-  useEffect(() => {
+    if (!isExpanded) return;
     const handleClickOutside = (event: MouseEvent) => {
       const target = event.target as Node;
       if (
-        isExpanded &&
         chatContainerRef.current &&
         !chatContainerRef.current.contains(target) &&
         inputRef.current &&
@@ -184,29 +240,45 @@ export function AskInput({ sources }: { sources: CitationSource[] }) {
     };
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, [isExpanded, inputRef, submitButtonRef, chatContainerRef]);
+  }, [isExpanded]);
 
-  // Cleanup intervals and animation frame on unmount
+  // Cleanup active streams, timers, and animation frames on unmount
   useEffect(() => {
     return () => {
-      if (animationFrameRef.current)
+      abortControllerRef.current?.abort();
+      abortControllerRef.current = null;
+      if (animationFrameRef.current !== null) {
         cancelAnimationFrame(animationFrameRef.current);
+      }
+      if (tokenFlushFrameRef.current !== null) {
+        cancelAnimationFrame(tokenFlushFrameRef.current);
+      }
+      if (focusScrollTimerRef.current !== null) {
+        window.clearTimeout(focusScrollTimerRef.current);
+      }
     };
   }, []);
 
   // --- Vanishing Animation Functions ---
 
-  const draw = useCallback(() => {
-    if (!inputRef.current) return;
+  const draw = useCallback((text: string): number => {
+    if (!inputRef.current) return 0;
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!canvas) return 0;
     const ctx = canvas.getContext("2d");
-    if (!ctx) return;
+    if (!ctx) return 0;
 
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const rect = inputRef.current.getBoundingClientRect();
-    canvas.width = rect.width * dpr;
-    canvas.height = rect.height * dpr;
+    const pixelWidth = Math.floor(rect.width * dpr);
+    const pixelHeight = Math.floor(rect.height * dpr);
+    if (pixelWidth <= 0 || pixelHeight <= 0) {
+      newDataRef.current = [];
+      return 0;
+    }
+
+    canvas.width = pixelWidth;
+    canvas.height = pixelHeight;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, rect.width, rect.height);
     const computedStyles = getComputedStyle(inputRef.current);
@@ -218,101 +290,96 @@ export function AskInput({ sources }: { sources: CitationSource[] }) {
 
     ctx.font = `${fontSize}px ${fontFamily}`;
     ctx.fillStyle = color;
-    ctx.fillText(inputValue, paddingLeft, paddingTop + fontSize * 0.75);
+    ctx.fillText(text, paddingLeft, paddingTop + fontSize * 0.75);
 
-    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const imageData = ctx.getImageData(0, 0, pixelWidth, pixelHeight);
     const pixelData = imageData.data;
-    const newData: PixelSample[] = [];
+    const particles: Particle[] = [];
 
-    for (let y = 0; y < canvas.height; y += 2) {
-      for (let x = 0; x < canvas.width; x += 2) {
-        const index = (y * canvas.width + x) * 4;
+    for (let y = 0; y < pixelHeight; y += 2) {
+      for (let x = 0; x < pixelWidth; x += 2) {
+        const index = (y * pixelWidth + x) * 4;
         if (pixelData[index + 3]! > 128) {
-          newData.push({
+          particles.push({
             x: x / dpr,
             y: y / dpr,
-            originX: x / dpr,
-            originY: y / dpr,
-            color: [
-              pixelData[index],
-              pixelData[index + 1],
-              pixelData[index + 2],
-              pixelData[index + 3],
-            ],
+            r: Math.random() * 1.5 + 0.5,
+            vx: Math.random() * 2 - 1,
+            vy: Math.random() * 2 - 1,
+            opacity: 1,
+            red: pixelData[index]!,
+            green: pixelData[index + 1]!,
+            blue: pixelData[index + 2]!,
           });
         }
       }
     }
 
-    newDataRef.current = newData.map(({ x, y, color, originX, originY }) => ({
-      x,
-      y,
-      originX,
-      originY,
-      r: Math.random() * 1.5 + 0.5,
-      vx: Math.random() * 2 - 1,
-      vy: Math.random() * 2 - 1,
-      opacity: 1,
-      color: `rgba(${color[0]}, ${color[1]}, ${color[2]}, ${color[3] / 255})`,
-    }));
-  }, [inputValue]);
+    newDataRef.current = particles;
+    return particles.length;
+  }, []);
 
-  const animate = () => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
+  const startParticleAnimation = useCallback(() => {
+    const tick = () => {
+      const canvas = canvasRef.current;
+      if (!canvas) {
+        animationFrameRef.current = null;
+        setAnimating(false);
+        return;
+      }
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        animationFrameRef.current = null;
+        setAnimating(false);
+        return;
+      }
 
-    const dpr = window.devicePixelRatio || 1;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
 
-    let particlesRemaining = false;
-    for (let i = newDataRef.current.length - 1; i >= 0; i--) {
-      const p = newDataRef.current[i];
-      if (!p || p.opacity <= 0) continue;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-      particlesRemaining = true;
-      p.x += p.vx;
-      p.y += p.vy;
-      p.opacity -= 0.008;
-      p.r = Math.max(0, p.r - 0.01);
-      p.vx *= 0.99;
-      p.vy *= 0.99;
+      let particlesRemaining = false;
+      const particles = newDataRef.current;
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        if (!p || p.opacity <= 0) continue;
 
-      const rgb = p.color.match(/(\d+),\s*(\d+),\s*(\d+)/);
-      if (rgb) {
-        ctx.fillStyle = `rgba(${rgb[1]}, ${rgb[2]}, ${rgb[3]}, ${Math.max(0, p.opacity)})`;
+        particlesRemaining = true;
+        p.x += p.vx;
+        p.y += p.vy;
+        p.opacity -= 0.008;
+        p.r = Math.max(0, p.r - 0.01);
+        p.vx *= 0.99;
+        p.vy *= 0.99;
+
+        ctx.fillStyle = `rgba(${p.red}, ${p.green}, ${p.blue}, ${Math.max(0, p.opacity)})`;
         ctx.beginPath();
         ctx.arc(p.x * dpr, p.y * dpr, p.r * dpr, 0, Math.PI * 2);
         ctx.fill();
-      }
 
-      if (p.opacity <= 0 || p.r <= 0) {
-        newDataRef.current.splice(i, 1);
-      }
-    }
-
-    if (particlesRemaining) {
-      animationFrameRef.current = requestAnimationFrame(animate);
-    } else {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      animationFrameRef.current = null;
-      setAnimating(false);
-      setTimeout(() => {
-        if (inputRef.current) {
-          inputRef.current.focus();
+        if (p.opacity <= 0 || p.r <= 0) {
+          particles.splice(i, 1);
         }
-      }, 0);
-    }
-  };
+      }
 
-  // Redraw canvas when input value changes (only if not animating)
-  useEffect(() => {
-    if (!animating && !reduceMotion) {
-      draw();
+      if (particlesRemaining) {
+        animationFrameRef.current = requestAnimationFrame(tick);
+      } else {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        animationFrameRef.current = null;
+        setAnimating(false);
+        setTimeout(() => {
+          inputRef.current?.focus({ preventScroll: true });
+        }, 0);
+      }
+    };
+
+    if (animationFrameRef.current !== null) {
+      cancelAnimationFrame(animationFrameRef.current);
     }
-  }, [inputValue, draw, animating, reduceMotion]);
+    animationFrameRef.current = requestAnimationFrame(tick);
+  }, []);
 
   // --- Core Logic Functions ---
 
@@ -324,22 +391,16 @@ export function AskInput({ sources }: { sources: CitationSource[] }) {
       const currentInput = inputValue;
       followAnswerRef.current = true;
 
-      setAnimating(!reduceMotion);
-      if (!reduceMotion) draw();
-
-      setInputValue("");
-
       if (reduceMotion) {
         newDataRef.current = [];
-      } else if (newDataRef.current.length === 0) {
-        setTimeout(() => {
-          setAnimating(false);
-          if (inputRef.current) inputRef.current.focus();
-        }, 100);
+        setInputValue("");
       } else {
-        if (animationFrameRef.current)
-          cancelAnimationFrame(animationFrameRef.current);
-        animationFrameRef.current = requestAnimationFrame(animate);
+        const count = draw(currentInput);
+        setInputValue("");
+        if (count > 0) {
+          setAnimating(true);
+          startParticleAnimation();
+        }
       }
 
       // --- Chat Logic (runs concurrently) ---
@@ -364,8 +425,8 @@ export function AskInput({ sources }: { sources: CitationSource[] }) {
       if (!isExpanded) setIsExpanded(true);
 
       // Prior turns only - the current question goes in `message`, the
-      // server appends it itself. Keep the last 10 turns to stay well under
-      // URL length limits on the streaming GET endpoint.
+      // server appends it itself. Keep the last 10 turns so each request
+      // stays small.
       const history: ApiHistoryItem[] = messages
         .filter((msg) => msg.text)
         .map(
@@ -376,26 +437,55 @@ export function AskInput({ sources }: { sources: CitationSource[] }) {
         )
         .slice(-10);
 
+      abortControllerRef.current?.abort();
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+
       setIsTyping(true);
+      setIsStreaming(true);
       isStreamingRef.current = true;
 
       // --- API Call (SSE streaming) ---
       try {
-        const params = new URLSearchParams({ message: currentInput });
-        if (history.length > 0) {
-          params.set("history", JSON.stringify(history));
+        const response = await fetch("/api/ask", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message: currentInput, history, stream: true }),
+          signal: controller.signal,
+        });
+
+        if (controller.signal.aborted) {
+          void response.body?.cancel().catch(() => {});
+          return;
         }
-
-        const response = await fetch(`/api/ask?${params.toString()}`);
-
         if (!response.ok || !response.body) {
           throw new Error(`API Error (${response.status})`);
         }
 
         const reader = response.body.getReader();
+        // Clearing the chat or unmounting cancels the stream, which ends the
+        // read loop below instead of leaving it running in the background.
+        const cancelRead = () => void reader.cancel().catch(() => {});
+        controller.signal.addEventListener("abort", cancelRead, { once: true });
         const decoder = new TextDecoder();
         let buffer = "";
         let accumulated = "";
+
+        const flushAnswer = () => {
+          tokenFlushFrameRef.current = null;
+          if (controller.signal.aborted) return;
+          const text = accumulated;
+          setMessages((prev) =>
+            prev.map((msg) =>
+              msg.id === answerId ? { ...msg, text } : msg,
+            ),
+          );
+        };
+
+        const scheduleFlush = () => {
+          if (tokenFlushFrameRef.current !== null) return;
+          tokenFlushFrameRef.current = requestAnimationFrame(flushAnswer);
+        };
 
         while (true) {
           const { done, value } = await reader.read();
@@ -416,12 +506,7 @@ export function AskInput({ sources }: { sources: CitationSource[] }) {
               const delta = parsed.choices?.[0]?.delta?.content;
               if (delta) {
                 accumulated += delta;
-                const text = accumulated;
-                setMessages((prev) =>
-                  prev.map((msg) =>
-                    msg.id === answerId ? { ...msg, text } : msg,
-                  ),
-                );
+                scheduleFlush();
               }
             } catch {
               // Incomplete JSON chunk - wait for the rest
@@ -429,13 +514,43 @@ export function AskInput({ sources }: { sources: CitationSource[] }) {
           }
         }
 
+        if (controller.signal.aborted) return;
+        if (tokenFlushFrameRef.current !== null) {
+          cancelAnimationFrame(tokenFlushFrameRef.current);
+          tokenFlushFrameRef.current = null;
+        }
+
         if (!accumulated) {
           throw new Error("Empty response from AI.");
         }
 
-        setIsTyping(false);
-        isStreamingRef.current = false;
+        flushAnswer();
+
+        if (abortControllerRef.current === controller) {
+          abortControllerRef.current = null;
+          setIsTyping(false);
+          setIsStreaming(false);
+          isStreamingRef.current = false;
+        }
       } catch (error) {
+        if (abortControllerRef.current === controller && tokenFlushFrameRef.current !== null) {
+          cancelAnimationFrame(tokenFlushFrameRef.current);
+          tokenFlushFrameRef.current = null;
+        }
+        if (
+          controller.signal.aborted ||
+          (error instanceof DOMException && error.name === "AbortError") ||
+          (error instanceof Error && error.name === "AbortError")
+        ) {
+          if (abortControllerRef.current === controller) {
+            abortControllerRef.current = null;
+            setIsTyping(false);
+            setIsStreaming(false);
+            isStreamingRef.current = false;
+          }
+          return;
+        }
+
         console.error("API call or typing effect failed:", error);
         const errorMessage =
           error instanceof Error ? error.message : "An unknown error occurred.";
@@ -447,11 +562,16 @@ export function AskInput({ sources }: { sources: CitationSource[] }) {
               : msg,
           ),
         );
+        if (abortControllerRef.current === controller) {
+          abortControllerRef.current = null;
+        }
         setIsTyping(false);
+        setIsStreaming(false);
         isStreamingRef.current = false;
         setTimeout(() => {
-          if (inputRef.current && document.activeElement !== inputRef.current)
-            inputRef.current.focus();
+          if (inputRef.current && document.activeElement !== inputRef.current) {
+            inputRef.current.focus({ preventScroll: true });
+          }
         }, 0);
       }
     },
@@ -463,12 +583,7 @@ export function AskInput({ sources }: { sources: CitationSource[] }) {
       animating,
       reduceMotion,
       draw,
-      animate,
-      setMessages,
-      setNextId,
-      setIsExpanded,
-      setApiError,
-      setIsTyping,
+      startParticleAnimation,
     ],
   );
 
@@ -481,15 +596,26 @@ export function AskInput({ sources }: { sources: CitationSource[] }) {
   }, []);
 
   const clearMessages = () => {
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    if (tokenFlushFrameRef.current !== null) {
+      cancelAnimationFrame(tokenFlushFrameRef.current);
+      tokenFlushFrameRef.current = null;
+    }
     setMessages([]);
-    localStorage.removeItem("chatMessages");
-    localStorage.removeItem("chatNextId");
+    try {
+      localStorage.removeItem("chatMessages");
+      localStorage.removeItem("chatNextId");
+    } catch {
+      // Ignore storage errors
+    }
     setNextId(0);
     setApiError(null);
     setIsTyping(false);
+    setIsStreaming(false);
     isStreamingRef.current = false;
     setTimeout(() => {
-      if (inputRef.current) inputRef.current.focus();
+      inputRef.current?.focus({ preventScroll: true });
     }, 0);
   };
 
@@ -612,6 +738,7 @@ export function AskInput({ sources }: { sources: CitationSource[] }) {
         {/* Input form */}
         <form
           onSubmit={handleSubmit}
+          onPointerEnter={preloadAssistantMessage}
           className="relative h-14 w-full min-w-0 overflow-hidden bg-card text-card-foreground border border-[hsl(var(--border))] rounded-lg flex items-center pointer-events-auto transition-all duration-300 shadow-lg hover:border-[hsl(var(--gold))/0.3]"
         >
           {/* Canvas for vanishing effect */}
@@ -639,7 +766,19 @@ export function AskInput({ sources }: { sources: CitationSource[] }) {
               if (!animating) setInputValue(e.target.value);
             }}
             onFocus={(e) => {
+              preloadAssistantMessage();
               if (!isExpanded) setIsExpanded(true);
+              // Keep mobile browsers from scrolling the page to the input.
+              // (Handled here rather than by a listener added on mount, which
+              // was lost whenever the input unmounted near the footer.)
+              const scrollPosition = window.scrollY;
+              if (focusScrollTimerRef.current !== null) {
+                window.clearTimeout(focusScrollTimerRef.current);
+              }
+              focusScrollTimerRef.current = window.setTimeout(() => {
+                focusScrollTimerRef.current = null;
+                window.scrollTo(0, scrollPosition);
+              }, 0);
               e.preventDefault();
               e.currentTarget.focus({ preventScroll: true });
             }}
@@ -649,12 +788,14 @@ export function AskInput({ sources }: { sources: CitationSource[] }) {
               "relative z-10 w-full min-w-0 h-full pl-7 pr-12 sm:pl-8 sm:pr-14",
               "bg-transparent border-none focus:outline-none focus:ring-0",
               "text-[16px] sm:text-sm font-mono placeholder:text-[hsl(var(--muted-foreground))] placeholder:font-mono placeholder:text-[11px] sm:placeholder:text-xs placeholder:uppercase placeholder:tracking-wider",
-              animating && newDataRef.current.length > 0
+              animating
                 ? "text-transparent caret-transparent"
                 : "text-card-foreground",
               "transition-colors duration-100",
             )}
-            disabled={isStreamingRef.current}
+            disabled={isStreaming}
+            // The API turns away questions longer than this.
+            maxLength={MAX_QUESTION_LENGTH}
             autoComplete="off"
             enterKeyHint="send"
             spellCheck="true"
@@ -669,7 +810,7 @@ export function AskInput({ sources }: { sources: CitationSource[] }) {
           <button
             ref={submitButtonRef}
             type="submit"
-            disabled={!inputValue.trim() || isStreamingRef.current || animating}
+            disabled={!inputValue.trim() || isStreaming || animating}
             className={cn(
               "absolute right-0 top-0 bottom-0 z-20",
               "w-12 sm:w-14 border-l border-[hsl(var(--border))]",

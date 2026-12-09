@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Image from "next/image";
+import { preloadThemePair } from "@/components/projects/theme-preload";
 import { ArrowUpRight } from "lucide-react";
 import type { SerializableProject } from "@/components/project-detail";
 import { Facts, Hero, ProjectPage, Rows, Section, TabList } from "@/components/projects/case-study-chrome";
@@ -36,11 +37,18 @@ function Source({ code }: { code: string }) {
       : part)}</code>;
 }
 
+// Lazy, so the image the theme hides is never fetched.
 function Screenshot({ name, alt, priority = false }: { name: string; alt: string; priority?: boolean }) {
   const sizes = "(max-width: 860px) 90vw, 1120px";
+  if (priority) {
+    preloadThemePair(
+      { src: `/querno/${name}-light.webp`, alt, width: 2000, height: 1250, sizes },
+      { src: `/querno/${name}-dark.webp`, alt, width: 2000, height: 1250, sizes },
+    );
+  }
   return <div className="querno-window">
-    <Image src={`/querno/${name}-light.webp`} alt={alt} width={2000} height={1250} priority={priority} sizes={sizes} className="dark:hidden" />
-    <Image src={`/querno/${name}-dark.webp`} alt={`${alt}, dark appearance`} width={2000} height={1250} priority={priority} sizes={sizes} className="hidden dark:block" />
+    <Image src={`/querno/${name}-light.webp`} alt={alt} width={2000} height={1250} fetchPriority={priority ? "high" : undefined} sizes={sizes} className="dark:hidden" />
+    <Image src={`/querno/${name}-dark.webp`} alt={`${alt}, dark appearance`} width={2000} height={1250} fetchPriority={priority ? "high" : undefined} sizes={sizes} className="hidden dark:block" />
   </div>;
 }
 

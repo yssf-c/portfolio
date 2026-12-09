@@ -42,6 +42,7 @@ export function ProjectDetailView({ project }: { project: SerializableProject })
             src={project.image}
             alt={project.title}
             fill
+            sizes="100vw"
             className="object-cover"
             priority
           />
@@ -239,6 +240,7 @@ export function ProjectDetailView({ project }: { project: SerializableProject })
                     src={project.imageLink}
                     alt={`${project.title} additional view`}
                     fill
+                    sizes="(min-width: 1120px) 1024px, (min-width: 768px) calc(100vw - 96px), calc(100vw - 48px)"
                     className="object-cover"
                   />
                 </div>

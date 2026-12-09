@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Navbar } from "@/components/navbar";
 import { Hero } from "@/components/hero";
 import { About } from "@/components/about";
@@ -15,13 +16,18 @@ import { JsonLd } from "@/components/json-ld";
 import { jsonLdGraph, personSchema, websiteSchema, SITE_URL } from "@/lib/seo";
 import { getCitationSources } from "@/lib/site-knowledge";
 
+export const metadata: Metadata = {
+  alternates: {
+    canonical: "/",
+  },
+};
+
 export default async function Home() {
   // Read at build time; the chat links its answers to these.
   const citationSources = await getCitationSources();
 
   return (
     <>
-      {/* Outside the transition wrapper, which starts transparent */}
       <Preloader />
       <PageTransition>
         <JsonLd
@@ -34,7 +40,7 @@ export default async function Home() {
           })}
         />
         <SmoothScroll />
-        <main className="relative z-10 min-h-screen bg-background">
+        <div className="relative z-10 min-h-screen bg-background">
           {/* Grain overlay */}
           <div className="grain-overlay" />
 
@@ -42,7 +48,7 @@ export default async function Home() {
           <Navbar />
 
           {/* Everything above the footer is one sheet; the footer shows from under it as it lifts away */}
-          <div className="page-sheet">
+          <main id="main-content" className="page-sheet">
             <Hero />
 
             <About />
@@ -56,13 +62,15 @@ export default async function Home() {
             <BlogSection />
 
             <CurrentListen />
-          </div>
+          </main>
 
           <Footer />
 
-          {/* Floating chat input */}
-          <AskInput sources={citationSources} />
-        </main>
+          {/* Floating chat input, a landmark of its own now that it sits outside <main> */}
+          <aside aria-label="Site guide">
+            <AskInput sources={citationSources} />
+          </aside>
+        </div>
       </PageTransition>
     </>
   );

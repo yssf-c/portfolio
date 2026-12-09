@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence, useInView } from "framer-motion";
 import { ArrowUpRight, Plus } from "lucide-react";
 import { CITATION_REVEAL_EVENT } from "@/components/citation-focus";
@@ -92,12 +92,12 @@ function Bullet({ text }: { text: string }) {
 // ---------------------------------------------------------------------------
 
 function SectionTitle() {
-  const ref = useRef<HTMLDivElement>(null);
+  const ref = useRef<HTMLHeadingElement>(null);
   const isInView = useInView(ref, { once: true, margin: "-100px" });
   const ease = [0.55, 0.45, 0.16, 1] as const;
 
   return (
-    <div ref={ref} className="mb-16 flex items-center md:mb-24">
+    <h2 ref={ref} className="mb-16 flex items-center md:mb-24" aria-label="Experience">
       <motion.span
         initial={{ opacity: 0, x: -50 }}
         animate={isInView ? { opacity: 1, x: 0 } : { opacity: 0, x: -50 }}
@@ -106,16 +106,19 @@ function SectionTitle() {
       >
         EX
       </motion.span>
-      <motion.div
+      <motion.span
         initial={{ opacity: 0, scale: 0.8 }}
         animate={isInView ? { opacity: 1, scale: 1 } : { opacity: 0, scale: 0.8 }}
         transition={{ duration: 0.8, delay: 0.2, ease }}
         className="mx-2 flex flex-col items-center md:mx-4"
+        aria-hidden="true"
       >
         <span className="arabic-bracket text-lg md:text-xl">「</span>
-        <span className="font-arabic text-xl text-[hsl(var(--gold))] md:text-3xl">خبرة</span>
+        <span className="font-arabic text-xl text-[hsl(var(--gold))] md:text-3xl" lang="ar" dir="rtl">
+          خبرة
+        </span>
         <span className="arabic-bracket text-lg md:text-xl">」</span>
-      </motion.div>
+      </motion.span>
       <motion.span
         initial={{ opacity: 0, x: 50 }}
         animate={isInView ? { opacity: 1, x: 0 } : { opacity: 0, x: 50 }}
@@ -124,7 +127,7 @@ function SectionTitle() {
       >
         P
       </motion.span>
-    </div>
+    </h2>
   );
 }
 
@@ -140,7 +143,7 @@ function Eyebrow({ children, className = "" }: { children: ReactNode; className?
 
 function LiveDot() {
   return (
-    <span className="relative flex h-1.5 w-1.5">
+    <span className="relative flex h-1.5 w-1.5" aria-hidden="true">
       <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[hsl(var(--gold))] opacity-70" />
       <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-[hsl(var(--gold))]" />
     </span>
@@ -298,6 +301,7 @@ function MiniTimeline({
   const to = toPct(role.end ?? now);
   const LANE_H = 8;
   const GAP = 6;
+  const HIT_OUTSET = 8;
   const ease = [0.55, 0.45, 0.16, 1] as const;
 
   return (
@@ -332,19 +336,27 @@ function MiniTimeline({
             const left = toPct(r.start);
             const width = toPct(r.end ?? now) - left;
             const on = r.id === active;
+            const lane = lanes.get(r.id)!;
+            // The bar is 8px tall; an invisible band above and below it takes the tap, reaching
+            // halfway into the gap between lanes and further out past the first and last lane.
+            const hitArea = {
+              "--hit-top": `-${lane === 0 ? HIT_OUTSET : GAP / 2}px`,
+              "--hit-bottom": `-${lane === count - 1 ? HIT_OUTSET : GAP / 2}px`,
+            } as CSSProperties;
             return (
               <button
                 key={r.id}
                 type="button"
                 aria-label={`${r.short}, ${r.period}`}
                 onClick={() => onSelect(r.id)}
-                className={`absolute transition-all duration-500 ${
+                className={`absolute transition-all duration-500 before:absolute before:inset-x-0 before:top-[var(--hit-top)] before:bottom-[var(--hit-bottom)] before:content-[''] ${
                   on
                     ? "bg-[hsl(var(--gold))] shadow-[0_0_12px_hsl(var(--gold)/0.6)]"
                     : "bg-[hsl(var(--foreground-faint))]/40 hover:bg-[hsl(var(--foreground-faint))]"
                 }`}
                 style={{
-                  top: lanes.get(r.id)! * (LANE_H + GAP),
+                  ...hitArea,
+                  top: lane * (LANE_H + GAP),
                   height: LANE_H,
                   left: `calc(${left}% + 1px)`,
                   width: `calc(${width}% - 2px)`,
@@ -538,9 +550,8 @@ export function Experience() {
 
       {/* Static noise with fade */}
       <div
-        className="absolute inset-0 pointer-events-none z-[1]"
+        className="grain-section absolute inset-0 pointer-events-none z-[1]"
         style={{
-          backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 512 512' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E")`,
           maskImage: `linear-gradient(to bottom, transparent 0%, black 15%, black 85%, transparent 100%)`,
           WebkitMaskImage: `linear-gradient(to bottom, transparent 0%, black 15%, black 85%, transparent 100%)`,
           opacity: 0.06,

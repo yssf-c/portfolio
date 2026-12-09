@@ -1,4 +1,11 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+
+// Replaces the root layout's "index, follow", which would otherwise sit beside Next's own noindex.
+export const metadata: Metadata = {
+  title: "Page not found | Youssef Chouay",
+  robots: { index: false, follow: true },
+};
 
 export default function NotFound() {
   return (

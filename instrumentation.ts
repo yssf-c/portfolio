@@ -10,22 +10,30 @@ function getLoggerProvider(): LoggerProvider {
     return _loggerProvider;
   }
 
-  const POSTHOG_KEY = process.env.POSTHOG_PROJECT_API_KEY || process.env.NEXT_PUBLIC_POSTHOG_KEY || "";
+  const POSTHOG_KEY = (
+    process.env.POSTHOG_PROJECT_API_KEY ||
+    process.env.NEXT_PUBLIC_POSTHOG_KEY ||
+    ""
+  ).trim();
   const POSTHOG_HOST = process.env.NEXT_PUBLIC_POSTHOG_HOST || "https://us.i.posthog.com";
 
-  const exporter = new OTLPLogExporter({
-    url: `${POSTHOG_HOST}/i/v1/logs`,
-    headers: {
-      "Authorization": `Bearer ${POSTHOG_KEY}`,
-      "Content-Type": "application/json",
-    },
-  });
+  const processors = POSTHOG_KEY
+    ? [
+        new SimpleLogRecordProcessor(
+          new OTLPLogExporter({
+            url: `${POSTHOG_HOST}/i/v1/logs`,
+            headers: {
+              "Authorization": `Bearer ${POSTHOG_KEY}`,
+              "Content-Type": "application/json",
+            },
+          }),
+        ),
+      ]
+    : [];
 
   _loggerProvider = new LoggerProvider({
     resource: resourceFromAttributes({ "service.name": "youssef-portfolio" }),
-    processors: [
-      new SimpleLogRecordProcessor(exporter),
-    ],
+    processors,
   });
 
   return _loggerProvider;
