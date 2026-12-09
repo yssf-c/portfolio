@@ -1,11 +1,9 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { allProjects, getProjectById } from "@/lib/project-data";
-import {
-  ProjectDetailView,
-  type SerializableProject,
-} from "@/components/project-detail";
+import type { SerializableProject } from "@/components/project-detail";
 import { projectExperiences } from "@/components/projects/experiences";
+import { ProjectDetailView } from "@/components/projects/lazy-client";
 import { JsonLd } from "@/components/json-ld";
 import {
   jsonLdGraph,

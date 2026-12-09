@@ -33,25 +33,8 @@ import {
   SITE_URL,
 } from "@/lib/seo";
 import { noteIdentity, parseFieldNote } from "@/lib/field-notes";
-import {
-  GameReplay,
-  ParserLab,
-  RunResults,
-  YouAreTheModel,
-} from "@/components/field-notes/chess-lab";
-import {
-  FalseStart,
-  RetryTrace,
-  ToolIncident,
-} from "@/components/field-notes/chess-v3";
-import {
-  DecisionFlow,
-  ForfeitFlip,
-  LatencyStrip,
-  PriceOfThinking,
-  RunTimeline,
-} from "@/components/field-notes/chess-charts";
 import { MarketLab } from "@/components/field-notes/lazy-market-lab";
+import { ChessFigure } from "@/components/field-notes/lazy-chess-figure";
 import { LivingTitle } from "@/components/field-notes/living-title";
 import { NoteReader, EndNote } from "@/components/field-notes/reader";
 import { BlogCodeBlock } from "@/components/blog-code-block";
@@ -327,18 +310,18 @@ const experiments: Record<string, ReactNode> = {
   diagnostics: <MarketLab kind="diagnostics" />,
   history: <MarketLab kind="history" />,
   risk: <MarketLab kind="risk" />,
-  model: <YouAreTheModel />,
-  parsers: <ParserLab />,
-  replay: <GameReplay initialCohort="v3" />,
-  results: <RunResults initialCohort="v3" />,
-  falsestart: <FalseStart />,
-  retry: <RetryTrace />,
-  tool: <ToolIncident />,
-  flip: <ForfeitFlip />,
-  flow: <DecisionFlow />,
-  price: <PriceOfThinking />,
-  latency: <LatencyStrip />,
-  timeline: <RunTimeline />,
+  model: <ChessFigure name="model" />,
+  parsers: <ChessFigure name="parsers" />,
+  replay: <ChessFigure name="replay" />,
+  results: <ChessFigure name="results" />,
+  falsestart: <ChessFigure name="falsestart" />,
+  retry: <ChessFigure name="retry" />,
+  tool: <ChessFigure name="tool" />,
+  flip: <ChessFigure name="flip" />,
+  flow: <ChessFigure name="flow" />,
+  price: <ChessFigure name="price" />,
+  latency: <ChessFigure name="latency" />,
+  timeline: <ChessFigure name="timeline" />,
 };
 
 const inlineComponents: Components = {
