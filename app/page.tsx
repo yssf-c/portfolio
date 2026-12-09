@@ -21,7 +21,6 @@ export default async function Home() {
 
   return (
     <>
-      {/* Outside the transition wrapper, which starts transparent */}
       <Preloader />
       <PageTransition>
         <JsonLd

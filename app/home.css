@@ -1,7 +1,7 @@
 /*
  * What `/` needs from the route stylesheets (field-notes.css is imported by
  * app/blog, project-pages.css and glui.css by app/projects), plus the project
- * transition overlay, which can open from any page.
+ * transition overlay, which can open from any page, and the home entrance.
  */
 
 /* Blog section header & CTA on `/` (also shared by `/blog`). */
@@ -200,4 +200,61 @@
 @media (prefers-reduced-motion: reduce) {
   .pl-art, .pl-title > span, .pl-line { animation: none; }
   .pl-art * { animation: none !important; stroke-dashoffset: 0; opacity: 1; transform: none; }
+}
+
+/* ── Home entrance ────────────────────────────────────────── */
+/* The page opens under a curtain that lifts off it, from the first paint. On a
+   first visit the opening curtain (.preloader) does that job instead. */
+.page-transition {
+  transform-origin: top;
+  animation: page-curtain 0.6s cubic-bezier(0.55, 0.45, 0.16, 1) forwards;
+}
+@keyframes page-curtain {
+  to { transform: scaleY(0); visibility: hidden; }
+}
+html[data-intro="play"] .page-transition { display: none; }
+
+/* The hero's text sits where the mesh draws its letters (components/hero-mesh.tsx):
+   the letters are `size` tall, centred 43% down, with a gap of 0.66 size between
+   them for the Arabic name. Placing it in CSS lets it paint before any script runs;
+   once the mesh has drawn, components/hero.tsx pins --hero-size and --hero-center
+   to its actual layout. */
+.hero-overlay {
+  container-type: size;
+  --hero-size: min(100cqw * 0.9 / 3.5, 40cqh, 310px);
+}
+/* The mesh rounds its letter size to whole pixels; match it where CSS can. */
+@supports (width: round(1.5px, 1px)) {
+  .hero-overlay {
+    --hero-size: round(min(100cqw * 0.9 / 3.5, 40cqh, 310px), 1px);
+  }
+}
+.hero-arabic {
+  top: var(--hero-center, 43cqh);
+  left: 50%;
+  width: calc(var(--hero-size) * 0.66);
+  font-size: max(22px, var(--hero-size) * 0.2);
+  transform: translate(-50%, -50%);
+}
+.hero-roles {
+  top: calc(var(--hero-center, 43cqh) + var(--hero-size) * 0.37 + max(36px, var(--hero-size) * 0.2));
+}
+
+/* The name settles into place as the page opens; the captions follow. Only
+   transform moves, so the text counts as painted from the start. On a first
+   visit it moves as the opening curtain lifts (INTRO_MS 1.5s, then a 0.95s lift). */
+.hero-arabic { animation: hero-arabic-in 1s cubic-bezier(0.55, 0.45, 0.16, 1) both; }
+.hero-roles { animation: hero-rise 0.8s 0.15s cubic-bezier(0.55, 0.45, 0.16, 1) both; }
+.hero-caption { animation: hero-fade 1s 0.6s both; }
+html[data-intro="play"] .hero-arabic { animation-delay: 2.1s; }
+html[data-intro="play"] .hero-roles { animation-delay: 2.3s; }
+html[data-intro="play"] .hero-caption { animation-delay: 2.8s; }
+@keyframes hero-arabic-in { from { transform: translate(-50%, -50%) scale(0.86); } }
+@keyframes hero-rise { from { transform: translateY(16px); } }
+@keyframes hero-fade { from { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .page-transition { display: none; }
+  .hero-enter { animation: none; }
 }
