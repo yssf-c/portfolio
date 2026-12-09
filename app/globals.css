@@ -153,7 +153,37 @@
   pointer-events: none;
   z-index: 9999;
   opacity: var(--grain-opacity);
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
+  background-image: url("/textures/grain.webp");
+}
+
+/* Static grain tiles, standing in for inline SVG turbulence. On a 1x screen a
+   texel is a device pixel; denser screens draw the tiles smaller, so the grain
+   stays as fine and as strong as the turbulence rendered there. */
+.grain-section {
+  background-image: url("/textures/grain.webp");
+  background-size: 96px;
+}
+
+.grain-fine {
+  background-image: url("/textures/grain-fine.webp");
+}
+
+@media (-webkit-min-device-pixel-ratio: 2), (min-resolution: 2dppx) {
+  .grain-fine,
+  .photo-card::before {
+    background-size: 64px;
+  }
+}
+
+@media (-webkit-min-device-pixel-ratio: 3), (min-resolution: 3dppx) {
+  .grain-overlay,
+  .noise-bg::before,
+  .diploma::before,
+  .grain-section,
+  .grain-fine,
+  .photo-card::before {
+    background-size: calc(128px / 3);
+  }
 }
 
 /* Interactive WebGPU prism */
@@ -508,7 +538,7 @@
   content: '';
   position: absolute;
   inset: 0;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 512 512' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
+  background-image: url("/textures/grain.webp");
   opacity: 0.04;
   pointer-events: none;
   z-index: 0;
@@ -556,7 +586,7 @@
   content: '';
   position: absolute;
   inset: 0;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 64 64' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.5' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
+  background-image: url("/textures/grain-fine.webp");
   opacity: 0.04;
   pointer-events: none;
   mix-blend-mode: multiply;
@@ -1903,7 +1933,7 @@ html.theme-switching *::after {
   content: "";
   position: absolute;
   inset: 0;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 160 160' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-image: url("/textures/grain.webp");
   opacity: 0.05;
   mix-blend-mode: multiply;
   pointer-events: none;
