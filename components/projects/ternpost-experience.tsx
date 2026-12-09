@@ -7,6 +7,7 @@ import { ArrowUpRight } from "lucide-react";
 import { useTheme } from "next-themes";
 import type { SerializableProject } from "@/components/project-detail";
 import { Facts, Hero, ProjectPage, Rows, Section } from "@/components/projects/case-study-chrome";
+import { preloadThemePair } from "@/components/projects/theme-preload";
 
 const EARLY_ACCESS = "https://ternpost.vercel.app/#early-access";
 
@@ -38,11 +39,18 @@ const capture = (view: string, theme: string, mode: Mode) => `/ternpost/app/${vi
 /** Starts fetching a capture so choosing it feels instant. */
 const warm = (src: string) => { const img = new window.Image(); img.src = src; return img; };
 
+// Lazy, so the image the theme hides is never fetched.
 function Screenshot({ name, alt, priority = false }: { name: string; alt: string; priority?: boolean }) {
   const sizes = "(max-width: 860px) 90vw, 1120px";
+  if (priority) {
+    preloadThemePair(
+      { src: capture(name, "fjord", "light"), alt, width: 1920, height: 1200, sizes },
+      { src: capture(name, "fjord", "dark"), alt, width: 1920, height: 1200, sizes },
+    );
+  }
   return <div className="tern-window">
-    <Image src={capture(name, "fjord", "light")} alt={alt} width={1920} height={1200} priority={priority} sizes={sizes} className="dark:hidden" />
-    <Image src={capture(name, "fjord", "dark")} alt={`${alt}, dark appearance`} width={1920} height={1200} priority={priority} sizes={sizes} className="hidden dark:block" />
+    <Image src={capture(name, "fjord", "light")} alt={alt} width={1920} height={1200} fetchPriority={priority ? "high" : undefined} sizes={sizes} className="dark:hidden" />
+    <Image src={capture(name, "fjord", "dark")} alt={`${alt}, dark appearance`} width={1920} height={1200} fetchPriority={priority ? "high" : undefined} sizes={sizes} className="hidden dark:block" />
   </div>;
 }
 

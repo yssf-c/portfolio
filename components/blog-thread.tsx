@@ -36,7 +36,7 @@ type Geometry = {
 
 /**
  * A real knight. Gemini 3.8 Flash played Black in its second game against
- * Stockfish in the September 2026 run (public/blog/data/chessllm-v3.json) and
+ * Stockfish in the September 2026 run (public/blog/data/chessllm-v3-games.json) and
  * won it. Its queen's knight moved on plies 20, 38, 42 and 44, and the board
  * is the position after the last of them, 22...Nxc1.
  */
@@ -284,7 +284,7 @@ export function BlogThread({ posts }: { posts: BlogPost[] }) {
     paint();
     wake();
     window.addEventListener("scroll", wake, { passive: true });
-    window.addEventListener("resize", wake);
+    window.addEventListener("resize", wake, { passive: true });
     return () => {
       cancelAnimationFrame(frame);
       window.removeEventListener("scroll", wake);
@@ -340,7 +340,7 @@ export function BlogThread({ posts }: { posts: BlogPost[] }) {
                 </svg>
               </div>
               <p className="thread-caption">
-                <output>σ {sigma.toFixed(1)}%</output>
+                <output aria-live="off">σ {sigma.toFixed(1)}%</output>
                 <span>
                   Eight simulated prices from the same random draws.
                   <span className="thread-caption-hint"> Move across the chart to turn the volatility up.</span>

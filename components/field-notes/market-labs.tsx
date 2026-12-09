@@ -9,10 +9,10 @@ import {
   histogram,
   mean,
   normalQuantile,
+  quantile,
   randomSource,
   rollingVolatility,
   simulateMarket,
-  tailRisk,
   variance,
 } from "@/lib/market-math";
 import { Plot } from "./chart";
@@ -125,20 +125,12 @@ function Paths() {
       () => Number(document.documentElement.dataset.marketEnergy || 0) > 0,
     ),
     [day, setDay] = useState(252),
-    [playing, setPlaying] = useState(false);
+    [playRequested, setPlaying] = useState(false);
+  // Playback ends by itself on the last day, so the updater stays pure.
+  const playing = playRequested && day < 252;
   useEffect(() => {
     if (!playing) return;
-    const timer = setInterval(
-      () =>
-        setDay((d) => {
-          if (d >= 252) {
-            setPlaying(false);
-            return 252;
-          }
-          return Math.min(252, d + 3);
-        }),
-      35,
-    );
+    const timer = setInterval(() => setDay((d) => Math.min(252, d + 3)), 35);
     return () => clearInterval(timer);
   }, [playing]);
   useEffect(() => {
@@ -473,11 +465,10 @@ function Diagnostics() {
     [seed, setSeed] = useState(42),
     [beta, setBeta] = useState(15);
   const rows = useMemo(() => simulateMarket(seed, 1400, beta), [seed, beta]);
-  const arrays = [
-    rows.map((p) => p.r),
-    rows.map((p) => p.v),
-    rows.map((p) => p.z),
-  ];
+  const arrays = useMemo(
+    () => [rows.map((p) => p.r), rows.map((p) => p.v), rows.map((p) => p.z)],
+    [rows],
+  );
   const names = ["Market R", "Sector V", "Shock Z"];
   const pair = tab === 0 ? [0, 1] : tab === 1 ? [0, 2] : [1, 2];
   return (
@@ -750,6 +741,47 @@ function History() {
     </Shell>
   );
 }
+/** Same as `tailRisk`, for losses that are already sorted ascending. */
+function tailRiskSorted(sorted: number[], confidence: number) {
+  const valueAtRisk = quantile(sorted, confidence);
+  // Everything at or above VaR is a suffix of the sorted losses.
+  return {
+    valueAtRisk,
+    expectedShortfall: mean(sorted.slice(lowerBound(sorted, valueAtRisk))),
+  };
+}
+/** First index whose value is >= x. */
+function lowerBound(sorted: number[], x: number) {
+  let lo = 0,
+    hi = sorted.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (sorted[mid] < x) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+/** First index whose value is > x. */
+function upperBound(sorted: number[], x: number) {
+  let lo = 0,
+    hi = sorted.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (sorted[mid] <= x) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+function mergeSorted(a: number[], b: number[]) {
+  const out = new Array<number>(a.length + b.length);
+  let i = 0,
+    j = 0,
+    k = 0;
+  while (i < a.length && j < b.length) out[k++] = a[i] <= b[j] ? a[i++] : b[j++];
+  while (i < a.length) out[k++] = a[i++];
+  while (j < b.length) out[k++] = b[j++];
+  return out;
+}
 function Risk() {
   const [seed, setSeed] = useState(42),
     [confidence, setConfidence] = useState(95),
@@ -761,42 +793,78 @@ function Risk() {
     () => rows.map((r) => -r.r - weight * r.logV + 0.3 * Math.abs(r.z)),
     [rows, weight],
   );
-  const risk = useMemo(
-    () => tailRisk(losses, confidence / 100),
-    [losses, confidence],
-  );
   const sorted = useMemo(() => [...losses].sort((a, b) => a - b), [losses]);
-  const convergence = useMemo(
-    () =>
-      Array.from({ length: 24 }, (_, i) => {
-        const n = Math.max(50, Math.round((samples * (i + 1)) / 24));
-        const r = tailRisk(losses.slice(0, n), confidence / 100);
-        return { n, ...r };
-      }),
-    [losses, confidence, samples],
+  const risk = useMemo(
+    () => tailRiskSorted(sorted, confidence / 100),
+    [sorted, confidence],
   );
-  const contributions = [
-    variance(rows.map((r) => r.r)),
-    weight ** 2 * variance(rows.map((r) => r.logV)),
-    0.09 * variance(rows.map((r) => Math.abs(r.z))),
-    2 *
-      weight *
-      covariance(
-        rows.map((r) => r.r),
-        rows.map((r) => r.logV),
-      ) -
-      0.6 *
-        covariance(
-          rows.map((r) => r.r),
-          rows.map((r) => Math.abs(r.z)),
-        ) -
-      0.6 *
-        weight *
-        covariance(
-          rows.map((r) => r.logV),
-          rows.map((r) => Math.abs(r.z)),
-        ),
-  ];
+  const lossStats = useMemo(
+    () => ({ mean: mean(losses), variance: variance(losses) }),
+    [losses],
+  );
+  // Each view's series is built only while its tab is open.
+  const lossBins = useMemo(
+    () => (tab === 0 ? histogram(losses, 42) : null),
+    [tab, losses],
+  );
+  const exceedance = useMemo(() => {
+    if (tab !== 1) return null;
+    // Sorted, so the count above x is the suffix past x's last copy: a binary
+    // search per point instead of a scan of every loss.
+    const stride = Math.max(1, Math.floor(samples / 180));
+    const points: { x: number; y: number }[] = [];
+    for (let i = 0; i < sorted.length; i += stride) {
+      const x = sorted[i];
+      points.push({ x, y: (100 * (sorted.length - upperBound(sorted, x))) / samples });
+    }
+    return points;
+  }, [tab, sorted, samples]);
+  const convergence = useMemo(() => {
+    if (tab !== 2) return null;
+    // Grow one sorted prefix by merging in each new slice, instead of
+    // re-sorting every prefix from scratch.
+    let prefix: number[] = [],
+      taken = 0;
+    return Array.from({ length: 24 }, (_, i) => {
+      const n = Math.max(50, Math.round((samples * (i + 1)) / 24));
+      if (n > taken) {
+        prefix = mergeSorted(
+          prefix,
+          losses.slice(taken, n).sort((a, b) => a - b),
+        );
+        taken = n;
+      }
+      return { n, ...tailRiskSorted(prefix, confidence / 100) };
+    });
+  }, [tab, losses, confidence, samples]);
+  const contributions = useMemo(() => {
+    const r = rows.map((x) => x.r),
+      logV = rows.map((x) => x.logV),
+      shock = rows.map((x) => Math.abs(x.z));
+    return [
+      variance(r),
+      weight ** 2 * variance(logV),
+      0.09 * variance(shock),
+      2 * weight * covariance(r, logV) -
+        0.6 * covariance(r, shock) -
+        0.6 * weight * covariance(logV, shock),
+    ];
+  }, [rows, weight]);
+  const qq = useMemo(
+    () =>
+      tab === 4
+        ? Array.from({ length: 150 }, (_, i) => {
+            const p = (i + 0.5) / 150;
+            return {
+              x: normalQuantile(p),
+              y:
+                (sorted[Math.floor(p * (sorted.length - 1))] - lossStats.mean) /
+                Math.sqrt(lossStats.variance),
+            };
+          })
+        : null,
+    [tab, sorted, lossStats],
+  );
   return (
     <Shell
       number="06"
@@ -826,7 +894,7 @@ function Risk() {
         <Plot
           key="loss"
           bars
-          series={[{ name: "Simulated losses", points: histogram(losses, 42) }]}
+          series={[{ name: "Simulated losses", points: lossBins ?? [] }]}
           xLabel="Loss"
           yLabel="Count"
           formatX={fixed}
@@ -841,14 +909,7 @@ function Risk() {
           series={[
             {
               name: "P(loss exceeds x)",
-              points: sorted
-                .filter(
-                  (_, i) => i % Math.max(1, Math.floor(samples / 180)) === 0,
-                )
-                .map((x) => ({
-                  x,
-                  y: (100 * losses.filter((l) => l > x).length) / samples,
-                })),
+              points: exceedance ?? [],
             },
           ]}
           xLabel="Loss"
@@ -865,11 +926,14 @@ function Risk() {
           series={[
             {
               name: "VaR",
-              points: convergence.map((r) => ({ x: r.n, y: r.valueAtRisk })),
+              points: (convergence ?? []).map((r) => ({
+                x: r.n,
+                y: r.valueAtRisk,
+              })),
             },
             {
               name: "Expected shortfall",
-              points: convergence.map((r) => ({
+              points: (convergence ?? []).map((r) => ({
                 x: r.n,
                 y: r.expectedShortfall,
               })),
@@ -889,12 +953,12 @@ function Risk() {
               <div>
                 <i
                   style={{
-                    width: `${Math.max(0.4, Math.abs((contributions[i] / variance(losses)) * 100))}%`,
+                    width: `${Math.max(0.4, Math.abs((contributions[i] / lossStats.variance) * 100))}%`,
                   }}
                 />
               </div>
               <strong>
-                {((contributions[i] / variance(losses)) * 100).toFixed(2)}%
+                {((contributions[i] / lossStats.variance) * 100).toFixed(2)}%
               </strong>
             </div>
           ))}
@@ -912,16 +976,7 @@ function Risk() {
           series={[
             {
               name: "Standardized loss quantiles",
-              points: Array.from({ length: 150 }, (_, i) => {
-                const p = (i + 0.5) / 150;
-                return {
-                  x: normalQuantile(p),
-                  y:
-                    (sorted[Math.floor(p * (sorted.length - 1))] -
-                      mean(losses)) /
-                    Math.sqrt(variance(losses)),
-                };
-              }),
+              points: qq ?? [],
             },
           ]}
           xLabel="Normal quantile"

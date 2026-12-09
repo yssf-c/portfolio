@@ -28,9 +28,8 @@ export function About() {
 
       {/* Static noise with fade */}
       <div
-        className="absolute inset-0 pointer-events-none z-[1]"
+        className="grain-section absolute inset-0 pointer-events-none z-[1]"
         style={{
-          backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 512 512' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E")`,
           maskImage: `linear-gradient(to bottom, transparent 0%, black 15%, black 85%, transparent 100%)`,
           WebkitMaskImage: `linear-gradient(to bottom, transparent 0%, black 15%, black 85%, transparent 100%)`,
           opacity: 0.06,
@@ -83,13 +82,19 @@ export function About() {
               <span className="text-4xl md:text-6xl lg:text-7xl font-light text-foreground tracking-tight">
                 YOUSSEF
               </span>
-              <span className="text-2xl md:text-4xl lg:text-5xl font-light text-[hsl(var(--foreground-subtle))] tracking-tight">
+              <span
+                className="text-2xl md:text-4xl lg:text-5xl font-light text-[hsl(var(--foreground-subtle))] tracking-tight"
+                aria-hidden="true"
+              >
                 [
               </span>
-              <span className="font-arabic text-3xl md:text-5xl lg:text-6xl text-[hsl(var(--gold))]">
+              <span className="font-arabic text-3xl md:text-5xl lg:text-6xl text-[hsl(var(--gold))]" lang="ar" dir="rtl">
                 يوسف شواي
               </span>
-              <span className="text-2xl md:text-4xl lg:text-5xl font-light text-[hsl(var(--foreground-subtle))] tracking-tight">
+              <span
+                className="text-2xl md:text-4xl lg:text-5xl font-light text-[hsl(var(--foreground-subtle))] tracking-tight"
+                aria-hidden="true"
+              >
                 ]
               </span>
               <span className="text-4xl md:text-6xl lg:text-7xl font-light text-foreground tracking-tight">

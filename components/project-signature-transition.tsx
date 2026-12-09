@@ -99,7 +99,7 @@ function SignatureArt({ id }: { id: ProjectId }) {
       </>}
       {id === "gallery-glow" && <>
         <defs><clipPath id={clip}><rect x="15" y="17" width="34" height="26" /></clipPath></defs>
-        <image className="pl-fade" href="/gallery-glow/venus.webp" x="11" y="17" width="42" height="26" preserveAspectRatio="xMidYMid slice" clipPath={`url(#${clip})`} />
+        <image className="pl-fade" href="/gallery-glow/venus-thumb.webp" x="11" y="17" width="42" height="26" preserveAspectRatio="xMidYMid slice" clipPath={`url(#${clip})`} />
         <rect className="pl-draw" pathLength={1} x="10" y="12" width="44" height="36" strokeWidth="3" />
         <path d="M27 56h10" opacity=".45" />
       </>}
@@ -245,7 +245,8 @@ export function ProjectSignatureTransitionProvider() {
     if (!transition) return;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    const main = document.querySelector("main");
+    // The page's top-level box, so the navbar and footer beside <main> are shut too.
+    const main = document.querySelector("main")?.closest<HTMLElement>("body > *");
     const wasInert = main?.inert ?? false;
     if (main) main.inert = true;
     return () => {

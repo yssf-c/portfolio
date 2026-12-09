@@ -7,6 +7,8 @@ import { Footer } from "@/components/footer";
 import { getAllPosts } from "@/lib/blog-data";
 import { JsonLd } from "@/components/json-ld";
 import {
+  baseOpenGraph,
+  DEFAULT_SHARE_IMAGE,
   jsonLdGraph,
   personSchema,
   breadcrumbSchema,
@@ -23,15 +25,18 @@ export const metadata: Metadata = {
     canonical: "/blog",
   },
   openGraph: {
+    ...baseOpenGraph,
     title: "Blog | Youssef Chouay",
     description: BLOG_DESCRIPTION,
     type: "website",
     url: "/blog",
+    images: [DEFAULT_SHARE_IMAGE],
   },
   twitter: {
     card: "summary_large_image",
     title: "Blog | Youssef Chouay",
     description: BLOG_DESCRIPTION,
+    images: [DEFAULT_SHARE_IMAGE],
   },
 };
 
@@ -39,7 +44,7 @@ export default function BlogIndexPage() {
   const posts = getAllPosts();
 
   return (
-    <main className="min-h-screen bg-background text-foreground">
+    <div className="min-h-screen bg-background text-foreground">
       <JsonLd
         data={jsonLdGraph(
           {
@@ -69,7 +74,7 @@ export default function BlogIndexPage() {
 
       <Navbar />
 
-      <div className="container mx-auto px-6 md:px-12 pt-32 pb-24 relative z-10">
+      <main id="main-content" className="container mx-auto px-6 md:px-12 pt-32 pb-24 relative z-10">
         <div className="max-w-6xl mx-auto">
           {/* Back link */}
           <Link
@@ -102,9 +107,9 @@ export default function BlogIndexPage() {
           </header>
           <NotesGrid posts={posts} />
         </div>
-      </div>
+      </main>
 
       <Footer />
-    </main>
+    </div>
   );
 }

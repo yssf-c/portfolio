@@ -27,31 +27,16 @@ import {
 import { getPostContent } from "@/lib/blog-content";
 import { JsonLd } from "@/components/json-ld";
 import {
+  baseOpenGraph,
+  DEFAULT_SHARE_IMAGE,
   jsonLdGraph,
   personSchema,
   breadcrumbSchema,
   SITE_URL,
 } from "@/lib/seo";
 import { noteIdentity, parseFieldNote } from "@/lib/field-notes";
-import {
-  GameReplay,
-  ParserLab,
-  RunResults,
-  YouAreTheModel,
-} from "@/components/field-notes/chess-lab";
-import {
-  FalseStart,
-  RetryTrace,
-  ToolIncident,
-} from "@/components/field-notes/chess-v3";
-import {
-  DecisionFlow,
-  ForfeitFlip,
-  LatencyStrip,
-  PriceOfThinking,
-  RunTimeline,
-} from "@/components/field-notes/chess-charts";
 import { MarketLab } from "@/components/field-notes/lazy-market-lab";
+import { ChessFigure } from "@/components/field-notes/lazy-chess-figure";
 import { LivingTitle } from "@/components/field-notes/living-title";
 import { NoteReader, EndNote } from "@/components/field-notes/reader";
 import { BlogCodeBlock } from "@/components/blog-code-block";
@@ -146,20 +131,22 @@ export async function generateMetadata({
       canonical: `/blog/${post.slug}`,
     },
     openGraph: {
+      ...baseOpenGraph,
       title,
       description,
       type: "article",
       url: `/blog/${post.slug}`,
       publishedTime: post.date,
+      ...(post.updated ? { modifiedTime: post.updated } : {}),
       authors: ["Youssef Chouay"],
       tags: post.tags,
-      images: post.coverImage ? [{ url: post.coverImage }] : undefined,
+      images: [post.coverImage ? { url: post.coverImage } : DEFAULT_SHARE_IMAGE],
     },
     twitter: {
       card: "summary_large_image",
       title,
       description,
-      images: post.coverImage ? [post.coverImage] : undefined,
+      images: [post.coverImage ? post.coverImage : DEFAULT_SHARE_IMAGE],
     },
   };
 }
@@ -327,18 +314,18 @@ const experiments: Record<string, ReactNode> = {
   diagnostics: <MarketLab kind="diagnostics" />,
   history: <MarketLab kind="history" />,
   risk: <MarketLab kind="risk" />,
-  model: <YouAreTheModel />,
-  parsers: <ParserLab />,
-  replay: <GameReplay initialCohort="v3" />,
-  results: <RunResults initialCohort="v3" />,
-  falsestart: <FalseStart />,
-  retry: <RetryTrace />,
-  tool: <ToolIncident />,
-  flip: <ForfeitFlip />,
-  flow: <DecisionFlow />,
-  price: <PriceOfThinking />,
-  latency: <LatencyStrip />,
-  timeline: <RunTimeline />,
+  model: <ChessFigure name="model" />,
+  parsers: <ChessFigure name="parsers" />,
+  replay: <ChessFigure name="replay" />,
+  results: <ChessFigure name="results" />,
+  falsestart: <ChessFigure name="falsestart" />,
+  retry: <ChessFigure name="retry" />,
+  tool: <ChessFigure name="tool" />,
+  flip: <ChessFigure name="flip" />,
+  flow: <ChessFigure name="flow" />,
+  price: <ChessFigure name="price" />,
+  latency: <ChessFigure name="latency" />,
+  timeline: <ChessFigure name="timeline" />,
 };
 
 const inlineComponents: Components = {
@@ -503,7 +490,7 @@ export default async function BlogPostPage({
   const nextPost = getAllPosts().find((p) => p.slug !== post.slug);
 
   return (
-    <main className="min-h-screen bg-background text-foreground fn-article-page">
+    <div className="min-h-screen bg-background text-foreground fn-article-page">
       <JsonLd
         data={jsonLdGraph(
           {
@@ -539,7 +526,8 @@ export default async function BlogPostPage({
 
       <Navbar />
 
-      <div className="fn-article-shell" id="note-top">
+      <main id="main-content">
+        <div className="fn-article-shell" id="note-top">
         <Link href="/blog" className="fn-back-link">
           <ArrowLeft size={15} /> Back to field notes
         </Link>
@@ -621,9 +609,10 @@ export default async function BlogPostPage({
             )}
           </article>
         </div>
-      </div>
+        </div>
+      </main>
 
       <Footer />
-    </main>
+    </div>
   );
 }

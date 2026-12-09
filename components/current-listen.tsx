@@ -112,6 +112,10 @@ export function CurrentListen() {
   const sectionRef = useRef<HTMLElement>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
   const isInView = useInView(sectionRef, { once: true, margin: "-100px" });
+  // The player sits near the bottom of the page: look the preview up only once
+  // the section is coming into view, or as soon as someone reaches for it.
+  const isNear = useInView(sectionRef, { once: true, margin: "600px 0px" });
+  const [wantsPreview, setWantsPreview] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -138,15 +142,18 @@ export function CurrentListen() {
   // Deezer track ID for "SOMETIMES" by Riles (from The 25th Hour)
   const deezerTrackId = "3579493971";
 
-  // Fetch preview URL on mount
+  // Fetch the preview URL once the player is near the viewport or touched
+  const shouldFetchPreview = isNear || wantsPreview;
   useEffect(() => {
+    if (!shouldFetchPreview) return;
+    let cancelled = false;
     async function fetchPreview() {
       try {
         const response = await fetch(
           `/api/music/preview?trackId=${deezerTrackId}`
         );
         const data = await response.json();
-        if (data.previewUrl) {
+        if (!cancelled && data.previewUrl) {
           setPreviewUrl(data.previewUrl);
         }
       } catch (error) {
@@ -154,7 +161,10 @@ export function CurrentListen() {
       }
     }
     fetchPreview();
-  }, []);
+    return () => {
+      cancelled = true;
+    };
+  }, [shouldFetchPreview]);
 
   const handlePlayClick = async () => {
     if (!audioRef.current || !previewUrl) return;
@@ -257,9 +267,8 @@ export function CurrentListen() {
     >
       {/* Static noise background with vertical fade */}
       <div
-        className="absolute inset-0 pointer-events-none"
+        className="grain-section absolute inset-0 pointer-events-none"
         style={{
-          backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 512 512' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E")`,
           maskImage: `linear-gradient(to bottom, transparent 0%, black 15%, black 85%, transparent 100%)`,
           WebkitMaskImage: `linear-gradient(to bottom, transparent 0%, black 15%, black 85%, transparent 100%)`,
           opacity: 0.08,
@@ -385,14 +394,11 @@ export function CurrentListen() {
                         alt={photo.alt}
                         fill
                         className="object-cover"
-                        sizes="(min-width: 1280px) 160px, 130px"
+                        sizes="(min-width: 1280px) 152px, (min-width: 1024px) 136px, (min-width: 768px) 125px, 100px"
                       />
                       {/* Subtle film grain on each photo */}
                       <div
-                        className="absolute inset-0 pointer-events-none opacity-[0.12] mix-blend-overlay"
-                        style={{
-                          backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 128 128' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.2' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E")`,
-                        }}
+                        className="grain-fine absolute inset-0 pointer-events-none opacity-[0.12] mix-blend-overlay"
                       />
                       {/* Warm vignette */}
                       <div
@@ -481,12 +487,15 @@ export function CurrentListen() {
               {/* Vinyl + Album wrapper */}
               <div
                 className="relative flex items-center cursor-pointer"
+                onPointerEnter={() => setWantsPreview(true)}
+                onFocus={() => setWantsPreview(true)}
                 onMouseEnter={() => setIsHovered(true)}
                 onMouseLeave={() =>
                   !isExpanded && !isPlaying && setIsHovered(false)
                 }
                 onClick={(e) => {
                   e.stopPropagation();
+                  setWantsPreview(true);
                   if (!isExpanded) {
                     setIsExpanded(true);
                     setIsHovered(true);
@@ -667,8 +676,23 @@ export function CurrentListen() {
                   </AnimatePresence>
                 </motion.div>
 
-                {/* Album Sleeve */}
-                <div className="relative z-10 w-[200px] h-[200px] md:w-[280px] md:h-[280px] xl:w-[340px] xl:h-[340px] rounded-[6px] overflow-hidden shadow-2xl">
+                {/* Album Sleeve: the keyboard-reachable trigger; the wrapper's click opens the player */}
+                <button
+                  type="button"
+                  aria-expanded={isExpanded}
+                  aria-label="SOMETIMES by Riles: record player"
+                  onClick={(e) => {
+                    // Keyboard activation (no pointer, so detail is 0) also
+                    // closes the open player; a click keeps the old behaviour,
+                    // where only clicking elsewhere closes it.
+                    if (e.detail === 0 && isExpanded && !isPlaying) {
+                      e.stopPropagation();
+                      setIsExpanded(false);
+                      setIsHovered(false);
+                    }
+                  }}
+                  className="relative z-10 block cursor-pointer w-[200px] h-[200px] md:w-[280px] md:h-[280px] xl:w-[340px] xl:h-[340px] rounded-[6px] overflow-hidden shadow-2xl"
+                >
                   <Image
                     src="/album-cover.jpg"
                     alt="SOMETIMES - Riles"
@@ -676,21 +700,18 @@ export function CurrentListen() {
                     className="object-cover"
                     sizes="(min-width: 1280px) 340px, (min-width: 768px) 280px, 200px"
                   />
-                  <div className="absolute inset-0 bg-gradient-to-br from-white/5 to-transparent" />
-                  <div
-                    className="absolute inset-0 pointer-events-none opacity-[0.15] mix-blend-overlay"
-                    style={{
-                      backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E")`,
-                    }}
+                  <span className="absolute inset-0 bg-gradient-to-br from-white/5 to-transparent" />
+                  <span
+                    className="grain-fine absolute inset-0 pointer-events-none opacity-[0.15] mix-blend-overlay"
                   />
-                  <div
+                  <span
                     className="absolute inset-0 opacity-10 pointer-events-none"
                     style={{
                       backgroundImage: `radial-gradient(circle at 30% 30%, transparent 0%, rgba(0,0,0,0.3) 100%)`,
                     }}
                   />
                   {/* Opening shadow where the record slips out */}
-                  <div
+                  <span
                     className="absolute inset-y-0 right-0 w-10 pointer-events-none"
                     style={{
                       background:
@@ -698,9 +719,9 @@ export function CurrentListen() {
                     }}
                   />
                   {/* Spine highlight + sleeve edge */}
-                  <div className="absolute inset-y-0 left-0 w-px bg-white/20 pointer-events-none" />
-                  <div className="absolute inset-0 rounded-[6px] ring-1 ring-white/10 pointer-events-none" />
-                </div>
+                  <span className="absolute inset-y-0 left-0 w-px bg-white/20 pointer-events-none" />
+                  <span className="absolute inset-0 rounded-[6px] ring-1 ring-white/10 pointer-events-none" />
+                </button>
               </div>
 
               {/* Song Info */}

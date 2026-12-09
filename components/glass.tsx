@@ -56,7 +56,10 @@ function drawMap(width: number, height: number, bevel: number): { href: string; 
   ctx.putImageData(image, 0, 0);
   const href = canvas.toDataURL();
   ctx.putImageData(fade, 0, 0);
-  return { href, mask: canvas.toDataURL() };
+  const mask = canvas.toDataURL();
+  canvas.width = 0;
+  canvas.height = 0;
+  return { href, mask };
 }
 
 type Props = {
@@ -75,25 +78,46 @@ export function Glass({ className = "", style, children }: Props) {
     if (!element) return;
     // WebKit and Gecko accept the syntax but do not bend the backdrop.
     const chromium = /Chrome\/|Chromium\//.test(navigator.userAgent) && !/Edg\/1[0-7]\./.test(navigator.userAgent);
-    if (!chromium || window.matchMedia("(prefers-reduced-transparency: reduce)").matches) return;
+    if (!chromium) return;
 
+    const reducedTransparency = window.matchMedia("(prefers-reduced-transparency: reduce)");
     let timer = 0;
+    let lastWidth = 0;
+    let lastHeight = 0;
+    let lastBevel = 0;
+
     const build = () => {
+      if (reducedTransparency.matches) {
+        lastWidth = 0;
+        lastHeight = 0;
+        lastBevel = 0;
+        setMap(null);
+        return;
+      }
       const width = element.offsetWidth, height = element.offsetHeight;
       if (!width || !height) return;
-      const bevel = parseFloat(getComputedStyle(element).getPropertyValue("--glass-bevel")) || 12;
+      const bevel = Math.max(1, parseFloat(getComputedStyle(element).getPropertyValue("--glass-bevel")) || 12);
+      if (width === lastWidth && height === lastHeight && bevel === lastBevel) return;
+      lastWidth = width;
+      lastHeight = height;
+      lastBevel = bevel;
       const drawn = drawMap(width, height, bevel);
       if (drawn) setMap({ ...drawn, width, height });
     };
+
     const observer = new ResizeObserver(() => {
+      if (reducedTransparency.matches) return;
       window.clearTimeout(timer);
       timer = window.setTimeout(build, 80);
     });
+
     build();
     observer.observe(element);
+    reducedTransparency.addEventListener("change", build);
     return () => {
       window.clearTimeout(timer);
       observer.disconnect();
+      reducedTransparency.removeEventListener("change", build);
     };
   }, []);
 

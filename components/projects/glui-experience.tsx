@@ -1,17 +1,14 @@
-"use client";
-
 import Image from "next/image";
 import { ArrowUpRight } from "lucide-react";
-import { MotionConfig } from "framer-motion";
 import type { SerializableProject } from "@/components/project-detail";
-import { CopyCommand, Facts, Hero, ProjectPage, Rows, Section } from "@/components/projects/case-study-chrome";
-import { GluiPreview } from "@/components/projects/glui-preview";
+import { CopyCommand, Facts, Hero, ProjectPage, ReducedMotion, Rows, Section } from "@/components/projects/case-study-chrome";
+import { GluiPreview } from "@/components/projects/lazy-client";
 
 const SITE = "https://clui.app/";
 const REPO = "https://github.com/yssf-c/glui";
 
 export function GluiExperience({ project }: { project: SerializableProject }) {
-  return <MotionConfig reducedMotion="user"><ProjectPage id="glui" theme="glui-theme">
+  return <ReducedMotion><ProjectPage id="glui" theme="glui-theme">
     <Hero
       layout="stacked"
       mark={<Image src="/glui/icon.svg" width={30} height={30} alt="" />}
@@ -66,5 +63,5 @@ export function GluiExperience({ project }: { project: SerializableProject }) {
       <CopyCommand command="brew install --cask yssf-c/glui/glui" />
       <p className="pp-note">On an Intel Mac? <a href={`${SITE}download?arch=x64`} target="_blank" rel="noopener noreferrer">Clui v0.1.17</a> is still available as the legacy release.</p>
     </Section>
-  </ProjectPage></MotionConfig>;
+  </ProjectPage></ReducedMotion>;
 }

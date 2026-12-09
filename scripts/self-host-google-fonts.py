@@ -1,10 +1,12 @@
 """Download the Google Fonts in app/layout.tsx as full TTFs and subset each to
 the ranges Google serves for the subsets we keep, one woff2 per weight/style.
+Inter is the exception: one variable woff2 (see build_inter).
 
 Needs fonttools and brotli. Usage: python self-host-google-fonts.py <repo> <tmp dir>"""
-import os, re, sys, json, urllib.request, urllib.parse
+import io, os, re, sys, json, urllib.request, urllib.parse
 from fontTools import subset
 from fontTools.ttLib import TTFont
+from fontTools.varLib import instancer
 
 REPO = sys.argv[1]
 DL = sys.argv[2]
@@ -14,12 +16,11 @@ MODERN_UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36
 KEEP = {"latin", "latin-ext", "greek", "greek-ext", "arabic", "math", "symbols"}
 
 FONTS = [
-    ("Inter", "inter", ["300", "400", "500", "600"], ["normal"]),
     ("Hanken Grotesk", "hanken-grotesk", ["400", "500", "600", "700"], ["normal"]),
-    ("Aref Ruqaa", "aref-ruqaa", ["400", "700"], ["normal"]),
-    ("Amiri", "amiri", ["400", "700"], ["normal"]),
+    ("Aref Ruqaa", "aref-ruqaa", ["400"], ["normal"]),
+    ("Amiri", "amiri", ["400"], ["normal"]),
     ("Roboto Mono", "roboto-mono", ["300", "400", "500"], ["normal"]),
-    ("Oswald", "oswald", ["400", "500", "600", "700"], ["normal"]),
+    ("Oswald", "oswald", ["400", "500"], ["normal"]),
     ("Pinyon Script", "pinyon-script", ["400"], ["normal"]),
     ("Newsreader", "newsreader", ["300", "400", "500"], ["normal", "italic"]),
     ("DM Mono", "dm-mono", ["300", "400", "500"], ["normal"]),
@@ -60,8 +61,44 @@ def parse(css):
     return faces
 
 
+INTER_VF = "https://raw.githubusercontent.com/google/fonts/e1d6480102fed30739fead0faee463101f892c8f/ofl/inter/Inter%5Bopsz,wght%5D.ttf"
+# The layout features Google's static Inter files carry; the variable source has
+# more (ss01, cv01, case...), which would change nothing by default but are left
+# out so the file matches the statics it replaced.
+INTER_FEATURES = ["calt", "ccmp", "dnom", "frac", "locl", "numr", "pnum", "tnum", "kern", "mark", "mkmk"]
+
+
+def build_inter():
+    """`/` sets Inter at 300, 400, 500 and 600, so one variable file (wght
+    300-600) replaces four statics. opsz is pinned to 14, the static instances'
+    value: left free, browsers would size it to the text."""
+    modern = parse(fetch(css_url("Inter", ["300", "400", "500", "600"], ["normal"]), MODERN_UA).decode())
+    ranges = sorted({r for f in modern if f["subset"] in KEEP for r in f["ranges"].split(",")})
+    font = TTFont(io.BytesIO(fetch(INTER_VF)))
+    font = instancer.instantiateVariableFont(font, {"opsz": 14, "wght": (300, 600)})
+    buf = io.BytesIO()
+    font.save(buf)  # reload so the subsetter sees the instanced tables
+    buf.seek(0)
+    font = TTFont(buf)
+    opts = subset.Options()
+    opts.flavor = "woff2"
+    opts.layout_features = INTER_FEATURES
+    opts.name_IDs = ["*"]
+    opts.hinting = False
+    opts.notdef_outline = True
+    sub = subset.Subsetter(opts)
+    sub.populate(unicodes=subset.parse_unicodes(",".join(ranges)))
+    sub.subset(font)
+    font.flavor = "woff2"
+    os.makedirs(os.path.join(OUT, "inter"), exist_ok=True)
+    out = os.path.join(OUT, "inter", "inter-wght.woff2")
+    font.save(out)
+    print("Inter (variable)", os.path.getsize(out) // 1024, flush=True)
+
+
 def main():
     os.makedirs(DL, exist_ok=True)
+    build_inter()
     manifest = {}
     for family, slug, weights, styles in FONTS:
         url = css_url(family, weights, styles)
@@ -93,7 +130,7 @@ def main():
             sub.subset(font)
             font.flavor = "woff2"
             font.save(out)
-            entries.append(dict(path=f"./fonts/{slug}/{name}", weight=w, style=s, bytes=os.path.getsize(out)))
+            entries.append(dict(path=f"app/fonts/{slug}/{name}", weight=w, style=s, bytes=os.path.getsize(out)))
         manifest[family] = dict(subsets=subsets_seen, faces=entries)
         print(family, subsets_seen, [e["bytes"] // 1024 for e in entries], flush=True)
     with open(os.path.join(DL, "manifest.json"), "w") as fh:

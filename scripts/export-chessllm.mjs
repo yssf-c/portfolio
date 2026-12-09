@@ -7,6 +7,11 @@
  *   node scripts/export-chessllm.mjs --out v2 ../chessLLM/runs/subscriptions-A ../chessLLM/runs/subscriptions-B
  *   node scripts/export-chessllm.mjs --out v3 ../chessLLM/runs/improved-v3-20260929-02
  *
+ * Each cohort is written as two files: chessllm-<cohort>.json (everything the
+ * charts need) and chessllm-<cohort>-games.json ({ games }, the replayable
+ * games, which are most of the bytes and only loaded by the replay figure).
+ * Merging the two objects gives back the single-file export.
+ *
  * The article reads counts from these files; a few numbers in the prose are
  * still hand-written, so re-read blogs/chessLLM.md after re-exporting.
  */
@@ -377,10 +382,14 @@ const out = {
   incidents: cohort === "v3" ? incidents : [],
   toolIncident: cohort === "v3" ? toolIncident() : null,
   timeline: cohort === "v3" ? timeline() : null,
-  games: exportGames,
 };
 const target = `public/blog/data/chessllm-${cohort}.json`;
-writeFileSync(target, JSON.stringify(out));
+const gamesTarget = `public/blog/data/chessllm-${cohort}-games.json`;
+const summary = JSON.stringify(out);
+const gamesJson = JSON.stringify({ games: exportGames });
+writeFileSync(target, summary);
+writeFileSync(gamesTarget, gamesJson);
 console.log(
-  `${target}: ${models.length} models, ${exportGames.length} games, ${forfeits.length} forfeits, ${out.incidents.length} incidents, ${(JSON.stringify(out).length / 1024).toFixed(0)} KB`,
+  `${target}: ${models.length} models, ${forfeits.length} forfeits, ${out.incidents.length} incidents, ${(summary.length / 1024).toFixed(0)} KB`,
 );
+console.log(`${gamesTarget}: ${exportGames.length} games, ${(gamesJson.length / 1024).toFixed(0)} KB`);

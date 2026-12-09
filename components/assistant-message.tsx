@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { memo, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import ReactMarkdown, { defaultUrlTransform, type Components } from "react-markdown";
 import { ThinkingOrb } from "thinking-orbs";
@@ -30,7 +30,7 @@ function followClick(
 }
 
 /** Keep the shell and canvas mounted as the first tokens arrive. */
-export function AssistantMessage({
+export const AssistantMessage = memo(function AssistantMessage({
   text,
   active,
   sources,
@@ -170,4 +170,4 @@ export function AssistantMessage({
       </motion.div>
     </div>
   );
-}
+});

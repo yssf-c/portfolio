@@ -1,25 +1,27 @@
 "use client";
 
-import { motion, AnimatePresence } from "framer-motion";
-import { useState, useEffect } from "react";
+import { useEffect } from "react";
 
-function useSmoothScroll() {
+/**
+ * In-page links (the footer's "Back to top", links in the guide's answers) glide
+ * to their section. Links that handle themselves, like the navbar's, call
+ * preventDefault and are left alone. The entry goes through history.pushState,
+ * which Next.js tags with its router state; a native fragment jump would leave
+ * an untagged entry that Back can't restore after visiting another page.
+ */
+function useSmoothAnchors() {
   useEffect(() => {
     const handleClick = (e: MouseEvent) => {
-      const target = e.target as HTMLElement;
-      const anchor = target.closest('a[href^="#"]');
-
-      if (anchor) {
-        e.preventDefault();
-        const href = anchor.getAttribute("href");
-        if (href) {
-          const element = document.querySelector(href);
-          if (element) {
-            element.scrollIntoView({ behavior: "smooth" });
-            window.history.pushState(null, "", href);
-          }
-        }
-      }
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const anchor = (e.target as Element | null)?.closest?.('a[href^="#"]');
+      const href = anchor?.getAttribute("href");
+      if (!href || href === "#") return;
+      const element = document.getElementById(decodeURIComponent(href.slice(1)));
+      if (!element) return;
+      e.preventDefault();
+      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      element.scrollIntoView({ behavior: reduceMotion ? "instant" : "smooth" });
+      if (window.location.hash !== href) window.history.pushState(null, "", href);
     };
 
     document.addEventListener("click", handleClick);
@@ -27,36 +29,18 @@ function useSmoothScroll() {
   }, []);
 }
 
+/**
+ * The page opens under a curtain that lifts off it. The curtain is CSS (see
+ * .page-transition in app/home.css), so it runs from the first paint without
+ * waiting on scripts, and the page under it is painted from the start.
+ */
 export function PageTransition({ children }: { children: React.ReactNode }) {
-  const [isLoading, setIsLoading] = useState(true);
-  useSmoothScroll();
-
-  useEffect(() => {
-    const timer = setTimeout(() => setIsLoading(false), 100);
-    return () => clearTimeout(timer);
-  }, []);
+  useSmoothAnchors();
 
   return (
     <>
-      <AnimatePresence mode="wait">
-        {isLoading && (
-          <motion.div
-            className="page-transition"
-            initial={{ scaleY: 1 }}
-            animate={{ scaleY: 1 }}
-            exit={{ scaleY: 0 }}
-            transition={{ duration: 0.8, ease: [0.55, 0.45, 0.16, 1] }}
-            style={{ transformOrigin: "top" }}
-          />
-        )}
-      </AnimatePresence>
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: isLoading ? 0 : 1 }}
-        transition={{ duration: 0.5, delay: 0.3 }}
-      >
-        {children}
-      </motion.div>
+      <div className="page-transition" aria-hidden="true" />
+      {children}
     </>
   );
 }

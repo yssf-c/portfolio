@@ -1,11 +1,16 @@
-"use client";
-
 import Image from "next/image";
 import { ArrowUpRight } from "lucide-react";
 import type { SerializableProject } from "@/components/project-detail";
 import { Facts, Hero, ProjectPage, Section } from "@/components/projects/case-study-chrome";
+import { preloadThemePair } from "@/components/projects/theme-preload";
+
+const CALENDAR = { width: 720, height: 1565, sizes: "260px" };
 
 export function MugshotExperience({ project }: { project: SerializableProject }) {
+  preloadThemePair(
+    { src: "/mugshot/calendar-light.webp", alt: "", ...CALENDAR },
+    { src: "/mugshot/calendar-dark.webp", alt: "", ...CALENDAR },
+  );
   return <ProjectPage id="mugshot" theme="mugshot-theme mug-minimal">
     <Hero
       mark={<Image src="/mugshot/icon.png" alt="" width={30} height={30} />}
@@ -16,8 +21,8 @@ export function MugshotExperience({ project }: { project: SerializableProject })
       meta="iPhone and iPad · Works on device"
       visual={<figure className="mug-hero-art">
         <div className="mug-phone">
-          <Image src="/mugshot/calendar-light.webp" alt="Mugshot’s October calendar with saved coffee photos and a daily caffeine total" width={720} height={1565} priority sizes="260px" className="dark:hidden" />
-          <Image src="/mugshot/calendar-dark.webp" alt="Mugshot’s coffee calendar in dark appearance" width={720} height={1565} priority sizes="260px" className="hidden dark:block" />
+          <Image src="/mugshot/calendar-light.webp" alt="Mugshot’s October calendar with saved coffee photos and a daily caffeine total" width={720} height={1565} fetchPriority="high" sizes="260px" className="dark:hidden" />
+          <Image src="/mugshot/calendar-dark.webp" alt="Mugshot’s coffee calendar in dark appearance" width={720} height={1565} fetchPriority="high" sizes="260px" className="hidden dark:block" />
         </div>
         <figcaption>A sample journal</figcaption>
       </figure>}

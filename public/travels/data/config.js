@@ -8,7 +8,7 @@
 //
 // ═══════════════════════════════════════════════════════════════
 
-export default {
+const config = {
 
   // ─── SITE SETTINGS ───────────────────────────────────────
   site: {
@@ -63,7 +63,7 @@ export default {
 
   // ─── TRAVEL STATS ───────────────────────────────────────
   travelStats: [
-    { label: 'Cities Visited', value: '11' },
+    { label: 'Cities Visited', value: '' }, // counted from `cities` at the end of this file
     { label: 'Countries',      value: '5' },
     { label: 'Continents',     value: '3' },
     { label: 'Days Traveled',  value: '18' },
@@ -881,3 +881,11 @@ export default {
     location: 'DETECTING...',
   },
 };
+
+// Keep "Cities Visited" in sync with the cities list
+const visitedCitiesStat = config.travelStats.find(s => s.label === 'Cities Visited');
+if (visitedCitiesStat) {
+  visitedCitiesStat.value = String(config.cities.filter(c => c.status === 'visited').length);
+}
+
+export default config;
