@@ -1,73 +1,38 @@
 // ═══════════════════════════════════════════════
-// THEME — Day/Night toggle with localStorage
+// THEME — Day/Night via data-theme on <html>,
+// persisted under the journal's existing key.
 // ═══════════════════════════════════════════════
 
-import { renderHeroScene } from '../hero/scene.js';
-import { refreshMap } from '../render/map.js';
+import { safeStorage } from '../game/state.js';
 
 const THEME_STORAGE_KEY = 'travel-journal-theme';
-
-// Safe localStorage wrappers — some environments (Safari private mode,
-// strict-privacy browsers, sandboxed iframes) throw SecurityError on access.
-// We never want theme persistence to break page initialization.
-function safeGetItem(key) {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-
-function safeSetItem(key, value) {
-  try {
-    localStorage.setItem(key, value);
-  } catch {
-    /* storage unavailable — silently ignore */
-  }
-}
+const store = safeStorage(typeof localStorage !== 'undefined' ? (() => { try { return localStorage; } catch { return null; } })() : null);
+const listeners = new Set();
 
 export function getTheme() {
-  return document.documentElement.getAttribute('data-theme') || 'night';
+  return document.documentElement.getAttribute('data-theme') === 'day' ? 'day' : 'night';
 }
 
-export function initTheme(defaultTheme) {
-  const saved = safeGetItem(THEME_STORAGE_KEY) || defaultTheme;
-  document.documentElement.setAttribute('data-theme', saved);
-  updateToggleIcon(saved);
+export function initTheme(defaultTheme = 'night') {
+  const saved = store.get(THEME_STORAGE_KEY);
+  apply(saved === 'day' || saved === 'night' ? saved : defaultTheme);
+}
+
+function apply(theme) {
+  document.documentElement.setAttribute('data-theme', theme);
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', theme === 'day' ? '#f0ebe0' : '#0b0f1e');
+  listeners.forEach((fn) => fn(theme));
 }
 
 export function toggleTheme() {
-  const current = getTheme();
-  const next = current === 'night' ? 'day' : 'night';
-  document.documentElement.setAttribute('data-theme', next);
-  safeSetItem(THEME_STORAGE_KEY, next);
-  updateToggleIcon(next);
-
-  // Re-render theme-aware elements
-  renderHeroScene();
-
-  // Re-render map if visible
-  const mapTab = document.getElementById('tab-map');
-  if (mapTab && mapTab.classList.contains('active')) {
-    refreshMap();
-  }
+  const next = getTheme() === 'night' ? 'day' : 'night';
+  store.set(THEME_STORAGE_KEY, next);
+  apply(next);
+  return next;
 }
 
-function updateToggleIcon(theme) {
-  const btn = document.querySelector('[data-action="theme"]');
-  if (btn) {
-    const label = theme === 'night' ? 'Switch to Day' : 'Switch to Night';
-    btn.textContent = theme === 'night' ? '🌙' : '☀️';
-    btn.title = label;
-    btn.setAttribute('aria-label', label);
-  }
-}
-
-export function initThemeToggle() {
-  // Set correct icon now that the button exists in DOM
-  updateToggleIcon(getTheme());
-
-  document.querySelectorAll('[data-action="theme"]').forEach(btn => {
-    btn.addEventListener('click', toggleTheme);
-  });
+export function onThemeChange(fn) {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
 }

@@ -1,0 +1,331 @@
+// ═══════════════════════════════════════════════
+// ENGINE — Game loop + classic grid movement.
+// Tile-locked steps with smooth interpolation,
+// quick-tap turning, click-to-walk via A*, and
+// interaction with whatever Youssef is facing.
+// ═══════════════════════════════════════════════
+
+import { G, TILE } from './tiles.js';
+import { findPath } from './pathfinding.js';
+
+const DELTA = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+const WALK_MS = 150;
+const RUN_MS = 90;
+const TURN_MS = 90; // tap shorter than this only turns
+
+export function dirTo(fx, fy, tx, ty) {
+  if (tx > fx) return 'right';
+  if (tx < fx) return 'left';
+  if (ty > fy) return 'down';
+  return 'up';
+}
+
+export function createEngine({ world, state, renderer, particles, input, audio, hooks, blocked = () => false }) {
+  const start = state.data.pos;
+  const player = {
+    x: start.x, y: start.y, dir: start.dir || 'down',
+    px: start.x * TILE, py: start.y * TILE,
+    moving: false, fromX: 0, fromY: 0, toX: 0, toY: 0, t: 0, dur: WALK_MS,
+    frame: 0, parity: false, running: false,
+  };
+  const npcs = world.npcs.map((n) => ({ ...n, look: n.sprite, baseDir: n.dir, nextTurn: 2 + Math.random() * 4, bob: 0 }));
+  const npcAt = new Map(npcs.map((n) => [n.y * world.w + n.x, n]));
+
+  let paused = 0;
+  let path = null;           // [{x,y}] queued steps
+  let pathGoal = null;       // { x, y, interact }
+  let marker = null;
+  let emote = null;
+  let lastBump = 0;
+  let turnOrder = -1;
+  let lastArrive = -1;
+  let raf = 0;
+  let last = 0;
+  let time = 0;
+  let currentZone = null;
+  let ambientTimer = 0;
+  let running = false;
+
+  const busy = () => paused > 0 || blocked();
+
+  async function withPause(fn) {
+    paused++;
+    path = null; pathGoal = null;
+    input.clear();
+    try { return await fn(); } finally {
+      paused = Math.max(0, paused - 1);
+    }
+  }
+
+  function facingTile() {
+    const [dx, dy] = DELTA[player.dir];
+    return { x: player.x + dx, y: player.y + dy };
+  }
+
+  function stickerAt(x, y) {
+    const e = world.entityAt(x, y);
+    return e && e.type === 'sticker' && !state.has(e.ref.id) ? e.ref : null;
+  }
+
+  function tryStep(dir) {
+    player.dir = dir;
+    const [dx, dy] = DELTA[dir];
+    const nx = player.x + dx, ny = player.y + dy;
+    if (world.isSolid(nx, ny)) {
+      const now = performance.now();
+      if (now - lastBump > 320) { audio.play('bump'); lastBump = now; }
+      player.frame = 0;
+      return false;
+    }
+    player.moving = true;
+    player.fromX = player.x; player.fromY = player.y;
+    player.toX = nx; player.toY = ny;
+    player.t = 0;
+    const runSpeed = player.running || (path && path.length > 5);
+    player.dur = runSpeed ? RUN_MS : WALK_MS;
+    player.parity = !player.parity;
+    if (runSpeed) particles.dust(player.px + 8, player.py + 15);
+    return true;
+  }
+
+  function arrive() {
+    player.moving = false;
+    lastArrive = time;
+    player.x = player.toX; player.y = player.toY;
+    player.px = player.x * TILE; player.py = player.y * TILE;
+    state.setPos(player.x, player.y, player.dir);
+    state.step();
+    audio.play('step');
+
+    const g = world.groundAt(player.x, player.y);
+    if (g === G.TALL) {
+      particles.leaves(player.px + 8, player.py + 12);
+      hooks.grass?.(player.x, player.y);
+    }
+    checkZone();
+    const s = stickerAt(player.x, player.y);
+    if (s) {
+      path = null; pathGoal = null;
+      interactWith({ type: 'sticker', ref: s });
+      return;
+    }
+    if (path && path.length === 0) finishPath();
+  }
+
+  function checkZone(force = false) {
+    const z = world.cityZoneAt(player.x, player.y) || world.regionZoneAt(player.x, player.y);
+    const name = z ? z.name : null;
+    if (name !== currentZone || force) {
+      currentZone = name;
+      if (z) hooks.zone?.(z);
+    }
+  }
+
+  function finishPath() {
+    const goal = pathGoal;
+    path = null; pathGoal = null;
+    if (goal && goal.interact) {
+      player.dir = dirTo(player.x, player.y, goal.x, goal.y);
+      interact();
+    }
+  }
+
+  function interactWith(entity) {
+    if (!entity) return;
+    switch (entity.type) {
+      case 'sticker':
+        withPause(() => hooks.collect?.(entity.ref));
+        break;
+      case 'npc': {
+        const n = npcAt.get(entity.ref.y * world.w + entity.ref.x);
+        if (n) n.dir = dirTo(n.x, n.y, player.x, player.y);
+        withPause(() => hooks.npc?.(entity.ref)).finally(() => { if (n) n.nextTurn = 3; });
+        break;
+      }
+      case 'sign':
+        withPause(() => hooks.sign?.(entity.ref));
+        break;
+      case 'ferry':
+        withPause(() => hooks.ferry?.(entity.ref));
+        break;
+      case 'building':
+        if (entity.ref.info) withPause(() => hooks.building?.(entity.ref));
+        break;
+    }
+  }
+
+  function interact() {
+    if (busy() || player.moving) return;
+    const f = facingTile();
+    const e = world.entityAt(f.x, f.y);
+    if (e && (e.type !== 'sticker' || !state.has(e.ref.id))) { interactWith(e); return; }
+    // Standing on an uncollected capsule (e.g. after loading a save)
+    const here = stickerAt(player.x, player.y);
+    if (here) interactWith({ type: 'sticker', ref: here });
+  }
+
+  /** Click/tap-to-walk. Returns true if a route was found. */
+  function walkTo(tx, ty) {
+    if (busy() || !world.inBounds(tx, ty)) return false;
+    const e = world.entityAt(tx, ty);
+    const interactive = e && (e.type === 'npc' || e.type === 'sign' || e.type === 'ferry' || (e.type === 'building' && e.ref.info));
+    const solid = world.isSolid(tx, ty);
+    let steps;
+    if (!solid) steps = findPath(world, player.x, player.y, tx, ty);
+    else steps = findPath(world, player.x, player.y, tx, ty, { adjacent: true });
+    marker = { x: tx, y: ty, age: 0, life: 1.2 };
+    if (!steps) {
+      emote = { kind: '?', until: time + 0.9 };
+      audio.play('bump');
+      return false;
+    }
+    audio.play('cursor');
+    path = steps;
+    pathGoal = { x: tx, y: ty, interact: solid && !!interactive };
+    if (steps.length === 0) finishPath();
+    return true;
+  }
+
+  function teleport(x, y, dir = 'down') {
+    player.x = x; player.y = y; player.dir = dir;
+    player.px = x * TILE; player.py = y * TILE;
+    player.moving = false;
+    path = null; pathGoal = null;
+    state.setPos(x, y, dir);
+    renderer.follow(player.px, player.py, 0, true);
+    checkZone(true);
+  }
+
+  function update(dt) {
+    time += dt;
+    particles.update(dt);
+    if (marker) { marker.age += dt; if (marker.age > marker.life) marker = null; }
+    if (emote && time > emote.until) emote = null;
+
+    // NPC idle look-around
+    for (const n of npcs) {
+      n.nextTurn -= dt;
+      if (n.nextTurn <= 0) {
+        n.nextTurn = 2.5 + Math.random() * 4;
+        if (!busy()) n.dir = Math.random() < 0.5 ? n.baseDir : ['down', 'left', 'right', 'up'][Math.floor(Math.random() * 4)];
+      }
+    }
+
+    player.running = input.running !== !!state.setting('autoRun');
+
+    // A step in progress always finishes, even if a menu just opened
+    if (player.moving && paused === 0) {
+      player.t += dt * 1000;
+      const k = Math.min(1, player.t / player.dur);
+      player.px = (player.fromX + (player.toX - player.fromX) * k) * TILE;
+      player.py = (player.fromY + (player.toY - player.fromY) * k) * TILE;
+      player.frame = k < 0.5 ? (player.parity ? 1 : 2) : 0;
+      if (k >= 1) arrive();
+    }
+    if (!busy()) {
+      if (!player.moving && !busy()) {
+        const held = input.current();
+        if (held) {
+          path = null; pathGoal = null;
+          const walking = time - lastArrive < 0.06; // mid-stride: no turn pause
+          if (held.dir !== player.dir && !walking && held.heldMs < TURN_MS) {
+            player.dir = held.dir; // quick tap → turn in place
+            turnOrder = held.order;
+          } else if (!(held.order === turnOrder && held.heldMs < TURN_MS)) {
+            tryStep(held.dir);
+          }
+        } else if (path && path.length) {
+          const next = path[0];
+          if (world.isSolid(next.x, next.y)) { path = null; pathGoal = null; }
+          else {
+            path.shift();
+            tryStep(dirTo(player.x, player.y, next.x, next.y));
+          }
+        } else if (path && path.length === 0) {
+          finishPath();
+        }
+      }
+    } else if (!player.moving) {
+      player.frame = 0;
+    }
+
+    // Ambient life: capsule sparkles, whale spouts, fireflies & twinkles at night
+    ambientTimer += dt;
+    if (ambientTimer > 0.12) {
+      ambientTimer = 0;
+      const v = renderer.view();
+      const vis = (x, y) => x * TILE > v.x - 16 && y * TILE > v.y - 16 && x * TILE < v.x + v.w && y * TILE < v.y + v.h;
+      for (const st of world.stickers) {
+        if (!state.has(st.id) && vis(st.x, st.y) && Math.random() < 0.35) {
+          particles.sparkle(st.x * TILE + 8, st.y * TILE + 4, st.status === 'planned' ? '#9cf0fa' : '#ffe48a');
+        }
+      }
+      if (vis(15, 46) && Math.random() < 0.05) particles.spout(15 * TILE + 13, 46 * TILE + 6);
+      if (renderer.night > 0.5) {
+        if (Math.random() < 0.5) {
+          const x = v.x + Math.random() * v.w, y = v.y + Math.random() * v.h;
+          const g = world.groundAt(Math.floor(x / TILE), Math.floor(y / TILE));
+          if (g === G.GRASS || g === G.GRASS_DARK || g === G.TALL || g === G.FLOWERS || g === G.DRY) particles.firefly(x, y);
+          else if (g === G.WATER || g === G.DEEP) particles.twinkle(x, y);
+        }
+      }
+    }
+
+    renderer.follow(player.px, player.py, dt);
+  }
+
+  function frame(now) {
+    raf = 0;
+    if (!running) return;
+    // rAF timestamps can precede the performance.now() taken at start
+    const dt = Math.max(0, Math.min(0.05, (now - last) / 1000 || 0));
+    last = Math.max(last, now);
+    raf = requestAnimationFrame(frame);
+    try {
+      update(dt);
+      renderer.render({
+        t: time, dt, player, npcs,
+        collected: new Set(state.data.collected),
+        particles, marker,
+        emote: emote ? emote.kind : null,
+      });
+    } catch (err) {
+      console.error('[travels] frame error', err);
+    }
+  }
+
+  function startLoop() {
+    if (running) return;
+    running = true;
+    last = performance.now();
+    raf = requestAnimationFrame(frame);
+  }
+  function stopLoop() {
+    running = false;
+    if (raf) cancelAnimationFrame(raf);
+    raf = 0;
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') stopLoop();
+    else startLoop();
+  });
+
+  return {
+    player,
+    npcs,
+    start() {
+      renderer.follow(player.px, player.py, 0, true);
+      checkZone(true);
+      if (document.visibilityState !== 'hidden') startLoop();
+    },
+    stop: stopLoop,
+    interact,
+    walkTo,
+    teleport,
+    withPause,
+    showEmote(kind, secs = 1) { emote = { kind, until: time + secs }; },
+    get paused() { return busy(); },
+    get zone() { return currentZone; },
+    get time() { return time; },
+  };
+}

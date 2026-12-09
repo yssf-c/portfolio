@@ -1,18 +1,34 @@
 // ═══════════════════════════════════════════════
-// TOAST — Slide-in notification
+// TOAST — small non-blocking notifications
+// (encounters, saves, discoveries).
 // ═══════════════════════════════════════════════
 
-let toastTimeout = null;
+import { el, clear } from './dom.js';
 
-export function showToast(icon, text) {
-  const toastEl   = document.getElementById('toast');
-  const iconEl    = document.getElementById('toast-icon');
-  const textEl    = document.getElementById('toast-text');
+let root = null;
+const queue = [];
+let showing = false;
 
-  iconEl.textContent = icon;
-  textEl.textContent = text;
-  toastEl.classList.add('show');
+export function initToast(node) {
+  root = node;
+}
 
-  if (toastTimeout) clearTimeout(toastTimeout);
-  toastTimeout = setTimeout(() => toastEl.classList.remove('show'), 2500);
+export function showToast(icon, text, ms = 2600, tone = '') {
+  queue.push({ icon, text, ms, tone });
+  if (queue.length > 4) queue.splice(1, queue.length - 4);
+  if (!showing) next();
+}
+
+function next() {
+  const item = queue.shift();
+  if (!item || !root) { showing = false; return; }
+  showing = true;
+  clear(root);
+  root.className = `toast ${item.tone}`;
+  root.append(el('span', { class: 'toast-icon', 'aria-hidden': 'true', text: item.icon }), el('span', { class: 'toast-text', text: item.text }));
+  requestAnimationFrame(() => root.classList.add('is-on'));
+  setTimeout(() => {
+    root.classList.remove('is-on');
+    setTimeout(next, 260);
+  }, item.ms);
 }

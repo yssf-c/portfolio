@@ -2,60 +2,121 @@
 <html lang="en" data-theme="night">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Travel「رحلات」Journal</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Travel「رحلات」Journal — Youssef's Sticker Quest</title>
+  <meta name="description" content="Walk Youssef's pixel-art overworld — from Vancouver Island to Ottawa, across the Atlantic to Amsterdam, the Riviera and Morocco — and collect all 22 hand-drawn city stickers.">
+  <link rel="canonical" href="https://youssefchouay.com/travels">
+  <meta name="theme-color" content="#0b0f1e">
+  <meta name="color-scheme" content="dark light">
+
+  <!-- Open Graph / Twitter -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Youssef Chouay">
+  <meta property="og:title" content="Travel「رحلات」Journal — Youssef's Sticker Quest">
+  <meta property="og:description" content="A Pokémon-style pixel overworld of Youssef's real travels. Explore Canada, Europe and Morocco and collect all 22 city stickers.">
+  <meta property="og:url" content="https://youssefchouay.com/travels">
+  <meta property="og:image" content="https://youssefchouay.com/travels/assets/amsterdam.webp">
+  <meta property="og:image:alt" content="Pixel-art Amsterdam city sticker">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="Travel「رحلات」Journal — Youssef's Sticker Quest">
+  <meta name="twitter:description" content="Walk a pixel-art overworld of Youssef's travels and collect all 22 city stickers.">
+  <meta name="twitter:image" content="https://youssefchouay.com/travels/assets/amsterdam.webp">
+
+  <!-- Favicons -->
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" href="/favicon-light.svg" type="image/svg+xml" media="(prefers-color-scheme: light)">
+  <link rel="icon" href="/favicon-dark.svg" type="image/svg+xml" media="(prefers-color-scheme: dark)">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+
   <base href="/travels/">
 
-  <!-- Fonts -->
+  <!-- Fonts (non-blocking) -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Inter:wght@300;400;500&family=Roboto+Mono:wght@300;400;500&family=Aref+Ruqaa:wght@400;700&display=swap" media="print" onload="this.media='all'">
+  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Inter:wght@300;400;500&family=Roboto+Mono:wght@300;400;500&family=Aref+Ruqaa:wght@400;700&display=swap"></noscript>
 
-  <!-- CSS (load order matters) -->
   <link rel="stylesheet" href="css/tokens.css">
-  <link rel="stylesheet" href="css/effects.css">
-  <link rel="stylesheet" href="css/layout.css">
-  <link rel="stylesheet" href="css/ui.css">
-  <link rel="stylesheet" href="css/components.css">
-  <link rel="stylesheet" href="css/map.css">
-  <link rel="stylesheet" href="css/hero.css">
+  <link rel="stylesheet" href="css/game.css">
+  <link rel="stylesheet" href="css/menu.css">
+
+  <link rel="modulepreload" href="js/main.js">
+  <link rel="modulepreload" href="data/config.js">
 </head>
 <body>
+<main id="stage" class="stage">
+  <h1 class="sr-only">Travel Journal — Youssef's pixel-art sticker quest</h1>
+  <canvas id="world" class="world" role="img" aria-label="Pixel-art overworld map. Use the arrow keys or WASD to walk, Space to interact, or click a tile to walk there."></canvas>
 
-<!-- ── Atmospheric overlays ── -->
-<svg id="grain" aria-hidden="true" width="100%" height="100%">
-  <filter id="noiseFilter">
-    <feTurbulence type="fractalNoise" baseFrequency="0.65" numOctaves="3" stitchTiles="stitch"/>
-  </filter>
-  <rect width="100%" height="100%" filter="url(#noiseFilter)"/>
-</svg>
-<div id="scanlines" aria-hidden="true"></div>
+  <!-- Boot screen -->
+  <div id="boot" class="boot" aria-hidden="true">
+    <div class="boot-title px">TRAVEL<bdi class="boot-ar" lang="ar" dir="rtl">「رحلات」</bdi>JOURNAL</div>
+    <div class="boot-sub px">LOADING WORLD…</div>
+  </div>
 
-<!-- ── Pixel art hero scene (canvas backdrop) ── -->
-<canvas id="hero-canvas" aria-hidden="true"></canvas>
+  <!-- Top-left: trainer pill + region banner -->
+  <div class="hud hud-tl">
+    <button id="trainer-pill" class="trainer-pill" type="button" aria-label="Open Trainer Card">
+      <canvas id="pill-face" class="pill-face" width="16" height="20" aria-hidden="true"></canvas>
+      <span class="pill-main">
+        <span class="pill-row"><span class="pill-name px">YOUSSEF</span><span id="pill-lv" class="pill-lv px">LV 1</span></span>
+        <span class="xpbar" aria-hidden="true"><i id="pill-xp"></i></span>
+      </span>
+    </button>
+    <div id="zone-banner" class="zone-banner" role="status" aria-live="polite">
+      <span class="zb-name px"></span>
+      <span class="zb-sub"></span>
+    </div>
+  </div>
 
-<!-- ── Game UI — JS renders all content into these shells ── -->
-<div id="game-ui">
-  <div id="top-bar"></div>
-  <div id="left-panel"></div>
-  <div id="main-panel"></div>
-  <div id="right-panel"></div>
-  <div id="bottom-bar"></div>
-</div>
+  <!-- Top-right: HUD buttons -->
+  <nav class="hud hud-tr" aria-label="Game controls">
+    <button id="btn-dex" class="hud-btn counter px" type="button" title="Stickerdex"><span class="ico" aria-hidden="true">★</span> <span id="dex-count">0/22</span><span class="sr-only"> stickers collected — open Stickerdex</span></button>
+    <button id="btn-map" class="hud-btn px" type="button" title="Town Map & Fly (M)"><span class="hb-ico" aria-hidden="true">✈</span><span class="hb-lbl">MAP</span></button>
+    <button id="btn-menu" class="hud-btn px" type="button" title="Start menu (Esc)"><span class="hb-ico" aria-hidden="true">☰</span><span class="hb-lbl">MENU</span></button>
+    <button id="btn-sound" class="hud-btn icon" type="button" aria-label="Mute sound" title="Sound">🔊</button>
+    <button id="btn-theme" class="hud-btn icon" type="button" data-action="theme" aria-label="Switch to Day" title="Day / Night">🌙</button>
+    <a class="hud-btn px back" href="/" title="Back to the portfolio"><span class="ico" aria-hidden="true">←</span><span class="hb-lbl"> PORTFOLIO</span><span class="sr-only">Back to portfolio</span></a>
+  </nav>
 
-<!-- ── Tooltip ── -->
-<div class="tooltip" id="tooltip" role="tooltip" aria-hidden="true">
-  <div class="tt-name" id="tt-name"></div>
-  <div class="tt-type" id="tt-type"></div>
-  <div class="tt-desc" id="tt-desc"></div>
-</div>
+  <!-- Bottom-left: control hint -->
+  <div class="hud hud-bl">
+    <div class="hint-chip" id="hint-chip"><kbd>WASD</kbd> / click to walk · <kbd>Shift</kbd> run · <kbd>Space</kbd> interact · <kbd>M</kbd> fly</div>
+  </div>
 
-<!-- ── Toast notification ── -->
-<div id="toast" role="status" aria-live="polite">
-  <span class="toast-icon" id="toast-icon"></span>
-  <span class="toast-text" id="toast-text"></span>
-</div>
+  <!-- Bottom-right: minimap radar -->
+  <button class="hud hud-br minimap" id="minimap-btn" type="button" aria-label="Open the Town Map">
+    <canvas id="minimap" aria-hidden="true"></canvas>
+    <span class="mm-label px">RADAR</span>
+  </button>
 
-<!-- Single entry point -->
+  <!-- Touch controls -->
+  <div class="touch" id="touch" aria-hidden="true">
+    <div class="dpad">
+      <button type="button" class="pad up" data-pad="up" tabindex="-1">▲</button>
+      <button type="button" class="pad left" data-pad="left" tabindex="-1">◀</button>
+      <span class="pad-center"></span>
+      <button type="button" class="pad right" data-pad="right" tabindex="-1">▶</button>
+      <button type="button" class="pad down" data-pad="down" tabindex="-1">▼</button>
+    </div>
+    <div class="ab">
+      <button type="button" class="ab-btn b px" data-btn="b" tabindex="-1">B<small>RUN</small></button>
+      <button type="button" class="ab-btn a px" data-btn="a" tabindex="-1">A</button>
+    </div>
+  </div>
+
+  <!-- Overlays -->
+  <div id="dialogue" class="dialogue"></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <div id="sticker-modal" class="sticker-modal"></div>
+  <div id="menu" class="menu"></div>
+  <div id="fly" class="fly"></div>
+</main>
+
+<noscript>
+  <div class="noscript">This travel journal is a little game — please enable JavaScript to explore it.</div>
+</noscript>
+
 <script type="module" src="js/main.js"></script>
 </body>
 </html>
