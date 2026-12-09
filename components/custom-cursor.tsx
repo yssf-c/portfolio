@@ -85,12 +85,19 @@ export function CustomCursor() {
       }
     };
 
+    // A tap that doesn't move fires no pointermove: hide on the press too.
+    const handlePointerDown = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse") handleMouseLeave();
+    };
+
     window.addEventListener("pointermove", handlePointerMove, { passive: true });
+    window.addEventListener("pointerdown", handlePointerDown, { passive: true });
     document.addEventListener("mouseenter", handleMouseEnter, { passive: true });
     document.addEventListener("mouseleave", handleMouseLeave, { passive: true });
 
     return () => {
       window.removeEventListener("pointermove", handlePointerMove);
+      window.removeEventListener("pointerdown", handlePointerDown);
       document.removeEventListener("mouseenter", handleMouseEnter);
       document.removeEventListener("mouseleave", handleMouseLeave);
     };
