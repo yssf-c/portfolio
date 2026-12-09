@@ -41,7 +41,3 @@ export function applyUci(board: Square[], uci: string): Square[] {
   next[from] = null;
   return next;
 }
-
-export function sideToMove(fen: string): "white" | "black" {
-  return fen.split(" ")[1] === "b" ? "black" : "white";
-}
