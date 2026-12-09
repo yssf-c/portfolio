@@ -43,7 +43,13 @@ export function CustomCursor() {
   useEffect(() => {
     if (!enabled) return;
 
-    const handleMouseMove = (e: MouseEvent) => {
+    const handlePointerMove = (e: PointerEvent) => {
+      // A touchscreen laptop also reports touches and pens: hide the dot for
+      // those rather than dragging it to wherever the finger lands.
+      if (e.pointerType !== "mouse") {
+        handleMouseLeave();
+        return;
+      }
       cursorX.set(e.clientX);
       cursorY.set(e.clientY);
 
@@ -79,12 +85,12 @@ export function CustomCursor() {
       }
     };
 
-    window.addEventListener("mousemove", handleMouseMove, { passive: true });
+    window.addEventListener("pointermove", handlePointerMove, { passive: true });
     document.addEventListener("mouseenter", handleMouseEnter, { passive: true });
     document.addEventListener("mouseleave", handleMouseLeave, { passive: true });
 
     return () => {
-      window.removeEventListener("mousemove", handleMouseMove);
+      window.removeEventListener("pointermove", handlePointerMove);
       document.removeEventListener("mouseenter", handleMouseEnter);
       document.removeEventListener("mouseleave", handleMouseLeave);
     };
@@ -103,7 +109,7 @@ export function CustomCursor() {
       aria-hidden="true"
     >
       <motion.div
-        className="h-10 w-10 rounded-full bg-white will-change-transform"
+        className="h-10 w-10 rounded-full bg-white"
         style={{
           translateX: "-50%",
           translateY: "-50%",
