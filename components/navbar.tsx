@@ -119,6 +119,10 @@ export function Navbar() {
   const [sectionInView, setSectionInView] = useState("home");
   const [hovered, setHovered] = useState<string | null>(null);
   const progressRef = useRef<HTMLSpanElement>(null);
+  const headerRef = useRef<HTMLElement>(null);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const openedFromKeyboard = useRef(false);
 
   // Away from the home page, the link a page belongs under stays lit.
   const activeSection = isHome
@@ -130,49 +134,126 @@ export function Navbar() {
         : "";
   const here = navLinks.find((link) => link.href.slice(1) === activeSection && activeSection !== "home");
 
+  // At most once a frame while scrolling: whether the pill has left the top, and how far down the page is.
   useEffect(() => {
-    const handleScroll = () => {
-      setScrolled(window.scrollY > 50);
-
-      // The section under the pill; none once the page is past the last one listed.
-      let current = "";
-      for (const section of sections) {
-        const rect = document.getElementById(section)?.getBoundingClientRect();
-        if (rect && rect.top <= 120 && rect.bottom > 120) current = section;
-      }
-      setSectionInView(current);
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const y = window.scrollY;
+      setScrolled(y > 50);
 
       // How far down the page: the gold line along the foot of the pill.
       const range = document.documentElement.scrollHeight - window.innerHeight;
-      const read = range > 0 ? Math.min(1, Math.max(0, window.scrollY / range)) : 0;
+      const read = range > 0 ? Math.min(1, Math.max(0, y / range)) : 0;
       progressRef.current?.style.setProperty("--nav-progress", read.toFixed(4));
     };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
 
-    const frame = requestAnimationFrame(handleScroll);
-    window.addEventListener("scroll", handleScroll, { passive: true });
-    window.addEventListener("resize", handleScroll);
+    schedule();
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule, { passive: true });
     return () => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener("scroll", handleScroll);
-      window.removeEventListener("resize", handleScroll);
+      if (frame) cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
     };
   }, [pathname]);
 
+  // On the home page, the section under the pill: an observer watches a 1px line 120px down,
+  // so scrolling never has to measure the sections.
+  useEffect(() => {
+    if (!isHome) return;
+
+    const elements = sections
+      .map((id) => document.getElementById(id))
+      .filter((el): el is HTMLElement => el !== null);
+    if (!elements.length) return;
+
+    const intersecting = new Set<string>();
+    let observer: IntersectionObserver | null = null;
+    let observedHeight = 0;
+
+    const attach = () => {
+      // The viewport the observer measures against, which leaves out any horizontal scrollbar.
+      const height = document.documentElement.clientHeight;
+      if (height === observedHeight && observer) return;
+      observedHeight = height;
+      observer?.disconnect();
+      intersecting.clear();
+
+      const top = Math.min(120, Math.floor(height / 2));
+      const bottom = Math.max(0, height - top - 1);
+      observer = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (entry.isIntersecting) intersecting.add(entry.target.id);
+            else intersecting.delete(entry.target.id);
+          }
+          // The section under the pill; none once the page is past the last one listed.
+          let current = "";
+          for (const id of sections) {
+            if (intersecting.has(id)) current = id;
+          }
+          setSectionInView(current);
+        },
+        { rootMargin: `-${top}px 0px -${bottom}px 0px`, threshold: 0 },
+      );
+
+      for (const el of elements) observer.observe(el);
+    };
+
+    attach();
+    window.addEventListener("resize", attach, { passive: true });
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", attach);
+    };
+  }, [isHome]);
+
+  // The open menu holds the keyboard: Tab cycles through the pill above it and its links,
+  // and Escape closes it and hands focus back to the menu button.
   useEffect(() => {
     if (!mobileMenuOpen) return;
+
+    // Opened from the keyboard, focus steps into the menu; a tap leaves it where it was.
+    const focusFrame = requestAnimationFrame(() => {
+      if (openedFromKeyboard.current) sheetRef.current?.querySelector<HTMLElement>("a[href]")?.focus();
+    });
 
     const closeMenuAbovePhone = () => {
       if (window.innerWidth >= 640) setMobileMenuOpen(false);
     };
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setMobileMenuOpen(false);
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setMobileMenuOpen(false);
+        menuButtonRef.current?.focus();
+        return;
+      }
+      if (event.key !== "Tab") return;
+
+      // What can be reached while the menu covers the page; links hidden on a phone are skipped.
+      const focusables = [headerRef.current, sheetRef.current]
+        .flatMap((root) => [...(root?.querySelectorAll<HTMLElement>("a[href], button:not([disabled])") ?? [])])
+        .filter((el) => el.getClientRects().length > 0);
+      if (!focusables.length) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      const index = focusables.indexOf(document.activeElement as HTMLElement);
+
+      if (event.shiftKey ? index <= 0 : index === -1 || index === focusables.length - 1) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      }
     };
 
     window.addEventListener("resize", closeMenuAbovePhone);
-    window.addEventListener("keydown", closeOnEscape);
+    window.addEventListener("keydown", handleKeyDown);
     return () => {
+      cancelAnimationFrame(focusFrame);
       window.removeEventListener("resize", closeMenuAbovePhone);
-      window.removeEventListener("keydown", closeOnEscape);
+      window.removeEventListener("keydown", handleKeyDown);
     };
   }, [mobileMenuOpen]);
 
@@ -193,7 +274,7 @@ export function Navbar() {
   return (
     <>
       {/* A floating glass pill; the lens under the current section slides between links */}
-      <header className="nav-shell" data-scrolled={scrolled ? "" : undefined}>
+      <header ref={headerRef} className="nav-shell" data-scrolled={scrolled ? "" : undefined}>
         <Glass className="nav-pill">
           <span ref={progressRef} className="nav-pill-progress" aria-hidden="true" />
           <Link href="/" className="nav-pill-logo">
@@ -289,12 +370,17 @@ export function Navbar() {
           <span className="nav-pill-rule" aria-hidden="true" />
           <ThemeToggle className="nav-pill-button" />
           <button
+            ref={menuButtonRef}
             type="button"
-            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+            onClick={(event) => {
+              openedFromKeyboard.current = event.detail === 0;
+              setMobileMenuOpen(!mobileMenuOpen);
+            }}
             className="nav-pill-button nav-pill-menu"
             data-open={mobileMenuOpen ? "" : undefined}
             aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
             aria-expanded={mobileMenuOpen}
+            aria-controls={mobileMenuOpen ? "nav-sheet" : undefined}
           >
             {/* Two bars that cross when the menu is open */}
             <span className="nav-pill-bars" aria-hidden="true">
@@ -309,6 +395,10 @@ export function Navbar() {
       <AnimatePresence>
         {mobileMenuOpen && (
           <motion.div
+            id="nav-sheet"
+            ref={sheetRef}
+            role="dialog"
+            aria-label="Site menu"
             className="nav-sheet"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
