@@ -12,12 +12,11 @@ import {
   SPECTRUM_MIN_NM,
   SPECTRUM_SAMPLES,
   WALL_Z,
-  beam_direction,
-  beam_origin,
-  to_local_dir,
-  to_local_point,
-  to_world_dir,
-  to_world_point,
+  basis_to_world_dir,
+  basis_to_world_point,
+  beam_direction_local,
+  beam_target_local,
+  prism_basis,
 } from "./prism-params.wgsl";
 import { intersect_prism } from "./prism-geometry.wgsl";
 import {
@@ -52,8 +51,9 @@ fn cs_main(@builtin(global_invocation_id) id: vec3u) {
   let spectral_gain = mix(3.00, 3.35, params.theme);
   let tint = raw_tint * (spectral_gain / f32(SPECTRUM_SAMPLES));
 
-  let origin = to_local_point(params, beam_origin(params));
-  let direction = to_local_dir(params, beam_direction(params));
+  let basis = prism_basis(params);
+  let direction = beam_direction_local(params);
+  let origin = beam_target_local(params) - direction * 3.9;
 
   let hull = intersect_prism(origin, direction);
   if (hull.hit < 0.5 || hull.near <= 0.0) {
@@ -82,10 +82,10 @@ fn cs_main(@builtin(global_invocation_id) id: vec3u) {
   let absorption = exp(-path.path_length * dot(glass_extinction(), vec3f(0.3333)));
   let throughput = (1.0 - entry_reflectance) * path.throughput * absorption * path.escaped;
 
-  let world_entry = to_world_point(params, entry);
-  let world_waypoint = to_world_point(params, path.waypoint);
-  let world_exit = to_world_point(params, path.position);
-  let outgoing = normalize(to_world_dir(params, path.direction));
+  let world_entry = basis_to_world_point(basis, entry);
+  let world_waypoint = basis_to_world_point(basis, path.waypoint);
+  let world_exit = basis_to_world_point(basis, path.position);
+  let outgoing = normalize(basis_to_world_dir(basis, path.direction));
 
   // Where the deviated ray finally meets the backdrop. The slight backwards
   // tilt of the source is what makes this finite.
@@ -101,7 +101,7 @@ fn cs_main(@builtin(global_invocation_id) id: vec3u) {
 
   // The other side of the same Fresnel split: whatever did not refract in
   // bounced off the entry face, and near grazing that is the larger share.
-  let turned_away = normalize(to_world_dir(params, reflect(direction, entry_normal)));
+  let turned_away = normalize(basis_to_world_dir(basis, reflect(direction, entry_normal)));
 
   paths[index] = PathSample(
     vec4f(world_entry, 1.0),

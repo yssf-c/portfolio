@@ -65,16 +65,9 @@ export struct PathSample {
   entry_reflection: vec4f,
 }
 
-fn rotate_x(p: vec3f, angle: f32) -> vec3f {
-  let c = cos(angle);
-  let s = sin(angle);
-  return vec3f(p.x, c * p.y - s * p.z, s * p.y + c * p.z);
-}
-
-fn rotate_y(p: vec3f, angle: f32) -> vec3f {
-  let c = cos(angle);
-  let s = sin(angle);
-  return vec3f(c * p.x + s * p.z, p.y, -s * p.x + c * p.z);
+export struct PrismBasis {
+  center: vec3f,
+  world_from_local: mat3x3f,
 }
 
 export fn prism_yaw(params: Params) -> f32 {
@@ -85,21 +78,41 @@ export fn prism_pitch(params: Params) -> f32 {
   return 0.030 + params.pitch;
 }
 
-// World <-> prism-local. Points carry the translation, directions do not.
-export fn to_local_dir(params: Params, v: vec3f) -> vec3f {
-  return rotate_x(rotate_y(v, -prism_yaw(params)), -prism_pitch(params));
+// The prism's rotation (yaw about y after pitch about x) and centre, built
+// once per invocation so every world <-> local transform below is a matrix
+// multiply instead of four more sin/cos calls.
+export fn prism_basis(params: Params) -> PrismBasis {
+  let yaw = prism_yaw(params);
+  let pitch = prism_pitch(params);
+  let cy = cos(yaw);
+  let sy = sin(yaw);
+  let cp = cos(pitch);
+  let sp = sin(pitch);
+  let world_from_local = mat3x3f(
+    vec3f(cy, 0.0, -sy),
+    vec3f(sy * sp, cp, cy * sp),
+    vec3f(sy * cp, -sp, cy * cp),
+  );
+  return PrismBasis(prism_center(params), world_from_local);
 }
 
-export fn to_world_dir(params: Params, v: vec3f) -> vec3f {
-  return rotate_y(rotate_x(v, prism_pitch(params)), prism_yaw(params));
+// World <-> prism-local using a precomputed orthonormal basis.
+// Since world_from_local is orthogonal, its inverse is its transpose:
+// v * M == transpose(M) * v in WGSL.
+export fn basis_to_local_dir(basis: PrismBasis, v: vec3f) -> vec3f {
+  return v * basis.world_from_local;
 }
 
-export fn to_local_point(params: Params, p: vec3f) -> vec3f {
-  return to_local_dir(params, p - prism_center(params));
+export fn basis_to_world_dir(basis: PrismBasis, v: vec3f) -> vec3f {
+  return basis.world_from_local * v;
 }
 
-export fn to_world_point(params: Params, p: vec3f) -> vec3f {
-  return to_world_dir(params, p) + prism_center(params);
+export fn basis_to_local_point(basis: PrismBasis, p: vec3f) -> vec3f {
+  return (p - basis.center) * basis.world_from_local;
+}
+
+export fn basis_to_world_point(basis: PrismBasis, p: vec3f) -> vec3f {
+  return basis.world_from_local * p + basis.center;
 }
 
 // The source is a collimated fibre off to the lower right. It is aimed at the
@@ -109,13 +122,17 @@ export fn to_world_point(params: Params, p: vec3f) -> vec3f {
 //
 // The direction is tilted slightly back towards the backdrop, so the light it
 // throws grazes the wall and lands on it instead of escaping parallel to it.
-export fn beam_target(params: Params) -> vec3f {
+export fn beam_target_local(params: Params) -> vec3f {
   // Walk along the sloping entry face instead of vertically through space.
   // Keeping the aim point just inside that face means even extreme pointer
   // positions still strike glass while visibly moving the point of incidence.
   let y = clamp(0.20 + params.beam_aim * 0.34, -0.25, 0.58);
   let face_x = (0.620 - y * 0.5) / 0.8660254 - 0.055;
-  return to_world_point(params, vec3f(face_x, y, -0.04));
+  return vec3f(face_x, y, -0.04);
+}
+
+export fn beam_target_with_basis(params: Params, basis: PrismBasis) -> vec3f {
+  return basis_to_world_point(basis, beam_target_local(params));
 }
 
 // The right-hand entry face, in the prism's own frame: outward normal, and the
@@ -142,16 +159,20 @@ export fn beam_incidence(params: Params) -> f32 {
   return mix(INCIDENCE_MIN, INCIDENCE_MAX, sweep);
 }
 
-// Built in the prism's own frame so the pointer maps to the angle of incidence
-// exactly, whatever the solid's orientation, then handed back in world space.
-export fn beam_direction(params: Params) -> vec3f {
+export fn beam_direction_local(params: Params) -> vec3f {
   let theta = beam_incidence(params);
   let in_plane = ENTRY_TANGENT * sin(theta) - ENTRY_NORMAL * cos(theta);
   // A slight tilt out of the cross-section so the fan drifts back onto the
   // backdrop rather than running parallel to it forever.
-  return to_world_dir(params, normalize(in_plane + vec3f(0.0, 0.0, -0.175)));
+  return normalize(in_plane + vec3f(0.0, 0.0, -0.175));
 }
 
-export fn beam_origin(params: Params) -> vec3f {
-  return beam_target(params) - beam_direction(params) * 3.9;
+// Built in the prism's own frame so the pointer maps to the angle of incidence
+// exactly, whatever the solid's orientation, then handed back in world space.
+export fn beam_direction_with_basis(params: Params, basis: PrismBasis) -> vec3f {
+  return basis_to_world_dir(basis, beam_direction_local(params));
+}
+
+export fn beam_origin_with_basis(params: Params, basis: PrismBasis) -> vec3f {
+  return beam_target_with_basis(params, basis) - beam_direction_with_basis(params, basis) * 3.9;
 }
