@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence, useInView } from "framer-motion";
 import { ArrowUpRight, Plus } from "lucide-react";
 import { CITATION_REVEAL_EVENT } from "@/components/citation-focus";
@@ -301,6 +301,7 @@ function MiniTimeline({
   const to = toPct(role.end ?? now);
   const LANE_H = 8;
   const GAP = 6;
+  const HIT_OUTSET = 8;
   const ease = [0.55, 0.45, 0.16, 1] as const;
 
   return (
@@ -335,19 +336,27 @@ function MiniTimeline({
             const left = toPct(r.start);
             const width = toPct(r.end ?? now) - left;
             const on = r.id === active;
+            const lane = lanes.get(r.id)!;
+            // The bar is 8px tall; an invisible band above and below it takes the tap, reaching
+            // halfway into the gap between lanes and further out past the first and last lane.
+            const hitArea = {
+              "--hit-top": `-${lane === 0 ? HIT_OUTSET : GAP / 2}px`,
+              "--hit-bottom": `-${lane === count - 1 ? HIT_OUTSET : GAP / 2}px`,
+            } as CSSProperties;
             return (
               <button
                 key={r.id}
                 type="button"
                 aria-label={`${r.short}, ${r.period}`}
                 onClick={() => onSelect(r.id)}
-                className={`absolute transition-all duration-500 ${
+                className={`absolute transition-all duration-500 before:absolute before:inset-x-0 before:top-[var(--hit-top)] before:bottom-[var(--hit-bottom)] before:content-[''] ${
                   on
                     ? "bg-[hsl(var(--gold))] shadow-[0_0_12px_hsl(var(--gold)/0.6)]"
                     : "bg-[hsl(var(--foreground-faint))]/40 hover:bg-[hsl(var(--foreground-faint))]"
                 }`}
                 style={{
-                  top: lanes.get(r.id)! * (LANE_H + GAP),
+                  ...hitArea,
+                  top: lane * (LANE_H + GAP),
                   height: LANE_H,
                   left: `calc(${left}% + 1px)`,
                   width: `calc(${width}% - 2px)`,

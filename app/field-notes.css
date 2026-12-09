@@ -3177,7 +3177,8 @@ body:has(.fn-article-page) .portfolio-custom-cursor {
   --oc-recovered: #b8801c;
   --oc-retried: #3b6fd0;
   --oc-forfeit: #d0402f;
-  --oc-stopped: hsl(var(--foreground-subtle));
+  /* The grey the palette was validated with, kept apart from the text token it started as. */
+  --oc-stopped: hsl(224 7% 54%);
   --cc-surface: hsl(var(--card));
 }
 .dark .fn-article-page {
@@ -3185,6 +3186,7 @@ body:has(.fn-article-page) .portfolio-custom-cursor {
   --oc-recovered: #b98a2c;
   --oc-retried: #5a86e0;
   --oc-forfeit: #e05a48;
+  --oc-stopped: hsl(0 0% 40%);
 }
 .oc-clean {
   background: var(--oc-clean);
