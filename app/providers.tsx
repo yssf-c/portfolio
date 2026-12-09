@@ -3,45 +3,71 @@
 
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, Suspense } from "react";
-import { usePostHog } from "posthog-js/react";
+import type { PostHog } from "posthog-js";
 
-import posthog from "posthog-js";
-import { PostHogProvider as PHProvider } from "posthog-js/react";
+const POSTHOG_KEY = process.env.NEXT_PUBLIC_POSTHOG_KEY;
+
+let posthogClient: Promise<PostHog | null> | null = null;
+
+/** Resolves once the browser has a quiet moment, so analytics never competes with the first paint. */
+function whenIdle(): Promise<void> {
+  return new Promise((resolve) => {
+    if ("requestIdleCallback" in window) {
+      window.requestIdleCallback(() => resolve(), { timeout: 2000 });
+    } else {
+      setTimeout(resolve, 1500);
+    }
+  });
+}
+
+/**
+ * PostHog is fetched (as its own chunk) and initialised once, after the page is idle.
+ * Every caller waits on the same promise, so nothing is captured before init.
+ */
+function getPostHog(): Promise<PostHog | null> {
+  if (!POSTHOG_KEY) return Promise.resolve(null);
+  posthogClient ??= whenIdle()
+    .then(() => import("posthog-js"))
+    .then(({ default: posthog }) => {
+      posthog.init(POSTHOG_KEY, {
+        api_host: process.env.NEXT_PUBLIC_POSTHOG_HOST || "https://us.i.posthog.com",
+        person_profiles: "identified_only", // or 'always' to create profiles for anonymous users as well
+        capture_pageview: false, // Disable automatic pageview capture, as we capture manually
+      });
+      return posthog;
+    })
+    .catch(() => {
+      // Blocked or offline: let a later pageview try again.
+      posthogClient = null;
+      return null;
+    });
+  return posthogClient;
+}
 
 export function PostHogProvider({ children }: { children: React.ReactNode }) {
-  useEffect(() => {
-    posthog.init(process.env.NEXT_PUBLIC_POSTHOG_KEY as string, {
-      api_host:
-        process.env.NEXT_PUBLIC_POSTHOG_HOST || "https://us.i.posthog.com",
-      person_profiles: "identified_only", // or 'always' to create profiles for anonymous users as well
-      capture_pageview: false, // Disable automatic pageview capture, as we capture manually
-    });
-  }, []);
-
   return (
-    <PHProvider client={posthog}>
+    <>
       <SuspendedPostHogPageView />
       {children}
-    </PHProvider>
+    </>
   );
 }
 
 function PostHogPageView() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const posthog = usePostHog();
+  const search = searchParams.toString();
 
-  // Track pageviews
+  // Track pageviews. The page and time are taken now: the client may only be ready after a
+  // later navigation, and would otherwise stamp the view with that page and moment.
   useEffect(() => {
-    if (pathname && posthog) {
-      let url = window.origin + pathname;
-      if (searchParams.toString()) {
-        url = url + "?" + searchParams.toString();
-      }
-
-      posthog.capture("$pageview", { $current_url: url });
-    }
-  }, [pathname, searchParams, posthog]);
+    if (!pathname) return;
+    const url = window.origin + pathname + (search ? `?${search}` : "");
+    const viewedAt = new Date();
+    void getPostHog().then((posthog) =>
+      posthog?.capture("$pageview", { $current_url: url, $pathname: pathname }, { timestamp: viewedAt }),
+    );
+  }, [pathname, search]);
 
   return null;
 }
@@ -56,3 +82,4 @@ function SuspendedPostHogPageView() {
     </Suspense>
   );
 }
+
