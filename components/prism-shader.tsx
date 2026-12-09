@@ -36,13 +36,6 @@ const CLEAR: readonly [number, number, number, number] = [0, 0, 0, 0];
 // entry reflection.
 const SPECTRUM_BYTES = 32 * 6 * 16;
 
-function destroyTargets(targets: RenderTargets | undefined) {
-  if (!targets) return;
-  targets.scene.color.destroy();
-  targets.bloomA.color.destroy();
-  targets.bloomB.color.destroy();
-}
-
 function srgbToLinear(channel: number) {
   return channel <= 0.04045
     ? channel / 12.92
@@ -108,27 +101,52 @@ export function PrismShader() {
     let removeEnvironmentListeners: (() => void) | undefined;
     let removeErrorListener: (() => void) | undefined;
     let broken = false;
-    const fail = (error: unknown) => {
-      if (disposed || broken) return;
-      broken = true;
-      if (animationFrame !== undefined) cancelAnimationFrame(animationFrame);
-      console.warn("Unable to render the prism", error);
-      setReady(false);
-      setFailed(true);
-      gpu?.dispose();
-    };
     let removePointerListeners: (() => void) | undefined;
     let observer: IntersectionObserver | undefined;
     let themeObserver: MutationObserver | undefined;
     let renderTargets: RenderTargets | undefined;
 
+    const teardown = () => {
+      controllerRef.current = null;
+      observer?.disconnect();
+      observer = undefined;
+      themeObserver?.disconnect();
+      themeObserver = undefined;
+      removePointerListeners?.();
+      removePointerListeners = undefined;
+      resizeObserver?.disconnect();
+      resizeObserver = undefined;
+      removeEnvironmentListeners?.();
+      removeEnvironmentListeners = undefined;
+      removeErrorListener?.();
+      removeErrorListener = undefined;
+      if (animationFrame !== undefined) {
+        cancelAnimationFrame(animationFrame);
+        animationFrame = undefined;
+      }
+      // The targets' textures belong to the device, which dispose() destroys.
+      renderTargets = undefined;
+      gpu?.dispose();
+      gpu = undefined;
+    };
+
+    const fail = (error: unknown) => {
+      if (disposed || broken) return;
+      broken = true;
+      teardown();
+      console.warn("Unable to render the prism", error);
+      setReady(false);
+      setFailed(true);
+    };
+
     void (async () => {
       try {
-        gpu = await init();
+        const initializedGpu = await init();
         if (disposed) {
-          gpu.dispose();
+          initializedGpu.dispose();
           return;
         }
+        gpu = initializedGpu;
 
         removeErrorListener = gpu.onError(fail);
         void gpu.gpu.lost.then((info: { reason: string; message: string }) => {
@@ -195,7 +213,7 @@ export function PrismShader() {
           },
         });
 
-        const createTargets = (size: readonly [number, number]): RenderTargets => {
+        const computeTargetSizes = (size: readonly [number, number]) => {
           const full: [number, number] = [
             Math.max(1, Math.floor(size[0])),
             Math.max(1, Math.floor(size[1])),
@@ -205,6 +223,11 @@ export function PrismShader() {
             Math.max(1, Math.round((bloomHeight * full[0]) / full[1])),
             bloomHeight,
           ];
+          return { full, bloomSize };
+        };
+
+        const createTargets = (size: readonly [number, number]): RenderTargets => {
+          const { full, bloomSize } = computeTargetSizes(size);
           return {
             scene: target(gpu!, { size: full, format: HDR_FORMAT }),
             bloomA: target(gpu!, { size: bloomSize, format: HDR_FORMAT }),
@@ -212,22 +235,37 @@ export function PrismShader() {
           };
         };
 
-        const bindTargets = (targets: RenderTargets) => {
+        const updateTargetUniforms = (targets: RenderTargets) => {
           scene.set({ params: { resolution: targets.scene.size } });
+          blurH.set({ blur: { texelSize: targets.bloomA.texelSize } });
+          blurV.set({ blur: { texelSize: targets.bloomB.texelSize } });
+        };
+
+        const bindTargets = (targets: RenderTargets) => {
           brightPass.set({ src: targets.scene });
-          blurH.set({ src: targets.bloomA, blur: { texelSize: targets.bloomA.texelSize } });
-          blurV.set({ src: targets.bloomB, blur: { texelSize: targets.bloomB.texelSize } });
+          blurH.set({ src: targets.bloomA });
+          blurV.set({ src: targets.bloomB });
           composite.set({ scene: targets.scene, bloom: targets.bloomA });
+          updateTargetUniforms(targets);
         };
 
-        const replaceTargets = (size: readonly [number, number]) => {
-          const previous = renderTargets;
-          renderTargets = createTargets(size);
-          bindTargets(renderTargets);
-          destroyTargets(previous);
+        // Resized in place: vgpu recreates the textures and rebinds every effect
+        // that samples them, evicting the stale bind groups. (Replacing the
+        // targets instead leaked the cached bind groups on every resize.)
+        const resizeTargets = (size: readonly [number, number]) => {
+          if (!renderTargets) {
+            renderTargets = createTargets(size);
+            bindTargets(renderTargets);
+            return;
+          }
+          const { full, bloomSize } = computeTargetSizes(size);
+          renderTargets.scene.resize(full);
+          renderTargets.bloomA.resize(bloomSize);
+          renderTargets.bloomB.resize(bloomSize);
+          updateTargetUniforms(renderTargets);
         };
 
-        replaceTargets(canvasSurface.size);
+        resizeTargets(canvasSurface.size);
         const initialTargets = renderTargets!;
         await Promise.all([
           scene.compile(initialTargets.scene),
@@ -428,7 +466,7 @@ export function PrismShader() {
                 renderTargets.scene.size[0] !== canvasSurface.size[0] ||
                 renderTargets.scene.size[1] !== canvasSurface.size[1]
               ) {
-                replaceTargets(canvasSurface.size);
+                resizeTargets(canvasSurface.size);
               }
               const targets = renderTargets!;
 
@@ -533,16 +571,7 @@ export function PrismShader() {
 
     return () => {
       disposed = true;
-      controllerRef.current = null;
-      observer?.disconnect();
-      themeObserver?.disconnect();
-      removePointerListeners?.();
-      resizeObserver?.disconnect();
-      removeEnvironmentListeners?.();
-      removeErrorListener?.();
-      if (animationFrame !== undefined) cancelAnimationFrame(animationFrame);
-      destroyTargets(renderTargets);
-      gpu?.dispose();
+      teardown();
     };
   }, []);
 
