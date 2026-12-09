@@ -83,7 +83,7 @@ function ForfeitCard({ onCycle }: { onCycle: (n: number) => void }) {
           prompt › exactly one legal UCI move, and no other text.
         </span>
         <span className="fn-forfeit-model">{reply.model} ›</span>
-        <span className="fn-forfeit-text" aria-live="polite">
+        <span className="fn-forfeit-text">
           {done ? (
             <>
               {reply.text.slice(0, reply.text.length - move.length)}
@@ -105,6 +105,10 @@ function ForfeitCard({ onCycle }: { onCycle: (n: number) => void }) {
           </span>
         )}
       </button>
+      {/* The reply types out every 22 ms: announce it once, when it has finished. */}
+      <span className="sr-only" aria-live="polite">
+        {done && reply.text}
+      </span>
       <span className="fn-toy-caption">
         {done
           ? `v2 forfeited it · v3 plays ${move} · click for another ↻`

@@ -36,7 +36,7 @@ type Geometry = {
 
 /**
  * A real knight. Gemini 3.8 Flash played Black in its second game against
- * Stockfish in the September 2026 run (public/blog/data/chessllm-v3.json) and
+ * Stockfish in the September 2026 run (public/blog/data/chessllm-v3-games.json) and
  * won it. Its queen's knight moved on plies 20, 38, 42 and 44, and the board
  * is the position after the last of them, 22...Nxc1.
  */
