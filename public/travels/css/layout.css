@@ -2,8 +2,6 @@
    LAYOUT — Grid system, panels, bars
    ═══════════════════════════════════════════════ */
 
-@import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Inter:wght@300;400;500&family=Roboto+Mono:wght@300;400;500&family=Aref+Ruqaa:wght@400;700&display=swap');
-
 * { margin: 0; padding: 0; box-sizing: border-box; }
 
 body {
