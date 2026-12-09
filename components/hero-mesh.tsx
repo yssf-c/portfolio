@@ -56,6 +56,8 @@ export function HeroMesh({ left, right, onLayout, onStats }: Props) {
 
     let disposed = false;
     let frame = 0;
+    let retryTimer = 0;
+    let buildGen = 0;
     let width = 0, height = 0, dpr = 1;
     let points: Points = { x: [], y: [] };
     let triangles: Triangle[] = [];
@@ -89,6 +91,8 @@ export function HeroMesh({ left, right, onLayout, onStats }: Props) {
     };
 
     const build = async () => {
+      const gen = ++buildGen;
+      window.clearTimeout(retryTimer);
       const rect = host.getBoundingClientRect();
       width = Math.round(rect.width);
       height = Math.round(rect.height);
@@ -114,12 +118,13 @@ export function HeroMesh({ left, right, onLayout, onStats }: Props) {
       } catch {
         // Fall back to whatever the browser resolves.
       }
-      if (disposed) return;
+      if (disposed || gen !== buildGen) return;
       // The webfont can still be on its way on a first visit: wait for it rather
       // than drawing the letters in a fallback face.
       if (!document.fonts.check(font) && retries < 5) {
         retries++;
-        window.setTimeout(() => !disposed && build(), 250 * retries);
+        window.clearTimeout(retryTimer);
+        retryTimer = window.setTimeout(() => !disposed && build(), 250 * retries);
         return;
       }
 
@@ -152,6 +157,8 @@ export function HeroMesh({ left, right, onLayout, onStats }: Props) {
       maskCtx.fillStyle = "#000";
       drawGlyphs(maskCtx);
       const alpha = maskCtx.getImageData(0, 0, width, height).data;
+      mask.width = 0;
+      mask.height = 0;
       const inside = (x: number, y: number) => {
         const px = Math.round(x), py = Math.round(y);
         if (px < 0 || py < 0 || px >= width || py >= height) return false;
@@ -467,7 +474,7 @@ export function HeroMesh({ left, right, onLayout, onStats }: Props) {
       if (event.pointerType !== "mouse") onLeave();
     };
     const onClick = (event: MouseEvent) => {
-      if ((event.target as Element).closest("a, button, input, textarea")) return;
+      if (event.target instanceof Element && event.target.closest("a, button, input, textarea")) return;
       if (!triangles.length || pinned >= MAX_PINNED) return;
       const p = toLocal(event as PointerEvent);
       points.x.push(p.x);
@@ -505,6 +512,7 @@ export function HeroMesh({ left, right, onLayout, onStats }: Props) {
       disposed = true;
       cancelAnimationFrame(frame);
       window.clearTimeout(resizeTimer);
+      window.clearTimeout(retryTimer);
       observer.disconnect();
       themeObserver.disconnect();
       host.removeEventListener("pointermove", onMove);
@@ -512,6 +520,10 @@ export function HeroMesh({ left, right, onLayout, onStats }: Props) {
       host.removeEventListener("pointerup", onUp);
       host.removeEventListener("pointercancel", onLeave);
       host.removeEventListener("click", onClick);
+      layer.width = 0;
+      layer.height = 0;
+      stencil.width = 0;
+      stencil.height = 0;
     };
   }, [left, right]);
 
