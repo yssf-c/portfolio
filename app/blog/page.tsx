@@ -44,7 +44,7 @@ export default function BlogIndexPage() {
   const posts = getAllPosts();
 
   return (
-    <main className="min-h-screen bg-background text-foreground">
+    <div className="min-h-screen bg-background text-foreground">
       <JsonLd
         data={jsonLdGraph(
           {
@@ -74,7 +74,7 @@ export default function BlogIndexPage() {
 
       <Navbar />
 
-      <div className="container mx-auto px-6 md:px-12 pt-32 pb-24 relative z-10">
+      <main id="main-content" className="container mx-auto px-6 md:px-12 pt-32 pb-24 relative z-10">
         <div className="max-w-6xl mx-auto">
           {/* Back link */}
           <Link
@@ -107,9 +107,9 @@ export default function BlogIndexPage() {
           </header>
           <NotesGrid posts={posts} />
         </div>
-      </div>
+      </main>
 
       <Footer />
-    </main>
+    </div>
   );
 }

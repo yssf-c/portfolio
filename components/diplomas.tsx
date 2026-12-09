@@ -2,7 +2,7 @@
 
 import { useRef, type CSSProperties, type ReactNode } from "react";
 import Image from "next/image";
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import { degrees, type Degree } from "@/lib/profile-data";
 
 const msc = degrees.find((degree) => degree.id === "msc")!;
@@ -12,9 +12,10 @@ const EASE = [0.16, 1, 0.3, 1] as const;
 /** A sheet that lies slightly askew, and straightens and leans towards the pointer when it is over it. */
 function TiltCard({ className, rest, children }: { className: string; rest: number; children: ReactNode }) {
   const ref = useRef<HTMLElement>(null);
+  const reduceMotion = useReducedMotion();
   const move = (event: React.PointerEvent) => {
     const card = ref.current;
-    if (!card || event.pointerType !== "mouse") return;
+    if (reduceMotion || !card || event.pointerType !== "mouse") return;
     const rect = card.getBoundingClientRect();
     const x = (event.clientX - rect.left) / rect.width, y = (event.clientY - rect.top) / rect.height;
     card.style.setProperty("--rx", `${((0.5 - y) * 6).toFixed(2)}deg`);

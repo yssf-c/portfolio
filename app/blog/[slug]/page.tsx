@@ -507,7 +507,7 @@ export default async function BlogPostPage({
   const nextPost = getAllPosts().find((p) => p.slug !== post.slug);
 
   return (
-    <main className="min-h-screen bg-background text-foreground fn-article-page">
+    <div className="min-h-screen bg-background text-foreground fn-article-page">
       <JsonLd
         data={jsonLdGraph(
           {
@@ -543,7 +543,8 @@ export default async function BlogPostPage({
 
       <Navbar />
 
-      <div className="fn-article-shell" id="note-top">
+      <main id="main-content">
+        <div className="fn-article-shell" id="note-top">
         <Link href="/blog" className="fn-back-link">
           <ArrowLeft size={15} /> Back to field notes
         </Link>
@@ -625,9 +626,10 @@ export default async function BlogPostPage({
             )}
           </article>
         </div>
-      </div>
+        </div>
+      </main>
 
       <Footer />
-    </main>
+    </div>
   );
 }

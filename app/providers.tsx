@@ -3,6 +3,7 @@
 
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, Suspense } from "react";
+import { MotionConfig } from "framer-motion";
 import type { PostHog } from "posthog-js";
 
 const POSTHOG_KEY = process.env.NEXT_PUBLIC_POSTHOG_KEY;
@@ -83,3 +84,7 @@ function SuspendedPostHogPageView() {
   );
 }
 
+/** Framer Motion follows the visitor's reduced-motion setting everywhere on the site. */
+export function MotionPreferences({ children }: { children: React.ReactNode }) {
+  return <MotionConfig reducedMotion="user">{children}</MotionConfig>;
+}
