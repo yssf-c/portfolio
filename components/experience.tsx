@@ -92,12 +92,12 @@ function Bullet({ text }: { text: string }) {
 // ---------------------------------------------------------------------------
 
 function SectionTitle() {
-  const ref = useRef<HTMLDivElement>(null);
+  const ref = useRef<HTMLHeadingElement>(null);
   const isInView = useInView(ref, { once: true, margin: "-100px" });
   const ease = [0.55, 0.45, 0.16, 1] as const;
 
   return (
-    <div ref={ref} className="mb-16 flex items-center md:mb-24">
+    <h2 ref={ref} className="mb-16 flex items-center md:mb-24" aria-label="Experience">
       <motion.span
         initial={{ opacity: 0, x: -50 }}
         animate={isInView ? { opacity: 1, x: 0 } : { opacity: 0, x: -50 }}
@@ -106,16 +106,19 @@ function SectionTitle() {
       >
         EX
       </motion.span>
-      <motion.div
+      <motion.span
         initial={{ opacity: 0, scale: 0.8 }}
         animate={isInView ? { opacity: 1, scale: 1 } : { opacity: 0, scale: 0.8 }}
         transition={{ duration: 0.8, delay: 0.2, ease }}
         className="mx-2 flex flex-col items-center md:mx-4"
+        aria-hidden="true"
       >
         <span className="arabic-bracket text-lg md:text-xl">「</span>
-        <span className="font-arabic text-xl text-[hsl(var(--gold))] md:text-3xl">خبرة</span>
+        <span className="font-arabic text-xl text-[hsl(var(--gold))] md:text-3xl" lang="ar" dir="rtl">
+          خبرة
+        </span>
         <span className="arabic-bracket text-lg md:text-xl">」</span>
-      </motion.div>
+      </motion.span>
       <motion.span
         initial={{ opacity: 0, x: 50 }}
         animate={isInView ? { opacity: 1, x: 0 } : { opacity: 0, x: 50 }}
@@ -124,7 +127,7 @@ function SectionTitle() {
       >
         P
       </motion.span>
-    </div>
+    </h2>
   );
 }
 
@@ -140,7 +143,7 @@ function Eyebrow({ children, className = "" }: { children: ReactNode; className?
 
 function LiveDot() {
   return (
-    <span className="relative flex h-1.5 w-1.5">
+    <span className="relative flex h-1.5 w-1.5" aria-hidden="true">
       <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[hsl(var(--gold))] opacity-70" />
       <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-[hsl(var(--gold))]" />
     </span>

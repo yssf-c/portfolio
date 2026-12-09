@@ -83,13 +83,19 @@ export function About() {
               <span className="text-4xl md:text-6xl lg:text-7xl font-light text-foreground tracking-tight">
                 YOUSSEF
               </span>
-              <span className="text-2xl md:text-4xl lg:text-5xl font-light text-[hsl(var(--foreground-subtle))] tracking-tight">
+              <span
+                className="text-2xl md:text-4xl lg:text-5xl font-light text-[hsl(var(--foreground-subtle))] tracking-tight"
+                aria-hidden="true"
+              >
                 [
               </span>
-              <span className="font-arabic text-3xl md:text-5xl lg:text-6xl text-[hsl(var(--gold))]">
+              <span className="font-arabic text-3xl md:text-5xl lg:text-6xl text-[hsl(var(--gold))]" lang="ar" dir="rtl">
                 يوسف شواي
               </span>
-              <span className="text-2xl md:text-4xl lg:text-5xl font-light text-[hsl(var(--foreground-subtle))] tracking-tight">
+              <span
+                className="text-2xl md:text-4xl lg:text-5xl font-light text-[hsl(var(--foreground-subtle))] tracking-tight"
+                aria-hidden="true"
+              >
                 ]
               </span>
               <span className="text-4xl md:text-6xl lg:text-7xl font-light text-foreground tracking-tight">

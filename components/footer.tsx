@@ -56,6 +56,15 @@ export function Footer() {
     }
   };
 
+  const handleBackToTop = (event: React.MouseEvent<HTMLAnchorElement>) => {
+    if (document.getElementById("home")) return;
+    event.preventDefault();
+    const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      ? "instant"
+      : "smooth";
+    window.scrollTo({ top: 0, behavior });
+  };
+
   return (
     // The page above is a sheet that lifts off this panel: on larger screens the panel is
     // fixed to the viewport and only shows through the footer's own box.
@@ -75,7 +84,7 @@ export function Footer() {
             <span>SAY</span>
             <span className="site-footer-hello-arabic">
               <span>「</span>
-              <span className="font-arabic">مرحبا</span>
+              <span className="font-arabic" lang="ar" dir="rtl">مرحبا</span>
               <span>」</span>
             </span>
             <span>HI</span>
@@ -109,8 +118,10 @@ export function Footer() {
 
           <div className="site-footer-legal">
             <span>© {new Date().getFullYear()} Youssef Chouay</span>
-            <span className="font-arabic">صُنع بإتقان</span>
-            <a href="#home">
+            <span className="font-arabic" lang="ar" dir="rtl">
+              صُنع بإتقان
+            </span>
+            <a href="#home" onClick={handleBackToTop}>
               Back to top
               <ArrowUp aria-hidden="true" />
             </a>

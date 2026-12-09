@@ -284,7 +284,7 @@ export function BlogThread({ posts }: { posts: BlogPost[] }) {
     paint();
     wake();
     window.addEventListener("scroll", wake, { passive: true });
-    window.addEventListener("resize", wake);
+    window.addEventListener("resize", wake, { passive: true });
     return () => {
       cancelAnimationFrame(frame);
       window.removeEventListener("scroll", wake);
@@ -340,7 +340,7 @@ export function BlogThread({ posts }: { posts: BlogPost[] }) {
                 </svg>
               </div>
               <p className="thread-caption">
-                <output>σ {sigma.toFixed(1)}%</output>
+                <output aria-live="off">σ {sigma.toFixed(1)}%</output>
                 <span>
                   Eight simulated prices from the same random draws.
                   <span className="thread-caption-hint"> Move across the chart to turn the volatility up.</span>
