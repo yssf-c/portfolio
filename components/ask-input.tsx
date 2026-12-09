@@ -451,6 +451,7 @@ export function AskInput({ sources }: { sources: CitationSource[] }) {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ message: currentInput, history, stream: true }),
+          signal: controller.signal,
         });
 
         if (controller.signal.aborted) {
