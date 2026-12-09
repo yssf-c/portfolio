@@ -65,27 +65,57 @@ export function renderRightPanel(config, containerId) {
 
 // ── Live weather fetch (called after initial render) ──
 export async function initLiveWeather() {
+  let timeoutId;
+  let signal;
+  if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+    signal = AbortSignal.timeout(5000);
+  } else if (typeof AbortController !== 'undefined') {
+    const controller = new AbortController();
+    timeoutId = setTimeout(() => controller.abort(), 5000);
+    signal = controller.signal;
+  }
+
   try {
-    const res = await fetch('https://wttr.in/?format=j1');
+    const res = await fetch(
+      'https://wttr.in/?format=j1',
+      signal ? { signal } : undefined
+    );
     if (!res.ok) return;
     const data = await res.json();
-    const current = data.current_condition[0];
-    const area = data.nearest_area[0];
+    const current = data?.current_condition?.[0];
+    const area = data?.nearest_area?.[0];
+    if (!current || !area) return;
 
-    const icon     = weatherEmoji(current.weatherCode);
-    const temp     = current.temp_C + '°C';
-    const desc     = current.weatherDesc[0].value;
-    const location = (area.areaName[0].value + ', ' + area.country[0].value).toUpperCase();
+    const icon = weatherEmoji(current.weatherCode);
+    const temp = current.temp_C != null ? `${current.temp_C}°C` : '';
+    const desc = current.weatherDesc?.[0]?.value ?? '';
+    const areaName = area.areaName?.[0]?.value ?? '';
+    const country = area.country?.[0]?.value ?? '';
+    const location = [areaName, country].filter(Boolean).join(', ').toUpperCase();
 
     const widget = document.getElementById('weather-widget');
     if (!widget) return;
-    widget.innerHTML = `
-      <div class="weather-icon">${icon}</div>
-      <div class="weather-temp">${temp}</div>
-      <div class="weather-desc">${desc}</div>
-      <div class="weather-location">${location}</div>
-    `;
+
+    const fields = [
+      ['.weather-icon', 'weather-icon', icon],
+      ['.weather-temp', 'weather-temp', temp],
+      ['.weather-desc', 'weather-desc', desc],
+      ['.weather-location', 'weather-location', location],
+    ];
+
+    for (const [selector, className, value] of fields) {
+      if (!value) continue; // keep the fallback for anything wttr.in left out
+      let node = widget.querySelector(selector);
+      if (!node) {
+        node = document.createElement('div');
+        node.className = className;
+        widget.appendChild(node);
+      }
+      node.textContent = String(value);
+    }
   } catch {
     // Silently keep fallback weather
+  } finally {
+    if (timeoutId !== undefined) clearTimeout(timeoutId);
   }
 }
