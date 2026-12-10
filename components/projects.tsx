@@ -193,6 +193,9 @@ const NEUTRAL_CARD = { bg: "hsl(var(--card))", fg: "hsl(var(--foreground))", acc
 /** Scales a device mock-up to fill the given shares of the box it sits in. */
 function fitDevice(box: HTMLElement, device: HTMLElement, fill: { wide: number; tall: number }) {
   const inner = device.firstElementChild as HTMLElement;
+  // A hidden box (display: none on touch or narrow screens) measures 0: keep
+  // the last scale rather than writing 0, and fit again once it shows.
+  if (!box.offsetWidth || !box.offsetHeight || !inner?.offsetWidth) return;
   const scale = Math.min(
     (box.offsetWidth * fill.wide) / (inner.offsetWidth || 1),
     (box.offsetHeight * fill.tall) / (inner.offsetHeight || 1),
@@ -263,7 +266,8 @@ function WorkIndex() {
       listTop = rect.top;
       floatWidth = float.offsetWidth;
       floatHeight = float.offsetHeight;
-      viewportWidth = window.innerWidth;
+      // The layout viewport, without a classic scrollbar's width.
+      viewportWidth = document.documentElement.clientWidth || window.innerWidth;
       dirty = false;
     };
     const geometry = new ResizeObserver(invalidate);
@@ -293,9 +297,16 @@ function WorkIndex() {
     const onMove = (event: PointerEvent) => {
       if (event.pointerType !== "mouse") return;
       if (dirty) measure();
-      // Keep it on the side of the pointer that has room.
-      const side = event.clientX > viewportWidth * 0.62 ? -floatWidth - 28 : 28;
-      tx = event.clientX - listLeft + side;
+      // Keep it on the side of the pointer that has room: right of it when it
+      // fits there, otherwise left; then clamp so it never leaves the viewport
+      // (a 768px split-screen window has little to spare either side).
+      const gap = 28;
+      const margin = 12;
+      const fitsRight = event.clientX + gap + floatWidth <= viewportWidth - margin;
+      const side = fitsRight && event.clientX <= viewportWidth * 0.62 ? gap : -floatWidth - gap;
+      const minX = margin - listLeft;
+      const maxX = Math.max(minX, viewportWidth - floatWidth - margin - listLeft);
+      tx = Math.min(Math.max(event.clientX - listLeft + side, minX), maxX);
       ty = event.clientY - listTop - floatHeight / 2;
       if (!placed) {
         placed = true;

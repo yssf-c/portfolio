@@ -1518,9 +1518,20 @@ html.theme-switching *::after {
   }
 }
 
-@media (hover: hover) and (pointer: fine) and (min-width: 1024px) {
+/* The floating preview is for a mouse only. From 768px (a desktop window
+   split in half) it comes in compact; from 1024px at full size. */
+@media (hover: hover) and (pointer: fine) and (min-width: 768px) {
   .work-index-float {
     display: block;
+    width: 21rem;
+    height: 13.75rem;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) and (min-width: 1024px) {
+  .work-index-float {
+    width: 27rem;
+    height: 17.5rem;
   }
 }
 
