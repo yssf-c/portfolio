@@ -321,6 +321,20 @@ button.album-card, .album-card.candid { transition: transform 0.12s; }
 .quest.done { border-left-color: var(--green); }
 .quest.side { border-left-color: var(--cyan); }
 .quest.active { border-left-color: var(--gold); }
+/* The Comeback (2026 → 2027): main story arc — crimson-to-gold accent */
+.quest.is-story {
+  position: relative;
+  border-left-color: #c8483c;
+  background: linear-gradient(100deg, rgba(200,72,60,0.12), rgba(200,170,118,0.08) 45%, transparent 75%), var(--panel);
+  box-shadow: 0 0 0 1px rgba(200,72,60,0.35);
+}
+.quest.is-story .quest-name { color: var(--gold); }
+.quest.is-story .qtag { color: #e06a5a; }
+.quest.is-story.active { border-left-color: #c8483c; box-shadow: 0 0 0 1px rgba(200,72,60,0.35), 0 0 0 3px rgba(200,170,118,0.12); }
+.quest.is-story.done { border-left-color: var(--gold); box-shadow: 0 0 0 1px var(--gold-dim); }
+.quest.is-story.done .qtag { color: var(--green); }
+[data-theme="day"] .quest.is-story { box-shadow: 0 0 0 1px rgba(160,56,40,0.35); }
+[data-theme="day"] .quest.is-story .qtag { color: #a03828; }
 .quest-sum { list-style: none; display: flex; justify-content: space-between; gap: 16px; padding: 14px 16px; cursor: pointer; }
 .quest-sum::-webkit-details-marker { display: none; }
 .quest-sum:hover .quest-name { color: var(--gold); }
@@ -380,6 +394,17 @@ button.album-card, .album-card.candid { transition: transform 0.12s; }
   max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .tc-titles { display: flex; flex-wrap: wrap; gap: 6px; }
+/* Story status on the Trainer Card: INJURED (2026) → RECOVERING → RECOVERED (2027) */
+.tc-status {
+  align-self: flex-start; display: inline-flex; align-items: center; gap: 6px;
+  font-family: 'Press Start 2P', monospace; font-size: 7px; line-height: 1.4;
+  padding: 5px 8px 4px; border-radius: 3px; white-space: nowrap;
+  color: #fff; background: #c8483c; border: 1px solid #8a2a20;
+  box-shadow: 0 2px 0 rgba(0,0,0,0.3);
+}
+.tc-status::before { content: ''; width: 6px; height: 6px; flex: none; background: currentColor; border-radius: 1px; }
+.tc-status.injured { animation: lowBar 1.2s steps(2) infinite; }
+.tc-status.recovered { background: var(--green); border-color: #2f6a3e; color: #fff; }
 .tc-card + .tc-sec { margin-bottom: 16px; }
 .tc-lv .px { font-size: 11px; }
 .stat-bar { display: grid; grid-template-columns: 32px 1fr 64px; gap: 8px; align-items: center; font-family: 'Roboto Mono', monospace; font-size: 11px; }

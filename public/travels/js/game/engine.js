@@ -13,6 +13,8 @@ import { findPath } from './pathfinding.js';
 const DELTA = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 const WALK_MS = 150;
 const RUN_MS = 90;
+const BOOT_WALK_MS = 185; // steady walking-boot pace while the Achilles heals
+const BOOT_HINT_MS = 4000; // "can't run in the boot" toast at most this often
 const TIRED_RUN_MS = 115; // out of stamina: still faster than walking, never locked
 const TURN_MS = 90; // tap shorter than this only turns
 const RUN_STAMINA_COST = 0.6;  // per running step
@@ -72,6 +74,8 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
   let runStep = false;   // the current step is a running one
   let winded = false;    // one-shot "out of breath" hint latch
   let afterStep = null;  // queued action (camera / menu) for when the current step lands
+  let lastBootHint = -Infinity; // throttles hooks.bootRun
+  let bootAutoHinted = false;   // auto-run users hear it once per boot
 
   const busy = () => paused > 0 || blocked();
 
@@ -108,18 +112,32 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
     player.fromX = player.x; player.fromY = player.y;
     player.toX = nx; player.toY = ny;
     player.t = 0;
-    const runSpeed = player.running || (path && path.length > 5);
-    let dur = runSpeed ? RUN_MS : WALK_MS;
+    // The walking boot: no running, no jogging long routes — one steady pace
+    const booted = !!state.isInjured;
+    if (!booted) bootAutoHinted = false;
+    else if (player.running) {
+      // Holding Shift / B: a gentle hint every few seconds. Auto-run left
+      // on: a single hint per boot, not a toast every few steps.
+      const auto = !!state.setting('autoRun');
+      const now = performance.now();
+      if (auto ? !bootAutoHinted : now - lastBootHint > BOOT_HINT_MS) {
+        lastBootHint = now;
+        bootAutoHinted = true;
+        hooks.bootRun?.();
+      }
+    }
+    const runSpeed = !booted && (player.running || (path && path.length > 5));
+    let dur = booted ? BOOT_WALK_MS : runSpeed ? RUN_MS : WALK_MS;
     // Only deliberate running (Shift / B / auto-run) costs stamina; long
     // click-to-walk routes still jog for free.
-    if (player.running && state.drainStamina) {
+    if (!booted && player.running && state.drainStamina) {
       const left = state.drainStamina(RUN_STAMINA_COST);
       if (left <= 0) {
         dur = TIRED_RUN_MS;
         if (!winded) { winded = true; hooks.exhausted?.(); }
       }
     }
-    runStep = !!player.running;
+    runStep = !booted && !!player.running;
     player.dur = dur;
     player.parity = !player.parity;
     if (runSpeed) particles.dust(player.px + 8, player.py + 15);
@@ -274,8 +292,9 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
 
     // Stamina comes back whenever Youssef isn't sprinting
     if (state.recoverStamina && !(player.moving && runStep)) {
-      const sta = state.recoverStamina((player.moving ? WALK_RECOVERY : IDLE_RECOVERY) * dt);
-      if (winded && sta > 25) winded = false;
+      // recoverStamina() returns the gain; the latch reads the live level
+      state.recoverStamina((player.moving ? WALK_RECOVERY : IDLE_RECOVERY) * dt);
+      if (winded && state.stamina > 25) winded = false;
     }
 
     // A step in progress always finishes, even if a menu just opened
@@ -376,6 +395,7 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
         collected: state.collectedSet,
         snappedPhotos: state.snappedPhotosSet,
         particles, marker,
+        injured: !!state.isInjured,
         emote: emote ? emote.kind : null,
         prompt: emote ? null : interactPrompt(),
       });
@@ -432,6 +452,7 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
         collected: state.collectedSet,
         snappedPhotos: state.snappedPhotosSet,
         particles, marker: null, emote: null, prompt: null,
+        injured: !!state.isInjured,
       });
     },
     get paused() { return busy(); },

@@ -9,7 +9,7 @@
 // ═══════════════════════════════════════════════
 
 import { el, clear, ico, bidiTitle } from './dom.js';
-import { REGIONS, REGION_LABEL } from '../game/stickers.js';
+import { REGIONS, REGION_LABEL, stickerMemory, plannedTag } from '../game/stickers.js';
 import { fetchWeather, paintWeather } from './weather.js';
 
 const TABS = [
@@ -72,6 +72,14 @@ function sightingOf(state, id) {
     count: Number(s.count || s.times) || 1,
   };
 }
+
+// ── The Achilles / 2027 story arc (state.injuryStage: none → boot → recovered) ──
+const tripYear = (state) => (state.tripYear === '2027' ? '2027' : '2026');
+const isRebooked = (state) => !!state.isStepDone?.('the_comeback', 'rebook_2027');
+/** Planned (cyan) stickers stay locked from the duel until the 2027 rebooking. */
+const plannedLocked = (state) => !!state.injuryStage && state.injuryStage !== 'none' && (!!state.isInjured || !isRebooked(state));
+/** Side quests the player may see (The Comeback hides until the duel). */
+const visibleQuests = (state, list) => list.filter((q) => !state.isQuestHidden?.(q.id));
 
 const titleName = (t) => (typeof t === 'string' ? t : t?.name || t?.title || '');
 
@@ -209,6 +217,7 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
   // ═══ 1. STICKERDEX ═══
   function renderDex() {
     const visited = state.statusProgress('visited'), planned = state.statusProgress('planned');
+    const yr = tripYear(state);
     const filters = el('div', { class: 'dex-filters', role: 'group', 'aria-label': 'Filter by region' },
       ['ALL', ...REGIONS].map((r) => el('button', {
         type: 'button', class: `chip${filter === r ? ' is-active' : ''}`, 'aria-pressed': filter === r ? 'true' : 'false',
@@ -224,7 +233,7 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
     const summary = el('div', { class: 'dex-summary' },
       el('span', { class: 'dex-count px' }, ico('★'), ` ${state.collectedCount}/${state.total}`),
       el('span', { class: 'gold', text: `Visited ${visited.have}/${visited.total}` }),
-      el('span', { class: 'cyan', text: `Upcoming 2026 ${planned.have}/${planned.total}` }),
+      el('span', { class: 'cyan', text: `${yr === '2027' ? 'Planned 2027' : 'Upcoming 2026'} ${planned.have}/${planned.total}` }),
       el('span', { class: 'muted', text: REGIONS.map((r) => { const p = state.regionProgress(r); return `${REGION_LABEL[r]} ${p.have}/${p.total}`; }).join(' · ') }),
     );
     const list = stickers.filter((s) => filter === 'ALL' || s.region === filter);
@@ -319,15 +328,20 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
     const dx = s.x - p.x, dy = s.y - p.y;
     const dist = Math.abs(dx) + Math.abs(dy);
     const planned = s.status === 'planned';
+    const yr = tripYear(state);
+    const rebooked = isRebooked(state);
+    const memory = stickerMemory(s, { tripYear: yr, rebooked });
+    const locked = planned && !got && plannedLocked(state);
     return el('aside', { class: `dex-detail ${show ? '' : 'is-locked'}`, 'aria-live': 'polite' },
       el('div', { class: 'dex-detail-art' }, el('img', { src: `assets/${s.image}`, alt: show ? `${s.city} pixel-art sticker` : 'Sticker silhouette', class: 'dex-detail-img' })),
       el('div', { class: 'dex-detail-head' },
         el('h3', { class: 'px', text: show ? s.city.toUpperCase() : '???' }),
-        el('span', { class: `tag ${planned ? 'cyan' : 'gold'}`, text: planned ? 'UPCOMING 2026' : 'VISITED' })),
+        el('span', { class: `tag ${planned ? 'cyan' : 'gold'}`, text: planned ? plannedTag(yr, rebooked) : 'VISITED' })),
       el('div', { class: 'muted', text: show ? `${s.country} · ${REGION_LABEL[s.region]} · ${s.area}` : `${REGION_LABEL[s.region]} · ${s.area}` }),
       show && s.quest ? el('div', { class: 'dex-quest', text: `☞ ${s.quest}` }) : null,
-      show ? el('p', { class: 'dex-memory', text: s.memory }) : el('p', { class: 'dex-memory', text: `CLUE: ${s.clue}` }),
+      show ? el('p', { class: 'dex-memory', text: memory }) : el('p', { class: 'dex-memory', text: `CLUE: ${s.clue}` }),
       got ? el('div', { class: 'gold small', text: '★ Collected — in the Stickerdex' })
+        : locked ? el('div', { class: 'small hint', text: '🔒 Complete rehab & rebook for 2027 to collect this sticker' })
         : el('div', { class: 'small hint', text: dist === 0 ? 'It\'s right here!' : `Not collected yet · head ${compass(dx, dy)} · ~${plural(dist, 'tile')}` }),
       el('div', { class: 'dex-actions' },
         got ? el('button', { type: 'button', class: 'btn', onclick: () => flyTo(s.id) }, ico('✈'), ' FLY HERE') : null,
@@ -442,11 +456,13 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
     };
     const st = stickerById.get(f.id);
     const zone = world.cityZoneAt(f.x, f.y);
+    const yr = tripYear(state);
+    const plannedText = plannedLocked(state) ? '🔒 Complete rehab & rebook for 2027' : `✦ Cyan ${yr} sticker waiting here`;
     const info = el('div', { class: 'map-info' },
       el('div', { class: 'map-info-title' },
         el('span', { class: 'px', text: f.name.toUpperCase() }),
         el('span', { class: 'muted small', text: zone ? zone.sub : f.group })),
-      el('div', { class: 'small', text: st ? (state.has(st.id) ? '★ Sticker collected' : st.status === 'planned' ? '✦ Cyan 2026 sticker waiting here' : '★ Gold sticker waiting here') : 'No sticker — but worth a visit!' }),
+      el('div', { class: 'small', text: st ? (state.has(st.id) ? '★ Sticker collected' : st.status === 'planned' ? plannedText : '★ Gold sticker waiting here') : 'No sticker — but worth a visit!' }),
       el('button', { type: 'button', class: 'btn', onclick: () => { close(false); onFly(f); } }, ico('✈'), ` FLY TO ${f.name.toUpperCase()}`),
     );
 
@@ -466,7 +482,7 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
     body.append(
       el('div', { class: 'map-legend small' },
         el('span', { class: 'gold', text: '● Gold: visited city' }),
-        el('span', { class: 'cyan', text: '● Cyan: 2026 trip' }),
+        el('span', { class: 'cyan', text: `● Cyan: ${yr} trip` }),
         el('span', { class: 'green', text: '● Collected' }),
         el('span', { class: 'gold' }, el('i', { class: 'legend-cam', 'aria-hidden': 'true' }), ' A7III photo spot'),
         el('span', { class: 'muted', text: '— flights · - - planned' })),
@@ -496,7 +512,9 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
   }
 
   function renderSideQuests() {
-    const list = config.sideQuests || [];
+    // The Comeback stays a surprise until the duel, then leads the list
+    const list = visibleQuests(state, config.sideQuests || [])
+      .sort((a, b) => (b.story ? 1 : 0) - (a.story ? 1 : 0));
     if (!list.length) return null;
     const activeId = state.activeQuestId ?? state.data?.activeQuestId ?? null;
     const cleared = list.filter((q) => questCleared(state, q)).length;
@@ -509,10 +527,10 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
         const done = questStepsDone(state, q);
         const isClear = questCleared(state, q);
         const tracking = activeId === q.id;
-        return el('article', { class: `quest oq${isClear ? ' done' : ''}${tracking ? ' tracking' : ''}`, 'aria-label': q.name },
+        return el('article', { class: `quest oq${q.story ? ' is-story' : ''}${isClear ? ' done' : ''}${tracking ? ' tracking' : ''}`, 'aria-label': q.name },
           el('div', { class: 'quest-sum oq-sum' },
             el('div', { class: 'quest-title' },
-              el('span', { class: `qtag ${isClear ? 'done' : tracking ? 'active' : 'side'}`, text: isClear ? '✓ CLEARED' : tracking ? '★ TRACKING' : `◆ ${q.region}` }),
+              el('span', { class: `qtag ${isClear ? 'done' : tracking ? 'active' : 'side'}`, text: isClear ? '✓ CLEARED' : tracking ? '★ TRACKING' : q.story ? '◆ MAIN STORY' : `◆ ${q.region}` }),
               el('span', { class: 'quest-name', text: q.name }),
               el('span', { class: 'quest-loc', text: `☞ From ${q.giver}${isClear ? '' : ` · ${q.region}`}` })),
             el('div', { class: 'quest-side' },
@@ -551,8 +569,13 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
   }
 
   function renderChronicles() {
+    const y2027 = tripYear(state) === '2027';
     return el('div', { class: 'quest-list' }, config.quests.map((q, i) => {
-      const [cls, label] = questMeta(q);
+      // After the duel, the Grand Continental slides to Summer 2027
+      const moved = y2027 && !!q.rescheduledDate;
+      const [cls, metaLabel] = questMeta(q);
+      // POSTPONED while in the boot / before rebooking, RESCHEDULED once rebooked
+      const label = moved ? (isRebooked(state) ? '☆ RESCHEDULED · 2027' : '☆ POSTPONED · 2027') : metaLabel;
       const qs = stickers.filter((s) => s.quest === q.name);
       const have = qs.filter((s) => state.has(s.id)).length;
       const details = el('details', { class: `quest ${cls}`, open: i === 0 ? true : undefined },
@@ -562,11 +585,11 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
             el('span', { class: 'quest-name' }, q.name, q.nameArabic ? el('span', { class: 'arabic', lang: 'ar', dir: 'rtl', text: ` ${q.nameArabic}` }) : null),
             el('span', { class: 'quest-loc', text: `☞ ${q.location}` })),
           el('div', { class: 'quest-side' },
-            el('span', { class: 'muted', text: q.date }),
+            el('span', { class: 'muted', text: moved ? q.rescheduledDate : q.date }),
             el('span', { class: cls === 'done' ? 'green' : 'gold', text: `+${q.xp} XP${cls === 'done' ? ' ✓' : ''}` }),
             qs.length ? el('span', { class: 'quest-prog', text: `★ ${have}/${qs.length}` }) : null)),
         el('div', { class: 'quest-body' },
-          el('p', { text: q.narrative }),
+          el('p', { text: moved && q.rescheduledNarrative ? q.rescheduledNarrative : q.narrative }),
           q.objectives?.length ? el('div', { class: 'quest-obj' },
             el('h4', { text: q.status === 'completed' ? 'OBJECTIVES (ALL COMPLETE)' : 'OBJECTIVES' }),
             q.objectives.map((o) => el('div', { class: `obj${o.done ? ' done' : ''}` }, el('span', { class: 'obj-box', 'aria-hidden': 'true', text: o.done ? '✓' : '○' }), el('span', { text: o.text })))) : null,
@@ -666,7 +689,7 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
     const hp = num(state.hp, c.hp.current), maxHp = num(state.maxHp, c.hp.max);
     const sta = num(state.stamina, c.stamina.current), maxSta = num(state.maxStamina, c.stamina.max);
     const photos = photosOf(state);
-    const side = config.sideQuests || [];
+    const side = visibleQuests(state, config.sideQuests || []);
     const questsCleared = side.filter((q) => questCleared(state, q)).length;
 
     // Titles earned from overworld quests — click a chip to equip it
@@ -686,6 +709,8 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
       el('div', { class: 'tc-id' },
         el('div', { class: 'tc-name' }, el('span', { class: 'px', text: c.name }), c.nameArabic ? el('span', { class: 'arabic', lang: 'ar', dir: 'rtl', text: c.nameArabic }) : null),
         el('div', { class: 'muted small', text: c.class }),
+        state.isInjured ? el('div', { class: 'tc-status injured', text: '🥾 INJURED · WALKING BOOT' })
+          : state.injuryStage === 'recovered' ? el('div', { class: 'tc-status recovered', text: '✨ COMEBACK · 2027 READY' }) : null,
         el('div', { class: 'tc-title-badge px', title: 'Equipped title' }, el('span', { 'aria-hidden': 'true', text: '🏆 ' }), equipped || 'Rookie Traveller'),
         el('div', { class: 'tc-lv' }, el('span', { class: 'px gold', text: `LV ${lv.level}` }), el('span', { class: 'small muted', text: `${state.xp} XP total · ${lv.need - lv.into} to next` })),
         bar('XP', lv.into, lv.need, 'xp'),
@@ -704,7 +729,22 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
       return n;
     }));
 
-    const inv = [...config.inventory];
+    // Story-aware bag: the boarding pass follows the Achilles arc, and a
+    // key item marks the walking boot / the cleared comeback
+    const stage = state.injuryStage || 'none';
+    const rebooked = isRebooked(state);
+    const inv = config.inventory.map((it) => {
+      if (it.id !== 'boarding_pass' || stage === 'none') return it;
+      return {
+        ...it,
+        description: stage === 'recovered' && rebooked
+          ? 'SUMMER 2027 — Paris · Italy · Switzerland · Nice · Rabat (Rebooked!)'
+          : 'Summer 2026 cancelled (Achilles surgery) — rebook at Ottawa Air Terminal!',
+      };
+    });
+    if (stage === 'boot') inv.push({ id: 'walking_boot', emoji: '🥾', name: 'Walking Boot', type: 'Ortho Gear', description: 'Keeps the repaired Achilles protected while it heals' });
+    else if (stage === 'recovered' && rebooked) inv.push({ id: 'achilles_grit', emoji: '🩹', name: 'Achilles Grit', type: 'Key Item', description: 'Surgery, the boot and months of physio — cleared and rebooked for 2027.' });
+    const bagUsed = inv.length;
     while (inv.length < (config.inventoryMax || inv.length)) inv.push(null);
     const inventory = el('div', { class: 'inv-grid' }, inv.map((it) => {
       if (!it) return el('div', { class: 'slot empty', 'aria-hidden': 'true' });
@@ -791,7 +831,7 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
     body.append(card, titleRow ? section('TITLES', titleRow) : null, el('div', { class: 'tc-cols' },
       el('div', {},
         section('EQUIPMENT', equip),
-        section(`BAG (${config.inventory.length}/${config.inventoryMax || config.inventory.length})`, inventory,
+        section(`BAG (${bagUsed}/${Math.max(bagUsed, config.inventoryMax || bagUsed)})`, inventory,
           el('p', { class: 'small muted bag-note', text: 'Tap a snack to eat it — restores HP & STA.' })),
         section('TRAVEL STATS', statList),
         section('LIVE WEATHER', weather)),
