@@ -20,6 +20,7 @@ export function SmoothScroll() {
     // The loop only runs while there is something to ease: it wakes on input
     // and goes back to sleep once the scroll has settled, or the tab is hidden.
     let frame = 0;
+    let ticking = false;
     let lastActivity = performance.now();
 
     const tick = (time: number) => {
@@ -28,15 +29,21 @@ export function SmoothScroll() {
       // After a rest Lenis would see the whole idle gap as one frame and jump
       // straight to its target; hand it a single frame's step instead.
       if (time - lenis.time > 4 * FRAME_MS) lenis.time = time - FRAME_MS;
-      lenis.raf(time);
+      ticking = true;
+      try {
+        lenis.raf(time);
+      } finally {
+        ticking = false;
+      }
       const busy =
         Boolean(lenis.isScrolling) ||
         Math.abs(lenis.velocity) > 0.001 ||
         Math.abs(lenis.targetScroll - lenis.animatedScroll) > 0.1 ||
         time - lastActivity < LINGER_MS;
-      if (busy) frame = requestAnimationFrame(tick);
+      if (busy && !frame) frame = requestAnimationFrame(tick);
     };
     const wake = () => {
+      if (ticking) return;
       lastActivity = performance.now();
       if (!frame && !document.hidden) frame = requestAnimationFrame(tick);
     };
