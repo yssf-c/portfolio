@@ -334,8 +334,15 @@ export function PrismShader() {
           );
         };
 
+        // The canvas's box, kept until a resize, a scroll (of the page or any
+        // scroller around it) or a fresh pointer entry could have moved it, so
+        // pointermove never forces a layout read of its own.
+        let cachedBounds: DOMRect | undefined;
+        const markBoundsDirty = () => {
+          cachedBounds = undefined;
+        };
         const updatePointerTarget = (event: PointerEvent) => {
-          const bounds = canvas.getBoundingClientRect();
+          const bounds = cachedBounds ?? (cachedBounds = canvas.getBoundingClientRect());
           pointerTarget = [
             Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width)),
             Math.max(0, Math.min(1, (event.clientY - bounds.top) / bounds.height)),
@@ -344,6 +351,7 @@ export function PrismShader() {
           invalidate();
         };
         const handlePointerDown = (event: PointerEvent) => {
+          markBoundsDirty();
           if (!event.isPrimary || event.button !== 0 || activePointer !== undefined) return;
           activePointer = event.pointerId;
           lastPointer = [event.clientX, event.clientY];
@@ -425,7 +433,10 @@ export function PrismShader() {
         canvas.addEventListener("keydown", handleKeyDown);
         canvas.addEventListener("lostpointercapture", handlePointerEnd);
         canvas.addEventListener("pointerdown", handlePointerDown);
-        canvas.addEventListener("pointermove", handlePointerMove);
+        canvas.addEventListener("pointermove", handlePointerMove, { passive: true });
+        canvas.addEventListener("pointerenter", markBoundsDirty, { passive: true });
+        window.addEventListener("scroll", markBoundsDirty, { passive: true, capture: true });
+        window.addEventListener("resize", markBoundsDirty, { passive: true });
         canvas.addEventListener("pointerup", handlePointerEnd);
         canvas.addEventListener("pointercancel", handlePointerEnd);
         canvas.addEventListener("pointerleave", handlePointerLeave);
@@ -435,6 +446,9 @@ export function PrismShader() {
           canvas.removeEventListener("lostpointercapture", handlePointerEnd);
           canvas.removeEventListener("pointerdown", handlePointerDown);
           canvas.removeEventListener("pointermove", handlePointerMove);
+          canvas.removeEventListener("pointerenter", markBoundsDirty);
+          window.removeEventListener("scroll", markBoundsDirty, { capture: true });
+          window.removeEventListener("resize", markBoundsDirty);
           canvas.removeEventListener("pointerup", handlePointerEnd);
           canvas.removeEventListener("pointercancel", handlePointerEnd);
           canvas.removeEventListener("pointerleave", handlePointerLeave);
@@ -553,7 +567,10 @@ export function PrismShader() {
           syncVisibility();
         }, { threshold: 0.01 });
         observer.observe(canvas);
-        resizeObserver = new ResizeObserver(() => invalidate());
+        resizeObserver = new ResizeObserver(() => {
+          markBoundsDirty();
+          invalidate();
+        });
         resizeObserver.observe(canvas);
         window.addEventListener("resize", invalidate);
         document.addEventListener("visibilitychange", syncVisibility);

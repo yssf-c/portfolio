@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { motion, useInView, useReducedMotion } from "framer-motion";
 import { ArrowUpRight } from "lucide-react";
 import dynamic from "next/dynamic";
@@ -62,7 +62,11 @@ function HoverPreviewShot({
   );
 }
 
-function ProjectDevice({ project }: { project: ProjectDetail }) {
+/**
+ * Memoised: its project never changes, so pointing from row to row re-renders
+ * only the tiles' `data-on`, not every device frame and screenshot beneath them.
+ */
+const ProjectDevice = memo(function ProjectDevice({ project }: { project: ProjectDetail }) {
   const preview = project.hoverPreview ?? {
     device: "mac",
     src: project.image,
@@ -144,7 +148,7 @@ function ProjectDevice({ project }: { project: ProjectDetail }) {
       </div>
     </div>
   );
-}
+});
 
 const EASE = [0.55, 0.45, 0.16, 1] as const;
 
@@ -189,6 +193,9 @@ const NEUTRAL_CARD = { bg: "hsl(var(--card))", fg: "hsl(var(--foreground))", acc
 /** Scales a device mock-up to fill the given shares of the box it sits in. */
 function fitDevice(box: HTMLElement, device: HTMLElement, fill: { wide: number; tall: number }) {
   const inner = device.firstElementChild as HTMLElement;
+  // A hidden box (display: none on touch or narrow screens) measures 0: keep
+  // the last scale rather than writing 0, and fit again once it shows.
+  if (!box.offsetWidth || !box.offsetHeight || !inner?.offsetWidth) return;
   const scale = Math.min(
     (box.offsetWidth * fill.wide) / (inner.offsetWidth || 1),
     (box.offsetHeight * fill.tall) / (inner.offsetHeight || 1),
@@ -210,6 +217,9 @@ function projectLook(project: ProjectDetail) {
     } as React.CSSProperties,
   };
 }
+
+/** Each project's look, worked out once: the data is static, so every render shares these objects. */
+const projectLooks = projects.map(projectLook);
 
 /** Opens a case study through its signature transition, unless the click is meant for a new tab. */
 function openProject(event: React.MouseEvent<HTMLAnchorElement>, project: ProjectDetail) {
@@ -240,23 +250,64 @@ function WorkIndex() {
     const resize = new ResizeObserver(fit);
     resize.observe(float);
 
-    // The preview trails the pointer.
+    // The geometry a move needs, read once and kept until something could
+    // have changed it (a resize, a scroll, the pointer coming back in), so a
+    // pointermove never forces a layout read of its own.
+    let dirty = true;
+    let listLeft = 0, listTop = 0;
+    let floatWidth = 0, floatHeight = 0;
+    let viewportWidth = 0;
+    const invalidate = () => {
+      dirty = true;
+    };
+    const measure = () => {
+      const rect = list.getBoundingClientRect();
+      listLeft = rect.left;
+      listTop = rect.top;
+      floatWidth = float.offsetWidth;
+      floatHeight = float.offsetHeight;
+      // The layout viewport, without a classic scrollbar's width.
+      viewportWidth = document.documentElement.clientWidth || window.innerWidth;
+      dirty = false;
+    };
+    const geometry = new ResizeObserver(invalidate);
+    geometry.observe(list);
+    geometry.observe(float);
+
+    // The preview trails the pointer, closing the same share of the gap per
+    // unit of time whatever the refresh rate (0.14 a frame at 60Hz).
     let frame = 0;
+    let last = 0;
     let x = 0, y = 0, tx = 0, ty = 0;
     let placed = false;
-    const tick = () => {
-      x += (tx - x) * 0.14;
-      y += (ty - y) * 0.14;
+    const tick = (now: number) => {
+      const dt = last ? Math.min(now - last, 50) : 1000 / 60;
+      last = now;
+      const alpha = 1 - Math.exp(-Math.max(dt, 0) * 0.009);
+      x += (tx - x) * alpha;
+      y += (ty - y) * alpha;
       float.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
-      frame = Math.abs(tx - x) + Math.abs(ty - y) > 0.3 ? requestAnimationFrame(tick) : 0;
+      if (Math.abs(tx - x) + Math.abs(ty - y) > 0.3) {
+        frame = requestAnimationFrame(tick);
+      } else {
+        frame = 0;
+        last = 0;
+      }
     };
     const onMove = (event: PointerEvent) => {
       if (event.pointerType !== "mouse") return;
-      const rect = list.getBoundingClientRect();
-      // Keep it on the side of the pointer that has room.
-      const side = event.clientX > window.innerWidth * 0.62 ? -float.offsetWidth - 28 : 28;
-      tx = event.clientX - rect.left + side;
-      ty = event.clientY - rect.top - float.offsetHeight / 2;
+      if (dirty) measure();
+      // Keep it on the side of the pointer that has room: right of it when it
+      // fits there, otherwise left; then clamp so it never leaves the viewport
+      // (a 768px split-screen window has little to spare either side).
+      const gap = 28;
+      const margin = 12;
+      const fitsRight = event.clientX + gap + floatWidth <= viewportWidth - margin;
+      const side = fitsRight && event.clientX <= viewportWidth * 0.62 ? gap : -floatWidth - gap;
+      const minX = margin - listLeft;
+      const maxX = Math.max(minX, viewportWidth - floatWidth - margin - listLeft);
+      tx = Math.min(Math.max(event.clientX - listLeft + side, minX), maxX);
+      ty = event.clientY - listTop - floatHeight / 2;
       if (!placed) {
         placed = true;
         x = tx;
@@ -264,11 +315,18 @@ function WorkIndex() {
       }
       if (!frame) frame = requestAnimationFrame(tick);
     };
-    list.addEventListener("pointermove", onMove);
+    list.addEventListener("pointermove", onMove, { passive: true });
+    list.addEventListener("pointerenter", invalidate, { passive: true });
+    window.addEventListener("scroll", invalidate, { passive: true });
+    window.addEventListener("resize", invalidate, { passive: true });
     return () => {
       cancelAnimationFrame(frame);
       resize.disconnect();
+      geometry.disconnect();
       list.removeEventListener("pointermove", onMove);
+      list.removeEventListener("pointerenter", invalidate);
+      window.removeEventListener("scroll", invalidate);
+      window.removeEventListener("resize", invalidate);
     };
   }, []);
 
@@ -276,7 +334,7 @@ function WorkIndex() {
     <div className="container mx-auto px-6 md:px-12">
       <div ref={listRef} className="work-index" onPointerLeave={() => setActive(null)}>
         {projects.map((project, index) => {
-          const look = projectLook(project);
+          const look = projectLooks[index];
           return (
             <Link
               key={project.id}
@@ -310,7 +368,7 @@ function WorkIndex() {
               data-tile
               className="work-index-tile"
               data-on={active === index ? "" : undefined}
-              style={projectLook(project).style}
+              style={projectLooks[index].style}
             >
               <div data-device={project.hoverPreview?.device ?? "mac"} className="work-index-device">
                 <div>

@@ -14,10 +14,38 @@ import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode 
 /** How far, in CSS pixels, the backdrop is pulled inward at the very edge. */
 const BEND = 22;
 
-type Map = { href: string; mask: string; width: number; height: number };
+type GlassMap = { href: string; mask: string; width: number; height: number };
+type Drawn = { href: string; mask: string };
+
+/**
+ * Maps already drawn, by size and bevel, so a surface that remounts at a size
+ * seen before (the navbar on every route change) skips the drawing and the
+ * PNG encoding entirely. Oldest first, so the first key is the one to evict.
+ */
+const drawnMaps = new Map<string, Drawn>();
+const DRAWN_MAPS_LIMIT = 24;
+
+function cachedMap(width: number, height: number, bevel: number): Drawn | null {
+  const key = `${width}x${height}x${bevel}`;
+  const hit = drawnMaps.get(key);
+  if (hit) {
+    // Refresh its place so the maps in use are the last to be evicted.
+    drawnMaps.delete(key);
+    drawnMaps.set(key, hit);
+    return hit;
+  }
+  const drawn = drawMap(width, height, bevel);
+  if (!drawn) return null;
+  drawnMaps.set(key, drawn);
+  if (drawnMaps.size > DRAWN_MAPS_LIMIT) {
+    const oldest = drawnMaps.keys().next().value;
+    if (oldest !== undefined) drawnMaps.delete(oldest);
+  }
+  return drawn;
+}
 
 /** The displacement map, and the mask that fades the frosted body out towards the edge. */
-function drawMap(width: number, height: number, bevel: number): { href: string; mask: string } | null {
+function drawMap(width: number, height: number, bevel: number): Drawn | null {
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
@@ -25,10 +53,20 @@ function drawMap(width: number, height: number, bevel: number): { href: string; 
   if (!ctx) return null;
   const image = ctx.createImageData(width, height);
   const fade = ctx.createImageData(width, height);
+  const map = image.data, frost = fade.data;
   const radius = Math.min(width, height) / 2;
   const halfW = width / 2 - radius, halfH = height / 2 - radius;
-  for (let j = 0; j < height; j++)
-    for (let i = 0; i < width; i++) {
+  // The pill is symmetric across both axes: pixel i and pixel width - 1 - i sit
+  // at exactly opposite offsets from the centre (half-integers, so the floats
+  // are exact), with the same depth and a normal mirrored in x; likewise for
+  // rows. So only the top-left quadrant is worked out, and each result is
+  // written to its four mirror images. On an odd size the middle row or column
+  // is its own mirror and is simply written twice with the same value.
+  const quarterW = Math.ceil(width / 2), quarterH = Math.ceil(height / 2);
+  for (let j = 0; j < quarterH; j++) {
+    const jm = height - 1 - j;
+    for (let i = 0; i < quarterW; i++) {
+      const im = width - 1 - i;
       // Signed distance to the rounded outline, and the outward normal there.
       const px = i + 0.5 - width / 2, py = j + 0.5 - height / 2;
       const qx = Math.abs(px) - halfW, qy = Math.abs(py) - halfH;
@@ -44,15 +82,26 @@ function drawMap(width: number, height: number, bevel: number): { href: string; 
       // The slope of a rounded bevel: steep at the edge, flat by `bevel` pixels in.
       const t = Math.min(1, Math.max(0, 1 - depth / bevel));
       const bend = 1 - Math.sqrt(1 - t * t);
-      const k = (j * width + i) * 4;
-      image.data[k] = Math.round(127.5 - nx * bend * 127.5);
-      image.data[k + 1] = Math.round(127.5 - ny * bend * 127.5);
-      image.data[k + 2] = 128;
-      image.data[k + 3] = 255;
+      // Mirroring negates the normal, and negation is exact, so the mirrored
+      // channel is the same expression with the sign flipped.
+      const sx = nx * bend * 127.5, sy = ny * bend * 127.5;
+      const red = Math.round(127.5 - sx), redMirror = Math.round(127.5 + sx);
+      const green = Math.round(127.5 - sy), greenMirror = Math.round(127.5 + sy);
       // Frost: none in the outer third of the bevel, full a little past it.
       const f = Math.min(1, Math.max(0, (depth - bevel * 0.3) / (bevel * 0.9)));
-      fade.data[k + 3] = Math.round(f * f * (3 - 2 * f) * 255);
+      const alpha = Math.round(f * f * (3 - 2 * f) * 255);
+
+      const top = j * width, bottom = jm * width;
+      let k = (top + i) * 4;
+      map[k] = red; map[k + 1] = green; map[k + 2] = 128; map[k + 3] = 255; frost[k + 3] = alpha;
+      k = (top + im) * 4;
+      map[k] = redMirror; map[k + 1] = green; map[k + 2] = 128; map[k + 3] = 255; frost[k + 3] = alpha;
+      k = (bottom + i) * 4;
+      map[k] = red; map[k + 1] = greenMirror; map[k + 2] = 128; map[k + 3] = 255; frost[k + 3] = alpha;
+      k = (bottom + im) * 4;
+      map[k] = redMirror; map[k + 1] = greenMirror; map[k + 2] = 128; map[k + 3] = 255; frost[k + 3] = alpha;
     }
+  }
   ctx.putImageData(image, 0, 0);
   const href = canvas.toDataURL();
   ctx.putImageData(fade, 0, 0);
@@ -71,7 +120,7 @@ type Props = {
 export function Glass({ className = "", style, children }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const id = `glass-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
-  const [map, setMap] = useState<Map | null>(null);
+  const [map, setMap] = useState<GlassMap | null>(null);
 
   useEffect(() => {
     const element = ref.current;
@@ -82,6 +131,7 @@ export function Glass({ className = "", style, children }: Props) {
 
     const reducedTransparency = window.matchMedia("(prefers-reduced-transparency: reduce)");
     let timer = 0;
+    let frame = 0;
     let lastWidth = 0;
     let lastHeight = 0;
     let lastBevel = 0;
@@ -101,7 +151,7 @@ export function Glass({ className = "", style, children }: Props) {
       lastWidth = width;
       lastHeight = height;
       lastBevel = bevel;
-      const drawn = drawMap(width, height, bevel);
+      const drawn = cachedMap(width, height, bevel);
       if (drawn) setMap({ ...drawn, width, height });
     };
 
@@ -111,10 +161,13 @@ export function Glass({ className = "", style, children }: Props) {
       timer = window.setTimeout(build, 80);
     });
 
-    build();
+    // The first build waits a frame, so drawing and PNG-encoding the map never
+    // holds up hydration; a later remount at a known size is a cache hit.
+    frame = window.requestAnimationFrame(build);
     observer.observe(element);
     reducedTransparency.addEventListener("change", build);
     return () => {
+      window.cancelAnimationFrame(frame);
       window.clearTimeout(timer);
       observer.disconnect();
       reducedTransparency.removeEventListener("change", build);

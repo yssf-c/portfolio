@@ -1,3 +1,255 @@
+/* Blog article base styles (syntax highlighting, code surfaces, data tables,
+   prose). Moved from globals.css so they load only on /blog; kept first so
+   the .fn-prose rules below still override them. */
+/* Syntax highlighting for blog */
+.hljs {
+  display: block;
+  overflow-x: auto;
+  padding: 1rem;
+  background: hsl(var(--card));
+  color: hsl(var(--foreground));
+  border: 1px solid hsl(var(--border));
+}
+
+.hljs-comment,
+.hljs-quote {
+  color: hsl(var(--muted-foreground));
+  font-style: italic;
+}
+
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-type {
+  color: hsl(var(--syntax-red));
+}
+
+.hljs-string,
+.hljs-doctag {
+  color: hsl(var(--syntax-blue));
+}
+
+.hljs-title,
+.hljs-section {
+  color: hsl(var(--syntax-purple));
+  font-weight: bold;
+}
+
+.hljs-variable,
+.hljs-template-variable {
+  color: hsl(var(--syntax-orange));
+}
+
+.hljs-number,
+.hljs-literal {
+  color: hsl(var(--syntax-blue));
+}
+
+.hljs-tag,
+.hljs-name,
+.hljs-attribute {
+  color: hsl(var(--syntax-green));
+}
+
+.hljs-built_in,
+.hljs-builtin-name {
+  color: hsl(var(--syntax-blue));
+}
+
+.blog-code-surface pre {
+  scrollbar-color: hsl(var(--border)) transparent;
+  scrollbar-width: thin;
+}
+
+.blog-code-surface pre::-webkit-scrollbar {
+  height: 10px;
+}
+
+.blog-code-surface pre::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.blog-code-surface pre::-webkit-scrollbar-thumb {
+  background: hsl(var(--border));
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+
+.blog-code-surface .hljs {
+  display: block;
+  overflow: visible;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  color: hsl(var(--foreground));
+}
+
+.blog-code-surface code {
+  font-family: var(--font-roboto-mono), ui-monospace, monospace;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+.blog-code-surface .hljs-comment,
+.blog-code-surface .hljs-quote {
+  color: hsl(var(--foreground-muted));
+  font-style: normal;
+}
+
+.blog-data-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.prose .blog-data-table {
+  margin: 0;
+}
+
+.blog-data-table-wrap {
+  scrollbar-color: hsl(var(--border)) transparent;
+  scrollbar-width: thin;
+}
+
+.blog-data-table-wrap::-webkit-scrollbar {
+  height: 10px;
+}
+
+.blog-data-table-wrap::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.blog-data-table-wrap::-webkit-scrollbar-thumb {
+  background: hsl(var(--border));
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+
+.blog-data-table tbody tr {
+  transition: background-color 160ms ease;
+}
+
+.blog-data-table tbody tr:hover {
+  background: hsl(var(--wash) / 0.32);
+}
+
+.blog-data-table td,
+.blog-data-table th {
+  white-space: nowrap;
+}
+
+.blog-data-table td:last-child,
+.blog-data-table th:last-child {
+  white-space: normal;
+}
+
+.blog-data-table td:nth-child(2),
+.blog-data-table td:nth-child(3),
+.blog-data-table td:nth-child(4) {
+  font-variant-numeric: tabular-nums;
+}
+
+.blog-data-table:has(thead th:nth-child(2):last-child) th,
+.blog-data-table:has(thead th:nth-child(2):last-child) td {
+  width: 50%;
+}
+
+.blog-data-table:has(thead th:nth-child(3):last-child) th:nth-child(1),
+.blog-data-table:has(thead th:nth-child(3):last-child) td:nth-child(1) {
+  width: 32%;
+}
+
+.blog-data-table:has(thead th:nth-child(3):last-child) th:nth-child(2),
+.blog-data-table:has(thead th:nth-child(3):last-child) td:nth-child(2) {
+  width: 32%;
+}
+
+.blog-data-table:has(thead th:nth-child(3):last-child) th:nth-child(3),
+.blog-data-table:has(thead th:nth-child(3):last-child) td:nth-child(3) {
+  width: 36%;
+}
+
+.blog-data-table:has(thead th:nth-child(4)) th:nth-child(1),
+.blog-data-table:has(thead th:nth-child(4)) td:nth-child(1) {
+  width: 30%;
+}
+
+.blog-data-table:has(thead th:nth-child(4)) th:nth-child(2),
+.blog-data-table:has(thead th:nth-child(4)) td:nth-child(2) {
+  width: 20%;
+}
+
+.blog-data-table:has(thead th:nth-child(4)) th:nth-child(3),
+.blog-data-table:has(thead th:nth-child(4)) td:nth-child(3) {
+  width: 18%;
+}
+
+.blog-data-table:has(thead th:nth-child(4)) th:nth-child(4),
+.blog-data-table:has(thead th:nth-child(4)) td:nth-child(4) {
+  width: 32%;
+}
+
+@media (max-width: 640px) {
+  .blog-data-table th {
+    padding-left: 0.75rem;
+    padding-right: 0.75rem;
+    font-size: 10px;
+    line-height: 1.55;
+    white-space: normal;
+  }
+
+  .blog-data-table td {
+    padding-left: 0.75rem;
+    padding-right: 0.75rem;
+  }
+
+  .blog-data-table td:nth-child(2),
+  .blog-data-table td:nth-child(3) {
+    white-space: nowrap;
+  }
+}
+
+/* Prose styles for blog */
+.prose {
+  max-width: none;
+  color: hsl(var(--foreground));
+}
+
+.blog-article,
+.blog-article :where(h1, h2, h3, h4, h5, h6, p, li, blockquote, table, th, td, figcaption) {
+  font-family: var(--font-inter), -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.prose p {
+  margin-bottom: 1.5rem;
+  line-height: 1.8;
+}
+
+.prose h1, .prose h2, .prose h3, .prose h4 {
+  font-weight: 300;
+  letter-spacing: -0.02em;
+  margin-top: 2.5rem;
+  margin-bottom: 1rem;
+}
+
+.prose pre {
+  border-radius: 0;
+  border: 1px solid hsl(var(--border));
+  margin: 2rem 0;
+}
+
+.prose a {
+  color: hsl(var(--gold));
+  text-decoration: none;
+  border-bottom: 1px solid hsl(var(--gold) / 0.3);
+  transition: border-color 0.3s ease;
+}
+
+.prose a:hover {
+  border-color: hsl(var(--gold));
+}
+
+.prose img {
+  border: 1px solid hsl(var(--border));
+}
+
 /* Field notes extends the portfolio's shared colors and type in both themes.
    Shared home/index heading rules (.fn-kicker, .fn-index-heading, .fn-blog-title,
    .fn-arabic-title, .fn-introduction, .fn-text-button) live in app/home.css. */
@@ -603,11 +855,16 @@
   height: 2px;
   background: hsl(var(--border));
   width: 100%;
+  overflow: hidden;
 }
+/* Full width, scaled from the left: progress updates are compositor-only. */
 .fn-progress-track > span {
   display: block;
+  width: 100%;
   height: 100%;
   background: hsl(var(--gold));
+  transform-origin: left center;
+  will-change: transform;
 }
 .fn-reader-actions {
   display: flex;

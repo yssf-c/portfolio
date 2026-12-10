@@ -1,6 +1,24 @@
 import path from "node:path";
 import type { NextConfig } from "next";
 
+// Media folders under public/. Their filenames aren't content-hashed, so they
+// cache for a day and revalidate in the background rather than being immutable.
+// public/data and the travels app are left on the default revalidation.
+const STATIC_MEDIA_DIRS = [
+  "textures",
+  "travel",
+  "education",
+  "ternpost",
+  "gallery-glow",
+  "glui",
+  "blog",
+  "NLP-phishing",
+  "mugshot",
+  "biketrack",
+  "querno",
+  "ramelli",
+];
+
 const nextConfig: NextConfig = {
   // Pin the workspace root: a stray lockfile in the home directory otherwise
   // makes Next.js guess the wrong root
@@ -12,6 +30,13 @@ const nextConfig: NextConfig = {
         as: "*.js",
       },
     },
+  },
+  // AVIF first (smaller, quick to decode), WebP for browsers without it.
+  images: {
+    formats: ["image/avif", "image/webp"],
+  },
+  experimental: {
+    optimizePackageImports: ["lucide-react", "framer-motion"],
   },
   // The site guide reads the field notes at request time
   outputFileTracingIncludes: {
@@ -51,6 +76,15 @@ const nextConfig: NextConfig = {
           },
         ],
       },
+      ...STATIC_MEDIA_DIRS.map((dir) => ({
+        source: `/${dir}/:path*`,
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=86400, stale-while-revalidate=604800",
+          },
+        ],
+      })),
     ];
   },
 };

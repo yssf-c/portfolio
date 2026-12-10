@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import Image from "next/image";
 import { motion, useReducedMotion } from "framer-motion";
 import { degrees, type Degree } from "@/lib/profile-data";
@@ -13,18 +13,62 @@ const EASE = [0.16, 1, 0.3, 1] as const;
 function TiltCard({ className, rest, children }: { className: string; rest: number; children: ReactNode }) {
   const ref = useRef<HTMLElement>(null);
   const reduceMotion = useReducedMotion();
-  const move = (event: React.PointerEvent) => {
+  // The sheet's box, read once per hover (and again only after a scroll or a
+  // resize could have moved it), so a pointermove never forces a layout read.
+  const rectRef = useRef<DOMRect | null>(null);
+  // The latest pointer position over the sheet, as shares of its box, written
+  // out at most once a frame.
+  const pointRef = useRef({ x: 0.5, y: 0.5 });
+  const frameRef = useRef(0);
+
+  const invalidate = useCallback(() => {
+    rectRef.current = null;
+  }, []);
+
+  const stopWatching = useCallback(() => {
+    window.removeEventListener("scroll", invalidate);
+    window.removeEventListener("resize", invalidate);
+  }, [invalidate]);
+
+  useEffect(
+    () => () => {
+      cancelAnimationFrame(frameRef.current);
+      stopWatching();
+    },
+    [stopWatching],
+  );
+
+  const paint = () => {
+    frameRef.current = 0;
     const card = ref.current;
-    if (reduceMotion || !card || event.pointerType !== "mouse") return;
-    const rect = card.getBoundingClientRect();
-    const x = (event.clientX - rect.left) / rect.width, y = (event.clientY - rect.top) / rect.height;
+    if (!card) return;
+    const { x, y } = pointRef.current;
     card.style.setProperty("--rx", `${((0.5 - y) * 6).toFixed(2)}deg`);
     card.style.setProperty("--ry", `${((x - 0.5) * 8).toFixed(2)}deg`);
     card.style.setProperty("--gx", `${(x * 100).toFixed(1)}%`);
     card.style.setProperty("--gy", `${(y * 100).toFixed(1)}%`);
     card.dataset.lit = "";
   };
+  const enter = (event: React.PointerEvent) => {
+    if (event.pointerType !== "mouse") return;
+    rectRef.current = null;
+    stopWatching();
+    window.addEventListener("scroll", invalidate, { passive: true });
+    window.addEventListener("resize", invalidate, { passive: true });
+  };
+  const move = (event: React.PointerEvent) => {
+    const card = ref.current;
+    if (reduceMotion || !card || event.pointerType !== "mouse") return;
+    const rect = rectRef.current ?? (rectRef.current = card.getBoundingClientRect());
+    pointRef.current.x = (event.clientX - rect.left) / rect.width;
+    pointRef.current.y = (event.clientY - rect.top) / rect.height;
+    if (!frameRef.current) frameRef.current = requestAnimationFrame(paint);
+  };
   const leave = () => {
+    cancelAnimationFrame(frameRef.current);
+    frameRef.current = 0;
+    rectRef.current = null;
+    stopWatching();
     const card = ref.current;
     if (!card) return;
     card.style.setProperty("--rx", "0deg");
@@ -36,6 +80,7 @@ function TiltCard({ className, rest, children }: { className: string; rest: numb
       ref={ref}
       className={className}
       style={{ "--rest": `${rest}deg` } as CSSProperties}
+      onPointerEnter={enter}
       onPointerMove={move}
       onPointerLeave={leave}
     >
