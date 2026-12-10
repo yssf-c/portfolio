@@ -157,7 +157,8 @@ export function createRenderer(canvas, world) {
 
   /**
    * @param {object} s scene: { t, dt, player, npcs, collected:Set, particles, marker, emote, prompt,
-   *   snappedPhotos?:Set<photoSpot.id> }
+   *   snappedPhotos?:Set<photoSpot.id>, injured?:boolean }
+   *   injured: draws Youssef in the walking boot (state.isInjured)
    *   emote: '!' | '?' | 'heart' | 'camera' | 'shiver' | 'music'
    *   prompt.kind: 'npc' | 'sign' | 'ferry' | 'building' | 'photo'
    */
@@ -278,7 +279,8 @@ export function createRenderer(canvas, world) {
       const ns = npcRows[y];
       if (ns.length) for (const n of ns) drawChar(n.look, n.dir, 0, n.x * TILE, n.y * TILE, n.bob || 0);
       if (y === playerRow) {
-        drawChar('youssef', player.dir, player.frame, Math.round(player.px), Math.round(player.py));
+        // Walking boot while the Achilles heals (sheet() caches it once)
+        drawChar(s.injured ? 'youssef_boot' : 'youssef', player.dir, player.frame, Math.round(player.px), Math.round(player.py));
         // Tall grass hides Youssef's feet
         if (!player.moving && world.groundAt(player.x, player.y) === G.TALL) {
           ctx.drawImage(tallFrames[(tallF + ((player.x + player.y) & 1)) % 2], 0, 9, 16, 7, player.x * TILE, player.y * TILE + 9, 16, 7);

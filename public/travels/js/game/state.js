@@ -33,6 +33,9 @@ export const MAX_STAT = 100;
 export const MAX_ITEM = 9;
 export const MAX_CANDID_PHOTOS = 12;
 export const MIN_HP = 15; // cozy travel stat: bumps sting, nobody ever faints
+// RIVAL FATE's duel → Achilles tear → walking boot → recovered (2027 trip)
+export const INJURY_STAGES = ['none', 'boot', 'recovered'];
+export const BOOT_MAX_STAMINA = 40; // the walking boot caps how fast you bounce back
 
 // XP needed to go from `level` to `level + 1`
 export function xpToNext(level) {
@@ -67,6 +70,8 @@ export function safeStorage(storage) {
 const clampStat = (n, fallback = MAX_STAT) => (Number.isFinite(n) ? Math.max(0, Math.min(MAX_STAT, n)) : fallback);
 const str = (v, max = 160) => (typeof v === 'string' ? v.slice(0, max) : '');
 const uniqStrings = (a) => (Array.isArray(a) ? [...new Set(a.filter((s) => typeof s === 'string' && s))] : []);
+// Candid-XP bookkeeping key for a postcard's zone ('' → a stable placeholder)
+const candidZoneKey = (zone) => (typeof zone === 'string' && zone ? zone.slice(0, 40) : '·');
 
 /**
  * @param {object} opts
@@ -116,6 +121,10 @@ export function createGameState({
       titles: [DEFAULT_TITLE],
       equippedTitle: DEFAULT_TITLE,
       flags: [],
+      // Zones that already paid candid-photo XP. Kept apart from the album so
+      // deleting / evicting a candid postcard never re-opens the reward.
+      candidZones: [],
+      injuryStage: 'none',
     };
   }
 
@@ -136,12 +145,16 @@ export function createGameState({
   const emit = () => listeners.forEach((fn) => fn(api));
 
   const questDone = (id) => data.completedQuests.includes(id);
+  // The walking boot is a real stamina cap: 40 until Dr. Sami takes it off
+  const staCap = () => (data.injuryStage === 'boot' ? BOOT_MAX_STAMINA : MAX_STAT);
+  // Story quests (the_comeback) stay invisible until RIVAL FATE's duel
+  const questHidden = (q, stage = data.injuryStage) => !!q?.hiddenUntilInjured && stage === 'none';
   const firstOpenQuest = (after = null) => {
     if (!sideQuests.length) return null;
     const start = after ? Math.max(0, sideQuests.findIndex((q) => q.id === after)) : 0;
     for (let k = 0; k < sideQuests.length; k++) {
       const q = sideQuests[(start + k) % sideQuests.length];
-      if (!questDone(q.id)) return q.id;
+      if (!questDone(q.id) && !questHidden(q)) return q.id;
     }
     return null;
   };
@@ -231,6 +244,13 @@ export function createGameState({
 
     out.photos = sanitizePhotos(Array.isArray(rawPhotos) ? rawPhotos : raw.photos);
     out.spotsSnapped = uniqStrings(raw.spotsSnapped);
+    // Older saves only knew candid zones through the album: hydrate from it
+    // so a save made before this field existed never pays a zone twice.
+    out.candidZones = uniqStrings(raw.candidZones).map(candidZoneKey);
+    for (const ph of out.photos) if (!ph.spotId) out.candidZones.push(candidZoneKey(ph.zone));
+    out.candidZones = [...new Set(out.candidZones)];
+    out.injuryStage = INJURY_STAGES.includes(raw.injuryStage) ? raw.injuryStage : 'none';
+    if (out.injuryStage === 'boot') out.stamina = Math.min(out.stamina, BOOT_MAX_STAMINA);
 
     out.sightings = {};
     if (raw.sightings && typeof raw.sightings === 'object') {
@@ -251,6 +271,7 @@ export function createGameState({
     out.flags = uniqStrings(raw.flags);
 
     const active = typeof raw.activeQuestId === 'string' && questById.has(raw.activeQuestId) && !out.completedQuests.includes(raw.activeQuestId)
+      && !questHidden(questById.get(raw.activeQuestId), out.injuryStage)
       ? raw.activeQuestId : null;
     out.activeQuestId = active;
     return out;
@@ -453,22 +474,42 @@ export function createGameState({
     get hp() { return data.hp; },
     get maxHp() { return MAX_STAT; },
     get stamina() { return data.stamina; },
-    get maxStamina() { return MAX_STAT; },
+    /** BOOT_MAX_STAMINA while in the walking boot, MAX_STAT otherwise. */
+    get maxStamina() { return staCap(); },
     /** High-frequency (per step / per frame): no save, no emit. */
     drainStamina(n) {
       const next = clampStat(data.stamina - Math.max(0, n || 0), 0);
       if (next !== data.stamina) { data.stamina = next; dirty = true; }
       return data.stamina;
     },
-    /** High-frequency (per frame while walking / idle): no save, no emit. */
+    /**
+     * High-frequency (per frame while walking / idle): no save, no emit.
+     * Capped at maxStamina (BOOT_MAX_STAMINA in the walking boot).
+     * Returns the stamina actually gained.
+     */
     recoverStamina(n) {
-      const next = clampStat(data.stamina + Math.max(0, n || 0), MAX_STAT);
-      if (next !== data.stamina) { data.stamina = next; dirty = true; }
-      return data.stamina;
+      const cap = staCap();
+      const before = data.stamina;
+      const next = Math.max(Math.min(before, cap), Math.min(cap, clampStat(before + Math.max(0, Number.isFinite(n) ? n : 0), MAX_STAT)));
+      if (next !== before) { data.stamina = next; dirty = true; }
+      return Math.max(0, next - before);
+    },
+    /**
+     * Partial heal (resting at home, check-ups). HP is clamped to
+     * [0, MAX_STAT]; saves + emits only when something changed.
+     * Returns the HP actually gained.
+     */
+    healHp(amount) {
+      const n = Math.max(0, Number.isFinite(amount) ? amount : 0);
+      const before = clampStat(data.hp, MAX_STAT);
+      data.hp = clampStat(before + n, MAX_STAT);
+      const gained = data.hp - before;
+      if (gained > 0) { persist(); emit(); }
+      return gained;
     },
     restoreAll() {
       data.hp = MAX_STAT;
-      data.stamina = MAX_STAT;
+      data.stamina = staCap();
       persist();
       emit();
     },
@@ -507,11 +548,11 @@ export function createGameState({
       if (api.bagCount(id) <= 0) return { ok: false, item, hpDelta: 0, staminaDelta: 0, reason: 'empty' };
       const hpGain = Math.max(0, item.hp || 0), staGain = Math.max(0, item.stamina || 0);
       const hpDelta = Math.min(MAX_STAT - data.hp, hpGain);
-      const staminaDelta = Math.min(MAX_STAT - data.stamina, staGain);
+      const staminaDelta = Math.max(0, Math.min(staCap() - data.stamina, staGain));
       if (hpDelta <= 0 && staminaDelta <= 0) return { ok: false, item, hpDelta: 0, staminaDelta: 0, reason: 'full' };
       data.bag[id] -= 1;
       data.hp = clampStat(data.hp + hpDelta);
-      data.stamina = clampStat(data.stamina + staminaDelta);
+      data.stamina = Math.min(staCap(), clampStat(data.stamina + staminaDelta));
       persist();
       emit();
       return { ok: true, item, hpDelta: Math.round(hpDelta), staminaDelta: Math.round(staminaDelta) };
@@ -537,8 +578,14 @@ export function createGameState({
         data.photos = data.photos.filter((p) => p.spotId !== ph.spotId);
         if (!data.spotsSnapped.includes(ph.spotId)) data.spotsSnapped.push(ph.spotId);
       } else {
-        // Candid XP only for the first postcard in each zone (no shutter farming)
-        if (!data.photos.some((p) => !p.spotId && p.zone === ph.zone)) xp = XP_REWARD.photoCandid;
+        // Candid XP only for the first postcard in each zone (no shutter
+        // farming) — tracked in candidZones, so deleting or evicting the
+        // postcard never makes the zone pay out again.
+        const zoneKey = candidZoneKey(ph.zone);
+        if (!data.candidZones.includes(zoneKey)) {
+          xp = XP_REWARD.photoCandid;
+          data.candidZones.push(zoneKey);
+        }
       }
       data.photos.push(ph);
       const candid = data.photos.filter((p) => !p.spotId);
@@ -622,6 +669,7 @@ export function createGameState({
       const step = quest?.steps.find((s) => s.id === stepId) || null;
       const none = { stepNew: false, questCompleted: false, xp: 0, leveledUp: false, level: api.level, titleUnlocked: null, quest: quest || null, step };
       if (!quest || !step || questDone(questId)) return none;
+      if (questHidden(quest)) return { ...none, locked: true }; // the comeback starts after the duel
       const done = data.questSteps[questId] || (data.questSteps[questId] = []);
       if (done.includes(stepId)) return none;
       done.push(stepId);
@@ -662,7 +710,7 @@ export function createGameState({
     get activeQuestId() { return data.activeQuestId; },
     get completedQuestCount() { return data.completedQuests.length; },
     setActiveQuest(id) {
-      if (id !== null && !questById.has(id)) return false;
+      if (id !== null && (!questById.has(id) || questHidden(questById.get(id)))) return false;
       data.activeQuestId = id;
       persist();
       emit();
@@ -675,6 +723,39 @@ export function createGameState({
     equipTitle(title) {
       if (!data.titles.includes(title)) return false;
       data.equippedTitle = title;
+      persist();
+      emit();
+      return true;
+    },
+
+    // ── Injury / 2027 story arc ──
+    /** 'none' (pre-duel) | 'boot' (Achilles repaired, walking boot) | 'recovered' */
+    get injuryStage() { return data.injuryStage; },
+    get isInjured() { return data.injuryStage === 'boot'; },
+    /** The Grand Continental's year: '2026' until RIVAL FATE's duel, then '2027'. */
+    get tripYear() { return data.injuryStage === 'none' ? '2026' : '2027'; },
+    /** True while a quest is still hidden (e.g. the_comeback before the duel). */
+    isQuestHidden(questId) { return questHidden(questById.get(questId)); },
+    /**
+     * Move the story arc. 'boot': HP drops to MIN_HP, stamina caps at
+     * BOOT_MAX_STAMINA and The Comeback is pinned in the tracker.
+     * 'recovered': HP & stamina fully restored. 'none': back to pre-duel
+     * (debug / New Game). Saves + emits; returns false for an unknown or
+     * unchanged stage.
+     */
+    setInjuryStage(stage) {
+      if (!INJURY_STAGES.includes(stage) || stage === data.injuryStage) return false;
+      data.injuryStage = stage;
+      if (stage === 'boot') {
+        data.hp = MIN_HP;
+        data.stamina = Math.min(data.stamina, BOOT_MAX_STAMINA);
+        if (questById.has('the_comeback') && !questDone('the_comeback')) data.activeQuestId = 'the_comeback';
+      } else if (stage === 'recovered') {
+        data.hp = MAX_STAT;
+        data.stamina = MAX_STAT;
+      } else if (data.activeQuestId && questHidden(questById.get(data.activeQuestId))) {
+        data.activeQuestId = firstOpenQuest();
+      }
       persist();
       emit();
       return true;
@@ -704,6 +785,10 @@ export function createGameState({
         { icon: '📷', name: 'A7III Shutterbug', description: 'Snap all 6 iconic photo spots', unlocked: snappedSet.size >= 6 || questDone('a7iii_roll') },
         { icon: '📜', name: 'Quest Finisher', description: 'Complete 3 overworld side quests', unlocked: data.completedQuests.length >= 3 },
         { icon: '🔺', name: 'Graph Theorist', description: 'Complete Proper Triangulation', unlocked: questDone('proper_triangulation') },
+        // Hidden until RIVAL FATE's duel so the twist stays a surprise
+        ...(data.injuryStage === 'none' ? [] : [
+          { icon: '🩹', name: 'Achilles Reborn', description: 'Recover from surgery and rebook the 2027 trip', unlocked: data.injuryStage === 'recovered' && questDone('the_comeback') },
+        ]),
       ];
     },
   };

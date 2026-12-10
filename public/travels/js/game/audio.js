@@ -203,10 +203,59 @@ const SOUNDS = {
     tone(NOTE(100), t, 0.05, { type: 'sine', vol: 0.02 });
     tone(NOTE(103), t + 0.06, 0.08, { type: 'sine', vol: 0.016 });
   },
+  // ── Duel (story battle) ──
+  // Battle start: a frantic chromatic run, a rising minor arpeggio and a held
+  // stab over a pulsing low bass — the "something's blocking your path!" cue
+  battleStart: () => {
+    const t = ctx.currentTime;
+    noise(t, 0.28, { vol: 0.07, freq: 600, q: 0.6, sweep: 6 });
+    melody(
+      [[69, 0.5], [70, 0.5], [71, 0.5], [72, 0.5], [69], [72], [76], [81], [0], [80], [81, 4]],
+      { type: 'square', step: 0.075, vol: 0.06, bass: [[45, 2], [45, 2], [45, 2], [44, 2], [45, 5]] },
+    );
+  },
+  // Attack hit: a short square drop with a crunchy noise thump underneath
+  hit: () => {
+    const t = ctx.currentTime;
+    tone(NOTE(76), t, 0.09, { type: 'square', vol: 0.08, slide: 0.35 });
+    noise(t, 0.12, { vol: 0.12, freq: 900, q: 0.7, type: 'lowpass', sweep: 0.3 });
+    noise(t + 0.01, 0.05, { vol: 0.06, freq: 3800, q: 1.2 });
+  },
+  // Critical: a sharp high snap, a heavy body blow, then a low rolling rumble
+  critHit: () => {
+    const t = ctx.currentTime;
+    noise(t, 0.04, { vol: 0.16, freq: 5200, q: 1.6 });
+    tone(NOTE(91), t, 0.03, { type: 'square', vol: 0.06, slide: 0.5 });
+    tone(NOTE(64), t + 0.03, 0.18, { type: 'square', vol: 0.09, slide: 0.25 });
+    noise(t + 0.03, 0.22, { vol: 0.16, freq: 700, q: 0.6, type: 'lowpass', sweep: 0.2 });
+    tone(NOTE(31), t + 0.08, 0.55, { type: 'triangle', vol: 0.12, slide: 0.7 });
+    noise(t + 0.12, 0.5, { vol: 0.06, freq: 180, q: 0.7, type: 'lowpass' });
+  },
+  // Blackout: a poignant four-note descent that settles into a low hum
+  faint: () => {
+    melody(
+      [[76, 2], [72, 2], [69, 2], [64, 6]],
+      { type: 'square', step: 0.13, vol: 0.055, bass: [[45, 6], [40, 6]] },
+    );
+    tone(NOTE(52), ctx.currentTime + 0.8, 0.9, { type: 'triangle', vol: 0.05, slide: 0.5 });
+  },
+  // Recovery: a warm, original five-note "all patched up" chime
+  heal: () => {
+    melody(
+      [[72], [79], [77], [81], [84, 4]],
+      { type: 'triangle', step: 0.13, vol: 0.075, bass: [[48, 2], [53, 2], [55, 4]] },
+    );
+    const t = ctx.currentTime + 0.54;
+    tone(NOTE(96), t, 0.1, { type: 'sine', vol: 0.025 });
+    tone(NOTE(100), t + 0.1, 0.16, { type: 'sine', vol: 0.02 });
+  },
 };
 
 // Long jingles briefly duck the BGM (seconds to hold it down)
-const DUCK = { itemGet: 1.4, region: 1.8, master: 2.4, levelUp: 0.9, save: 0.6, questStart: 0.8, questDone: 1.6 };
+const DUCK = {
+  itemGet: 1.4, region: 1.8, master: 2.4, levelUp: 0.9, save: 0.6, questStart: 0.8, questDone: 1.6,
+  battleStart: 1.4, faint: 2.2, heal: 1.4,
+};
 
 // ═══════════════════════════════════════════════
 // BGM — tiny looping motifs per region.

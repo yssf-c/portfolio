@@ -66,6 +66,10 @@ export const STICKER_SPOTS = [
 
 export const SPAWN = { x: 44, y: 35 };
 
+// Where Youssef wakes up after RIVAL FATE's duel: the cobbled apron right
+// under the Ottawa Ortho Clinic's door (47, 41), next to DR. SAMI (48, 42).
+export const CLINIC_SPAWN = { x: 47, y: 42, dir: 'right' }; // facing DR. SAMI
+
 export function buildWorld() {
   const W = WORLD_W, H = WORLD_H;
   const ground = new Uint8Array(W * H).fill(G.DEEP);
@@ -323,15 +327,27 @@ export function buildWorld() {
   clearArea(38, 27, 51, 39, G.GRASS);
   plaza(41, 32, 48, 36);
   building(42, 27, 5, 4, 'parliament', { name: 'Parliament Hill', info: 'The Peace Tower rises over Parliament Hill. Home base for every quest.' });
-  building(38, 31, 3, 3, 'na', { variant: 0, name: "Youssef's House", action: 'house', questId: 'ottawa_launch', flag: 'check_house',
+  // `comeback` = the step of The Comeback (2026 → 2027) this place advances
+  // once Youssef is in the walking boot (main.js gates it on state.isInjured).
+  building(38, 31, 3, 3, 'na', { variant: 0, name: "Youssef's House", action: 'house', questId: 'ottawa_launch', flag: 'check_house', comeback: 'rehab_rest',
     info: 'All 47 items on the packing list are crossed out. Sony A7III: charged. Beryl AX router: packed. His Magnet Forensics badge hangs by the door, and on the desk the Chess LLM benchmark notes are still grinding through game 300-something.' });
   building(49, 31, 3, 3, 'na', { variant: 1, name: 'NRC & AI Research Lab',
     info: 'Where Youssef built smart-building LLM agents (IEEE EPEC 2025), sped up TrendAI prompt scanning 4× in Rust & Go, and tinkered on Ramelli.' });
   building(38, 36, 3, 3, 'campus', { name: 'uOttawa Graph Lab', action: 'uottawa', questId: 'ottawa_launch', flag: 'visit_uottawa',
     info: 'M.Sc. thesis on the whiteboard: "Minimum Feature Size in Proper Triangulations — a tight logarithmic bound." Next to it, algorithms TA office hours and his M.Sc. thesis draft open in Querno — the local LaTeX editor he built for Mac.' });
-  building(49, 36, 3, 3, 'na', { variant: 3, name: 'Ottawa Air Terminal', info: 'Departures board: AMSTERDAM · NICE · PARIS (2026). The HM02 FLY map works from anywhere — press M.' });
+  building(49, 36, 3, 3, 'na', { variant: 3, name: 'Ottawa Air Terminal', action: 'terminal', questId: 'the_comeback', flag: 'rebook_2027', comeback: 'rebook_2027',
+    info: 'Departures board: AMSTERDAM · NICE · PARIS (2026). The HM02 FLY map works from anywhere — press M.',
+    info2027: 'Departures board: PARIS · MILAN · LAKE COMO · LA SPEZIA · INTERLAKEN · LUCERNE · RABAT — SUMMER 2027. The Grand Continental is back on the board. The HM02 FLY map works from anywhere — press M.' });
   lamps([41, 31], [48, 31], [41, 37], [48, 37]);
   obj(43, 37, O.BENCH); obj(46, 37, O.FLOWERPOT);
+  // Ottawa Ortho Clinic — south-east of the plaza, just off the road to
+  // Toronto. A cobbled apron (45..48, 42) links its door to the road at x 44.
+  clearArea(45, 39, 50, 43, G.GRASS);
+  building(46, 39, 3, 3, 'clinic', { name: 'Ottawa Ortho Clinic', action: 'clinic', questId: 'the_comeback', flag: 'rehab_physio', comeback: 'rehab_physio',
+    info: 'Ottawa Ortho Clinic — Achilles tendon repair, physio & recovery. Home of the comeback.' });
+  plaza(45, 42, 48, 42);
+  lamps([49, 42]);
+  obj(45, 40, O.FLOWERPOT);
 
   // — VANCOUVER —
   clearArea(19, 17, 27, 26, G.GRASS_DARK);
@@ -694,6 +710,23 @@ export function buildWorld() {
       'See that spout out east of the wharf? Orcas! Best whale watching on the coast.',
       'Grab fish & chips at Fisherman\'s Wharf before the sunset.',
     ] },
+    // Fictional Ottawa orthopaedic surgeon & physio (not a real person).
+    // lines: before the duel · bootLines: the scripted post-surgery wake-up ·
+    // recoveredLines: after the 2027 trip is rebooked. main.js picks the set
+    // (and a one-line reminder in between).
+    { id: 'physio', x: 48, y: 42, dir: 'left', sprite: 'doctor', name: 'DR. SAMI', questId: 'the_comeback', lines: [
+      'Oh, hey YOUSSEF! Dr. Sami, Ottawa Ortho. Fixing knees and ankles is the day job; travel stories are the perk.',
+      'Big summer coming up? Warm up those calves before you go sprinting through airports. Achilles tendons hold grudges.',
+      'Have a great trip. Honestly, I hope I don\'t see you in here.',
+    ], bootLines: [
+      'Easy, you\'re awake — welcome back, YOUSSEF. You ruptured your Achilles tendon; we repaired it in surgery and it went really well.',
+      'That walking boot is your new travel buddy: heel wedges in, weight-bearing as tolerated, no running. Summer 2026 is off — the tendon needs months, not weeks.',
+      'Plan: go home to rest, ice and elevate, then come back here for physio. After that, the Ottawa Air Terminal can rebook you for SUMMER 2027.',
+    ], recoveredLines: [
+      'Look at you, walking in without the boot! Calf raises on one leg — I saw that.',
+      'Twelve-plus weeks of physio and not one skipped session. That\'s what a real comeback looks like.',
+      'Summer 2027: Paris, the Alps, Rabat. Send me a postcard from Jungfraujoch, and warm up first!',
+    ] },
     { id: 'aya', x: 69, y: 34, dir: 'down', sprite: 'friend', name: 'AYA', questId: 'maritime_road', flag: 'visit_aya', lines: [
       'YOUSSEF! You made it to Moncton — five friends, one car, and somehow everyone still talking!',
       'The kettle\'s on. Tide\'s going out — want to walk the ocean floor around the Hopewell Rocks? Just south of here.',
@@ -780,11 +813,12 @@ export function buildWorld() {
     if (groundSolid(getG(e.x, e.y))) setG(e.x, e.y, G.PATH);
   }
   setO(SPAWN.x, SPAWN.y, O.NONE);
+  setO(CLINIC_SPAWN.x, CLINIC_SPAWN.y, O.NONE);
 
   // ═══ 11. ZONES (banners) ═══
   // Smaller zones win; listed as [name, subtitle, x0, y0, x1, y1]
   const zones = [
-    ['OTTAWA', 'HOME TOWN · CANADA', 38, 26, 52, 39],
+    ['OTTAWA', 'HOME TOWN · CANADA', 38, 26, 52, 43], // y 40–43: Ortho Clinic (Toronto's smaller box still wins its corner)
     ['VANCOUVER', 'BRITISH COLUMBIA', 18, 16, 28, 27],
     ['NANAIMO', 'VANCOUVER ISLAND', 5, 14, 13, 22],
     ['TOFINO', 'VANCOUVER ISLAND', 2, 25, 9, 33],
@@ -862,7 +896,7 @@ export function buildWorld() {
     if (groundSolid(getG(f.x, f.y))) setG(f.x, f.y, G.PATH);
   }
 
-  return finalizeWorld({ w: W, h: H, ground, objects, buildings, signs, npcs, ferries, stickers, zones, flyPoints, photoSpots, spawn: { ...SPAWN } });
+  return finalizeWorld({ w: W, h: H, ground, objects, buildings, signs, npcs, ferries, stickers, zones, flyPoints, photoSpots, spawn: { ...SPAWN }, clinicSpawn: { ...CLINIC_SPAWN } });
 }
 
 // Adds the collision grid + lookup helpers

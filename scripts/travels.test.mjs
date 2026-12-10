@@ -6,13 +6,13 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
 import config from "../public/travels/data/config.js";
-import { buildWorld, floodFrom, canReachOrFace, STICKER_SPOTS, WORLD_W, WORLD_H } from "../public/travels/js/game/world.js";
+import { buildWorld, floodFrom, canReachOrFace, STICKER_SPOTS, WORLD_W, WORLD_H, CLINIC_SPAWN } from "../public/travels/js/game/world.js";
 import { G, groundSolid } from "../public/travels/js/game/tiles.js";
 import { findPath } from "../public/travels/js/game/pathfinding.js";
-import { buildStickers, stickerId } from "../public/travels/js/game/stickers.js";
+import { buildStickers, stickerId, stickerMemory, plannedTag } from "../public/travels/js/game/stickers.js";
 import {
   createGameState, levelForXp, xpToNext, XP_REWARD, STORAGE_KEY, PHOTOS_STORAGE_KEY,
-  DEFAULT_TITLE, MAX_STAT, MAX_ITEM, MAX_CANDID_PHOTOS, MIN_HP,
+  DEFAULT_TITLE, MAX_STAT, MAX_ITEM, MAX_CANDID_PHOTOS, MIN_HP, INJURY_STAGES, BOOT_MAX_STAMINA,
 } from "../public/travels/js/game/state.js";
 import { isInteractive, createEngine } from "../public/travels/js/game/engine.js";
 import { plural, nearestFly } from "../public/travels/js/ui/menu.js";
@@ -109,10 +109,10 @@ describe("world map", () => {
     for (const n of world.npcs) assert.ok(canReachOrFace(world, seen, n.x, n.y), `NPC ${n.id} unreachable`);
     for (const s of world.signs) assert.ok(canReachOrFace(world, seen, s.x, s.y), `sign ${s.title} unreachable`);
     for (const f of world.ferries) assert.ok(canReachOrFace(world, seen, f.x, f.y), "ferry unreachable");
-    assert.equal(world.npcs.length, 18, `expected 18 NPCs, got ${world.npcs.length}`);
-    assert.equal(new Set(world.npcs.map((n) => n.id)).size, 18, "NPC ids are unique");
-    assert.equal(new Set(world.npcs.map((n) => `${n.x},${n.y}`)).size, 18, "no two NPCs share a tile");
-    for (const name of ["AYA", "LAB MATE", "PROF. ATLAS", "MÁLAGA CHEF", "STORYTELLER"]) {
+    assert.equal(world.npcs.length, 19, `expected 19 NPCs, got ${world.npcs.length}`);
+    assert.equal(new Set(world.npcs.map((n) => n.id)).size, 19, "NPC ids are unique");
+    assert.equal(new Set(world.npcs.map((n) => `${n.x},${n.y}`)).size, 19, "no two NPCs share a tile");
+    for (const name of ["AYA", "LAB MATE", "PROF. ATLAS", "MÁLAGA CHEF", "STORYTELLER", "DR. SAMI"]) {
       assert.ok(world.npcs.some((n) => n.name === name), `${name} is missing`);
     }
     assert.equal(world.cityZoneAt(world.npcs.find((n) => n.name === "AYA").x, world.npcs.find((n) => n.name === "AYA").y)?.name, "MONCTON", "Aya lives in Moncton");
@@ -577,9 +577,10 @@ describe("engine: photo-spot interaction", () => {
 });
 
 describe("side quests", () => {
-  test("6 quests with unique ids, unique valid steps, positive XP and a title reward", () => {
-    assert.equal(sideQuests.length, 6);
-    assert.equal(new Set(sideQuests.map((q) => q.id)).size, 6);
+  test("7 quests (6 side + the hidden comeback) with unique ids, unique valid steps, positive XP and a title reward", () => {
+    assert.equal(sideQuests.length, 7);
+    assert.equal(new Set(sideQuests.map((q) => q.id)).size, 7);
+    assert.deepEqual(sideQuests.filter((q) => q.hiddenUntilInjured).map((q) => q.id), ["the_comeback"], "only The Comeback hides until the duel");
     const allSteps = sideQuests.flatMap((q) => q.steps.map((s) => s.id));
     assert.equal(new Set(allSteps).size, allSteps.length, "step ids are globally unique");
     for (const q of sideQuests) {
@@ -589,17 +590,21 @@ describe("side quests", () => {
       assert.ok(q.steps.length >= 3, `${q.id} steps`);
       for (const st of q.steps) { assert.match(st.id, /^[a-z0-9_]+$/); assert.ok(st.label.length > 8); }
     }
-    assert.equal(new Set(sideQuests.map((q) => q.titleReward)).size, 6, "every quest grants a distinct title");
+    assert.equal(new Set(sideQuests.map((q) => q.titleReward)).size, 7, "every quest grants a distinct title");
   });
 
-  test("every step is reachable in normal play: an entity flag, a photo spot or a milestone check", () => {
+  test("every step is reachable in normal play: an entity flag, a comeback building, a photo spot or a milestone check", () => {
     const BUILDING_FLAGS = new Map(world.buildings.filter((b) => b.flag).map((b) => [b.flag, b]));
+    // The Comeback: buildings tag the step they advance with `comeback`
+    // (Youssef's House also keeps its ottawa_launch flag), and main.js
+    // advances each one by hand once Youssef is in the walking boot
+    const COMEBACK = new Map(world.buildings.filter((b) => b.comeback).map((b) => [b.comeback, b]));
+    assert.deepEqual([...COMEBACK.values()].map((b) => b.action).sort(), ["clinic", "house", "terminal"]);
     const NPC_FLAGS = new Map(world.npcs.filter((n) => n.flag).map((n) => [n.flag, n]));
     const SPOTS = new Set(world.photoSpots.map((p) => p.id));
     for (const q of sideQuests) for (const st of q.steps) {
       const b = BUILDING_FLAGS.get(st.id), n = NPC_FLAGS.get(st.id);
       if (b) {
-        assert.equal(b.questId, q.id, `${b.name} advances the wrong quest`);
         assert.ok(canReachOrFace(world, seen, b.x + Math.floor(b.w / 2), b.y + b.h - 1), `${b.name} can't be faced`);
       }
       if (n) {
@@ -608,7 +613,14 @@ describe("side quests", () => {
       }
       const auto = AUTO_STEPS.includes(st.id);
       if (auto) assert.match(MAIN_SRC, new RegExp(`advanceQuest\\('${q.id}', '${st.id}'`), `${st.id} milestone missing in main.js`);
-      assert.ok(b || n || SPOTS.has(st.id) || auto, `${q.id}/${st.id} can never be completed`);
+      const cb = q.id === "the_comeback" ? COMEBACK.get(st.id) : null;
+      if (cb) {
+        assert.ok(canReachOrFace(world, seen, cb.x + Math.floor(cb.w / 2), cb.y + cb.h - 1), `${cb.name} can't be faced`);
+        assert.match(MAIN_SRC, new RegExp(`advanceQuest\\('the_comeback', '${st.id}'\\)`), `${st.id} never advanced in main.js`);
+      }
+      if (b && q.id === "the_comeback") assert.equal(b.comeback, st.id, `${b.name} flag and comeback disagree`);
+      else if (b) assert.equal(b.questId, q.id, `${b.name} advances the wrong quest`);
+      assert.ok(b || n || cb || SPOTS.has(st.id) || auto, `${q.id}/${st.id} can never be completed`);
     }
     // The plunge is a YES/NO choice (surf shack + surfer), not a plain flag
     assert.match(MAIN_SRC, /advanceQuest\('pacific_crew', 'tofino_plunge'\)/);
@@ -633,7 +645,9 @@ describe("side quests", () => {
     const st = rpgState();
     st.load();
     assert.equal(st.activeQuestId, sideQuests[0].id, "a fresh save tracks the first quest");
-    for (const [i, q] of sideQuests.entries()) {
+    const visible = sideQuests.filter((q) => !q.hiddenUntilInjured);
+    const comeback = sideQuests.find((q) => q.id === "the_comeback");
+    for (const [i, q] of visible.entries()) {
       const xp0 = st.xp;
       let last;
       for (const s of q.steps) {
@@ -651,11 +665,32 @@ describe("side quests", () => {
       assert.equal(st.xp - xp0, q.xp, "re-completing a step pays nothing");
       assert.ok(st.isQuestDone(q.id));
       assert.deepEqual(st.questProgress(q.id), { done: q.steps.length, total: q.steps.length, completed: true, nextStep: null });
-      assert.equal(st.activeQuestId, sideQuests[i + 1]?.id ?? null, "tracker moves to the next open quest");
+      assert.equal(st.activeQuestId, visible[i + 1]?.id ?? null, "tracker moves to the next open (visible) quest");
     }
     assert.equal(st.completedQuestCount, 6);
     assert.equal(st.titles.length, 7);
     assert.ok(st.feats().find((f) => f.name === "Graph Theorist").unlocked);
+    // Before RIVAL FATE's duel The Comeback stays hidden: never tracked, locked
+    assert.equal(st.activeQuestId, null, "the hidden comeback is skipped by the tracker");
+    const locked = st.completeStep("the_comeback", "rehab_rest");
+    assert.equal(locked.stepNew, false);
+    assert.equal(locked.locked, true);
+    assert.equal(st.setActiveQuest("the_comeback"), false);
+    // The duel reveals and pins it; it's then completable like any quest
+    assert.ok(st.setInjuryStage("boot"));
+    assert.equal(st.activeQuestId, "the_comeback");
+    const xp0 = st.xp;
+    st.completeStep("the_comeback", "rehab_rest");
+    st.setInjuryStage("recovered");
+    st.completeStep("the_comeback", "rehab_physio");
+    const last = st.completeStep("the_comeback", "rebook_2027");
+    assert.ok(last.questCompleted);
+    assert.equal(last.titleUnlocked, comeback.titleReward);
+    assert.equal(st.xp - xp0, comeback.xp);
+    assert.equal(st.activeQuestId, null);
+    assert.equal(st.completedQuestCount, 7);
+    assert.equal(st.titles.length, 8);
+    assert.ok(st.feats().find((f) => f.name === "Achilles Reborn").unlocked);
   });
 
   test("setActiveQuest validates ids, and completing an untracked quest keeps the current one", () => {
@@ -764,8 +799,10 @@ describe("HP, stamina & the bag", () => {
     assert.equal(st.drainStamina(30), 70);
     assert.equal(st.drainStamina(500), 0, "never below 0");
     assert.equal(st.drainStamina(-20), 0, "negative drain is ignored");
-    assert.equal(st.recoverStamina(12.5), 12.5);
-    assert.equal(st.recoverStamina(1e6), MAX_STAT, "never above max");
+    assert.equal(st.recoverStamina(12.5), 12.5, "returns the real gain");
+    assert.equal(st.recoverStamina(1e6), MAX_STAT - 12.5, "only the gain up to max");
+    assert.equal(st.stamina, MAX_STAT, "never above max");
+    assert.equal(st.recoverStamina(5), 0, "nothing gained at full");
     st.drainStamina(60);
     st.data.hp = 10;
     st.restoreAll();
@@ -1427,5 +1464,759 @@ describe("audio: safe start / stop / visibility", () => {
       globalThis.window = saved.window;
       globalThis.document = saved.document;
     }
+  });
+});
+
+// ═══════════════════════════════════════════════
+// The Comeback (2026 → 2027): RIVAL FATE's duel,
+// the Achilles tear, the walking boot, rehab and
+// the 2027 rebooking.
+// ═══════════════════════════════════════════════
+
+describe("achilles arc: world", () => {
+  const clinic = world.buildings.find((b) => b.name === "Ottawa Ortho Clinic");
+  const terminal = world.buildings.find((b) => b.name === "Ottawa Air Terminal");
+  const house = world.buildings.find((b) => b.name === "Youssef's House");
+  const sami = world.npcs.find((n) => n.id === "physio");
+
+  test("Ottawa Ortho Clinic is an action building in Ottawa that can be faced on foot", () => {
+    assert.ok(clinic, "clinic exists");
+    assert.equal(clinic.action, "clinic");
+    assert.equal(clinic.comeback, "rehab_physio");
+    assert.ok(clinic.info.length > 10);
+    const door = { x: clinic.x + Math.floor(clinic.w / 2), y: clinic.y + clinic.h - 1 };
+    assert.ok(canReachOrFace(world, seen, door.x, door.y), "clinic door can be faced");
+    assert.equal(world.cityZoneAt(door.x, door.y + 1)?.name, "OTTAWA", "the clinic apron is inside Ottawa");
+  });
+
+  test("CLINIC_SPAWN is walkable, BFS-reachable, in Ottawa, entity-free and faces DR. SAMI", () => {
+    const sp = world.clinicSpawn;
+    assert.deepEqual(sp, { ...CLINIC_SPAWN });
+    assert.ok(!world.isSolid(sp.x, sp.y), "spawn is walkable");
+    assert.ok(seen[sp.y * world.w + sp.x], "spawn is reachable from the Ottawa spawn");
+    assert.equal(world.cityZoneAt(sp.x, sp.y)?.name, "OTTAWA");
+    assert.equal(world.entityAt(sp.x, sp.y), null, "nothing sits on the wake-up tile");
+    assert.ok(findPath(world, sp.x, sp.y, world.spawn.x, world.spawn.y), "a path leads home");
+    assert.ok(sami, "DR. SAMI exists");
+    assert.equal(sami.name, "DR. SAMI");
+    assert.equal(sami.questId, "the_comeback");
+    assert.equal(Math.abs(sami.x - sp.x) + Math.abs(sami.y - sp.y), 1, "DR. SAMI stands next to the wake-up tile");
+    const DIR = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+    const [dx, dy] = DIR[sp.dir];
+    assert.deepEqual([sp.x + dx, sp.y + dy], [sami.x, sami.y], "Youssef wakes up facing DR. SAMI");
+    assert.equal(world.entityAt(sami.x, sami.y)?.type, "npc");
+    for (const k of ["lines", "bootLines", "recoveredLines"]) assert.ok(Array.isArray(sami[k]) && sami[k].length >= 2, `DR. SAMI ${k}`);
+  });
+
+  test("Ottawa Air Terminal rebooks 2027 and Youssef's House hosts the rest step", () => {
+    assert.equal(terminal.action, "terminal");
+    assert.equal(terminal.comeback, "rebook_2027");
+    assert.match(terminal.info2027, /2027/);
+    assert.doesNotMatch(terminal.info2027, /2026/);
+    assert.equal(house.action, "house");
+    assert.equal(house.comeback, "rehab_rest");
+    assert.equal(house.flag, "check_house", "the house keeps its Ottawa Launchpad step");
+    for (const b of [clinic, terminal, house]) assert.match(MAIN_SRC, new RegExp(`async ${b.action}\\(b, name\\)`));
+  });
+
+  test("every planned sticker has a 2027 memory", () => {
+    for (const s of stickers.filter((x) => x.status === "planned")) {
+      assert.ok(s.memory2027 && s.memory2027.length > 10, `${s.id} memory2027`);
+    }
+    for (const s of stickers.filter((x) => x.status === "visited")) assert.equal(typeof s.memory2027, "string");
+  });
+});
+
+describe("achilles arc: state machine", () => {
+  test("a fresh save: stage 'none', trip 2026, The Comeback hidden", () => {
+    const st = rpgState();
+    st.load();
+    assert.deepEqual(INJURY_STAGES, ["none", "boot", "recovered"]);
+    assert.equal(st.injuryStage, "none");
+    assert.equal(st.isInjured, false);
+    assert.equal(st.tripYear, "2026");
+    assert.equal(st.isQuestHidden("the_comeback"), true);
+    assert.equal(st.isQuestHidden("ottawa_launch"), false);
+    assert.equal(st.isQuestHidden("nope"), false);
+    assert.equal(st.feats().find((f) => f.name === "Achilles Reborn"), undefined, "no spoiler before the duel");
+  });
+
+  test("completeStep is locked before the duel and pays nothing", () => {
+    const st = rpgState();
+    st.load();
+    const xp0 = st.xp;
+    for (const step of ["rehab_rest", "rehab_physio", "rebook_2027"]) {
+      const r = st.completeStep("the_comeback", step);
+      assert.equal(r.stepNew, false);
+      assert.equal(r.locked, true);
+      assert.equal(st.isStepDone("the_comeback", step), false);
+    }
+    assert.equal(st.xp, xp0);
+    assert.equal(st.setActiveQuest("the_comeback"), false);
+  });
+
+  test("setInjuryStage rejects unknown and unchanged stages", () => {
+    const st = rpgState();
+    st.load();
+    assert.equal(st.setInjuryStage("zombie"), false);
+    assert.equal(st.setInjuryStage("none"), false);
+    assert.equal(st.setInjuryStage(undefined), false);
+    assert.equal(st.injuryStage, "none");
+  });
+
+  test("'boot': HP drops to MIN_HP, stamina caps at BOOT_MAX_STAMINA, The Comeback is pinned", () => {
+    const st = rpgState();
+    st.load();
+    let emits = 0;
+    st.onChange(() => emits++);
+    assert.ok(st.setInjuryStage("boot"));
+    assert.ok(emits >= 1, "emits");
+    assert.equal(st.hp, MIN_HP);
+    assert.equal(MIN_HP, 15);
+    assert.equal(st.stamina, BOOT_MAX_STAMINA);
+    assert.ok(BOOT_MAX_STAMINA <= 40);
+    assert.equal(st.isInjured, true);
+    assert.equal(st.tripYear, "2027");
+    assert.equal(st.isQuestHidden("the_comeback"), false);
+    assert.equal(st.activeQuestId, "the_comeback");
+    assert.equal(st.setInjuryStage("boot"), false, "unchanged");
+    // A low stamina is never raised by the boot
+    const low = rpgState();
+    low.load();
+    low.drainStamina(90);
+    low.setInjuryStage("boot");
+    assert.equal(low.stamina, 10);
+  });
+
+  test("'boot' or 'recovered' both let comeback steps complete; 'recovered' restores HP & STA", () => {
+    const st = rpgState();
+    st.load();
+    st.setInjuryStage("boot");
+    assert.ok(st.completeStep("the_comeback", "rehab_rest").stepNew, "boot allows steps");
+    assert.ok(st.completeStep("the_comeback", "rehab_physio").stepNew);
+    assert.ok(st.setInjuryStage("recovered"));
+    assert.deepEqual([st.hp, st.stamina], [MAX_STAT, MAX_STAT]);
+    assert.equal(st.isInjured, false);
+    assert.equal(st.tripYear, "2027");
+    assert.equal(st.feats().find((f) => f.name === "Achilles Reborn").unlocked, false, "not until the rebooking");
+    const done = st.completeStep("the_comeback", "rebook_2027");
+    assert.ok(done.stepNew, "recovered allows steps");
+    assert.ok(done.questCompleted);
+    assert.equal(done.titleUnlocked, "Achilles Reborn");
+    assert.ok(st.feats().find((f) => f.name === "Achilles Reborn").unlocked);
+  });
+
+  test("Achilles Reborn needs both the recovery and the finished quest", () => {
+    const st = rpgState();
+    st.load();
+    st.setInjuryStage("boot");
+    for (const s of ["rehab_rest", "rehab_physio", "rebook_2027"]) st.completeStep("the_comeback", s);
+    assert.ok(st.isQuestDone("the_comeback"));
+    assert.equal(st.feats().find((f) => f.name === "Achilles Reborn").unlocked, false, "still in the boot");
+    st.setInjuryStage("recovered");
+    assert.ok(st.feats().find((f) => f.name === "Achilles Reborn").unlocked);
+  });
+
+  test("healHp clamps to [0, MAX_STAT], persists, emits and returns the real gain", () => {
+    const storage = memoryStorage();
+    const st = rpgState(storage);
+    st.load();
+    st.setInjuryStage("boot");
+    let emits = 0;
+    st.onChange(() => emits++);
+    assert.equal(st.healHp(35), 35);
+    assert.equal(st.hp, MIN_HP + 35);
+    assert.equal(emits, 1);
+    assert.equal(JSON.parse(storage.getItem(STORAGE_KEY)).hp, MIN_HP + 35, "written to storage right away");
+    assert.equal(st.dirty, false, "nothing left unsaved");
+    assert.equal(st.healHp(1000), MAX_STAT - (MIN_HP + 35), "clamped at MAX_STAT");
+    assert.equal(st.hp, MAX_STAT);
+    emits = 0;
+    for (const n of [5, 0, -20, NaN, Infinity, undefined, "10"]) assert.equal(st.healHp(n), 0, `healHp(${n})`);
+    assert.equal(emits, 0, "a no-op heal never emits");
+    assert.equal(st.hp, MAX_STAT);
+  });
+
+  test("main.js rests via healHp + recoverStamina (no raw state.data.hp writes)", () => {
+    const rest = MAIN_SRC.slice(MAIN_SRC.indexOf("async function homeRecovery"), MAIN_SRC.indexOf("async function clinicVisit"));
+    assert.match(rest, /state\.healHp\(REST_HP\)/);
+    assert.match(rest, /state\.recoverStamina\(REST_STA\)/);
+    assert.match(MAIN_SRC, /const REST_HP = 35;/);
+    assert.match(MAIN_SRC, /const REST_STA = 20;/);
+    assert.doesNotMatch(MAIN_SRC, /\.hp\s*=[^=]/, "main.js never assigns HP directly");
+  });
+
+  test("main.js story order: physio step before the stage flip; battleStart cue played once (by the duel)", () => {
+    const clinic = MAIN_SRC.slice(MAIN_SRC.indexOf("async function clinicVisit"), MAIN_SRC.indexOf("async function terminalVisit"));
+    assert.ok(clinic.indexOf("advanceQuest('the_comeback', 'rehab_physio')") < clinic.indexOf("state.setInjuryStage('recovered')"));
+    const duelFn = MAIN_SRC.slice(MAIN_SRC.indexOf("async function achillesDuel"), MAIN_SRC.indexOf("const BUILDING_ACTIONS"));
+    assert.doesNotMatch(duelFn, /audio\.play\('battleStart'\)/, "duel.run() owns the battleStart cue");
+    const DUEL_SRC = readFileSync(join(ROOT, "js", "ui", "duel.js"), "utf8");
+    assert.equal([...DUEL_SRC.matchAll(/audio\.play\('battleStart'\)/g)].length, 1);
+    assert.match(duelFn, /state\.setInjuryStage\('boot'\)/);
+    assert.match(duelFn, /engine\.teleport\(spot\.x, spot\.y, spot\.dir\)/);
+  });
+
+  test("'none' again (debug / new game) re-targets a tracked comeback", () => {
+    const st = rpgState();
+    st.load();
+    st.setInjuryStage("boot");
+    assert.equal(st.activeQuestId, "the_comeback");
+    st.setInjuryStage("none");
+    assert.notEqual(st.activeQuestId, "the_comeback");
+    assert.equal(st.isQuestHidden("the_comeback"), true);
+  });
+
+  test("stage, steps and tracker survive save/load; bad or missing stages sanitize to 'none'", () => {
+    const storage = memoryStorage();
+    const a = rpgState(storage);
+    a.load();
+    a.setInjuryStage("boot");
+    a.completeStep("the_comeback", "rehab_rest");
+    a.healHp(35);
+    a.save({ force: true });
+    const b = rpgState(storage);
+    b.load();
+    assert.equal(b.injuryStage, "boot");
+    assert.equal(b.isInjured, true);
+    assert.equal(b.tripYear, "2027");
+    assert.equal(b.hp, MIN_HP + 35);
+    assert.ok(b.isStepDone("the_comeback", "rehab_rest"));
+    assert.equal(b.activeQuestId, "the_comeback");
+    b.setInjuryStage("recovered");
+    const c = rpgState(storage);
+    c.load();
+    assert.equal(c.injuryStage, "recovered");
+
+    for (const bad of ["zombie", 7, null, { stage: "boot" }, "BOOT"]) {
+      const s2 = memoryStorage();
+      s2.setItem(STORAGE_KEY, JSON.stringify({ injuryStage: bad, activeQuestId: "the_comeback", questSteps: { the_comeback: ["rehab_rest"] } }));
+      const st = rpgState(s2);
+      assert.doesNotThrow(() => st.load());
+      assert.equal(st.injuryStage, "none", `stage ${JSON.stringify(bad)}`);
+      assert.notEqual(st.activeQuestId, "the_comeback", "a hidden quest is never restored as tracked");
+    }
+  });
+
+  test("a legacy save without injuryStage loads as 'none' with trip 2026", () => {
+    const storage = memoryStorage();
+    storage.setItem(STORAGE_KEY, JSON.stringify({ collected: ["ottawa"], xp: 120, settings: { muted: false } }));
+    const st = rpgState(storage);
+    st.load();
+    assert.equal(st.injuryStage, "none");
+    assert.equal(st.tripYear, "2026");
+    assert.equal(st.isQuestHidden("the_comeback"), true);
+    assert.equal(st.xp, 120);
+  });
+});
+
+describe("achilles arc: candid XP can't be re-farmed (candidZones)", () => {
+  test("deleting a candid postcard never makes its zone pay again", () => {
+    let t = 1;
+    const storage = memoryStorage();
+    const st = rpgState(storage, { now: () => t++ });
+    st.load();
+    const first = st.savePhoto({ title: "Candid", zone: "OTTAWA" });
+    assert.equal(first.xp, XP_REWARD.photoCandid);
+    assert.ok(st.deletePhoto(first.photo.id));
+    assert.equal(st.photos.length, 0);
+    assert.equal(st.savePhoto({ title: "Again", zone: "OTTAWA" }).xp, 0, "no XP after delete");
+    // …and across a reload
+    st.save({ force: true });
+    const b = rpgState(storage, { now: () => t++ });
+    b.load();
+    for (const p of [...b.photos]) b.deletePhoto(p.id);
+    assert.equal(b.savePhoto({ title: "Reload", zone: "OTTAWA" }).xp, 0, "candidZones persist");
+    assert.equal(b.savePhoto({ title: "New", zone: "PARIS" }).xp, XP_REWARD.photoCandid);
+  });
+
+  test("evicting a postcard past the 12-photo cap never makes its zone pay again", () => {
+    let t = 1;
+    const st = rpgState(memoryStorage(), { now: () => t++ });
+    st.load();
+    st.savePhoto({ title: "Ottawa", zone: "OTTAWA" });
+    for (let i = 0; i < MAX_CANDID_PHOTOS; i++) st.savePhoto({ title: `z${i}`, zone: `Z${i}` });
+    assert.ok(!st.photos.some((p) => p.zone === "OTTAWA"), "the Ottawa postcard was evicted");
+    const xp0 = st.xp;
+    assert.equal(st.savePhoto({ title: "Ottawa again", zone: "OTTAWA" }).xp, 0);
+    assert.equal(st.xp, xp0);
+  });
+
+  test("old saves hydrate candidZones from their candid photos (spot shots don't count)", () => {
+    let t = 1;
+    const storage = memoryStorage();
+    storage.setItem(STORAGE_KEY, JSON.stringify({ xp: 50 }));
+    storage.setItem(PHOTOS_STORAGE_KEY, JSON.stringify([
+      { id: "a", title: "Candid", zone: "PARIS" },
+      { id: "b", title: "Eiffel", zone: "NICE", spotId: "photo_paris" },
+    ]));
+    const st = rpgState(storage, { now: () => t++ });
+    st.load();
+    assert.ok(st.data.candidZones.includes("PARIS"));
+    assert.ok(!st.data.candidZones.includes("NICE"));
+    assert.equal(st.savePhoto({ title: "x", zone: "PARIS" }).xp, 0, "already paid for PARIS");
+    assert.equal(st.savePhoto({ title: "y", zone: "NICE" }).xp, XP_REWARD.photoCandid, "a spot shot never pre-pays candid XP");
+  });
+
+  test("tampered candidZones sanitize to unique strings", () => {
+    const storage = memoryStorage();
+    storage.setItem(STORAGE_KEY, JSON.stringify({ candidZones: ["OTTAWA", "OTTAWA", 4, null, "x".repeat(200)] }));
+    const st = rpgState(storage);
+    st.load();
+    assert.deepEqual(st.data.candidZones, ["OTTAWA", "x".repeat(40)]);
+  });
+});
+
+describe("achilles arc: engine walking-boot mechanics", () => {
+  const ENGINE_SRC = readFileSync(join(ROOT, "js", "game", "engine.js"), "utf8");
+  const ms = (name) => Number(ENGINE_SRC.match(new RegExp(`const ${name} = (\\d+);`))[1]);
+  const WALK = ms("WALK_MS"), RUN = ms("RUN_MS"), BOOT = ms("BOOT_WALK_MS"), HINT = ms("BOOT_HINT_MS");
+
+  // Two free, plain tiles in the Ottawa plaza to pace back and forth on
+  const A = { x: world.spawn.x, y: world.spawn.y };
+  const B = { x: A.x + 1, y: A.y };
+
+  function drive({ injured, shift = false, autoRun = false, walkTo = null, ms: total = 600, holdKeys = true }) {
+    const saved = {
+      document: globalThis.document, raf: globalThis.requestAnimationFrame, caf: globalThis.cancelAnimationFrame,
+      perf: Object.getOwnPropertyDescriptor(globalThis, "performance"),
+    };
+    let pending = null;
+    let clock = 10_000;
+    globalThis.document = { addEventListener() {}, visibilityState: "visible" };
+    globalThis.requestAnimationFrame = (fn) => { pending = fn; return 1; };
+    globalThis.cancelAnimationFrame = () => { pending = null; };
+    Object.defineProperty(globalThis, "performance", { value: { now: () => clock }, configurable: true, writable: true });
+    const log = { durs: [], drains: 0, recovers: 0, hints: 0 };
+    const noop = () => {};
+    let held = holdKeys && !walkTo ? { dir: "right", order: 1, heldMs: 500 } : null;
+    try {
+      const state = {
+        data: { pos: { x: A.x, y: A.y, dir: "right" } },
+        snappedPhotosSet: new Set(), collectedSet: new Set(),
+        isInjured: injured,
+        has: () => true, setting: (k) => (k === "autoRun" ? autoRun : false), setPos() {}, step() {},
+        drainStamina: () => { log.drains++; return 50; },
+        recoverStamina: () => { log.recovers++; return 50; },
+      };
+      const engine = createEngine({
+        world, state,
+        renderer: { follow: noop, render: noop, view: () => ({ x: 0, y: 0, w: 1, h: 1 }), night: 0 },
+        particles: new Proxy({}, { get: () => noop }),
+        input: { clear: noop, current: () => held, running: shift },
+        audio: { play: noop },
+        hooks: { bootRun: () => log.hints++ },
+      });
+      engine.start();
+      if (walkTo) assert.ok(engine.walkTo(walkTo.x, walkTo.y), "route found");
+      let t = 0;
+      while (t < total) {
+        t += 20; clock += 20;
+        // Pace A ⇄ B: aim the held arrow from where the current step lands
+        const p = engine.player;
+        if (held) held = { ...held, dir: (p.moving ? p.toX : p.x) === A.x ? "right" : "left" };
+        const fn = pending; pending = null; fn?.(clock);
+        if (p.moving && p.t === 0) log.durs.push(p.dur);
+        assert.ok(walkTo || [A.x, B.x].includes(p.x), "stays on the pacing tiles");
+      }
+      engine.stop();
+      return log;
+    } finally {
+      globalThis.document = saved.document;
+      globalThis.requestAnimationFrame = saved.raf;
+      globalThis.cancelAnimationFrame = saved.caf;
+      Object.defineProperty(globalThis, "performance", saved.perf);
+    }
+  }
+
+  test("the pacing tiles are free plaza ground", () => {
+    for (const p of [A, B]) {
+      assert.ok(!world.isSolid(p.x, p.y));
+      assert.equal(world.entityAt(p.x, p.y), null);
+      assert.notEqual(world.groundAt(p.x, p.y), G.TALL);
+    }
+    assert.ok(BOOT > WALK && WALK > RUN, "boot pace is the slowest");
+  });
+
+  test("control: healthy + Shift runs fast and drains stamina", () => {
+    const log = drive({ injured: false, shift: true });
+    assert.ok(log.durs.length >= 2);
+    assert.ok(log.durs.every((d) => d === RUN), `durs ${log.durs}`);
+    assert.ok(log.drains >= 2);
+    assert.equal(log.hints, 0);
+  });
+
+  test("in the boot, Shift never runs: every step is BOOT_WALK_MS and stamina never drains", () => {
+    const log = drive({ injured: true, shift: true });
+    assert.ok(log.durs.length >= 2);
+    assert.ok(log.durs.every((d) => d === BOOT), `durs ${log.durs}`);
+    assert.equal(log.drains, 0, "no stamina drain in the boot");
+    assert.ok(log.recovers > 0, "stamina still recovers while walking");
+  });
+
+  test("in the boot, a long click-to-walk route never jogs", () => {
+    const goal = { x: world.clinicSpawn.x, y: world.clinicSpawn.y }; // home plaza → clinic
+    const route = findPath(world, A.x, A.y, goal.x, goal.y);
+    assert.ok(route && route.length > 7, "a long route");
+    const healthy = drive({ injured: false, walkTo: goal });
+    assert.equal(healthy.durs[0], RUN, "healthy long routes jog for free");
+    assert.equal(healthy.drains, 0, "…without stamina cost");
+    const booted = drive({ injured: true, walkTo: goal });
+    assert.ok(booted.durs.length >= 2);
+    assert.ok(booted.durs.every((d) => d === BOOT), `durs ${booted.durs}`);
+    assert.equal(booted.hints, 0, "walking never nags");
+  });
+
+  test("bootRun is throttled: Shift hints every BOOT_HINT_MS, auto-run hints once per boot", () => {
+    const span = Math.round(HINT * 2.5);
+    const shiftLog = drive({ injured: true, shift: true, ms: span });
+    assert.ok(shiftLog.durs.length > 10, "many steps taken");
+    assert.equal(shiftLog.hints, 3, `Shift held for ${span}ms → a hint at 0, ${HINT}+ and ${2 * HINT}+ ms`);
+    const autoLog = drive({ injured: true, autoRun: true, ms: span });
+    assert.ok(autoLog.durs.length > 10);
+    assert.ok(autoLog.durs.every((d) => d === BOOT));
+    assert.equal(autoLog.hints, 1, "auto-run: a single hint");
+    const walkLog = drive({ injured: true, ms: span });
+    assert.equal(walkLog.hints, 0, "plain walking never hints");
+  });
+});
+
+describe("achilles arc: audio, page shell & UI wiring", () => {
+  const html = readFileSync(join(ROOT, "index.html"), "utf8");
+  const AUDIO_SRC = readFileSync(join(ROOT, "js", "game", "audio.js"), "utf8");
+  const DUEL_SRC = readFileSync(join(ROOT, "js", "ui", "duel.js"), "utf8");
+  const MENU_SRC = readFileSync(join(ROOT, "js", "ui", "menu.js"), "utf8");
+  const NEW_SFX = ["battleStart", "hit", "critHit", "faint", "heal"];
+
+  test("the new SFX exist in the synth and are all played somewhere", () => {
+    for (const n of NEW_SFX) assert.match(AUDIO_SRC, new RegExp(`\\n\\s+${n}: \\(\\) =>`), `audio has no '${n}'`);
+    const played = MAIN_SRC + DUEL_SRC;
+    for (const n of NEW_SFX) assert.match(played, new RegExp(`audio\\.play\\('${n}'\\)`), `'${n}' is never played`);
+  });
+
+  test("the new SFX play through a real (fake) AudioContext without throwing", async () => {
+    const saved = { window: globalThis.window, document: globalThis.document };
+    const param = () => ({ value: 0, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}, cancelScheduledValues() {}, setTargetAtTime() {} });
+    const node = (extra = {}) => ({ connect(n) { return n; }, disconnect() {}, ...extra });
+    let made = 0;
+    class Ctx {
+      constructor() { this.state = "suspended"; this.currentTime = 0; this.sampleRate = 8000; this.destination = node(); }
+      createGain() { made++; return node({ gain: param() }); }
+      createOscillator() { made++; return node({ type: "", frequency: param(), detune: param(), start() {}, stop() {} }); }
+      createBiquadFilter() { return node({ type: "", frequency: param(), Q: param() }); }
+      createBufferSource() { made++; return node({ buffer: null, start() {}, stop() {}, playbackRate: param() }); }
+      createBuffer(_c, len) { const d = new Float32Array(len); return { getChannelData: () => d }; }
+      resume() { this.state = "running"; return Promise.resolve(); }
+      suspend() { this.state = "suspended"; return Promise.resolve(); }
+    }
+    globalThis.window = { AudioContext: Ctx };
+    globalThis.document = { visibilityState: "visible", addEventListener() {} };
+    let audio;
+    try {
+      ({ audio } = await import(new URL("../public/travels/js/game/audio.js?achilles-sfx", import.meta.url).href));
+      audio.setMusicEnabled?.(false);
+      audio.unlock();
+      await new Promise((r) => setTimeout(r, 0));
+      for (const n of NEW_SFX) {
+        const before = made;
+        assert.doesNotThrow(() => audio.play(n), n);
+        assert.ok(made > before, `'${n}' builds audio nodes`);
+      }
+    } finally {
+      audio?.setMusicEnabled?.(false);
+      await new Promise((r) => setTimeout(r, 50));
+      globalThis.window = saved.window;
+      globalThis.document = saved.document;
+    }
+  });
+
+  test("#duel and #pill-status exist; the BOOT pill starts hidden", () => {
+    assert.match(html, /id="duel"/);
+    assert.match(html, /<span id="pill-status" class="pill-status px" hidden>BOOT<\/span>/);
+    assert.match(MAIN_SRC, /\$\('#duel'\)/);
+    assert.match(MAIN_SRC, /pillStatus\.hidden = !injured/);
+    assert.match(MAIN_SRC, /const injured = !!state\.isInjured;/, "the pill only follows the walking boot");
+  });
+
+  test("duel.js builds its DOM safely (no innerHTML) and the arc never adds a second rAF loop", () => {
+    const code = DUEL_SRC.replace(/\/\/.*$/gm, "");
+    assert.doesNotMatch(code, /\.(innerHTML|outerHTML)\b|insertAdjacentHTML|document\.write/);
+    assert.doesNotMatch(DUEL_SRC, /requestAnimationFrame\([a-zA-Z_$][\w$]*\)/);
+    assert.doesNotMatch(DUEL_SRC, /setInterval\(/);
+  });
+
+  test("menu and main.js gate the cyan stickers the same way", () => {
+    // Locked from the duel until the 2027 rebooking, in both the Stickerdex and the overworld
+    assert.match(MENU_SRC, /const plannedLocked = \(state\) => !!state\.injuryStage && state\.injuryStage !== 'none' && \(!!state\.isInjured \|\| !isRebooked\(state\)\);/);
+    assert.match(MENU_SRC, /isStepDone\?\.\('the_comeback', 'rebook_2027'\)/);
+    assert.match(MAIN_SRC, /if \(state\.injuryStage === 'boot' \|\| !state\.isStepDone\('the_comeback', 'rebook_2027'\)\) \{/);
+    assert.match(MENU_SRC, /const visibleQuests = \(state, list\) => list\.filter\(\(q\) => !state\.isQuestHidden\?\.\(q\.id\)\);/);
+  });
+});
+
+// ═══════════════════════════════════════════════
+// Wave 3C review fixes: boot stamina cap, spoiler-free
+// feats, honest 2027 copy, legacy-save duel, duel polish
+// ═══════════════════════════════════════════════
+describe("achilles arc: review fixes", () => {
+  const DUEL_SRC = readFileSync(join(ROOT, "js", "ui", "duel.js"), "utf8");
+  const MENU_SRC = readFileSync(join(ROOT, "js", "ui", "menu.js"), "utf8");
+  const MODAL_SRC = readFileSync(join(ROOT, "js", "ui", "stickerModal.js"), "utf8");
+  const STATE_SRC = readFileSync(join(ROOT, "js", "game", "state.js"), "utf8");
+  const GAME_CSS = readFileSync(join(ROOT, "css", "game.css"), "utf8");
+  const MENU_CSS = readFileSync(join(ROOT, "css", "menu.css"), "utf8");
+  const slice = (from, to) => {
+    const a = MAIN_SRC.indexOf(from), b = MAIN_SRC.indexOf(to, a + 1);
+    assert.ok(a >= 0 && b > a, `main.js slice ${from} → ${to}`);
+    return MAIN_SRC.slice(a, b);
+  };
+  // The real lines2027 / redate2027 / RECOVERY_CHEER from main.js, run against a fake state
+  const NPC_SRC = slice("const RECOVERY_CHEER = {", "function npcLines(");
+  const npcHelpers = (fake) => new Function("state", `${NPC_SRC}\nreturn { lines2027, redate2027, RECOVERY_CHEER };`)(fake);
+  const planned = stickers.filter((s) => s.status === "planned");
+
+  test("Achilles Reborn is hidden at 'none' and visible (locked) from the duel on", () => {
+    const st = rpgState();
+    st.load();
+    assert.ok(!st.feats().some((f) => f.name === "Achilles Reborn"));
+    assert.ok(!st.feats().some((f) => /🦿/.test(f.icon)), "no prosthetic-leg icon");
+    st.setInjuryStage("boot");
+    const f = st.feats().find((x) => x.name === "Achilles Reborn");
+    assert.ok(f, "visible once injured");
+    assert.equal(f.unlocked, false);
+    assert.equal(f.icon, "🩹");
+    st.setInjuryStage("recovered");
+    assert.ok(st.feats().some((x) => x.name === "Achilles Reborn"));
+  });
+
+  test("BOOT_MAX_STAMINA is a real cap for maxStamina, recoverStamina, useItem and restoreAll", () => {
+    const st = rpgState();
+    st.load();
+    st.setInjuryStage("boot");
+    assert.equal(st.maxStamina, BOOT_MAX_STAMINA);
+    assert.equal(st.stamina, BOOT_MAX_STAMINA);
+    assert.equal(st.recoverStamina(50), 0, "already at the boot cap");
+    st.drainStamina(30);
+    assert.equal(st.recoverStamina(1e6), 30, "returns the real gain");
+    assert.equal(st.stamina, BOOT_MAX_STAMINA, "never above the boot cap");
+
+    // useItem: a stamina snack only fills up to the cap
+    const snack = consumables.find((i) => (i.stamina || 0) > 0);
+    assert.ok(snack, "a stamina consumable exists");
+    st.drainStamina(BOOT_MAX_STAMINA - 5);
+    if (st.bagCount(snack.id) <= 0) st.addItem(snack.id, 1);
+    const r = st.useItem(snack.id);
+    assert.ok(r.ok);
+    assert.equal(r.staminaDelta, Math.min(snack.stamina, BOOT_MAX_STAMINA - 5));
+    assert.ok(st.stamina <= BOOT_MAX_STAMINA);
+
+    // restoreAll: full HP, stamina only to the boot cap
+    st.drainStamina(100);
+    st.restoreAll();
+    assert.deepEqual([st.hp, st.stamina], [MAX_STAT, BOOT_MAX_STAMINA]);
+
+    // Dr. Sami takes the boot off → back to 100/100
+    st.setInjuryStage("recovered");
+    assert.equal(st.maxStamina, MAX_STAT);
+    assert.equal(st.stamina, MAX_STAT);
+    st.drainStamina(80);
+    assert.equal(st.recoverStamina(1e6), 80);
+    assert.equal(st.stamina, MAX_STAT);
+  });
+
+  test("a stamina-full item is refused (not wasted) at the boot cap", () => {
+    const st = rpgState();
+    st.load();
+    st.setInjuryStage("boot");
+    st.restoreAll();
+    const staOnly = consumables.find((i) => (i.stamina || 0) > 0 && !(i.hp > 0));
+    if (!staOnly) return;
+    if (st.bagCount(staOnly.id) <= 0) st.addItem(staOnly.id, 1);
+    const before = st.bagCount(staOnly.id);
+    const r = st.useItem(staOnly.id);
+    assert.equal(r.ok, false);
+    assert.equal(r.reason, "full");
+    assert.equal(st.bagCount(staOnly.id), before);
+  });
+
+  test("a save loaded in the boot is clamped to BOOT_MAX_STAMINA", () => {
+    const storage = memoryStorage();
+    storage.setItem(STORAGE_KEY, JSON.stringify({ injuryStage: "boot", stamina: 95, hp: 50 }));
+    const st = rpgState(storage);
+    st.load();
+    assert.equal(st.stamina, BOOT_MAX_STAMINA);
+    assert.equal(st.maxStamina, BOOT_MAX_STAMINA);
+    assert.match(STATE_SRC, /const staCap = \(\) => \(data\.injuryStage === 'boot' \? BOOT_MAX_STAMINA : MAX_STAT\);/);
+  });
+
+  test("homeRecovery's toast reports only the real HP / STA gains", () => {
+    const rest = slice("async function homeRecovery", "async function clinicVisit");
+    assert.match(rest, /const staGain = Math\.round\(state\.recoverStamina\(REST_STA\)\);/);
+    assert.match(rest, /const hpGain = Math\.round\(state\.healHp\(REST_HP\)\);/);
+    assert.doesNotMatch(rest, /\+\$\{REST_HP\}|\+\$\{REST_STA\}/, "never the nominal amounts");
+  });
+
+  test("lines2027: re-dated from the duel on, but the recovery cheer waits for 'recovered'", () => {
+    const fake = { tripYear: "2026", injuryStage: "none" };
+    const { lines2027, RECOVERY_CHEER } = npcHelpers(fake);
+    const npc = { id: "paris_barista" };
+    const lines = ["Summer 2026, you say?"];
+    assert.deepEqual(lines2027(npc, lines), lines, "untouched before the duel");
+
+    Object.assign(fake, { tripYear: "2027", injuryStage: "boot" });
+    assert.deepEqual(lines2027(npc, lines), ["Summer 2027, you say?"], "re-dated, but no 'healed' cheer in the boot");
+    assert.deepEqual(lines2027({ id: "random" }, ["See you in 2026"]), ["See you in 2027"]);
+
+    fake.injuryStage = "recovered";
+    assert.deepEqual(lines2027(npc, lines), ["Summer 2027, you say?", RECOVERY_CHEER.paris_barista]);
+    assert.deepEqual(lines2027({ id: "random" }, ["hi"]), ["hi"], "no cheer for NPCs without one");
+  });
+
+  test("hooks.building re-dates every 2026 landmark to 2027 after the duel", () => {
+    const fake = { tripYear: "2027", injuryStage: "boot" };
+    const { redate2027 } = npcHelpers(fake);
+    const dated = world.buildings.filter((b) => /2026/.test(b.info || "") && !b.action?.startsWith("terminal"));
+    const names = dated.map((b) => b.name);
+    for (const n of ["Eiffel Tower", "Boulangerie", "Alpine Chalet", "Lakeside Villa", "Duomo", "Hassan Tower"]) assert.ok(names.includes(n), `${n} mentions 2026`);
+    for (const b of dated) {
+      const info = redate2027(b.info);
+      assert.doesNotMatch(info, /2026/, b.name);
+      assert.match(info, /2027/, b.name);
+    }
+    fake.tripYear = "2026";
+    assert.equal(redate2027("Summer 2026"), "Summer 2026", "untouched before the duel");
+    const bld = slice("async building(raw)", "async ferry(");
+    assert.match(bld, /state\.tripYear === '2027'/);
+    assert.match(bld, /info: redate2027\(raw\.info\)/);
+    assert.match(bld, /await action\(b, name\)/, "actions (e.g. the Boulangerie) get the re-dated building");
+  });
+
+  test("a legacy save with all 7 planned stickers can still board into the duel at the Air Terminal", async () => {
+    // A pre-arc save: every sticker collected, no injuryStage field at all
+    const storage = memoryStorage();
+    storage.setItem(STORAGE_KEY, JSON.stringify({ collected: stickers.map((s) => s.id), introSeen: true }));
+    const st = rpgState(storage);
+    st.load();
+    assert.equal(st.injuryStage, "none");
+    assert.equal(planned.length, 7);
+    assert.ok(planned.every((s) => st.has(s.id)));
+
+    const SRC = slice("async function terminalVisit", "/** Act 1");
+    const run = async (state, answer) => {
+      const log = { duel: [], asked: [], said: [] };
+      const dialogue = {
+        say: async (m) => { log.said.push(m); },
+        ask: async (m, opts) => { log.asked.push([m, opts]); return answer; },
+      };
+      const achillesDuel = async (s) => { log.duel.push(s.city); };
+      const noop = () => {};
+      const terminalVisit = new Function("state", "stickers", "dialogue", "achillesDuel", "audio", "playerTop", "particles", "advanceQuest", "menu",
+        `${SRC}\nreturn terminalVisit;`)(state, stickers, dialogue, achillesDuel, { play: noop }, () => ({ x: 0, y: 0 }), { confetti: noop }, noop, { refresh: noop });
+      await terminalVisit({ info: "Departures board", info2027: "2027 board" }, "OTTAWA AIR TERMINAL");
+      return log;
+    };
+    const yes = await run(st, 0);
+    assert.deepEqual(yes.asked.map(([m, o]) => [m, o]), [["Board the Summer 2026 Grand Continental departure?", ["BOARD FLIGHT", "NOT YET"]]]);
+    assert.deepEqual(yes.duel, ["Paris"], "RIVAL FATE ambushes the Paris departure");
+    const no = await run(st, 1);
+    assert.deepEqual(no.duel, [], "NOT YET keeps the save untouched");
+
+    // A normal pre-duel save (cyan stickers still out there) just reads the board
+    const fresh = rpgState();
+    fresh.load();
+    const normal = await run(fresh, 0);
+    assert.deepEqual([normal.asked.length, normal.duel.length], [0, 0]);
+
+    // After rebooking, the celebration counts what is really left
+    assert.match(SRC, /const left = stickers\.filter\(\(s\) => s\.status === 'planned' && !state\.has\(s\.id\)\)\.length;/);
+    assert.doesNotMatch(SRC, /All 7 cyan/);
+  });
+
+  test("the legacy duel can still reach Achilles Reborn", () => {
+    const storage = memoryStorage();
+    storage.setItem(STORAGE_KEY, JSON.stringify({ collected: stickers.map((s) => s.id) }));
+    const st = rpgState(storage);
+    st.load();
+    st.setInjuryStage("boot");
+    st.completeStep("the_comeback", "rehab_rest");
+    st.completeStep("the_comeback", "rehab_physio");
+    st.setInjuryStage("recovered");
+    const done = st.completeStep("the_comeback", "rebook_2027");
+    assert.ok(done.questCompleted);
+    assert.ok(st.feats().find((f) => f.name === "Achilles Reborn").unlocked);
+  });
+
+  test("sticker memories never say 'Rebooked' before the rebooking", () => {
+    const paris = planned.find((s) => s.id === "paris");
+    assert.equal(stickerMemory(paris, { tripYear: "2026" }), paris.memory);
+    const pending = stickerMemory(paris, { tripYear: "2027", rebooked: false });
+    assert.doesNotMatch(pending, /Rebooked|2026/);
+    assert.match(pending, /Postponed to Summer 2027 \(pending rebook\)/);
+    assert.equal(stickerMemory(paris, { tripYear: "2027", rebooked: true }), paris.memory2027);
+    for (const s of planned) assert.doesNotMatch(stickerMemory(s, { tripYear: "2027" }), /2026|Rebooked/, s.city);
+    const visited = stickers.find((s) => s.status === "visited");
+    assert.equal(stickerMemory(visited, { tripYear: "2027", rebooked: true }), visited.memory);
+    assert.deepEqual([plannedTag("2026", false), plannedTag("2027", false), plannedTag("2027", true)], ["UPCOMING 2026", "POSTPONED 2027", "PLANNED 2027"]);
+    // Both the Stickerdex and the sticker card use the shared helper + the rebook flag
+    assert.match(MENU_SRC, /stickerMemory\(s, \{ tripYear: yr, rebooked \}\)/);
+    assert.match(MODAL_SRC, /stickerMemory\(sticker, \{ tripYear: year, rebooked \}\)/);
+    assert.equal([...MAIN_SRC.matchAll(/stickerModal\.show\([^)]*rebooked: state\.isStepDone\('the_comeback', 'rebook_2027'\)/g)].length, 2);
+    assert.match(MENU_SRC, /isRebooked\(state\) \? '☆ RESCHEDULED · 2027' : '☆ POSTPONED · 2027'/);
+  });
+
+  test("respectful icons: no prosthetic leg, no 'Titanium Grit'", () => {
+    for (const [n, src] of [["main", MAIN_SRC], ["menu", MENU_SRC], ["state", STATE_SRC]]) {
+      assert.doesNotMatch(src, /🦿/, n);
+      assert.doesNotMatch(src, /Titanium/, n);
+    }
+    assert.match(MENU_SRC, /emoji: '🥾', name: 'Walking Boot'/);
+    assert.match(MENU_SRC, /emoji: '🩹', name: 'Achilles Grit'/);
+    assert.match(MAIN_SRC, /showToast\('🩹', BOOT_RUN_HINT/);
+  });
+
+  test("Dr. Sami: a crisp 3-line wake-up, then one-line reminders until the rebooking", () => {
+    const sami = world.npcs.find((n) => n.id === "physio");
+    assert.equal(sami.bootLines.length, 3);
+    assert.ok(sami.recoveredLines.length >= 1);
+    const duelFn = slice("async function achillesDuel", "const BUILDING_ACTIONS");
+    assert.match(duelFn, /sami\?\.bootLines/);
+    const lines = slice("case 'physio':", "case 'prof':");
+    assert.match(lines, /isStepDone\('the_comeback', 'rebook_2027'\)\s*\? npc\.recoveredLines/);
+    assert.match(lines, /Head to the (Ottawa )?Air Terminal to rebook 2027!/);
+    assert.doesNotMatch(lines, /npc\.bootLines/, "the long talk plays once, at the wake-up");
+  });
+
+  test("city lists name all seven 2027 stops", () => {
+    const terminal = world.buildings.find((b) => b.action === "terminal");
+    const grand = config.quests.find((q) => q.rescheduledNarrative);
+    for (const city of ["Paris", "Milan", "Lake Como", "La Spezia", "Interlaken", "Lucerne", "Rabat"]) {
+      assert.match(terminal.info2027, new RegExp(city.toUpperCase()), `terminal: ${city}`);
+      assert.match(grand.rescheduledNarrative, new RegExp(city), `narrative: ${city}`);
+    }
+  });
+
+  test("duel: two-frame RIVAL FATE + back-facing Youssef", () => {
+    const duelFn = slice("async function achillesDuel", "const BUILDING_ACTIONS");
+    assert.match(duelFn, /rivalCanvas: \[makeRivalSprite\(0\), makeRivalSprite\(1\)\]/);
+    assert.match(MAIN_SRC, /const makePlayerDuelCanvas = \(\) => playerFrameCanvas\(playerSheet, 1\);/);
+    assert.match(MAIN_SRC, /drawImage\(sheet, 0, row \* CHAR_H, CHAR_W, CHAR_H/);
+    assert.match(DUEL_SRC, /Array\.isArray\(rivalCanvas\)/);
+    assert.match(DUEL_SRC, /const FRAME_MS = 400;/);
+    assert.match(DUEL_SRC, /reducedMotion\(\)/);
+    assert.match(DUEL_SRC, /later\(tick, FRAME_MS\)/, "timers live in the cancellable set");
+  });
+
+  test("duel a11y & keys: live region inside the modal, Escape never commits a move", () => {
+    assert.doesNotMatch(DUEL_SRC, /'Backspace'/);
+    assert.match(DUEL_SRC, /const KEY_CANCEL = \['Escape', 'KeyX'\];/);
+    assert.match(DUEL_SRC, /screen\.append\(live\)/);
+    assert.doesNotMatch(DUEL_SRC, /root\.parentNode \|\| document\.body\)\.append\(live\)/);
+    assert.doesNotMatch(DUEL_SRC, /Choose a move:/, "no duplicate announcement on pick");
+    assert.match(DUEL_SRC, /if \(b\.active !== b\.cautious\) moveCursor\(b\.cautious\);\s*else pickNow\(b\.cautious\);/);
+  });
+
+  test("CSS polish: the duel scrolls on short viewports; no dead .recovering rule", () => {
+    assert.match(GAME_CSS, /\.duel-screen \{[^}]*margin: auto;/);
+    assert.doesNotMatch(MENU_CSS, /\.tc-status\.recovering/);
   });
 });

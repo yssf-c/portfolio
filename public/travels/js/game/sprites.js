@@ -795,6 +795,39 @@ function landmark(p, wins, style, W, H) {
       p.R(W / 2 - 6, H - 2, 12, 1, '#b8b0a4');
       break;
     }
+    case 'clinic': {
+      // Ottawa Ortho Clinic: red roof, crisp cream walls, a bold red-cross
+      // plaque above glowing sliding doors, warm windows either side
+      const roof = '#d8443a', roofLight = '#ef6a5a', roofDark = '#9c2a22';
+      const wall = '#fbf6ea', wallShade = '#e4dac6', cross = '#e03a3a';
+      const cx = Math.floor(W / 2);
+      // walls + base trim
+      p.R(2, 18, W - 4, H - 19, wall);
+      p.R(2, H - 7, W - 4, 1, wallShade); p.R(2, H - 2, W - 4, 1, 'rgba(0,0,0,0.18)');
+      // two-tier red roof
+      p.R(5, 4, W - 10, 7, roof); p.R(5, 4, W - 10, 1, roofLight); p.R(7, 2, W - 14, 2, roof);
+      p.R(0, 10, W, 8, roof); p.R(0, 10, W, 2, roofLight);
+      for (let x = 3; x < W - 2; x += 5) p.R(x, 13, 1, 4, roofDark);
+      p.R(0, 17, W, 1, roofDark);
+      // rooftop cross badge
+      p.R(cx - 3, 3, 6, 6, '#ffffff'); p.R(cx - 1, 4, 2, 4, cross); p.R(cx - 2, 5, 4, 2, cross);
+      // red-cross plaque above the door
+      p.R(cx - 6, 20, 12, 10, '#ffffff'); p.R(cx - 6, 29, 12, 1, wallShade);
+      p.R(cx - 2, 21, 4, 8, cross); p.R(cx - 5, 23, 10, 4, cross);
+      p.R(cx - 1, 22, 2, 1, '#ff8a80'); // shine
+      // warm windows
+      win(p, wins, 6, 22, 8, 6, '#e0d4bc', '#ffd890');
+      win(p, wins, W - 14, 22, 8, 6, '#e0d4bc', '#ffd890');
+      win(p, wins, 6, 33, 6, 5, '#e0d4bc', '#ffd890');
+      win(p, wins, W - 12, 33, 6, 5, '#e0d4bc', '#ffd890');
+      // canopy + glowing sliding glass doors
+      p.R(cx - 8, 31, 16, 2, roof); p.R(cx - 8, 31, 16, 1, roofLight);
+      p.R(cx - 6, 33, 12, H - 34, '#5a6a80');
+      p.R(cx - 5, 34, 10, H - 36, '#ffe9b0'); wins.push({ x: cx - 5, y: 34, w: 10, h: H - 36 });
+      p.R(cx, 34, 1, H - 36, '#5a6a80'); p.R(cx - 4, 35, 1, 4, '#ffffff'); p.R(cx + 2, 35, 1, 4, '#ffffff');
+      p.R(cx - 7, H - 2, 14, 1, '#c8ccd4'); // welcome step
+      break;
+    }
     case 'hassan': {
       p.R(4, 4, W - 8, H - 5, '#c8945a');
       for (let y = 10; y < H - 4; y += 10) { p.R(8, y, W - 16, 6, '#a87440'); p.R(10, y + 1, W - 20, 4, '#8a5a30'); }
@@ -830,6 +863,13 @@ export const LOOKS = {
   baker: { skin: '#f0c8a0', skinDark: '#c89c74', hair: '#5a3a1a', hat: 'beret', cap: '#b8442c', capDark: '#8a2e1c', capLight: '#d86a4a', shirt: '#f8e8c8', vest: '#d88a3a', vestDark: '#b06a24', apron: '#fff8ec', pants: '#5a4a3a', shoe: '#3a2a20', belt: '#b06a24' },
   barista: { skin: '#d8a878', skinDark: '#b0845a', hair: '#2a1a14', hat: 'beret', cap: '#1e1e28', capDark: '#0e0e14', capLight: '#3a3a48', shirt: '#ffffff', vest: '#ffffff', vestDark: '#d8d8e0', stripes: '#2a3a7a', apron: '#4a3020', pants: '#2a2a34', shoe: '#1a1a1a', belt: '#4a3020' },
   snorkeler: { skin: '#e0a878', skinDark: '#b88050', hair: '#4a2a1a', hat: 'none', goggles: '#4ad8d0', gogglesStrap: '#1a2a3a', shirt: '#f8d060', vest: '#1aa8a0', vestDark: '#12807a', pants: '#f06848', shoe: '#e0a878', belt: '#12807a' },
+  // Post-surgery Youssef: same cap, badge & vest, plus an orthopaedic walking
+  // boot on his right leg (drawn by drawBoot)
+  youssef_boot: { skin: '#d9a070', skinDark: '#b87e52', hair: '#2a1e1a', hat: 'cap', cap: '#2f62b8', capDark: '#1f4486', capLight: '#5a8ae0', badge: '#f2c23e', shirt: '#f4f0e8', vest: '#b8945a', vestDark: '#8a6a3a', pants: '#2c3450', shoe: '#c8483c', belt: '#5a3a24',
+    boot: true, bootColor: '#5c7a9e', bootLight: '#8aa8cc', bootSole: '#34445a' },
+  // Ottawa orthopaedic surgeon / physio: white coat over teal scrubs + stethoscope
+  doctor: { skin: '#c8946a', skinDark: '#a27048', hair: '#1e1612', hat: 'none', shirt: '#2aa89a', vest: '#fafbfd', vestDark: '#d2d8e2', pants: '#238a80', shoe: '#f4f4f4', belt: '#fafbfd',
+    stethoscope: '#3a3e4c', stethoscopeBell: '#c8ccd4' },
 };
 
 function drawHat(p, L, dir, b) {
@@ -921,6 +961,46 @@ function drawAccessories(p, L, dir, b) {
     else if (dir === 'up') p.R(4, 3 + b, 8, 1, strap);
     else { p.R(4, 2 + b, 3, 2, L.goggles); p.P(4, 2 + b, '#ffffff'); p.R(7, 3 + b, 5, 1, strap); }
   }
+  if (L.stethoscope) {
+    const tube = L.stethoscope, bell = L.stethoscopeBell || '#c8ccd4';
+    if (dir === 'down') {
+      // draped around the neck, both ends hanging over the scrubs
+      p.P(5, 9 + b, tube); p.P(10, 9 + b, tube);
+      p.R(6, 10 + b, 1, 2, tube); p.R(9, 10 + b, 1, 2, tube);
+      p.P(7, 12 + b, tube); p.R(8, 12 + b, 2, 2, bell); p.P(8, 12 + b, '#ffffff');
+    } else if (dir === 'up') {
+      p.R(5, 9 + b, 6, 1, tube);
+    } else {
+      p.R(5, 9 + b, 3, 1, tube); p.R(5, 10 + b, 1, 2, tube); p.R(5, 12 + b, 2, 1, bell);
+    }
+  }
+}
+
+// Orthopaedic walking boot on Youssef's right leg: a chunky blue-grey shell
+// with light velcro straps and a dark rocker sole, replacing the shoe.
+// Down view: his right leg is on the viewer's left; up view: viewer's right.
+function drawBoot(p, L, dir, frame) {
+  const shell = L.bootColor || '#5c7a9e', light = L.bootLight || '#8aa8cc', sole = L.bootSole || '#34445a';
+  const chunk = (x, bottom, toe = 0) => {
+    const top = 15, h = bottom - top + 1;
+    p.R(x, top, 5, h, shell);
+    p.R(x, top, 5, 1, light);                    // top strap
+    if (h >= 3) p.R(x, bottom - 1, 5, 1, light); // ankle strap
+    p.R(x + 1, top, 1, h, light);                // shin highlight
+    p.R(x - (toe < 0 ? 1 : 0), bottom, 5 + Math.abs(toe), 1, sole);
+  };
+  if (dir === 'down' || dir === 'up') {
+    // Same foot rows as the shoes in drawCharacter
+    const lLong = frame === 1, rLong = frame === 2;
+    if (dir === 'down') chunk(3, lLong ? 18 : rLong ? 16 : 17);
+    else chunk(8, rLong ? 18 : lLong ? 16 : 17);
+  } else if (frame === 0) {
+    chunk(5, 17, -1);
+  } else if (frame === 1) {
+    chunk(3, 17, -1);  // booted leg striding forward
+  } else {
+    chunk(8, 17, -1);  // …then trailing behind
+  }
 }
 
 function drawCharacter(p, L, dir, frame) {
@@ -972,6 +1052,7 @@ function drawCharacter(p, L, dir, frame) {
     p.R(4, 15 + b, 3, 2 - b, L.pants); p.R(3, 17, 4, 1, L.shoe);
     p.R(9, 15 + b, 3, 2 - b, L.pants); p.R(9, 17, 4, 1, L.shoe);
   }
+  if (L.boot) drawBoot(p, L, dir, frame);
   drawHat(p, L, dir, b);
   if (side && L.hat === 'long') p.R(9, 3 + b, 3, 7, L.hair);
   drawAccessories(p, L, dir, b);
@@ -1007,4 +1088,61 @@ export function makePlane() {
     p.R(9, 2, 5, 5, '#d8dce6'); p.R(9, 10, 5, 5, '#d8dce6');
     p.R(1, 4, 3, 4, '#e84848'); p.R(4, 8, 14, 1, '#2f62b8');
   });
+}
+
+/**
+ * RIVAL FATE, the Summer '26 Guardian: a 32×32 battle sprite for the duel
+ * screen. A hooded shadow in a tattered cloak, glowing eyes, a crimson-gold
+ * scarf whipping in the wind, ringed by lightning and torn calendar pages.
+ * frame 0/1 flickers the aura (the duel screen can alternate them).
+ */
+export function makeRivalSprite(frame = 0) {
+  return sprite(32, 32, (p) => {
+    const cloak = '#2a2236', cloakLight = '#43385a', cloakDark = '#18121f', void_ = '#0c0812';
+    const crimson = '#c8283c', crimsonDark = '#8c1828', gold = '#f2c23e', goldLight = '#ffe48a';
+    const f = frame ? 1 : 0;
+
+    // ── Aura: jagged lightning either side ──
+    const bolt = (pts, c) => { for (let i = 0; i + 1 < pts.length; i++) line(p, pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], c); };
+    bolt(f ? [[3, 4], [6, 9], [3, 12], [6, 17]] : [[4, 5], [2, 10], [5, 13], [2, 18]], gold);
+    bolt(f ? [[28, 6], [25, 11], [29, 14], [26, 19]] : [[27, 4], [29, 9], [26, 13], [29, 17]], gold);
+    bolt(f ? [[1, 20], [3, 24], [1, 27]] : [[2, 21], [0, 24], [2, 28]], crimson);
+    bolt(f ? [[30, 21], [28, 25], [30, 28]] : [[29, 22], [31, 25], [29, 29]], crimson);
+
+    // ── Aura: torn calendar shards (Summer '26 pages) ──
+    const page = (x, y) => {
+      p.R(x, y, 4, 4, '#f4f0e8'); p.R(x, y, 4, 1, crimson);
+      p.P(x + 1, y + 2, '#5a5a68'); p.P(x + 3, y + 3, '#5a5a68');
+    };
+    page(f ? 6 : 7, f ? 1 : 2);
+    page(f ? 22 : 21, f ? 2 : 1);
+    page(f ? 25 : 26, 26 - f);
+
+    // ── Cloak: widening, tattered hem ──
+    for (let y = 11; y <= 30; y++) {
+      const half = Math.min(11, 4 + Math.floor((y - 11) * 0.42));
+      p.R(16 - half, y, half * 2, 1, cloak);
+      p.R(16 - half, y, 2, 1, cloakLight);          // rim light, left
+      p.R(16 + half - 2, y, 2, 1, cloakDark);       // shadow, right
+    }
+    for (let x = 6; x < 26; x += 3) p.R(x + ((x >> 1) & 1), 30, 1, 1 + ((x + f) % 2), cloakDark); // tatters
+    p.R(15, 16, 2, 13, cloakDark);                   // centre fold
+
+    // ── Hood with a void for a face ──
+    p.R(10, 4, 12, 9, cloak); p.R(11, 3, 10, 1, cloak); p.R(12, 2, 8, 1, cloak);
+    p.R(10, 4, 2, 8, cloakLight); p.R(12, 2, 3, 2, cloakLight);
+    p.R(12, 6, 8, 6, void_); p.R(13, 5, 6, 1, void_);
+    // glowing eyes: crimson halo, gold core
+    p.R(13, 8, 3, 2, crimsonDark); p.R(17, 8, 3, 2, crimsonDark);
+    p.R(13, 8, 2, 1, crimson); p.R(17, 8, 2, 1, crimson);
+    p.P(14, 8, f ? goldLight : gold); p.P(18, 8, f ? goldLight : gold);
+
+    // ── Crimson-gold scarf, one tail whipping right ──
+    p.R(9, 12, 14, 3, crimson); p.R(9, 13, 14, 1, gold); p.R(9, 12, 14, 1, '#e04a5a');
+    p.R(15, 15, 3, 5, crimson); p.R(16, 15, 1, 5, gold); p.P(15, 19, crimsonDark);
+    const tail = f ? [[22, 12, 4], [25, 11, 3], [27, 10, 3]] : [[22, 13, 4], [25, 13, 3], [27, 14, 3]];
+    for (const [x, y, w] of tail) { p.R(x, y, w, 2, crimson); p.R(x, y + 1, w, 1, gold); }
+    p.P(29 + f, f ? 10 : 15, goldLight);             // frayed tip
+    p.R(12, 13, 2, 2, gold); p.P(12, 13, goldLight); // clasp
+  }, [10, 6, 16]);
 }

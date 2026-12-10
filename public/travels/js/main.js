@@ -15,7 +15,7 @@ import { createParticles } from './game/particles.js';
 import { createInput, isModifiedKey, isTypingTarget } from './game/input.js';
 import { createEngine } from './game/engine.js';
 import { audio } from './game/audio.js';
-import { makeCharacterSheet, makePlane, CHAR_W, CHAR_H } from './game/sprites.js';
+import { makeCharacterSheet, makePlane, makeRivalSprite, CHAR_W, CHAR_H } from './game/sprites.js';
 import { TILE, G } from './game/tiles.js';
 import { $ } from './ui/dom.js';
 import { initTheme, toggleTheme, getTheme, onThemeChange } from './ui/theme.js';
@@ -26,6 +26,7 @@ import { createMenu } from './ui/menu.js';
 import { createFly } from './ui/fly.js';
 import { createEncounter } from './ui/encounter.js';
 import { createCamera } from './ui/camera.js';
+import { createDuel } from './ui/duel.js';
 import { renderTerrain, createMinimap } from './ui/minimap.js';
 
 // ── 1. Theme first (no flash) ──
@@ -66,6 +67,7 @@ const stickerModal = createStickerModal($('#sticker-modal'), audio);
 const fly = createFly($('#fly'), makePlane(), audio);
 const encounter = createEncounter($('#encounter'), audio);
 const camera = createCamera($('#camera-fx'), audio);
+const duel = createDuel($('#duel'), audio);
 initToast($('#toast'));
 
 const terrain = renderTerrain(world);
@@ -74,6 +76,7 @@ const minimap = createMinimap($('#minimap'), world, terrain);
 // Overlay priority: the topmost layer owns the keyboard
 function mode() {
   if (fly.busy) return 'fly';
+  if (duel.open) return 'duel';
   if (camera.open) return 'camera';
   if (encounter.open) return 'encounter';
   if (stickerModal.open) return 'modal';
@@ -83,6 +86,7 @@ function mode() {
 }
 function topLayer() {
   switch (mode()) {
+    case 'duel': return duel;
     case 'camera': return camera;
     case 'encounter': return encounter;
     case 'modal': return stickerModal;
@@ -132,8 +136,33 @@ input.bindPad($('#touch'));
 
 // ── 4. HUD ──
 const pillFace = $('#pill-face');
+const pillStatus = $('#pill-status');
 const playerSheet = makeCharacterSheet('youssef');
-pillFace.getContext('2d').drawImage(playerSheet, 0, 0, CHAR_W, CHAR_H, 0, 0, CHAR_W, CHAR_H);
+const playerBootSheet = makeCharacterSheet('youssef_boot'); // Achilles walking boot
+const currentSheet = () => (state.isInjured ? playerBootSheet : playerSheet);
+
+/** One standing frame of Youssef as a tiny 16×20 canvas (row: 0 down · 1 up · 2 left · 3 right). */
+function playerFrameCanvas(sheet = playerSheet, row = 0) {
+  const c = document.createElement('canvas');
+  c.width = CHAR_W; c.height = CHAR_H;
+  c.getContext('2d').drawImage(sheet, 0, row * CHAR_H, CHAR_W, CHAR_H, 0, 0, CHAR_W, CHAR_H);
+  return c;
+}
+/** The duel's player sprite: Youssef's real pixel art, pre-injury, seen from behind (the `up` row). */
+const makePlayerDuelCanvas = () => playerFrameCanvas(playerSheet, 1);
+
+// Trainer pill face + BOOT badge: redrawn only when the boot goes on / off
+let lastInjured = null;
+function updatePillFace() {
+  const injured = !!state.isInjured;
+  if (injured === lastInjured) return;
+  lastInjured = injured;
+  const g = pillFace.getContext('2d');
+  g.clearRect(0, 0, pillFace.width, pillFace.height);
+  g.drawImage(currentSheet(), 0, 0, CHAR_W, CHAR_H, 0, 0, CHAR_W, CHAR_H);
+  if (pillStatus) pillStatus.hidden = !injured;
+  $('#trainer-pill')?.setAttribute('aria-label', injured ? 'Open Trainer Card (injured: walking boot)' : 'Open Trainer Card');
+}
 
 // Live stamina gauge: the DOM is only touched when the rounded % changes
 const pillSta = $('#pill-sta');
@@ -154,6 +183,7 @@ function updateHud() {
   $('#dex-count').textContent = `${state.collectedCount}/${state.total}`;
   $('#btn-dex').classList.toggle('is-complete', state.collectedCount === state.total);
   updateStaminaBar();
+  updatePillFace();
 }
 state.onChange(updateHud);
 updateHud();
@@ -264,11 +294,9 @@ const menu = createMenu({
   root: $('#menu'),
   config, stickers, state, world, terrain, audio,
   portrait: () => {
-    const c = document.createElement('canvas');
-    c.width = CHAR_W; c.height = CHAR_H;
+    const c = playerFrameCanvas(currentSheet()); // walking boot while injured
     c.className = 'tc-sprite';
     c.setAttribute('aria-hidden', 'true');
-    c.getContext('2d').drawImage(playerSheet, 0, 0, CHAR_W, CHAR_H, 0, 0, CHAR_W, CHAR_H);
     return c;
   },
   getPlayer: () => engine.player,
@@ -280,7 +308,7 @@ const menu = createMenu({
     audio.play('back');
     showToast('↺', 'Progress reset. A fresh adventure begins in Ottawa!', 2400);
   },
-  onPreview: (s) => stickerModal.show(s, { preview: true }),
+  onPreview: (s) => stickerModal.show(s, { preview: true, tripYear: state.tripYear, rebooked: state.isStepDone('the_comeback', 'rebook_2027') }),
   onUseItem: (itemId) => useBagItem(itemId),
   onViewPhoto: (photo) => camera.showPostcard(photo, { preview: true }),
   onTrackQuest: (questId) => {
@@ -540,6 +568,149 @@ async function pacificPlunge(prompt, speaker) {
   advanceQuest('pacific_crew', 'tofino_plunge');
 }
 
+// ── The Comeback (2026 → 2027): Achilles → surgery → boot → rehab → rebook ──
+const REST_HP = 35;
+const REST_STA = 20;
+const BOOT_RUN_HINT = "Can't run in the walking boot! Clear physio at Ottawa Ortho Clinic first.";
+
+/** Act 2a — resting at home in the walking boot. */
+async function homeRecovery(name) {
+  await dialogue.say([
+    'Home in Ottawa with your foot propped up on pillows and an ice pack. Cancelling the 2026 flights stung…',
+    'Your phone buzzes nonstop — Aya, the Pacific crew, family in Morocco, and your lab mates all checking in. Rest restored some strength!',
+  ], name);
+  // Stamina first (no save), then healHp() persists + emits both for the HUD.
+  // The toast reports only what was really gained (the boot caps STA at 40).
+  const staGain = Math.round(state.recoverStamina(REST_STA));
+  const hpGain = Math.round(state.healHp(REST_HP));
+  cozy('eat');
+  const gains = [hpGain > 0 ? `+${hpGain} HP` : '', staGain > 0 ? `+${staGain} STA` : ''].filter(Boolean);
+  showToast('🛋', gains.length ? `Rest & ice: ${gains.join(' · ')}` : 'Rest & ice: already rested up', 2200, 'good');
+  const res = advanceQuest('the_comeback', 'rehab_rest');
+  if (!res.stepNew) state.save({ force: true });
+  menu.refresh();
+}
+
+/**
+ * Act 2b — the Ottawa Ortho Clinic. Both the clinic door and DR. SAMI run
+ * this, so whichever Youssef talks to clears physio.
+ */
+async function clinicVisit(name = 'OTTAWA ORTHO CLINIC') {
+  const stage = state.injuryStage;
+  if (stage === 'none') {
+    await dialogue.say('Ottawa Ortho Clinic — Dr. Sami says your ankles look rock-solid. Hope you never need us!', name);
+    return;
+  }
+  if (stage === 'boot') {
+    if (!state.isStepDone('the_comeback', 'rehab_rest')) {
+      await dialogue.say('Take it easy first, YOUSSEF! Head over to your house to rest and ice the Achilles, then come right back here for physio clearance.', name);
+      return;
+    }
+    const choice = await dialogue.ask('Ready for your final physio check and to lose the walking boot?', ['YES, LET\'S GO', 'IN A MINUTE'], name);
+    if (choice !== 0) {
+      await dialogue.say('No rush. The boot and I will be right here when you\'re ready.', name);
+      return;
+    }
+    audio.play('heal');
+    const p = playerTop();
+    particles.confetti(p.x, p.y);
+    particles.hearts(p.x, p.y);
+    engine.showEmote('heart', 1.4);
+    // Step first: a save cut between the two still leaves Youssef in the boot
+    // with physio ticked, so the next clinic visit finishes the job
+    advanceQuest('the_comeback', 'rehab_physio');
+    state.setInjuryStage('recovered');
+    await dialogue.say([
+      'Boot\'s off! Full range of motion, 100% HP, and your running shoes are back in business!',
+      'Last stop: head north-east to the Ottawa Air Terminal to rebook The Grand Continental for SUMMER 2027!',
+    ], name);
+    menu.refresh();
+    return;
+  }
+  // Recovered: a free Pokémon-Center-style check-up
+  if (state.hp < state.maxHp || state.stamina < state.maxStamina) {
+    audio.play('heal');
+    state.restoreAll();
+    const p = playerTop();
+    particles.hearts(p.x, p.y);
+    await dialogue.say('Quick check-up on the house: calf strong, tendon happy. HP and STA fully restored — go see the world!', name);
+  } else {
+    await dialogue.say(state.isStepDone('the_comeback', 'rebook_2027')
+      ? 'The comeback is complete! Summer 2027 is booked — warm up those calves before every hike.'
+      : 'You\'re in perfect shape! Now go rebook The Grand Continental at the Ottawa Air Terminal.', name);
+  }
+}
+
+/** Act 3 — the Ottawa Air Terminal's departures board & 2027 rebooking. */
+async function terminalVisit(b, name) {
+  const stage = state.injuryStage;
+  if (stage === 'none') {
+    await dialogue.say(b.info, name);
+    // Legacy pre-arc saves already hold every cyan sticker, so the first-
+    // sticker ambush can never fire: let them board and meet RIVAL FATE here.
+    const planned = stickers.filter((s) => s.status === 'planned');
+    if (planned.length && planned.every((s) => state.has(s.id))) {
+      const choice = await dialogue.ask('Board the Summer 2026 Grand Continental departure?', ['BOARD FLIGHT', 'NOT YET'], 'OTTAWA AIR TERMINAL');
+      if (choice === 0) await achillesDuel(stickers.find((s) => s.id === 'paris') || { city: 'PARIS' });
+    }
+    return;
+  }
+  if (stage === 'boot') {
+    await dialogue.say('Departures board: SUMMER 2026 — CANCELLED (MEDICAL). Clear physio at Ottawa Ortho Clinic first, then come back to rebook for 2027!', name);
+    return;
+  }
+  if (state.isStepDone('the_comeback', 'rebook_2027')) { await dialogue.say(b.info2027 || b.info, name); return; }
+  const choice = await dialogue.ask('Swap your cancelled Summer 2026 tickets for the SUMMER 2027 Grand Continental?', ['REBOOK FOR 2027!', 'NOT YET'], 'OTTAWA AIR TERMINAL');
+  if (choice !== 0) {
+    await dialogue.say('The agent smiles. "Whenever you\'re ready — 2027 isn\'t going anywhere."', 'OTTAWA AIR TERMINAL');
+    return;
+  }
+  audio.play('questDone');
+  const p = playerTop();
+  particles.confetti(p.x, p.y);
+  await dialogue.say('✈ BOARDING PASS REISSUED: SUMMER 2027 — PARIS · ITALY · SWITZERLAND · NICE · RABAT!', 'OTTAWA AIR TERMINAL');
+  advanceQuest('the_comeback', 'rebook_2027');
+  // Count what's really left (legacy saves may already hold every cyan sticker)
+  const left = stickers.filter((s) => s.status === 'planned' && !state.has(s.id)).length;
+  await dialogue.say(left > 0 ? [
+    `The Grand Continental is back on the board! ${left === 1 ? 'Your last cyan 2027 sticker is' : `${left} cyan 2027 stickers are`} unlocked — Paris, Milan, Lake Como, La Spezia, Interlaken, Lucerne and Rabat await.`,
+    'Press M to FLY there, or walk east to the pier. Go collect them, YOUSSEF!',
+  ] : [
+    'The Grand Continental is back on the board — Paris, Milan, Lake Como, La Spezia, Interlaken, Lucerne and Rabat, Summer 2027!',
+    'Every cyan sticker is already in your Stickerdex. Now go live them, YOUSSEF — one careful step at a time.',
+  ], 'OTTAWA AIR TERMINAL');
+  menu.refresh();
+}
+
+/** Act 1 — RIVAL FATE blocks the first 2026 sticker. Resolves after the clinic wake-up. */
+async function achillesDuel(sticker) {
+  // duel.run() plays the battleStart cue itself with its shutter wipe
+  engine.showEmote('!', 0.6);
+  await wait(350);
+  await duel.run({
+    playerName: config.character.name,
+    level: state.level,
+    city: sticker.city,
+    playerCanvas: makePlayerDuelCanvas(),
+    rivalCanvas: [makeRivalSprite(0), makeRivalSprite(1)], // two-frame idle
+  });
+  state.setInjuryStage('boot'); // HP 15, stamina ≤ 40, pins The Comeback
+  const spot = world.clinicSpawn;
+  engine.teleport(spot.x, spot.y, spot.dir); // facing DR. SAMI
+  audio.setRegion('CANADA');
+  updateHud();
+  updateQuestTracker();
+  menu.refresh();
+  state.save({ force: true });
+  await wait(300);
+  const sami = world.npcs.find((n) => n.id === 'physio');
+  await dialogue.say(sami?.bootLines?.length ? sami.bootLines : [
+    'Surgery went cleanly, YOUSSEF — full Achilles tendon repair and a walking boot.',
+    'Rest at home, clear physio here at the clinic, then rebook the flights for SUMMER 2027.',
+  ], sami?.name || 'DR. SAMI');
+  showToast('❖', 'New story quest: The Comeback (2026 → 2027)', 2800);
+}
+
 const BUILDING_ACTIONS = {
   async house(b, name) {
     await dialogue.say([
@@ -547,6 +718,12 @@ const BUILDING_ACTIONS = {
       'Next to the laptop: his M.Sc. thesis draft open in Querno — the local LaTeX editor he built for Mac — the Chess LLM notes, and the Sony A7III with a fresh battery.',
     ], name);
     advanceQuest('ottawa_launch', 'check_house');
+    // Act 2: the comeback starts on the couch
+    if (state.isInjured) {
+      if (!state.isStepDone('the_comeback', 'rehab_rest')) await homeRecovery(name);
+      else await dialogue.say('Pillows, ice pack, physio bands. You\'ve rested up — DR. SAMI is waiting at the Ottawa Ortho Clinic for your physio check.', name);
+      return;
+    }
     const choice = await dialogue.ask('Take a quick breather & restock stamina?', ['YES', 'NO'], name);
     if (choice === 0) {
       state.restoreAll();
@@ -630,6 +807,14 @@ const BUILDING_ACTIONS = {
     if (topUp) { state.addItem('croissant', 1); audio.play('itemGet'); } else { state.recoverStamina(20); cozy('eat'); }
   },
 
+  async clinic(b, name) {
+    await clinicVisit(name);
+  },
+
+  async terminal(b, name) {
+    await terminalVisit(b, name);
+  },
+
   async bagel(b, name) {
     await dialogue.say([
       b.info,
@@ -642,9 +827,48 @@ const BUILDING_ACTIONS = {
 };
 
 /** Quest-aware lines for a few key NPCs (falls back to their script). */
+const RECOVERY_CHEER = {
+  prof: 'And YOUSSEF — I heard about the Achilles. Surgery, a walking boot, and still you came back. Proud of you.',
+  paris_barista: 'Ah, and the ankle! A whole surgery, and still you come for Sacré-Cœur. Chapeau, mon ami.',
+  alpine: 'Your Achilles is healed? Good — but take the cogwheel train up. Save the tendon for the glacier walk.',
+  friend_ma: 'Hamdoulilah, the leg is healed! Your mother told the whole street about the surgery. Now walk slowly and enjoy it.',
+  rabat_storyteller: 'A tendon torn, a summer lost, a year of patience — and still you came. That is the best kind of story.',
+};
+
+/** Re-date "2026" → "2027" once the trip has moved (the duel onward). */
+const redate2027 = (text) => (state.tripYear === '2027' && typeof text === 'string' ? text.replace(/2026/g, '2027') : text);
+
+/**
+ * Once the trip moves to Summer 2027: re-date the lines; cheer the comeback
+ * only after Dr. Sami takes the boot off (never "healed" while in the boot).
+ */
+function lines2027(npc, lines) {
+  if (state.tripYear !== '2027') return lines;
+  const dated = lines.map(redate2027);
+  return state.injuryStage === 'recovered' && RECOVERY_CHEER[npc.id] ? [...dated, RECOVERY_CHEER[npc.id]] : dated;
+}
+
+/** Quest-aware lines for a few key NPCs (falls back to their script). */
 function npcLines(npc) {
+  return lines2027(npc, baseNpcLines(npc));
+}
+
+function baseNpcLines(npc) {
   const prog = (q) => state.questProgress(q);
   switch (npc.id) {
+    case 'physio':
+      // The full post-surgery talk plays once, at the wake-up (achillesDuel)
+      if (state.injuryStage === 'boot') {
+        return state.isStepDone('the_comeback', 'rehab_rest')
+          ? ['Welcome back, YOUSSEF! Rested and iced? Let\'s see that heel.']
+          : ['Home first, YOUSSEF: rest, ice and elevate that Achilles at your house, then come back here for physio.'];
+      }
+      if (state.injuryStage === 'recovered') {
+        return state.isStepDone('the_comeback', 'rebook_2027')
+          ? npc.recoveredLines || npc.lines
+          : ['Physio cleared! Head to the Ottawa Air Terminal to rebook 2027!'];
+      }
+      return npc.lines;
     case 'prof': {
       const n = state.collectedCount;
       let lines = npc.lines;
@@ -696,13 +920,25 @@ function npcLines(npc) {
 
 const hooks = {
   async collect(sticker) {
+    if (sticker.status === 'planned' && !state.has(sticker.id)) {
+      // Act 1: RIVAL FATE ambushes the first Summer 2026 sticker
+      if (state.injuryStage === 'none') { await achillesDuel(sticker); return; }
+      // Grounded until rehab is done and the trip is rebooked for 2027
+      if (state.injuryStage === 'boot' || !state.isStepDone('the_comeback', 'rebook_2027')) {
+        audio.play('bump');
+        await dialogue.say(state.injuryStage === 'boot'
+          ? 'Not yet — you\'re still in the walking boot! Finish your rehab at Ottawa Ortho Clinic and rebook The Grand Continental for 2027 first.'
+          : 'Your Achilles is cleared! Head to the Ottawa Air Terminal to rebook your boarding pass for Summer 2027, then come grab this sticker!');
+        return;
+      }
+    }
     const res = state.collect(sticker.id);
     if (!res.isNew) return;
     menu.selectSticker(sticker.id); // the Stickerdex opens on the newest sticker
     audio.play('itemGet');
     particles.burst(sticker.x * TILE + 8, sticker.y * TILE + 4, sticker.status === 'planned' ? '#9cf0fa' : '#ffe48a');
     if (res.leveledUp) setTimeout(() => audio.play('levelUp'), 1300);
-    await stickerModal.show(sticker, res);
+    await stickerModal.show(sticker, { ...res, tripYear: state.tripYear, rebooked: state.isStepDone('the_comeback', 'rebook_2027') });
     if (res.regionCompleted) {
       audio.play('region');
       await dialogue.say(REGION_DONE[res.regionCompleted] || [`${REGION_LABEL[res.regionCompleted]} COMPLETE!`]);
@@ -722,6 +958,14 @@ const hooks = {
   async npc(npc) {
     const boat = Number.isInteger(npc.ferryIndex) ? world.ferries[npc.ferryIndex] : null;
     if (boat) return hooks.ferry(boat, npc);
+
+    if (npc.id === 'physio') {
+      // Story beats first; the clinic flow handles clearance / check-ups
+      await dialogue.say(npcLines(npc), npc.name);
+      if (state.injuryStage === 'boot' && state.isStepDone('the_comeback', 'rehab_rest')) await clinicVisit(npc.name);
+      else if (state.injuryStage === 'recovered' && (state.hp < state.maxHp || state.stamina < state.maxStamina)) await clinicVisit(npc.name);
+      return;
+    }
 
     await dialogue.say(npcLines(npc), npc.name);
 
@@ -745,7 +989,9 @@ const hooks = {
     await dialogue.say(sign.text);
   },
 
-  async building(b) {
+  async building(raw) {
+    // Landmarks (Eiffel Tower, Boulangerie, Duomo, Hassan Tower…) follow the trip to 2027
+    const b = state.tripYear === '2027' && /2026/.test(raw.info || '') ? { ...raw, info: redate2027(raw.info) } : raw;
     const name = b.name ? b.name.toUpperCase() : undefined;
     const action = b.action && BUILDING_ACTIONS[b.action];
     if (action) { await action(b, name); return; }
@@ -778,6 +1024,10 @@ const hooks = {
       levelUp(r);
     }
     if (booted) checkAutoQuests();
+  },
+
+  bootRun() {
+    showToast('🩹', BOOT_RUN_HINT, 2600);
   },
 
   exhausted() {
@@ -917,12 +1167,12 @@ if (!state.data.introSeen) {
   setTimeout(() => {
     engine.withPause(() => dialogue.say(touchFirst ? [
       'Welcome to the TRAVEL JOURNAL overworld! I\'m PROF. ATLAS.',
-      'YOUSSEF has stuck 22 CITY STICKERS around the world: GOLD for places visited, CYAN for the 2026 trip.',
+      `YOUSSEF has stuck 22 CITY STICKERS around the world: GOLD for places visited, CYAN for the ${state.tripYear} trip.`,
       'Walk with the D-pad or tap any tile, press A to talk, and B to toggle running. Go collect them all!',
       'Tap the CAMERA button to snap a postcard with the Sony A7III. Side quests and the FLY map live in MENU → Quests & Map.',
     ] : [
       'Welcome to the TRAVEL JOURNAL overworld! I\'m PROF. ATLAS.',
-      'YOUSSEF has stuck 22 CITY STICKERS around the world: GOLD for places visited, CYAN for the 2026 trip.',
+      `YOUSSEF has stuck 22 CITY STICKERS around the world: GOLD for places visited, CYAN for the ${state.tripYear} trip.`,
       'Walk with WASD / arrows (or click a tile), SPACE to talk, M for the map & FLY. Go collect them all!',
       'Side quests are tracked top-left (Q opens them). Press C anywhere to snap a postcard with the Sony A7III!',
     ], 'PROF. ATLAS')).then(() => state.setIntroSeen());
@@ -933,5 +1183,5 @@ if (!state.data.introSeen) {
 
 // Debug handle for tests & the console — only with ?debug in the URL
 if (new URLSearchParams(window.location.search).has('debug')) {
-  Object.defineProperty(window, '__travels', { value: { world, state, engine, renderer, menu, encounter, camera, takePhoto, advanceQuest }, configurable: true });
+  Object.defineProperty(window, '__travels', { value: { world, state, engine, renderer, menu, encounter, camera, duel, takePhoto, advanceQuest }, configurable: true });
 }
