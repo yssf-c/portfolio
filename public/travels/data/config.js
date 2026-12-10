@@ -259,24 +259,83 @@ const config = {
   // [longitude, latitude] coordinate pairs.
   continents: [
     // ── North America (mainland) ──
+    // Pacific coast with the Strait of Georgia (Vancouver on the mainland),
+    // Baja & Mexico, the Gulf of Mexico, the Atlantic seaboard, the Bay of Fundy,
+    // Nova Scotia (Halifax), the St. Lawrence estuary, Labrador and Hudson Bay.
     [
-      [-168,72],[-162,70],[-155,71],[-148,70],[-142,64],[-138,60],[-136,58],[-133,56],
-      [-131,55],[-130,54],[-128,52],[-126,50],[-124,48],[-123,46],[-122,43],[-121,40],
-      [-120,37],[-118,34],[-117,33],[-116,32],[-114,31],[-112,31],[-110,32],[-108,31],
-      [-106,30],[-104,29],[-102,28],[-100,26],[-98,26],[-97,26],[-97,24],[-96,22],
-      [-94,19],[-92,17],[-90,16],[-88,15],[-86,14],[-84,11],[-83,10],[-82,9],
-      [-80,8],[-79,9],[-78,9],[-76,8],[-75,9],[-77,10],[-80,10],[-82,10],
-      [-84,12],[-84,16],[-87,18],[-88,19],[-89,21],[-90,22],[-90,25],[-89,28],
-      [-88,29],[-86,30],[-84,30],[-83,29],[-82,28],[-81,26],[-80,25],
-      [-81,28],[-80,30],[-80,32],[-78,34],[-76,35],[-75,37],[-74,39],[-73,41],
-      [-72,42],[-71,42],[-70,43],[-68,44],[-67,45],[-66,44],[-65,44],[-64,44],
-      [-63,46],[-61,46],[-60,47],[-59,47],[-57,47],[-55,48],[-53,47],[-52,47],
-      [-56,50],[-58,51],[-60,53],[-62,54],[-64,56],[-65,58],[-62,58],[-60,56],
-      [-58,55],[-56,52],[-55,52],[-57,55],[-60,58],[-63,60],[-65,61],[-68,62],
-      [-72,62],[-75,63],[-78,64],[-82,64],[-85,66],[-88,67],[-92,68],[-95,68],
-      [-100,69],[-105,70],[-110,71],[-115,72],[-120,72],[-125,72],[-130,72],
-      [-135,72],[-140,70],[-145,68],[-150,68],[-155,68],[-160,68],[-165,68],
-      [-168,72],
+      [-141,69.6],[-141,60.3],[-137.5,59.1],[-136,58.3],[-135,57.3],[-134,56.6],[-133,56],[-132.3,55.3],
+      [-131,54.7],[-130.3,54.2],[-129.6,53.4],[-128.7,52.7],[-128,52],[-127.6,51.4],[-127,51],[-126.2,50.8],
+      [-125.4,50.4],[-124.8,50],[-124.2,49.7],[-123.6,49.45],[-123.28,49.33],[-123.25,49.22],[-123.1,49.02],[-122.8,48.85],
+      [-122.55,48.4],[-122.4,47.8],[-122.4,47.3],[-122.8,47.1],[-122.75,47.6],[-122.65,48.05],[-123.1,48.15],[-123.7,48.17],
+      [-124.4,48.3],[-124.72,48.38],[-124.65,47.9],[-124.2,47.1],[-124.05,46.6],[-123.95,46.2],[-123.97,45.6],[-124.05,44.8],
+      [-124.15,44],[-124.45,42.9],[-124.25,42],[-124.1,41.2],[-124.4,40.4],[-123.8,39.6],[-123.4,38.8],[-122.95,38.1],
+      [-122.5,37.75],[-122.45,37.2],[-121.9,36.6],[-121.5,36],[-120.9,35.3],[-120.6,34.55],[-119.5,34.4],[-118.5,34],
+      [-118.1,33.75],[-117.3,33.1],[-117.1,32.5],[-116.7,31.6],[-116.2,30.6],[-115.6,29.8],[-114.6,28.9],[-115.1,27.85],
+      [-114.1,27],[-112.8,26],[-112.1,24.8],[-110.9,24],[-109.9,22.9],[-109.45,23.3],[-110.3,24.2],[-111.4,25.9],
+      [-112.2,27.2],[-113.1,28.5],[-114,29.8],[-114.8,31.8],[-113.5,31.3],[-111.9,28.8],[-110.9,27.9],[-109.05,25.6],
+      [-106.4,23.2],[-105.3,21.5],[-105.7,20.4],[-104.3,19.1],[-102.2,17.95],[-99.9,16.85],[-96.5,15.67],[-95.2,16.17],
+      [-92.3,14.6],[-91,13.9],[-89,13.5],[-87.5,13.2],[-86.8,12.3],[-85.7,10.8],[-85.6,9.9],[-84.6,9.6],
+      [-83.6,8.6],[-82.9,8.1],[-81.5,7.6],[-80,7.4],[-79.5,8.9],[-78.3,8.3],[-77.4,7.9],[-77.3,8.7],
+      [-78.9,9.5],[-79.9,9.35],[-81.2,8.8],[-82.2,9],[-83,9.95],[-83.6,10.9],[-83.7,12],[-83.5,13.3],
+      [-83.2,15],[-84.5,15.9],[-86,15.95],[-87.9,15.85],[-88.6,15.7],[-88.3,16.5],[-88.3,18.5],[-87.45,20.2],
+      [-86.8,21.1],[-87.1,21.6],[-89.65,21.3],[-90.4,20.9],[-90.5,19.85],[-91.8,18.65],[-94.4,18.15],[-96.1,19.2],
+      [-97.4,21],[-97.85,22.25],[-97.75,23.8],[-97.15,25.95],[-97.3,27.6],[-94.8,29.3],[-93.85,29.7],[-92,29.6],
+      [-90.5,29.1],[-89.2,29],[-89.6,30.2],[-88.1,30.3],[-85.7,30.1],[-85,29.6],[-83.1,29.1],[-82.7,27.6],
+      [-81.9,26.5],[-81.1,25.1],[-80.15,25.75],[-80.03,26.7],[-80.6,28.4],[-81.4,30.4],[-80.9,32],[-79.9,32.75],
+      [-78.9,33.6],[-77.95,33.85],[-75.5,35.25],[-76,36.9],[-75.9,37.1],[-75.1,38.4],[-74.95,38.95],[-74,40],
+      [-74,40.5],[-72,41.1],[-71.4,41.45],[-70.6,41.5],[-69.95,41.7],[-70.5,42.05],[-70.9,42.4],[-70.6,43.1],
+      [-70.2,43.65],[-69,44.1],[-68.2,44.35],[-67,44.85],[-66.9,45.1],[-66.05,45.25],[-65.3,45.5],[-64.78,45.6],
+      [-64.6,45.82],[-64.35,45.72],[-64.95,45.33],[-65.4,45.05],[-65.9,44.65],[-66.2,44.35],[-66.15,43.85],[-65.65,43.45],
+      [-65.3,43.7],[-64.75,44],[-64.3,44.3],[-63.95,44.45],[-63.6,44.47],[-63.35,44.62],[-62.6,44.75],[-61.9,45.05],
+      [-61,45.3],[-61.35,45.6],[-61.9,45.65],[-62.7,45.68],[-63.65,45.85],[-63.95,46.05],[-64.55,46.25],[-64.85,46.7],
+      [-65,47.1],[-64.5,47.95],[-65.65,47.65],[-66.7,48],[-66.1,48.1],[-65.25,48.03],[-64.2,48.5],[-64.2,48.9],
+      [-65.5,49.25],[-66.6,49.12],[-68,48.6],[-69.5,47.8],[-70.2,47.25],[-70.5,47],[-70.45,47.35],[-69.7,48.15],
+      [-68.15,49.2],[-67.3,49.35],[-66.4,50.2],[-64.5,50.25],[-61.8,50.2],[-59.5,50.5],[-57.1,51.42],[-56,52],
+      [-55.7,52.6],[-56.3,53.6],[-57,53.7],[-59.2,55.1],[-61.7,56.5],[-62.2,57.5],[-62.6,58.2],[-63.5,59.2],
+      [-64.4,60.4],[-65.8,59],[-67,58.3],[-68.4,58.1],[-69.3,58.8],[-69.6,59.8],[-70,60.9],[-71.5,61.2],
+      [-73.5,62.2],[-75.6,62.25],[-77.9,62.45],[-78.2,61],[-77.6,60],[-78.1,58.45],[-77.4,56.5],[-77.75,55.3],
+      [-79.1,53.8],[-78.8,52.6],[-78.5,52.25],[-79,51.5],[-80,51.25],[-80.5,51.4],[-81.5,52.2],[-82.4,52.93],
+      [-82.3,55.15],[-84,55.3],[-85.5,55.3],[-87.6,56],[-89,56.8],[-91,57.2],[-92.4,57],[-93.5,58.3],
+      [-94.2,58.77],[-94.7,59.8],[-94.1,61],[-93,62],[-92.1,62.8],[-90.7,63.4],[-89.5,64],[-87,65],
+      [-86,66.5],[-88,67.5],[-92,68.5],[-95,68],[-100,68.5],[-105,68.5],[-110,68],[-115,68.5],
+      [-120,69.5],[-125,69.5],[-130,70],[-135,69.5],[-141,69.6],
+    ],
+    // ── Vancouver Island (Victoria · Nanaimo · Tofino) ──
+    [
+      [-123.4,48.38],[-123.75,48.33],[-124.4,48.55],[-125.15,48.8],[-125.6,48.92],[-125.98,49.08],[-126.15,49.25],[-126.55,49.38],
+      [-126.6,49.6],[-127.4,50],[-127.85,50.15],[-128.4,50.78],[-127.5,50.72],[-127.1,50.6],[-126,50.4],[-125.25,50.02],
+      [-124.9,49.67],[-124.45,49.35],[-123.8,49.15],[-123.75,48.95],[-123.4,48.7],[-123.28,48.45],[-123.4,48.38],
+    ],
+    // ── Haida Gwaii ──
+    [
+      [-132.2,54.1],[-131.7,53.95],[-131.6,53],[-131,52.2],[-131.6,52.1],[-132.5,52.8],[-133.1,53.6],[-132.2,54.1],
+    ],
+    // ── Newfoundland ──
+    [
+      [-59.3,47.62],[-58.6,48.5],[-57.95,48.95],[-57.9,49.5],[-57.4,50.4],[-56.8,51.2],[-55.45,51.6],[-55.5,51.3],
+      [-56,50.5],[-55.7,49.9],[-54.8,49.65],[-54.2,49.7],[-53.1,48.65],[-52.8,48.15],[-52.7,47.56],[-53.07,46.65],
+      [-53.6,46.85],[-54,47.3],[-55.2,46.9],[-55.9,47.1],[-55.6,47.6],[-56.5,47.6],[-57.5,47.62],[-58.5,47.62],
+      [-59.3,47.62],
+    ],
+    // ── Cape Breton Island ──
+    [
+      [-61.4,45.65],[-61.5,46.2],[-61.05,46.7],[-60.4,47.05],[-60,46.6],[-59.8,46.1],[-60.2,45.75],[-60.9,45.55],
+      [-61.4,45.65],
+    ],
+    // ── Prince Edward Island ──
+    [
+      [-64,47.06],[-63.2,46.5],[-62,46.47],[-61.97,46.4],[-62.5,46],[-63.13,46.2],[-63.8,46.38],[-64.4,46.62],
+      [-64,47.06],
+    ],
+    // ── Baffin Island (south) ──
+    [
+      [-65.2,61.9],[-66.5,62.5],[-69,62.8],[-72,63.6],[-76,64.3],[-78.3,64.8],[-81,66.5],[-85,69.5],
+      [-90,71],[-85,73.5],[-78,72.5],[-70,70],[-67,68.5],[-62,66.8],[-64,65],[-65,63.5],
+      [-65.2,61.9],
+    ],
+    // ── Southampton Island ──
+    [
+      [-80.5,64],[-82,62.9],[-84,62.6],[-86.5,63.6],[-86,65.5],[-84,66.2],[-81,65.4],[-80.5,64],
     ],
     // ── Alaska ──
     [
@@ -292,12 +351,6 @@ const config = {
       [-22,68],[-20,70],[-18,72],[-18,76],[-20,78],[-22,80],[-28,82],[-35,83],
       [-40,84],[-46,83],[-50,82],[-52,80],[-54,78],[-55,76],[-56,74],[-56,72],
       [-58,70],[-60,68],[-58,66],[-56,64],[-55,62],[-55,60],
-    ],
-    // ── Central America ──
-    [
-      [-88,18],[-86,16],[-84,14],[-84,12],[-83,10],[-82,9],[-80,8],[-79,9],
-      [-78,9],[-77,8],[-76,8],[-75,9],[-77,10],[-80,10],[-82,10],[-84,12],
-      [-84,14],[-86,14],[-87,16],[-88,18],
     ],
     // ── Cuba ──
     [
@@ -319,83 +372,110 @@ const config = {
       [-71,-16],[-72,-14],[-74,-12],[-75,-10],[-76,-8],[-76,-6],
       [-77,-4],[-78,-2],[-79,0],[-80,2],[-80,5],[-80,8],[-80,10],
     ],
-    // ── Eurasia (single clean outline — Europe + Asia mainland) ──
+    // ── Eurasia (single non-crossing outline — Europe + Asia mainland) ──
+    // Detailed where the EUROPE & MOROCCO / WORLD views look: Iberia, France,
+    // the Riviera, Liguria, Italy, the Adriatic, the Baltic and Scandinavia.
     [
-      // Start at SW Spain, go NORTH along Atlantic coast
-      [-10,37],[-9,39],[-9,43],[-5,44],
-      // Bay of Biscay → Brittany → Channel coast (stay WEST)
-      [-4,47],[-2,48],[-1,49],[1,50],[2,51],
-      [5,54],[8,55],[10,54],[13,54],[14,55],
-      // Jutland / Denmark, then up Scandinavia
-      [10,56],[8,58],[6,59],[5,60],[6,62],[8,64],[10,65],[12,67],
-      [14,69],[18,70],[22,71],[26,72],[30,71],
-      // East along arctic coast
-      [32,70],[36,70],[40,70],[50,70],[60,68],[70,70],[80,72],
-      [90,72],[100,72],[110,72],[120,72],[130,72],
-      [140,68],[150,62],[155,59],[160,60],[170,66],[180,72],
-      // Down Pacific coast
-      [180,68],[170,64],[160,58],[155,56],[148,54],[142,50],
-      [140,46],[138,44],[135,42],[132,40],
-      // Korea
-      [130,38],[128,36],[127,35],[126,34],[127,38],[130,40],[132,42],
-      // China coast
-      [122,32],[120,30],[118,28],[116,24],[114,22],[112,20],
-      [110,18],[108,16],[108,12],[106,10],
-      // SE Asia peninsula
-      [106,8],[104,4],[104,2],[102,0],[100,2],[100,6],[102,10],
-      [104,14],[102,16],[100,14],[98,10],[100,6],[98,4],[96,10],
-      // Bay of Bengal → India
-      [92,22],[90,20],[88,16],[86,14],[84,16],[82,20],
-      [80,12],[80,8],[78,8],[76,10],[74,16],[72,20],
-      [70,24],[68,28],[66,30],
-      // Pakistan → Iran → Arabia
-      [62,26],[58,26],[56,24],[54,22],[52,20],[50,24],
-      [48,26],[46,28],[44,30],[42,28],[40,24],[38,18],
-      [36,14],[34,12],[32,14],[34,18],[36,22],
-      // Middle East → Turkey
-      [36,28],[34,32],[30,36],[28,36],[26,36],
-      [28,38],[30,40],[32,42],[36,42],
-      // Black Sea → Eastern Europe
-      [40,42],[42,42],[40,44],[38,44],
-      [36,44],[34,46],[32,48],[30,52],
-      // Baltic → Central Europe
-      [28,55],[26,55],[24,55],[22,54],[20,52],[18,52],[16,52],
-      // South through central Europe (stay EAST of the Atlantic path)
-      [16,48],[18,46],[20,44],[22,42],[24,40],[26,38],
-      // Greece → Med coast
-      [22,36],[20,36],[16,38],[14,38],[12,38],
-      // Up through Italy base → southern France → Pyrenees (stay EAST)
-      [12,42],[10,44],[8,46],[6,44],[4,44],[2,44],
-      [0,43],[-2,42],[-4,40],[-6,38],[-8,37],[-10,37],
+      [-5.6,36.02],[-6,36.3],[-6.35,36.8],[-7,37.2],[-7.4,37.15],[-8,37],[-8.95,37],[-8.8,37.9],
+      [-9,38.45],[-9.5,38.78],[-9.4,39.4],[-8.9,40.2],[-8.7,41.2],[-8.85,42],[-9.3,42.9],[-8.3,43.55],
+      [-7.5,43.75],[-5.8,43.6],[-3.8,43.48],[-1.8,43.38],[-1.45,43.5],[-1.25,44.6],[-1.15,45.5],[-1.2,46.15],
+      [-2.1,46.85],[-2.6,47.3],[-3.5,47.7],[-4.5,47.85],[-4.8,48.4],[-4,48.72],[-3,48.8],[-2,48.65],
+      [-1.6,48.75],[-1.95,49.7],[-1.25,49.7],[-1.1,49.35],[0.2,49.45],[1.1,49.95],[1.6,50.4],[1.85,50.95],
+      [2.5,51.1],[3.5,51.45],[4,51.95],[4.5,52.4],[4.75,52.95],[5.5,53.3],[6.9,53.4],[8,53.6],
+      [8.6,53.9],[8.9,54.3],[8.6,55],[8.15,55.55],[8.1,56.5],[8.6,57.1],[10.6,57.75],[10.9,56.4],
+      [10.2,56.15],[9.8,55],[10,54.5],[11,54],[12.2,54.2],[13.5,54.6],[14.2,53.9],[15.6,54.2],
+      [17,54.75],[18.4,54.8],[18.6,54.4],[19.6,54.45],[20.5,54.95],[21.1,55.3],[21.05,56.1],[21.6,57.2],
+      [22.6,57.75],[24.1,57],[24.3,58.2],[23.5,58.6],[23.5,59.2],[24.7,59.45],[26,59.6],[28,59.5],
+      [29.7,59.9],[27,60.5],[25,60.2],[23,59.85],[22,60.4],[21.4,61],[21.5,62.2],[22.5,63.6],
+      [24.5,64.8],[25.4,65],[24.5,65.8],[22.2,65.6],[21.3,64.7],[20.3,63.8],[18.6,63.2],[17.6,62.4],
+      [17.3,61.3],[17.2,60.7],[18.6,60.2],[18.7,59.3],[17.9,58.8],[16.6,58.4],[16.5,57.3],[16.3,56.6],
+      [15.6,56.15],[14.3,55.55],[12.9,55.4],[12.7,56.2],[12,57.3],[11.2,58.4],[11.1,59.1],[10.5,59.2],
+      [9.6,59],[8.3,58.2],[7,58],[5.6,58.8],[5.2,59.6],[5,60.4],[5,61.6],[5.4,62.2],
+      [6.6,62.8],[8,63.4],[10.6,64.6],[12,65.6],[13,66.8],[14.5,67.8],[15.6,68.6],[17.5,69.3],
+      [19,69.9],[21,70.2],[23.5,70.7],[25.8,71.1],[28,71],[30.8,70.1],[33,69.4],[36.5,69],
+      [41,67.6],[44,66.6],[44.3,68.3],[53,68.6],[60,68.8],[70,70],[80,72],[90,72],
+      [100,72],[110,72],[120,72],[130,72],[140,72],[150,70.5],[160,69.5],[170,70],
+      [180,68.5],[180,65],[170,64],[163,61],[160,58],[163,56],[160,53],[156.7,51],
+      [156,53.5],[156,57.5],[152,59.2],[143,59.3],[137,54],[141,52.5],[140.5,48.5],[135,43.5],
+      [132,42.8],[130,42.5],[129.5,40],[129.3,36],[128.5,35],[126.5,34.5],[126.5,37.5],[125,39.5],
+      [121.5,40.8],[119,39.2],[118,39.1],[117.7,38.4],[119,37.2],[122.5,37.4],[120.5,36.1],[119.4,34.9],
+      [121,32],[121.9,30.8],[121.5,28.5],[119.5,25.5],[116.5,23],[114,22.3],[111,21.5],[108.5,21.6],
+      [106.7,20.3],[105.7,18.8],[106.5,17.3],[108.8,15.5],[109.3,12.5],[108.8,11.2],[106.7,10.4],[105,8.7],
+      [104.8,10.4],[103.5,10.6],[102.3,12.2],[100.9,12.7],[100.5,13.5],[100,12.5],[99.2,10.3],[100.3,8.3],
+      [101.3,6.9],[102.2,6.2],[103.4,4.8],[103.4,2.8],[104.2,1.4],[103.5,1.3],[101.3,2.8],[100.3,5.3],
+      [98.3,7.9],[98.6,9.9],[97.6,15.4],[97.2,16.8],[94.3,16],[94.2,18.9],[92.4,20.7],[91.8,22.3],
+      [90.5,22],[89,21.7],[87,21.5],[86.9,20.4],[85,19.3],[82.3,17],[80.3,15.5],[80.2,13],
+      [79.8,10.3],[78.2,8.9],[77.5,8.1],[76.5,9.5],[75.8,11.5],[74.7,13.5],[73.5,16],[72.8,19],
+      [72.7,21.2],[72.3,22.2],[70.3,21],[69,22.4],[68.4,23.6],[67,24.8],[62,25.2],[57.3,25.8],
+      [56.4,27.1],[54,26.7],[51.4,27.9],[50.2,30.1],[48.5,30],[47.9,29.4],[44,30.5],[36.5,30.8],
+      [35,29.5],[34.25,31.3],[34.9,32.4],[35,32.8],[35.5,33.9],[35.9,35.5],[36,36.6],[35.5,36.6],
+      [34.6,36.8],[33.5,36.2],[32.5,36.1],[31,36.8],[30.5,36.3],[29.4,36.25],[28.2,36.7],[27.4,37.05],
+      [27.2,37.8],[26.4,38.3],[26.8,39],[26.1,39.5],[26.2,40.05],[26.1,40.6],[26,40.85],[25,40.95],
+      [24,40.75],[23.7,40.2],[22.9,40.5],[22.6,40],[23.1,39.3],[23.6,38.4],[24.1,38],[23.2,37.6],
+      [22.8,37],[22.5,36.45],[22.1,36.9],[21.7,36.8],[21.6,37.4],[21.1,37.85],[21.3,38.25],[20.7,39.1],
+      [20.2,39.6],[19.95,39.95],[19.4,40.4],[19.45,41],[19.5,41.8],[18.9,42.3],[18.1,42.65],[17,43.3],
+      [16.2,43.5],[15.6,43.9],[15.1,44.5],[14.5,45.1],[13.9,44.8],[13.6,45.1],[13.75,45.65],[13,45.65],
+      [12.3,45.4],[12.4,44.9],[12.3,44.2],[13.5,43.6],[14.2,42.45],[15.1,41.95],[16.2,41.9],[15.9,41.5],
+      [16.9,41.1],[18,40.65],[18.5,40.1],[18.2,39.85],[17.2,40.45],[16.5,39.6],[17.15,39.05],[16.5,38.4],
+      [16.05,37.95],[15.65,38],[15.65,38.25],[15.85,38.65],[15.8,39.5],[15.65,40.05],[15,40.25],[14.4,40.6],
+      [14.25,40.83],[13.7,41.25],[12.9,41.4],[12.2,41.75],[11.65,42.4],[11.1,42.45],[10.5,43],[10.3,43.55],
+      [10.2,43.9],[9.98,44.04],[9.83,44.03],[9.45,44.22],[8.93,44.4],[8.45,44.28],[8,43.88],[7.5,43.78],
+      [7.45,43.72],[7.32,43.66],[7.2,43.64],[7.02,43.5],[6.9,43.42],[6.65,43.18],[6.15,43.05],[5.4,43.2],
+      [4.85,43.35],[4.2,43.45],[3.5,43.27],[3.05,42.9],[3.2,42.45],[3.3,42.3],[3.15,41.85],[2.6,41.6],
+      [2,41.22],[1.2,41.05],[0.9,40.7],[0.1,40],[-0.3,39.45],[0.2,38.75],[-0.5,38.3],[-0.75,37.6],
+      [-1.6,37.25],[-2.1,36.73],[-3,36.68],[-3.9,36.7],[-4.4,36.66],[-4.9,36.48],[-5.3,36.2],[-5.6,36.02],
     ],
-    // ── Iberian Peninsula ──
+    // ── Funen ──
     [
-      [-10,37],[-9,39],[-9,43],[-5,44],[-2,44],[0,43],
-      [0,41],[-1,39],[-4,37],[-6,37],[-8,37],[-10,37],
+      [9.7,55.5],[10.5,55.6],[10.8,55.1],[10.2,55],[9.7,55.5],
     ],
-    // ── Italian Peninsula ──
+    // ── Zealand ──
     [
-      [8,46],[10,46],[12,44],[13,43],[14,42],[15,40],
-      [16,39],[16,38],[15,37],[14,38],[12,38],
-      [12,40],[11,42],[10,44],[8,46],
+      [11,55.7],[11.8,56.1],[12.6,56.05],[12.5,55.4],[12,55],[11.2,55.2],[11,55.7],
+    ],
+    // ── Mallorca ──
+    [
+      [2.35,39.6],[3,39.95],[3.45,39.75],[3.25,39.35],[2.7,39.35],[2.35,39.6],
+    ],
+    // ── Menorca ──
+    [
+      [3.8,40.05],[4.3,39.95],[4.25,39.82],[3.85,39.92],[3.8,40.05],
+    ],
+    // ── Ibiza ──
+    [
+      [1.2,38.95],[1.6,39.1],[1.55,38.85],[1.2,38.95],
+    ],
+    // ── Corsica ──
+    [
+      [8.55,41.4],[8.6,42.35],[9.4,43],[9.55,42.1],[9.2,41.35],[8.55,41.4],
+    ],
+    // ── Sardinia ──
+    [
+      [8.4,39],[8.15,40],[8.2,40.9],[9.1,41.25],[9.8,40.6],[9.6,39.2],[9,39],[8.4,39],
     ],
     // ── Sicily ──
     [
-      [13,38],[15,37],[16,38],[15,38],[13,38],
+      [12.4,37.8],[13.3,38.2],[15.6,38.25],[15.1,37.3],[15.1,36.65],[14.3,37],[12.6,37.55],[12.4,37.8],
     ],
-    // ── Sardinia + Corsica ──
+    // ── Crete ──
     [
-      [9,39],[9,41],[10,43],[10,41],[10,40],[9,39],
+      [23.5,35.3],[24.5,35.6],[26.3,35.3],[25.5,35],[24,35.2],[23.5,35.3],
     ],
     // ── UK (Great Britain) ──
     [
-      [-6,50],[-5,51],[-4,52],[-3,53],[-4,54],[-5,56],[-4,57],
-      [-3,58],[-1,58],[0,57],[2,55],[1,53],[1,52],
-      [0,51],[-2,51],[-5,50],[-6,50],
+      [-5.7,50.05],[-5.2,49.95],[-4.2,50.35],[-3.5,50.6],[-2.5,50.6],[-1.3,50.75],[0.2,50.75],[1.4,51.15],
+      [0.9,51.4],[0.9,51.75],[1.6,52.1],[1.75,52.6],[1.3,52.95],[0.35,52.95],[0.15,53.6],[-0.1,54.1],
+      [-0.6,54.5],[-1.2,54.65],[-1.5,55.1],[-1.6,55.6],[-2.3,56],[-2.6,56.3],[-2,57.15],[-1.8,57.6],
+      [-3.4,57.7],[-3.9,57.9],[-3.05,58.65],[-5,58.6],[-5.3,58.2],[-5.6,57.6],[-5.8,57],[-5.7,56.5],
+      [-5.6,55.3],[-4.9,55.8],[-4.7,55.5],[-5,55],[-4.4,54.85],[-3.6,54.9],[-3.4,54.4],[-3,53.9],
+      [-3,53.4],[-4.6,53.3],[-4.2,52.9],[-4.1,52.3],[-5.1,51.8],[-4.2,51.6],[-3.2,51.45],[-3,51.2],
+      [-4.2,51.2],[-5,50.6],[-5.7,50.05],
     ],
     // ── Ireland ──
     [
-      [-10,52],[-9,53],[-8,55],[-6,55],[-6,53],[-8,52],[-10,52],
+      [-6.4,52.15],[-6,53],[-6.2,53.35],[-6.1,54],[-5.6,54.6],[-5.9,55.2],[-6.9,55.25],[-7.6,55.35],
+      [-8.3,55.15],[-8.5,54.6],[-8.7,54.3],[-10,54.2],[-9.9,53.5],[-9,53.2],[-9.9,52.6],[-10.4,52.1],
+      [-10,51.65],[-9.5,51.5],[-8.4,51.7],[-7.5,52],[-6.4,52.15],
     ],
     // ── Iceland ──
     [
@@ -403,15 +483,23 @@ const config = {
       [-22,63],[-24,64],
     ],
     // ── Africa ──
+    // Morocco's Atlantic coast (Rabat, Larache, Tangier) and the Maghreb in detail.
     [
-      [-18,15],[-16,20],[-15,24],[-13,28],[-10,30],[-6,34],[-5,36],
-      [0,36],[4,37],[8,37],[11,37],[12,35],[14,34],[18,33],
-      [22,32],[26,32],[30,32],[32,32],[34,30],[36,28],[40,20],
-      [44,12],[48,5],[51,0],[50,-2],[46,-6],[42,-10],[38,-14],
-      [34,-22],[30,-28],[26,-32],[22,-34],[18,-35],
-      [20,-32],[24,-28],[28,-20],[28,-16],[26,-12],[22,-4],
-      [18,2],[14,5],[10,5],[6,4],[2,5],[-2,5],[-6,4],
-      [-10,5],[-14,8],[-17,12],[-18,15],
+      [-17.1,20.9],[-16,23.7],[-14.5,26.1],[-13.2,27.7],[-12,28],[-11,28.6],[-10.2,29.3],[-9.65,30.4],
+      [-9.9,30.6],[-9.8,31.5],[-9.3,32.3],[-8.6,33.2],[-7.6,33.6],[-6.7,34.25],[-6.3,35.2],[-6.05,35.5],
+      [-5.95,35.8],[-5.75,35.82],[-5.5,35.88],[-5.32,35.88],[-5.25,35.55],[-4.8,35.2],[-4.3,35.2],[-3,35.3],
+      [-2,35.1],[-1.3,35.3],[-0.6,35.75],[0.1,35.9],[1.2,36.5],[2.5,36.6],[3.05,36.78],[4,36.9],
+      [5.1,36.7],[6.6,37.1],[7.8,36.95],[8.6,36.95],[9.8,37.35],[10.3,36.9],[11.05,37.05],[10.55,36.4],
+      [10.8,35.78],[11.15,35.25],[10.7,34.7],[10.1,33.9],[10.95,33.7],[11.5,33.15],[12.5,32.85],[13.2,32.9],
+      [14.3,32.6],[15.3,32.3],[15.8,31.5],[17.5,30.9],[18.8,30.4],[19.6,30.5],[20.1,31],[20,31.9],
+      [21,32.7],[22.5,32.9],[23.2,32.3],[24,32],[25.15,31.6],[26.5,31.4],[28,31.1],[29.9,31.2],
+      [31,31.6],[32.3,31.25],[33.8,31.15],[32.5,29.9],[33.6,27.5],[35.5,24],[37.2,21],[38.5,18],
+      [39.7,15.5],[43.3,12.5],[44.5,10.4],[51.2,11.8],[50.8,9.5],[49,6],[46.5,2.5],[42,-1],
+      [40,-3],[39.3,-6.8],[40.4,-10.5],[40.5,-15],[35.5,-24],[32.6,-26],[31,-29.5],[27.5,-33.5],
+      [22,-34],[18.5,-34.3],[18.2,-32],[17,-29.5],[15,-27],[14.5,-23],[12,-17.5],[13.6,-12],
+      [13.2,-9],[11.8,-3.5],[9.5,0],[9.8,3],[8.6,4.5],[6,4.3],[3,6.4],[1.2,6.1],
+      [-2,4.8],[-4,5.2],[-7.5,4.4],[-10.5,6.5],[-13,8.4],[-15,10.9],[-16.7,12.4],[-17.5,14.7],
+      [-16.5,16.2],[-16.2,19.3],[-17.1,20.9],
     ],
     // ── Madagascar ──
     [
@@ -515,6 +603,43 @@ const config = {
     // ── Kamchatka ──
     [
       [156,52],[158,54],[160,56],[162,58],[160,60],[158,58],[156,56],[156,52],
+    ],
+  ],
+
+  // ─── MAP: LAKES ─────────────────────────────────────────
+  // Water cut back out of the continents (the Great Lakes & Lake Winnipeg),
+  // same [longitude, latitude] rings.
+  lakes: [
+    // ── Lake Superior ──
+    [
+      [-92.1,46.75],[-91.65,47.05],[-89.7,47.95],[-89.25,48.4],[-88.25,48.95],[-86.4,48.75],[-85,47.95],[-84.75,47.2],
+      [-84.6,46.55],[-84.95,46.75],[-86.65,46.42],[-87.4,46.55],[-88.6,46.95],[-90.9,46.6],[-92.1,46.75],
+    ],
+    // ── Lake Michigan ──
+    [
+      [-84.75,45.85],[-85.6,46],[-86.6,45.9],[-87.6,45.15],[-87.75,44],[-87.9,43],[-87.6,41.85],[-87,41.65],
+      [-86.5,42.1],[-86.2,42.8],[-86.45,43.9],[-86.1,44.95],[-85.5,45.25],[-85,45.75],[-84.75,45.85],
+    ],
+    // ── Lake Huron & Georgian Bay ──
+    [
+      [-84.6,45.85],[-83.5,46.1],[-81.5,46.1],[-80.6,45.9],[-80.1,45.2],[-80.05,44.55],[-80.9,44.65],[-81.65,45.25],
+      [-81.45,44.55],[-81.7,44.15],[-81.75,43.3],[-82.4,43],[-82.5,43.6],[-82.65,44],[-83,44.05],[-83.9,43.65],
+      [-83.4,44.3],[-83.4,45.05],[-84.1,45.55],[-84.6,45.85],
+    ],
+    // ── Lake Erie ──
+    [
+      [-83.45,41.7],[-82.7,41.45],[-81.7,41.5],[-80.1,42.15],[-78.9,42.85],[-80.4,42.55],[-81.3,42.6],[-82.5,41.95],
+      [-83.1,42.05],[-83.45,41.7],
+    ],
+    // ── Lake Ontario ──
+    [
+      [-79.8,43.3],[-79.4,43.6],[-78,43.9],[-77.2,43.9],[-76.5,44.15],[-76.2,43.95],[-76.25,43.5],[-77.6,43.25],
+      [-78.8,43.3],[-79.1,43.25],[-79.8,43.3],
+    ],
+    // ── Lake Winnipeg ──
+    [
+      [-96.9,50.4],[-96.4,50.9],[-96.4,51.6],[-96.7,52.5],[-97.4,53.6],[-98.1,53.8],[-98.6,53.3],[-97.5,52.3],
+      [-97.2,51.5],[-97.2,50.6],[-96.9,50.4],
     ],
   ],
 
@@ -1200,6 +1325,227 @@ const config = {
       snackLine: 'It sniffed your snack and went back to chewing. Camels don\'t take treats from strangers.',
       waveLine: 'It chewed slowly. That\'s camel for hello.' },
   ],
+
+  // ─── REAL-WORLD FLY COORDINATES ─────────────────────────
+  // [longitude, latitude] of every overworld fly point (world.flyPoints ids),
+  // so the World Map / Fly tab can pin each town at its true location and
+  // compute real great-circle (Haversine) flight distances in km.
+  flyGeo: {
+    ottawa:      [-75.70, 45.42],
+    vancouver:   [-123.12, 49.28],
+    nanaimo:     [-123.94, 49.17],
+    tofino:      [-125.91, 49.15],
+    victoria:    [-123.37, 48.43],
+    toronto:     [-79.38, 43.65],
+    montreal:    [-73.57, 45.50],
+    quebec_city: [-71.21, 46.81],
+    moncton:     [-64.78, 46.09],
+    halifax:     [-63.57, 44.65],
+    port:        [-9.14, 38.72],   // Atlantic Port — Lisbon, Iberia's Atlantic coast
+    paris:       [2.35, 48.86],
+    amsterdam:   [4.90, 52.37],
+    interlaken:  [7.86, 46.69],
+    lucerne:     [8.31, 47.05],
+    lake_como:   [9.26, 45.99],    // Bellagio, at the fork of the lake
+    milan:       [9.19, 45.46],
+    la_spezia:   [9.82, 44.10],
+    cannes:      [7.02, 43.55],
+    nice:        [7.26, 43.70],
+    monaco:      [7.42, 43.74],
+    barcelona:   [2.17, 41.39],
+    malaga:      [-4.42, 36.72],
+    nerja:       [-3.88, 36.75],
+    tangier:     [-5.81, 35.76],
+    larache:     [-6.16, 35.19],
+    rabat:       [-6.84, 34.02],
+  },
+
+  // ─── MAIN CAMPAIGN: THE 4 ACTS ──────────────────────────
+  // Acts I–III can be cleared in any order (the order shapes your style —
+  // see orderSynergies / firstArcPassives). Act IV unlocks once all three
+  // are cleared. `stickers` together cover all 22 magnets exactly once.
+  arcs: [
+    {
+      id: 'pacific', num: 'I', name: 'The Pacific Crossing', short: 'Pacific', region: 'CANADA',
+      color: '#4cb8e4', badge: '🌊 Pacific Badge',
+      summary: 'Head west over the Rockies to Vancouver, Nanaimo, Victoria, and Tofino — defeat the Tide Warden at Cox Bay.',
+      stickers: ['vancouver', 'nanaimo', 'tofino'],
+      bossId: 'tide_warden', startFly: 'vancouver', rewardMove: 'cox_bay_swell',
+    },
+    {
+      id: 'atlantic', num: 'II', name: 'The Atlantic Road', short: 'Atlantic', region: 'CANADA',
+      color: '#4a7ad8', badge: '🧭 Atlantic Badge',
+      summary: 'Road-trip east through Montréal, Québec City, Moncton & Hopewell Rocks to Halifax — defeat the Gale Captain.',
+      stickers: ['montreal', 'quebec_city', 'moncton', 'halifax'],
+      bossId: 'gale_captain', startFly: 'montreal', rewardMove: 'fundy_tidebreak',
+    },
+    {
+      id: 'med', num: 'III', name: 'Mediterranean & Morocco', short: 'Med & Morocco', region: 'EUROPE',
+      color: '#e0883a', badge: '🌅 Med-Atlas Badge',
+      summary: 'Cross the Atlantic to Amsterdam, the French Riviera, Barcelona, Málaga, Nerja, and Larache — defeat the Gorge Guardian & Atlas Mirage.',
+      stickers: ['amsterdam', 'nice', 'cannes', 'monaco', 'barcelona', 'malaga', 'nerja', 'larache'],
+      midBossId: 'gorge_guardian', bossId: 'atlas_mirage', startFly: 'amsterdam', rewardMove: 'caminito_strike',
+    },
+    {
+      id: 'grand', num: 'IV', name: 'The Grand Continental', short: 'Grand Continental', region: 'WORLD',
+      color: '#f2c23e', badge: '🏆 Continental Crown', lockedUntilAllThree: true,
+      summary: 'Clear all 3 travel arcs in any order to unlock your 2026 Grand Continental boarding clearance across Paris, Italy, Switzerland, and Rabat…',
+      stickers: ['paris', 'milan', 'lake_como', 'la_spezia', 'interlaken', 'lucerne', 'rabat'],
+      startFly: 'paris',
+    },
+  ],
+
+  // Signature moves earned by beating each arc's boss (arcs[].rewardMove).
+  // Same shape duel.js battle() accepts: label · type · power · heal · hits ·
+  // crit (0–1 chance) · effect ('dazzle' | 'boost' | 'pierce' | 'guard').
+  arcMoves: {
+    cox_bay_swell: {
+      id: 'cox_bay_swell', label: 'COX BAY SWELL', type: 'WAVE', power: 30, effect: 'dazzle',
+      desc: 'A freezing Pacific set rolls in — big hit + dazzles the foe!',
+      line: 'A wall of ice-cold Cox Bay surf crashes down!',
+    },
+    fundy_tidebreak: {
+      id: 'fundy_tidebreak', label: 'FUNDY TIDEBREAK', type: 'TIDE', power: 18, hits: 2,
+      desc: 'The highest tides on Earth surge in and out — strikes twice!',
+      line: 'The Bay of Fundy rushes in… and rushes in again!',
+    },
+    caminito_strike: {
+      id: 'caminito_strike', label: 'CAMINITO STRIKE', type: 'GRIT', power: 34, effect: 'pierce',
+      desc: '100 m up a gorge wall, zero fear — pierces any guard!',
+      line: 'Fearless footwork straight off the Caminito del Rey!',
+    },
+  },
+
+  // ─── DUEL TRAINERS ──────────────────────────────────────
+  // Battle specs for the 6 visible trainers in the overworld (world.duelists
+  // shares the ids). Tuned for a level ~8–16 YOUSSEF with ~100 HP and moves
+  // in the 20–36 power range: a focused battle lasts 3–5 turns, foes hit for
+  // roughly 12–26, and every trainer has one "tell" move (guard / dazzle /
+  // heal) so there's something to play around. `label` is what duel.js
+  // shows; `name` mirrors it for older readers.
+  duelists: {
+    tide_warden: {
+      id: 'tide_warden', name: 'TIDE WARDEN', title: 'COX BAY SWELL', arc: 'pacific', role: 'boss',
+      level: 12, maxHp: 110, xp: 220, badge: '🌊 Pacific Badge', perk: 'Unlocks COX BAY SWELL',
+      intro: 'The Tide Warden plants a longboard in the sand. "Nobody surfs Cox Bay without a wetsuit… and lives to brag about it."',
+      victoryLine: 'The Tide Warden laughs and shakes off the spray. "Not bad, grom — you rode that swell like a local!"',
+      defeatLine: 'Wiped out by the swell! Warm up by the bonfire and paddle back out.',
+      rematchLine: '"Back for another set? The swell is always bigger the second time."',
+      moves: [
+        { id: 'cold_plunge', label: 'COLD PLUNGE', name: 'COLD PLUNGE', type: 'WAVE', power: 18, line: 'An ice-cold wave knocks the wind out of you!' },
+        { id: 'rip_current', label: 'RIP CURRENT', name: 'RIP CURRENT', type: 'WAVE', power: 12, effect: 'dazzle', line: 'The current drags you sideways — you can\'t see the shore!' },
+        { id: 'sea_foam', label: 'SEA-FOAM WALL', name: 'SEA-FOAM WALL', type: 'WAVE', power: 0, effect: 'guard', line: 'The Tide Warden ducks behind a wall of whitewater!' },
+        { id: 'surf_slam', label: 'SURF SLAM', name: 'SURF SLAM', type: 'WAVE', power: 24, line: 'A full-speed longboard carve slams into you!' },
+      ],
+    },
+    gale_captain: {
+      id: 'gale_captain', name: 'GALE CAPTAIN', title: 'FUNDY SQUALL', arc: 'atlantic', role: 'boss',
+      level: 14, maxHp: 120, xp: 240, badge: '🧭 Atlantic Badge', perk: 'Unlocks FUNDY TIDEBREAK',
+      intro: 'The Gale Captain turns up her storm-coat collar. "Fifteen-metre tides, fog thick as chowder. Think you can cross MY Atlantic?"',
+      victoryLine: '"Ha! You\'ve got sea legs after all." The Gale Captain salutes. "Fair winds, sailor — you earned that one."',
+      defeatLine: 'Blown back to the pier! Dry off at the Harbour Terminal and try again.',
+      rematchLine: '"The noon gun\'s loaded and the fog\'s rolling in. Again?"',
+      moves: [
+        { id: 'fundy_squall', label: 'FUNDY SQUALL', name: 'FUNDY SQUALL', type: 'WIND', power: 20, line: 'A howling squall sweeps in off the Bay of Fundy!' },
+        { id: 'noon_gun', label: 'NOON GUN', name: 'NOON GUN', type: 'GRIT', power: 26, line: 'BOOM! The Citadel\'s noon gun rattles your bones!' },
+        { id: 'foghorn', label: 'FOGHORN', name: 'FOGHORN', type: 'SOUND', power: 10, effect: 'dazzle', line: 'A deafening foghorn — and a wall of fog rolls in!' },
+        { id: 'batten_down', label: 'BATTEN DOWN', name: 'BATTEN DOWN', type: 'WIND', power: 0, effect: 'guard', line: 'The Gale Captain battens down the hatches!' },
+      ],
+    },
+    gorge_guardian: {
+      id: 'gorge_guardian', name: 'GORGE GUARDIAN', title: 'CAMINITO DEL REY', arc: 'med', role: 'midboss',
+      level: 13, maxHp: 100, xp: 180, perk: 'Opens the road to the Atlas Mirage',
+      intro: 'The Gorge Guardian clips into the cliff cable. "One hundred metres of nothing below these planks. Still want to walk the King\'s Little Path?"',
+      victoryLine: '"Not even a wobble." The Gorge Guardian unclips. "Go on — the Strait of Gibraltar is waiting."',
+      defeatLine: 'Vertigo wins this round. Catch your breath with an espeto on the beach.',
+      rematchLine: '"The gorge doesn\'t get any shallower. Ready?"',
+      moves: [
+        { id: 'plank_walk', label: 'PLANK WALK', name: 'PLANK WALK', type: 'GRIT', power: 16, line: 'The planks creak and sway under your feet!' },
+        { id: 'vertigo', label: 'VERTIGO', name: 'VERTIGO', type: 'HEIGHT', power: 8, effect: 'dazzle', line: 'You glance down. Big mistake. The world spins!' },
+        { id: 'canyon_echo', label: 'CANYON ECHO', name: 'CANYON ECHO', type: 'SOUND', power: 9, hits: 2, line: 'The shout bounces off both gorge walls!' },
+        { id: 'gorge_gust', label: 'GORGE GUST', name: 'GORGE GUST', type: 'WIND', power: 20, line: 'A gust funnels up the gorge at full force!' },
+      ],
+    },
+    atlas_mirage: {
+      id: 'atlas_mirage', name: 'ATLAS MIRAGE', title: 'STRAIT OF GIBRALTAR', arc: 'med', role: 'boss',
+      level: 16, maxHp: 130, xp: 280, badge: '🌅 Med-Atlas Badge', perk: 'Unlocks CAMINITO STRIKE',
+      intro: 'Heat shimmers off the medina walls and a figure in indigo and saffron steps out of it. "Two continents, fourteen kilometres of sea. Which shore is real, traveller?"',
+      victoryLine: 'The mirage settles into an old friend\'s smile. "Marhba — you see clearly now. Both shores are real, traveller."',
+      defeatLine: 'Lost in the shimmer! Sit down for a mint tea and let the heat pass.',
+      rematchLine: '"The sun is lower now. The mirage is stronger. Shall we?"',
+      moves: [
+        { id: 'sirocco', label: 'SIROCCO', name: 'SIROCCO', type: 'SAND', power: 20, line: 'A hot desert wind blasts sand everywhere!' },
+        { id: 'mirage_veil', label: 'MIRAGE VEIL', name: 'MIRAGE VEIL', type: 'SAND', power: 10, effect: 'dazzle', line: 'The air ripples — which one is the real Atlas Mirage?' },
+        { id: 'strait_current', label: 'STRAIT CURRENT', name: 'STRAIT CURRENT', type: 'WAVE', power: 24, line: 'Atlantic meets Mediterranean in one crushing current!' },
+        { id: 'atay_pour', label: 'ATAY POUR', name: 'ATAY POUR', type: 'ATAY', power: 0, heal: 18, line: 'The Atlas Mirage pours mint tea from a great height and sips. Refreshed!' },
+      ],
+    },
+    tower_ace: {
+      id: 'tower_ace', name: 'TOWER ACE', title: 'SKYLINE RIVAL', arc: 'pacific', role: 'rival',
+      level: 10, maxHp: 90, xp: 140,
+      intro: 'Tower Ace flips up a crimson visor. "356 metres up, leaning back, hands-free. I did the EdgeWalk TWICE. Race you west?"',
+      victoryLine: '"Okay, okay — you\'ve got a head for heights." Tower Ace grins. "See you at the top of the next skyline."',
+      defeatLine: 'Tower Ace laps you on the EdgeWalk! Grab a snack at Kensington and run it back.',
+      rematchLine: '"Rematch? I\'ve been training on the stairs. All 1,776 of them."',
+      moves: [
+        { id: 'edgewalk', label: 'EDGEWALK', name: 'EDGEWALK', type: 'SPEED', power: 16, line: 'Tower Ace leans out over the edge and lunges!' },
+        { id: 'skyline_glare', label: 'SKYLINE GLARE', name: 'SKYLINE GLARE', type: 'GLASS', power: 8, effect: 'dazzle', line: 'Sunlight bounces off a hundred glass towers into your eyes!' },
+        { id: 'window_seat', label: 'WINDOW SEAT', name: 'WINDOW SEAT', type: 'SPEED', power: 0, effect: 'boost', line: 'Tower Ace calls dibs on the window seat. Confidence: maximum!' },
+        { id: 'drop_356', label: '356M DROP', name: '356M DROP', type: 'GRIT', power: 22, line: 'A 356-metre power dive!' },
+      ],
+    },
+    canal_racer: {
+      id: 'canal_racer', name: 'CANAL RACER', title: 'JORDAAN SPRINT', arc: 'med', role: 'rival',
+      level: 11, maxHp: 95, xp: 150,
+      intro: '*TRING TRING!* The Canal Racer skids to a stop on a cobbled bridge. "Red lane is MY lane. Three bridges, two canals, one winner. Go!"',
+      victoryLine: '"Faster than a tram!" The Canal Racer tosses you a stroopwafel. "Respect, tourist. Real respect."',
+      defeatLine: 'Out-pedalled on the Prinsengracht! Catch your breath by the windmill.',
+      rematchLine: '"Fresh tyres, fresh legs. Once more round the canal ring?"',
+      moves: [
+        { id: 'bell_ring', label: 'BELL RING', name: 'BELL RING', type: 'SOUND', power: 8, effect: 'dazzle', line: '*TRING TRING!* You flinch out of the bike lane!' },
+        { id: 'tram_swerve', label: 'TRAM SWERVE', name: 'TRAM SWERVE', type: 'SPEED', power: 18, line: 'A hairpin swerve around a tram — straight at you!' },
+        { id: 'canal_sprint', label: 'CANAL SPRINT', name: 'CANAL SPRINT', type: 'SPEED', power: 10, hits: 2, line: 'Two lightning laps of the canal ring!' },
+        { id: 'stroopwafel_break', label: 'STROOPWAFEL BREAK', name: 'STROOPWAFEL BREAK', type: 'SNACK', power: 0, heal: 15, line: 'The Canal Racer munches a warm stroopwafel. Caramel power!' },
+      ],
+    },
+  },
+
+  // ─── ORDER SYNERGIES ────────────────────────────────────
+  // The order you clear Acts I–III (arc ids joined by '>') grants a
+  // signature Synergy Move (Slot 1) and a travel style.
+  orderSynergies: {
+    'pacific>atlantic>med': {
+      style: 'Coast-to-Coast Classic',
+      move: { id: 'double_ocean', label: 'DOUBLE OCEAN', type: 'WAVE', power: 22, hits: 2, desc: 'Pacific surf + Atlantic gale fused — strikes twice!', line: 'Twin ocean swells crash in from both coasts!' },
+    },
+    'pacific>med>atlantic': {
+      style: 'Sun & Swell',
+      move: { id: 'solar_riptide', label: 'SOLAR RIPTIDE', type: 'SOLAR', power: 36, effect: 'dazzle', desc: 'Riviera sun meets Cox Bay surf — heavy hit + dazzles foe!', line: 'Blinding Mediterranean sun rides a Pacific riptide!' },
+    },
+    'atlantic>pacific>med': {
+      style: 'Trans-Canada Express',
+      move: { id: 'road_rush', label: 'ROAD TRIP RUSH', type: 'SPEED', power: 32, effect: 'boost', desc: 'Five friends, one car — fast strike + boosts next attack!', line: 'Full-throttle Trans-Canada momentum!' },
+    },
+    'atlantic>med>pacific': {
+      style: 'Old World Pioneer',
+      move: { id: 'strait_breaker', label: 'STRAIT BREAKER', type: 'GRIT', power: 40, effect: 'pierce', desc: 'Halifax to Gibraltar — shatters any guard!', line: 'The Atlantic pier and Strait of Gibraltar collide!' },
+    },
+    'med>pacific>atlantic': {
+      style: 'Nomad Reversed',
+      move: { id: 'medina_tempest', label: 'MEDINA TEMPEST', type: 'ATAY', power: 26, heal: 12, desc: 'Larache clarity + Pacific wind — deals damage & heals 12 HP!', line: 'Warm mint-tea focus turns into a coastal tempest!' },
+    },
+    'med>atlantic>pacific': {
+      style: 'Sunset Chaser',
+      move: { id: 'horizon_gambit', label: 'HORIZON GAMBIT', type: 'CRIT', power: 34, crit: 0.65, desc: 'Chasing Atlantic sunsets west — huge critical chance!', line: 'Golden-hour precision from Larache to Tofino!' },
+    },
+  },
+
+  // Passive trait from whichever arc you clear FIRST (duel.js passive kinds).
+  firstArcPassives: {
+    pacific: { name: 'Saltwater Grit', desc: '+15% damage on coastal & wave attacks', kind: 'wave_boost' },
+    atlantic: { name: 'Open-Road Tempo', desc: '+15% critical hit chance on every attack', kind: 'crit_boost' },
+    med: { name: 'Medina Calm', desc: 'Recovers +6 HP at the end of every battle turn', kind: 'regen' },
+  },
 
   // ─── WEATHER (fallback — overridden by live fetch) ─────
   weather: {

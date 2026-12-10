@@ -1,13 +1,14 @@
 // ═══════════════════════════════════════════════
 // MINIMAP — pixel radar of the whole world with a
-// blinking player dot and pulsing sticker dots.
+// blinking player dot, pulsing sticker dots and
+// crimson-orange blips for every undefeated duelist.
 // The terrain image is shared with the Town Map.
 // ═══════════════════════════════════════════════
 
 import { G, O } from '../game/tiles.js';
 import { makeCanvas } from '../game/sprites.js';
 
-export const MINI_SCALE = 3; // canvas px per tile
+export const MINI_SCALE = 2; // canvas px per tile (192×104 world → 384×208 radar)
 
 const GROUND_COLORS = {
   [G.DEEP]: '#2a5ca8', [G.WATER]: '#3c82d2', [G.GRASS]: '#6ab84a', [G.GRASS_DARK]: '#438e46',
@@ -45,7 +46,7 @@ export function createMinimap(canvas, world, terrain) {
   const s = MINI_SCALE;
 
   return {
-    draw(player, collected, t) {
+    draw(player, collected, t, defeatedDuelists = null) {
       ctx.drawImage(terrain, 0, 0);
       const pulse = 0.5 + 0.5 * Math.sin(t * 5);
       for (const st of world.stickers) {
@@ -54,6 +55,17 @@ export function createMinimap(canvas, world, terrain) {
         ctx.fillRect(st.x * s - 2, st.y * s - 2, s + 4, s + 4);
         ctx.fillStyle = '#1a1a24';
         ctx.fillRect(st.x * s, st.y * s, s, s);
+      }
+      // Duelists: a dark-rimmed 3×3 blip that throbs crimson ↔ orange
+      const beat = 0.5 + 0.5 * Math.sin(t * 7);
+      const beaten = Array.isArray(defeatedDuelists) ? new Set(defeatedDuelists) : defeatedDuelists;
+      for (const d of world.duelists || []) {
+        if (beaten?.has?.(d.id)) continue;
+        const cx = d.x * s, cy = d.y * s;
+        ctx.fillStyle = 'rgba(26,26,36,0.9)';
+        ctx.fillRect(cx - 1, cy - 1, 5, 5);
+        ctx.fillStyle = `rgb(${Math.round(212 + beat * 30)},${Math.round(52 + beat * 92)},${Math.round(44 + beat * 6)})`;
+        ctx.fillRect(cx, cy, 3, 3);
       }
       if (Math.floor(t * 3) % 2 === 0) {
         ctx.fillStyle = '#ffffff';
