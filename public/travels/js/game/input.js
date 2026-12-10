@@ -26,7 +26,7 @@ export function isModifiedKey(e) {
  * @param {object} o
  * @param {HTMLCanvasElement} o.canvas
  * @param {() => string} o.mode  'play' | anything else (UI owns the keys)
- * @param {object} o.on  { action, menu, map, runToggle, tap(clientX, clientY), gesture }
+ * @param {object} o.on  { action, menu, map, runToggle, camera, quests, tap(clientX, clientY), gesture }
  */
 export function createInput({ canvas, mode, on }) {
   const held = new Map(); // dir → press order
@@ -54,8 +54,11 @@ export function createInput({ canvas, mode, on }) {
     if (e.repeat) return;
     if (ACTION_KEYS.has(e.code)) { e.preventDefault(); on.action?.(); }
     else if (e.code === 'KeyM') { e.preventDefault(); on.map?.(); }
-    else if (e.code === 'Escape' || e.code === 'Tab' || e.code === 'KeyX') { e.preventDefault(); on.menu?.(); }
+    // (Tab keeps its browser default so keyboard users can reach the HUD buttons)
+    else if (e.code === 'Escape' || e.code === 'KeyX') { e.preventDefault(); on.menu?.(); }
     else if (e.code === 'KeyR') { e.preventDefault(); on.runToggle?.(); }
+    else if (e.code === 'KeyC') { e.preventDefault(); on.camera?.(); }   // Sony A7III snap
+    else if (e.code === 'KeyQ') { e.preventDefault(); on.quests?.(); }   // Quests tab
   });
 
   window.addEventListener('keyup', (e) => {

@@ -9,12 +9,37 @@
 
 import { G, O, TILE, TALL_OBJECTS } from './tiles.js';
 import { tileHash } from './world.js';
+import * as Sprites from './sprites.js';
 import {
   makeCanvas, drawGround, drawEdges, makeWaterGlints, makeObjectSprites, makeCapsule,
   makeSign, makeFerry, makeBuilding, makeCharacterSheet, CHAR_W, CHAR_H, DIRS,
 } from './sprites.js';
 
 const WATER_OBJECTS = new Set([O.BOAT, O.YACHT, O.WHALE, O.SEASTACK]);
+const O_BONFIRE = O.BONFIRE ?? 20;
+// Shared fallback so render() never allocates a Set per frame
+const EMPTY_SET = new Set();
+
+// Drifting daytime cloud shadows: deterministic lobe shapes + motion
+const CLOUD_RGB = 'rgb(20,35,70)';
+const CLOUD_LOBES = [[0, 0, 28, 12], [-22, 4, 18, 9], [22, 3, 20, 10], [6, -7, 16, 8]];
+const CLOUDS = [
+  { x: 0.08, y: 0.16, s: 1.0, v: 5.0 },
+  { x: 0.40, y: 0.52, s: 1.3, v: 3.8 },
+  { x: 0.68, y: 0.26, s: 0.8, v: 6.2 },
+  { x: 0.22, y: 0.80, s: 1.1, v: 4.4 },
+  { x: 0.86, y: 0.66, s: 0.9, v: 5.4 },
+];
+const CLOUD_ALPHA = 0.085;
+
+// Pixel glyphs (row strings, 'X' = on)
+const EMOTE_QUESTION = ['.XXXX.', 'XX..XX', '....XX', '..XXX.', '..XX..', '......', '..XX..'];
+const EMOTE_HEART = ['.XX.XX.', 'XXXXXXX', 'XXXXXXX', '.XXXXX.', '..XXX..', '...X...'];
+const EMOTE_CAMERA = ['..XXX...', 'XXXXXXXX', 'XX....XX', 'XX....XX', 'XX....XX', 'XXXXXXXX'];
+const EMOTE_CAMERA_LENS = ['........', '......X.', '..XXXX..', '..X..X..', '..XXXX..', '........'];
+const EMOTE_WAVE = ['.XX...XX', 'X..X.X..', '....X...'];
+const EMOTE_NOTE = ['...XX..', '...X.X.', '...X..X', '...X...', '.XXX...', 'XXXX...', '.XX....'];
+const PROMPT_CAMERA = ['.XX..', 'XXXXX', 'XX.XX', 'XXXXX'];
 
 export function createRenderer(canvas, world) {
   const ctx = canvas.getContext('2d', { alpha: false });
@@ -40,6 +65,15 @@ export function createRenderer(canvas, world) {
   const sheets = {};
   const sheet = (look) => (sheets[look] ||= makeCharacterSheet(look));
   const buildingSprites = new Map(world.buildings.map((b) => [b, makeBuilding(b)]));
+  let bonfireFrames = null;
+  if (typeof Sprites.makeBonfireFrames === 'function') {
+    try {
+      const f = Sprites.makeBonfireFrames();
+      if (Array.isArray(f) && f.length) bonfireFrames = f;
+    } catch { bonfireFrames = null; }
+  }
+  const photoSpots = Array.isArray(world.photoSpots) ? world.photoSpots : [];
+  const clouds = CLOUDS.map(makeCloudShadow);
 
   // Index everything by the row it stands on (for painter's order)
   const byRow = Array.from({ length: world.h }, () => []);
@@ -48,10 +82,17 @@ export function createRenderer(canvas, world) {
   for (const f of world.ferries) byRow[f.y].push({ kind: 'ferry', f });
   for (const s of world.stickers) byRow[s.y].push({ kind: 'sticker', s });
 
+  // Reused per-frame NPC row buckets (no per-frame Map/array churn)
+  const npcRows = Array.from({ length: world.h }, () => []);
+  const npcDirty = [];
+
   // Light sources (world px)
   const lamps = [];
+  const bonfires = [];
   for (let y = 0; y < world.h; y++) for (let x = 0; x < world.w; x++) {
-    if (world.objectAt(x, y) === O.LAMP) lamps.push({ x: x * TILE + 8, y: y * TILE - 8, r: 44 });
+    const o = world.objectAt(x, y);
+    if (o === O.LAMP) lamps.push({ x: x * TILE + 8, y: y * TILE - 8, r: 44 });
+    else if (o === O_BONFIRE) bonfires.push({ x: x * TILE + 8, y: y * TILE + 9, seed: (x * 7 + y * 13) % 10 });
   }
   const windows = [];
   for (const b of world.buildings) {
@@ -115,7 +156,10 @@ export function createRenderer(canvas, world) {
   }
 
   /**
-   * @param {object} s scene: { t, dt, player, npcs, collected:Set, particles, marker, emote, prompt }
+   * @param {object} s scene: { t, dt, player, npcs, collected:Set, particles, marker, emote, prompt,
+   *   snappedPhotos?:Set<photoSpot.id> }
+   *   emote: '!' | '?' | 'heart' | 'camera' | 'shiver' | 'music'
+   *   prompt.kind: 'npc' | 'sign' | 'ferry' | 'building' | 'photo'
    */
   function render(s) {
     const t = s.t;
@@ -158,6 +202,14 @@ export function createRenderer(canvas, world) {
       }
     }
 
+    // Photo spots: viewfinder brackets on the ground
+    const snapped = s.snappedPhotos || EMPTY_SET;
+    for (let i = 0; i < photoSpots.length; i++) {
+      const ps = photoSpots[i];
+      if (ps.x < x0 || ps.x > x1 || ps.y < y0 || ps.y > y1) continue;
+      drawPhotoSpot(ps, t, snapped.has(ps.id));
+    }
+
     // Click-to-walk marker (on the ground)
     if (s.marker) {
       const m = s.marker, a = 1 - m.age / m.life;
@@ -174,15 +226,27 @@ export function createRenderer(canvas, world) {
     // 3. y-sorted world
     const player = s.player;
     const playerRow = Math.min(world.h - 1, Math.ceil(player.py / TILE - 0.001));
-    const npcRows = new Map();
+    for (let i = 0; i < npcDirty.length; i++) npcRows[npcDirty[i]].length = 0;
+    npcDirty.length = 0;
     for (const n of s.npcs) {
-      if (!npcRows.has(n.y)) npcRows.set(n.y, []);
-      npcRows.get(n.y).push(n);
+      const row = npcRows[n.y];
+      if (!row) continue;
+      if (!row.length) npcDirty.push(n.y);
+      row.push(n);
     }
     for (let y = y0; y <= Math.min(world.h - 1, y1 + 6); y++) {
       for (let x = x0; x <= x1; x++) {
         const o = world.objectAt(x, y);
         if (!o) continue;
+        if (o === O_BONFIRE) {
+          if (bonfireFrames) {
+            const bf = bonfireFrames[Math.floor(t * 6) % bonfireFrames.length];
+            ctx.drawImage(bf, x * TILE + Math.floor((16 - bf.width) / 2), y * TILE + 16 - bf.height);
+          } else if (objects[o]) {
+            ctx.drawImage(objects[o], x * TILE + Math.floor((16 - objects[o].width) / 2), y * TILE + 16 - objects[o].height);
+          } else drawBonfireFallback(x * TILE, y * TILE, t);
+          continue;
+        }
         const spr = objects[o];
         if (!spr) continue;
         let dy = 0;
@@ -211,17 +275,20 @@ export function createRenderer(canvas, world) {
           drawCapsule(st, t);
         }
       }
-      const ns = npcRows.get(y);
-      if (ns) for (const n of ns) drawChar(n.look, n.dir, 0, n.x * TILE, n.y * TILE, n.bob || 0);
+      const ns = npcRows[y];
+      if (ns.length) for (const n of ns) drawChar(n.look, n.dir, 0, n.x * TILE, n.y * TILE, n.bob || 0);
       if (y === playerRow) {
         drawChar('youssef', player.dir, player.frame, Math.round(player.px), Math.round(player.py));
         // Tall grass hides Youssef's feet
         if (!player.moving && world.groundAt(player.x, player.y) === G.TALL) {
           ctx.drawImage(tallFrames[(tallF + ((player.x + player.y) & 1)) % 2], 0, 9, 16, 7, player.x * TILE, player.y * TILE + 9, 16, 7);
         }
-        if (s.emote) drawEmote(s.emote, player);
+        if (s.emote) drawEmote(s.emote, player, t);
       }
     }
+
+    // 3b. soft cloud shadows drifting over the daytime world
+    if (night < 0.65) drawClouds(ox, oy, t);
 
     // 4. particles
     s.particles.draw(ctx, { x: ox, y: oy, w: cam.vw, h: cam.vh });
@@ -253,6 +320,108 @@ export function createRenderer(canvas, world) {
     ctx.drawImage(capsules[st.status === 'planned' ? 'planned' : 'visited'], px, py + bob);
   }
 
+  // ── Cloud shadows ──
+  // Each cloud is pre-painted once as a solid silhouette (a soft 50% rim
+  // around an opaque core, stepped in 2px rows for a pixel look); per frame
+  // it is a single blit at low globalAlpha.
+  function makeCloudShadow(c) {
+    const lobes = CLOUD_LOBES.map(([lx, ly, rx, ry]) => [lx * c.s, ly * c.s, rx * c.s, ry * c.s]);
+    let ex = 0, ey = 0;
+    for (const [lx, ly, rx, ry] of lobes) { ex = Math.max(ex, Math.abs(lx) + rx); ey = Math.max(ey, Math.abs(ly) + ry); }
+    const pad = 6;
+    const w = Math.ceil(ex + pad) * 2, h = Math.ceil(ey + pad) * 2;
+    const paint = (grow) => {
+      const [cv, cc] = makeCanvas(w, h);
+      cc.fillStyle = CLOUD_RGB;
+      for (const [lx, ly, rx0, ry0] of lobes) {
+        const rx = rx0 + grow, ry = ry0 + grow * 0.6;
+        for (let yy = -Math.floor(ry / 2) * 2; yy <= ry; yy += 2) {
+          const hw = Math.round(rx * Math.sqrt(Math.max(0, 1 - (yy / ry) * (yy / ry))) / 2) * 2;
+          if (hw > 0) cc.fillRect(Math.round(w / 2 + lx - hw), Math.round(h / 2 + ly + yy), hw * 2, 2);
+        }
+      }
+      return cv;
+    };
+    const [canvasOut, octx] = makeCanvas(w, h);
+    octx.globalAlpha = 0.5;
+    octx.drawImage(paint(5), 0, 0);
+    octx.globalAlpha = 1;
+    octx.drawImage(paint(0), 0, 0);
+    return { canvas: canvasOut, w, h, x: c.x, y: c.y, v: c.v };
+  }
+
+  function drawClouds(ox, oy, t) {
+    // fade out smoothly as dusk falls instead of popping off at the threshold
+    const a = CLOUD_ALPHA * (1 - night) * Math.min(1, (0.65 - night) / 0.15);
+    if (a <= 0.002) return;
+    ctx.globalAlpha = a;
+    for (let i = 0; i < clouds.length; i++) {
+      const c = clouds[i];
+      const span = W + c.w * 2;
+      const cx = Math.round(((c.x * W + t * c.v) % span) - c.w);
+      const spanY = H + c.h;
+      let cy = (c.y * H + Math.sin(t * 0.05 + i * 1.7) * 6 + t * c.v * 0.12) % spanY;
+      if (cy < 0) cy += spanY;
+      const yy = Math.round(cy - c.h / 2);
+      if (cx > ox + cam.vw || cx + c.w < ox || yy > oy + cam.vh || yy + c.h < oy) continue;
+      ctx.drawImage(c.canvas, cx, yy);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // ── Photo spots ──
+  function drawPhotoSpot(ps, t, done) {
+    const px = ps.x * TILE, py = ps.y * TILE;
+    if (done) {
+      // quiet landmark: a small cream corner tick + film dot, bottom-right
+      ctx.globalAlpha = 0.55;
+      ctx.fillStyle = '#1a1a24';
+      ctx.fillRect(px + 10, py + 14, 5, 1); ctx.fillRect(px + 14, py + 10, 1, 5);
+      ctx.fillStyle = '#f4ecd8';
+      ctx.fillRect(px + 10, py + 13, 4, 1); ctx.fillRect(px + 13, py + 10, 1, 4);
+      ctx.fillRect(px + 11, py + 11, 1, 1);
+      ctx.globalAlpha = 1;
+      return;
+    }
+    const pulse = Math.sin(t * 4 + ps.x * 0.7);
+    const inset = pulse > 0.2 ? 1 : 2; // brackets "breathe" in and out by a pixel
+    const L = 4;
+    const a0 = px + inset, b0 = py + inset, a1 = px + 15 - inset, b1 = py + 15 - inset;
+    ctx.globalAlpha = 0.45;
+    bracket(a0 + 1, b0 + 1, a1 + 1, b1 + 1, L, '#1a1a24'); // drop shadow keeps it readable on sand & snow
+    ctx.globalAlpha = 0.8 + 0.2 * pulse;
+    bracket(a0, b0, a1, b1, L, '#f2c23e');
+    // lens dot in the middle, with a glint that winks every couple of seconds
+    ctx.globalAlpha = 0.85;
+    ctx.fillStyle = '#1a1a24';
+    ctx.fillRect(px + 7, py + 7, 2, 2);
+    const wink = ((t * 0.6 + ps.x * 0.13 + ps.y * 0.07) % 1) < 0.12;
+    ctx.fillStyle = wink ? '#ffffff' : '#ffe48a';
+    ctx.fillRect(px + 7, py + 7, 1, 1);
+    if (wink) { ctx.fillRect(px + 6, py + 7, 1, 1); ctx.fillRect(px + 8, py + 6, 1, 1); }
+    ctx.globalAlpha = 1;
+  }
+
+  // Four L-shaped viewfinder corners spanning (a0,b0)–(a1,b1)
+  function bracket(a0, b0, a1, b1, L, color) {
+    ctx.fillStyle = color;
+    ctx.fillRect(a0, b0, L, 1); ctx.fillRect(a0, b0, 1, L);
+    ctx.fillRect(a1 - L + 1, b0, L, 1); ctx.fillRect(a1, b0, 1, L);
+    ctx.fillRect(a0, b1, L, 1); ctx.fillRect(a0, b1 - L + 1, 1, L);
+    ctx.fillRect(a1 - L + 1, b1, L, 1); ctx.fillRect(a1, b1 - L + 1, 1, L);
+  }
+
+  // Simple animated fire used only if sprites.js has no bonfire art
+  function drawBonfireFallback(px, py, t) {
+    const f = Math.floor(t * 6) % 2;
+    ctx.fillStyle = '#6a4228';
+    ctx.fillRect(px + 3, py + 12, 10, 2); ctx.fillRect(px + 5, py + 11, 6, 1);
+    ctx.fillStyle = '#e8602c';
+    ctx.fillRect(px + 5, py + 7 + f, 6, 4 - f); ctx.fillRect(px + 7, py + 4 + f, 2, 3);
+    ctx.fillStyle = '#ffd050';
+    ctx.fillRect(px + 6, py + 9, 4, 2); ctx.fillRect(px + 7 + f, py + 7, 1, 2);
+  }
+
   function drawWindmillSails(b, t) {
     const cx = b.x * TILE + b.w * 8 + 1, cy = b.y * TILE + 11;
     ctx.fillStyle = '#f4ecd8';
@@ -265,21 +434,69 @@ export function createRenderer(canvas, world) {
     ctx.fillRect(cx - 2, cy - 2, 3, 3);
   }
 
-  function drawEmote(emote, player) {
-    const x = Math.round(player.px) + 4, y = Math.round(player.py) - 16;
+  // Paint a row-string pixel mask ('X' = on) at (x, y)
+  function mask(rows, x, y, color) {
+    ctx.fillStyle = color;
+    for (let r = 0; r < rows.length; r++) {
+      const row = rows[r];
+      let run = -1;
+      for (let c = 0; c <= row.length; c++) {
+        const on = c < row.length && row.charCodeAt(c) === 88;
+        if (on && run < 0) run = c;
+        else if (!on && run >= 0) { ctx.fillRect(x + run, y + r, c - run, 1); run = -1; }
+      }
+    }
+  }
+
+  // Emote bubble over Youssef's head: '!', '?', 'heart', 'camera', 'shiver', 'music'
+  function drawEmote(emote, player, t = 0) {
+    const shake = emote === 'shiver' ? (Math.floor(t * 18) % 2) : 0;
+    const x = Math.round(player.px) + 4 + shake, y = Math.round(player.py) - 16;
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(x - 1, y, 10, 10);
     ctx.fillStyle = '#1a1a24';
     ctx.fillRect(x - 2, y + 1, 1, 8); ctx.fillRect(x + 9, y + 1, 1, 8); ctx.fillRect(x, y - 1, 8, 1); ctx.fillRect(x, y + 10, 8, 1);
     ctx.fillRect(x + 3, y + 11, 2, 1);
-    if (emote === '!') { ctx.fillStyle = '#e83c3c'; ctx.fillRect(x + 3, y + 2, 2, 4); ctx.fillRect(x + 3, y + 7, 2, 1); }
-    else { ctx.fillStyle = '#f2c23e'; ctx.fillRect(x + 1, y + 4, 6, 2); ctx.fillRect(x + 3, y + 2, 2, 6); }
+    switch (emote) {
+      case '!':
+        ctx.fillStyle = '#e83c3c'; ctx.fillRect(x + 3, y + 2, 2, 4); ctx.fillRect(x + 3, y + 7, 2, 1);
+        break;
+      case 'heart': {
+        const beat = Math.floor(t * 4) % 4 === 0 ? 0 : 1; // little heartbeat
+        mask(EMOTE_HEART, x, y + 2 - beat + 1, '#f05a8c');
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(x + 1, y + 3 - beat + 1, 1, 1);
+        break;
+      }
+      case 'camera': {
+        mask(EMOTE_CAMERA, x, y + 2, '#2a2a36');
+        mask(EMOTE_CAMERA_LENS, x, y + 2, '#f2c23e');
+        const flash = (t % 1.2) < 0.15;
+        ctx.fillStyle = '#1a1a24';
+        ctx.fillRect(x + 3, y + 5, 1, 1);
+        ctx.fillStyle = flash ? '#ffffff' : '#6ab0e8';
+        ctx.fillRect(x + 4, y + 5, 1, 1);
+        if (flash) { ctx.fillStyle = '#ffffff'; ctx.fillRect(x + 6, y + 3, 1, 1); }
+        break;
+      }
+      case 'shiver':
+        mask(EMOTE_WAVE, x, y + 2, '#3cc8e8');
+        mask(EMOTE_WAVE, x, y + 6, '#8ae4f6');
+        break;
+      case 'music': {
+        const hop = Math.floor(t * 4) % 2;
+        mask(EMOTE_NOTE, x + 1, y + 1 + hop, '#e0a224');
+        break;
+      }
+      default: // '?'
+        mask(EMOTE_QUESTION, x + 1, y + 2, '#e0a224');
+    }
   }
 
   // Head-room above each kind of faced entity, in world px
-  const PROMPT_LIFT = { npc: 15, sign: 12, ferry: 16, building: 4 };
+  const PROMPT_LIFT = { npc: 15, sign: 12, ferry: 16, building: 4, photo: 10 };
 
-  // Tiny bobbing speech bubble "···" — tells players Space / A will interact
+  // Tiny bobbing speech bubble "···" (or a camera at photo spots) — tells
+  // players Space / A will interact
   function drawPrompt(p, t) {
     const bob = Math.round(Math.sin(t * 5) * 1);
     const x = p.x * TILE + 3, y = p.y * TILE - (PROMPT_LIFT[p.kind] ?? 12) + bob;
@@ -290,6 +507,13 @@ export function createRenderer(canvas, world) {
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(x + 1, y, 9, 7);
     ctx.fillRect(x + 5, y + 7, 1, 1);
+    if (p.kind === 'photo') {
+      // 5×4 camera; the lens glints like a shutter every ~1.3s
+      mask(PROMPT_CAMERA, x + 3, y + 1, '#1a1a24');
+      ctx.fillStyle = (t % 1.3) < 0.15 ? '#ffffff' : '#f2c23e';
+      ctx.fillRect(x + 5, y + 3, 1, 1);
+      return;
+    }
     // dots "type" in one by one, then hold
     const shown = Math.floor(t * 3) % 4 || 3;
     for (let i = 0; i < 3; i++) {
@@ -321,6 +545,18 @@ export function createRenderer(canvas, world) {
     // player's own lantern glow
     hole(s.player.px + 8, s.player.py + 6, 40, 0.65);
     for (const st of world.stickers) if (!s.collected.has(st.id)) hole(st.x * TILE + 8, st.y * TILE + 6, 26, 0.9);
+    // bonfires: big warm pools of light that breathe with the flames
+    for (let i = 0; i < bonfires.length; i++) {
+      const b = bonfires[i];
+      const r = 54 + Math.sin(t * 9 + b.seed) * 3 + Math.sin(t * 23 + b.seed * 2) * 2;
+      hole(b.x, b.y, r, 0.97);
+    }
+    // unsnapped photo spots glow faintly so they can still be found at night
+    const snapped = s.snappedPhotos || EMPTY_SET;
+    for (let i = 0; i < photoSpots.length; i++) {
+      const ps = photoSpots[i];
+      if (!snapped.has(ps.id)) hole(ps.x * TILE + 8, ps.y * TILE + 8, 14, 0.6);
+    }
     lctx.globalCompositeOperation = 'source-over';
     ctx.drawImage(light, lx, ly);
 
@@ -336,6 +572,15 @@ export function createRenderer(canvas, world) {
       if (l.x < ox - 40 || l.x > ox + cam.vw + 40 || l.y < oy - 40 || l.y > oy + cam.vh + 40) continue;
       ctx.fillStyle = `rgba(255,200,110,${0.14 * night})`;
       ctx.beginPath(); ctx.arc(l.x, l.y + 4, 14, 0, Math.PI * 2); ctx.fill();
+    }
+    for (let i = 0; i < bonfires.length; i++) {
+      const b = bonfires[i];
+      if (b.x < ox - 60 || b.x > ox + cam.vw + 60 || b.y < oy - 60 || b.y > oy + cam.vh + 60) continue;
+      const f = 0.8 + Math.sin(t * 11 + b.seed) * 0.12 + Math.sin(t * 29 + b.seed * 3) * 0.08;
+      ctx.fillStyle = `rgba(255,120,40,${0.16 * night * f})`;
+      ctx.beginPath(); ctx.arc(b.x, b.y, 22 + f * 3, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = `rgba(255,200,90,${0.2 * night * f})`;
+      ctx.beginPath(); ctx.arc(b.x, b.y - 2, 9 + f * 2, 0, Math.PI * 2); ctx.fill();
     }
     // lighthouse beam sweep
     for (const w of windows) {
@@ -353,12 +598,39 @@ export function createRenderer(canvas, world) {
     ctx.globalCompositeOperation = 'source-over';
   }
 
+  /**
+   * Snapshot the last rendered frame as a small postcard image.
+   * Center-crops the main canvas to the requested aspect ratio.
+   * @returns {string|null} data URL (webp, or png fallback) or null on failure
+   */
+  function capturePostcard(width = 240, height = 160) {
+    try {
+      if (typeof document === 'undefined' || !canvas.width || !canvas.height) return null;
+      const c = document.createElement('canvas');
+      c.width = width;
+      c.height = height;
+      const pctx = c.getContext('2d');
+      if (!pctx) return null;
+      pctx.imageSmoothingEnabled = false;
+      const want = width / height, have = canvas.width / canvas.height;
+      let sw = canvas.width, sh = canvas.height;
+      if (have > want) sw = Math.round(sh * want); else sh = Math.round(sw / want);
+      const sx = Math.floor((canvas.width - sw) / 2), sy = Math.floor((canvas.height - sh) / 2);
+      pctx.drawImage(canvas, sx, sy, sw, sh, 0, 0, width, height);
+      const webp = c.toDataURL('image/webp', 0.82);
+      return webp.startsWith('data:image/webp') ? webp : c.toDataURL('image/png');
+    } catch {
+      return null;
+    }
+  }
+
   return {
     cam,
     resize,
     follow,
     render,
     screenToTile,
+    capturePostcard,
     get night() { return night; },
     view() { return { x: offX(), y: offY(), w: cam.vw, h: cam.vh }; },
     tallFrames,

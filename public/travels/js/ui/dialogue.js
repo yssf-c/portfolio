@@ -9,11 +9,16 @@ const CHAR_MS = 24;
 
 export function createDialogue(root, audio) {
   const name = el('div', { class: 'dlg-name' });
-  const text = el('p', { class: 'dlg-text', 'aria-live': 'polite' });
+  // The typewriter text is visual only; screen readers get each full page
+  // once, through a separate polite live region (no letter-by-letter spam)
+  const text = el('p', { class: 'dlg-text', 'aria-hidden': 'true' });
+  const live = el('p', { class: 'sr-only', 'aria-live': 'polite', 'aria-atomic': 'true' });
   const next = el('span', { class: 'dlg-next', 'aria-hidden': 'true', text: '▼' });
   const choicesEl = el('div', { class: 'dlg-choices', role: 'listbox' });
   const box = el('div', { class: 'dlg-box' }, name, text, next);
   root.append(box, choicesEl);
+  // Lives outside the (hidden-when-closed) box so the first page is announced too
+  (root.parentNode || document.body).append(live);
   root.hidden = true;
 
   let pages = [];
@@ -50,6 +55,7 @@ export function createDialogue(root, audio) {
 
   function showPage() {
     full = pages[page];
+    live.textContent = name.hidden || !name.textContent ? full : `${name.textContent}: ${full}`;
     shown = 0;
     text.textContent = '';
     next.hidden = true;
@@ -76,6 +82,7 @@ export function createDialogue(root, audio) {
     clearTimeout(timer);
     root.hidden = true;
     root.classList.remove('is-open');
+    live.textContent = '';
     const r = resolve;
     resolve = null;
     choices = null;
@@ -124,7 +131,7 @@ export function createDialogue(root, audio) {
     onKey(e) {
       const c = e.code;
       if (c === 'Space' || c === 'Enter' || c === 'NumpadEnter' || c === 'KeyZ' || c === 'KeyE') { e.preventDefault(); if (!e.repeat) advance(); return true; }
-      if (c === 'Escape' || c === 'KeyX' || c === 'Backspace') { e.preventDefault(); this.back(); return true; }
+      if (c === 'Escape' || c === 'KeyX' || c === 'Backspace') { e.preventDefault(); if (!e.repeat) this.back(); return true; }
       if (choices && !choicesEl.hidden && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyS', 'KeyA', 'KeyD'].includes(c)) {
         e.preventDefault();
         const d = c === 'ArrowUp' || c === 'ArrowLeft' || c === 'KeyW' || c === 'KeyA' ? -1 : 1;

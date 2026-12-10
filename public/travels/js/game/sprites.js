@@ -391,7 +391,78 @@ export function makeObjectSprites() {
     p.R(5, 9, 8, 2, '#e8ecf4'); p.P(6, 7, '#ffffff');
     p.R(1, 11, 18, 2, 'rgba(255,255,255,0.75)');
   });
+  // Tofino's Cox Bay bonfire (static frame; renderer animates makeBonfireFrames())
+  s[O.BONFIRE] = makeBonfireFrames()[0];
+  // Amsterdam omafiets with a tulip basket
+  s[O.BIKE] = sprite(16, 14, (p) => {
+    const tire = '#24242e', spoke = '#c8ccd4', frame = '#1f6a5a';
+    for (const x0 of [0, 9]) {
+      p.R(x0 + 2, 7, 3, 7, tire); p.R(x0, 9, 7, 3, tire); p.R(x0 + 1, 8, 5, 5, tire);
+      p.R(x0 + 2, 8, 3, 5, spoke); p.R(x0 + 1, 9, 5, 3, spoke);
+      p.P(x0 + 3, 9, '#8a8e98'); p.P(x0 + 3, 11, '#8a8e98'); p.P(x0 + 2, 10, '#8a8e98'); p.P(x0 + 4, 10, '#8a8e98');
+      p.P(x0 + 3, 10, tire);
+    }
+    p.R(5, 5, 1, 5, frame);                          // seat post
+    p.R(5, 6, 6, 1, frame);                          // top tube
+    p.P(4, 9, frame); p.P(3, 10, frame);             // rear stay
+    p.P(8, 8, frame); p.P(9, 7, frame); p.P(7, 9, frame); // down tube
+    p.P(11, 7, frame); p.P(11, 8, frame); p.P(12, 9, frame); // fork
+    p.R(6, 9, 2, 2, '#9aa0aa');                      // chainring
+    p.R(4, 4, 3, 1, '#5a3a24');                      // saddle
+    p.R(10, 3, 1, 3, frame); p.R(9, 3, 2, 1, tire);  // stem + bar
+    p.R(12, 4, 4, 3, '#c8a060'); p.R(12, 5, 4, 1, '#a8803c'); // basket
+    p.P(12, 3, '#e83c48'); p.P(14, 3, '#f8c838'); p.P(15, 3, '#f070b0'); p.P(13, 3, '#3a9a40');
+  });
+  // Moroccan brass tray table: silver teapot + two mint tea glasses
+  s[O.TEATABLE] = sprite(16, 16, (p) => {
+    p.R(4, 11, 2, 4, '#8a5a2a'); p.R(10, 11, 2, 4, '#8a5a2a'); p.R(4, 13, 8, 1, '#6a4420');
+    p.R(2, 9, 12, 3, '#d8a83a'); p.R(1, 10, 14, 1, '#d8a83a');
+    p.R(3, 9, 10, 1, '#f2d070'); p.R(2, 11, 12, 1, '#a87a20');
+    p.P(5, 10, '#3a9a8a'); p.P(10, 10, '#3a9a8a'); p.P(8, 11, '#c43a3a');
+    // teapot
+    p.R(6, 5, 4, 4, '#c8ccd4'); p.R(7, 4, 2, 1, '#c8ccd4'); p.P(7, 3, '#e8ecf0');
+    p.R(10, 6, 2, 1, '#b0b4bc'); p.P(12, 5, '#b0b4bc'); p.R(5, 5, 1, 3, '#9aa0aa');
+    p.P(7, 6, '#ffffff'); p.R(6, 8, 4, 1, '#9aa0aa');
+    // tea glasses with fresh nana mint
+    for (const gx of [2, 12]) { p.R(gx, 7, 2, 2, '#c89a40'); p.P(gx, 7, '#f2d070'); p.P(gx + 1, 6, '#3fa848'); }
+  });
+  // Parisian bistro table: marble top, a game of chess, espresso + croissant
+  s[O.CAFE_TABLE] = sprite(16, 18, (p) => {
+    p.R(7, 10, 2, 6, '#2a2a34'); p.R(5, 15, 6, 1, '#2a2a34'); p.R(4, 16, 8, 1, '#3a3a48');
+    p.R(2, 7, 12, 3, '#f0ece4'); p.R(1, 8, 14, 1, '#f0ece4'); p.R(2, 9, 12, 1, '#c8c0b4');
+    for (let x = 5; x < 11; x++) for (let y = 7; y < 9; y++) p.P(x, y, (x + y) % 2 ? '#5a3a24' : '#f4e0b0');
+    p.R(6, 5, 1, 2, '#ffffff'); p.P(6, 4, '#ffffff');   // white king
+    p.R(9, 5, 1, 2, '#1a1a24'); p.P(9, 4, '#1a1a24');   // black queen
+    p.R(12, 6, 2, 2, '#ffffff'); p.P(14, 6, '#ffffff'); p.P(12, 6, '#5a3418'); // espresso
+    p.R(2, 7, 3, 1, '#e0a040'); p.P(3, 6, '#f0c060');    // croissant
+  });
   return s;
+}
+
+// Tofino bonfire: 2 flickering 16×20 frames (stones, crossed logs, flame + sparks)
+export function makeBonfireFrames() {
+  const frames = [];
+  for (let f = 0; f < 2; f++) {
+    const [c, ctx] = makeCanvas(16, 20);
+    const p = painter(ctx);
+    // stone ring + crossed driftwood logs
+    p.R(1, 15, 3, 3, '#8a8a92'); p.R(12, 15, 3, 3, '#8a8a92'); p.R(4, 17, 8, 2, '#8a8a92');
+    p.P(2, 15, '#b4b4bc'); p.P(13, 15, '#b4b4bc'); p.R(6, 17, 2, 1, '#b4b4bc');
+    p.R(3, 14, 10, 2, '#7a4a24'); p.R(4, 14, 8, 1, '#a0683a'); p.R(5, 13, 6, 1, '#5a3418');
+    // flame body: red → orange → yellow core
+    const tips = f ? [[4, 7], [7, 2], [10, 5]] : [[5, 5], [8, 3], [11, 7]];
+    p.R(4, 9, 8, 5, '#e8482c'); p.R(5, 7, 6, 2, '#e8482c');
+    for (const [x, y] of tips) p.R(x, y, 2, 9 - y, '#e8482c');
+    p.R(5, 10, 6, 4, '#f8902c'); p.R(6, 8 - f, 4, 2 + f, '#f8902c'); p.R(f ? 7 : 8, 5, 1, 3, '#f8902c');
+    p.R(6, 11, 4, 3, '#ffd84a'); p.R(7, 9 + f, 2, 2, '#ffd84a');
+    p.P(7, 12, '#fff6c8'); p.P(8, 13, '#fff6c8');
+    outline(c, [40, 22, 18]);
+    // sparks float free (no outline)
+    if (f) { p.P(3, 3, '#ffd84a'); p.P(13, 1, '#f8902c'); p.P(10, 0, '#fff6c8'); }
+    else { p.P(12, 2, '#ffd84a'); p.P(4, 1, '#f8902c'); p.P(6, 0, '#fff6c8'); }
+    frames.push(c);
+  }
+  return frames;
 }
 
 // Sticker capsule (gold = visited, cyan = 2026)
@@ -552,6 +623,20 @@ export function makeBuilding(b) {
   return { canvas: c, windows: wins };
 }
 
+// 1px Bresenham line (chalkboard edges, etc.)
+function line(p, x0, y0, x1, y1, c) {
+  const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0);
+  const sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+  let err = dx + dy;
+  for (;;) {
+    p.P(x0, y0, c);
+    if (x0 === x1 && y0 === y1) break;
+    const e2 = 2 * err;
+    if (e2 >= dy) { err += dy; x0 += sx; }
+    if (e2 <= dx) { err += dx; y0 += sy; }
+  }
+}
+
 function landmark(p, wins, style, W, H) {
   switch (style) {
     case 'parliament': {
@@ -684,6 +769,32 @@ function landmark(p, wins, style, W, H) {
       p.R(19, 12, 4, 2, '#4aa2ec');
       break;
     }
+    case 'campus': {
+      // uOttawa Graph Lab: limestone hall, garnet roof & banners, chalkboard window
+      const lime = '#dccfb2', limeDark = '#c4b694', garnet = '#8f1d2c', garnetLight = '#b03a48';
+      p.R(2, 16, W - 4, H - 17, lime);
+      for (let y = 20; y < H - 2; y += 5) p.R(2, y, W - 4, 1, limeDark);
+      p.R(0, 12, W, 5, garnet); p.R(2, 11, W - 4, 1, garnetLight); p.R(0, 16, W, 1, '#6a1420');
+      // central tower with the glowing graph-theory chalkboard
+      const tx = W / 2 - 9;
+      p.R(tx, 2, 18, 14, lime); p.R(tx - 1, 0, 20, 3, garnet); p.R(tx, 0, 18, 1, garnetLight);
+      p.R(tx + 2, 4, 14, 10, '#8a6a3a');
+      p.R(tx + 3, 5, 12, 8, '#1f3a2c'); wins.push({ x: tx + 3, y: 5, w: 12, h: 8 });
+      const nodes = [[tx + 4, 6], [tx + 9, 5], [tx + 13, 7], [tx + 6, 11], [tx + 11, 11]];
+      const edges = [[0, 1], [1, 2], [0, 3], [1, 3], [1, 4], [2, 4], [3, 4]];
+      for (const [a, b2] of edges) line(p, nodes[a][0], nodes[a][1], nodes[b2][0], nodes[b2][1], '#a8c8a0');
+      for (const [x, y] of nodes) p.P(x, y, '#ffe48a');
+      p.R(tx + 2, 13, 14, 1, '#c8b890'); p.P(tx + 12, 12, '#ffffff'); // chalk ledge
+      // garnet & grey banners
+      for (const bx of [4, W - 7]) { p.R(bx, 18, 3, 9, garnet); p.R(bx, 21, 3, 1, '#c8c8cc'); p.P(bx + 1, 27, garnet); }
+      for (const wx of [10, 15, W - 18, W - 13]) win(p, wins, wx, 20, 3, 5, '#b8a888', '#4a5a7a');
+      for (const wx of [5, 11, W - 14, W - 8]) win(p, wins, wx, 31, 3, 6, '#b8a888', '#4a5a7a');
+      // arched entrance + steps
+      p.R(W / 2 - 4, H - 13, 8, 12, '#5a2a2a'); p.R(W / 2 - 3, H - 14, 6, 1, '#5a2a2a');
+      p.R(W / 2 - 5, H - 15, 10, 1, limeDark); p.P(W / 2 + 2, H - 7, '#f0d060');
+      p.R(W / 2 - 6, H - 2, 12, 1, '#b8b0a4');
+      break;
+    }
     case 'hassan': {
       p.R(4, 4, W - 8, H - 5, '#c8945a');
       for (let y = 10; y < H - 4; y += 10) { p.R(8, y, W - 16, 6, '#a87440'); p.R(10, y + 1, W - 20, 4, '#8a5a30'); }
@@ -714,6 +825,11 @@ export const LOOKS = {
   friend: { skin: '#d8a070', skinDark: '#b07a4e', hair: '#3a2418', hat: 'long', shirt: '#f2c23e', vest: '#e86a8a', vestDark: '#c04a6a', pants: '#3a4a7a', shoe: '#f4f4f4', belt: '#c04a6a' },
   alpine: { skin: '#f0c8a0', skinDark: '#c89c74', hair: '#8a5a2a', hat: 'beanie', cap: '#d83c3c', capDark: '#a82a2a', capLight: '#ffffff', shirt: '#f4f4f4', vest: '#2a6ab8', vestDark: '#1a4a88', pants: '#3a3a48', shoe: '#5a3a1a', belt: '#2a2a3a' },
   local: { skin: '#c89064', skinDark: '#a06c44', hair: '#1a1410', hat: 'fez', cap: '#c43a3a', capDark: '#902a2a', capLight: '#e05a5a', shirt: '#f4ead8', vest: '#3a8a8a', vestDark: '#2a6a6a', pants: '#e8dcc4', shoe: '#f2c23e', belt: '#c8742a' },
+  // Optional accessories: glasses, scarf, apron, stripes, goggles (drawn by drawAccessories)
+  researcher: { skin: '#e8b890', skinDark: '#c09068', hair: '#3a2a20', hat: 'none', glasses: '#2a2a34', scarf: '#8f1d2c', scarfLight: '#b03a48', shirt: '#f4f0e8', vest: '#3a3a4a', vestDark: '#26262f', pants: '#4a4a5a', shoe: '#3a2a20', belt: '#26262f' },
+  baker: { skin: '#f0c8a0', skinDark: '#c89c74', hair: '#5a3a1a', hat: 'beret', cap: '#b8442c', capDark: '#8a2e1c', capLight: '#d86a4a', shirt: '#f8e8c8', vest: '#d88a3a', vestDark: '#b06a24', apron: '#fff8ec', pants: '#5a4a3a', shoe: '#3a2a20', belt: '#b06a24' },
+  barista: { skin: '#d8a878', skinDark: '#b0845a', hair: '#2a1a14', hat: 'beret', cap: '#1e1e28', capDark: '#0e0e14', capLight: '#3a3a48', shirt: '#ffffff', vest: '#ffffff', vestDark: '#d8d8e0', stripes: '#2a3a7a', apron: '#4a3020', pants: '#2a2a34', shoe: '#1a1a1a', belt: '#4a3020' },
+  snorkeler: { skin: '#e0a878', skinDark: '#b88050', hair: '#4a2a1a', hat: 'none', goggles: '#4ad8d0', gogglesStrap: '#1a2a3a', shirt: '#f8d060', vest: '#1aa8a0', vestDark: '#12807a', pants: '#f06848', shoe: '#e0a878', belt: '#12807a' },
 };
 
 function drawHat(p, L, dir, b) {
@@ -745,6 +861,12 @@ function drawHat(p, L, dir, b) {
     p.R(4, 1 + b, 8, 3, L.cap); p.R(3, 3 + b, 10, 2, L.cap); p.R(6, 1 + b, 1, 3, L.capLight); p.R(9, 1 + b, 1, 3, L.capLight);
     return;
   }
+  if (hat === 'beret') {
+    p.R(4, 4 + b, 8, 1, L.hair);
+    p.R(4, 1 + b, 8, 3, L.cap); p.R(3, 2 + b, 10, 2, L.cap);
+    p.R(5, 1 + b, 3, 1, L.capLight); p.R(3, 3 + b, 10, 1, L.capDark); p.P(8, 0 + b, L.capDark);
+    return;
+  }
   if (hat === 'bucket') {
     p.R(5, 1 + b, 6, 3, L.cap); p.R(3, 4 + b, 10, 1, L.capDark); p.R(5, 1 + b, 6, 1, L.capLight);
     return;
@@ -760,6 +882,44 @@ function drawHat(p, L, dir, b) {
     p.R(5, 1 + b, 7, 3, L.cap); p.R(6, 1 + b, 3, 1, L.capLight);
     p.R(2, 4 + b, 5, 1, L.capDark); p.R(7, 4 + b, 5, 1, L.cap);
     if (L.badge) p.P(6, 2 + b, L.badge);
+  }
+}
+
+// Outfit details layered over the base body (all optional per LOOK)
+function drawAccessories(p, L, dir, b) {
+  const side = dir === 'left';
+  if (L.stripes) {
+    for (const y of [10, 12]) {
+      if (side) p.R(5, y + b, 6, 1, L.stripes);
+      else { p.R(4, y + b, 8, 1, L.stripes); p.R(2, y + b, 2, 1, L.stripes); p.R(12, y + b, 2, 1, L.stripes); }
+    }
+  }
+  if (L.apron) {
+    if (dir === 'down') { p.R(5, 10 + b, 6, 5, L.apron); p.P(5, 9 + b, L.apron); p.P(10, 9 + b, L.apron); }
+    else if (dir === 'up') p.R(4, 13 + b, 8, 1, L.apron);
+    else p.R(4, 10 + b, 2, 5, L.apron);
+  }
+  if (L.scarf) {
+    const hi = L.scarfLight || L.scarf;
+    if (dir === 'down') { p.R(4, 9 + b, 8, 1, L.scarf); p.R(9, 10 + b, 2, 3, L.scarf); p.P(9, 12 + b, hi); }
+    else if (dir === 'up') { p.R(4, 9 + b, 8, 1, L.scarf); p.R(5, 10 + b, 2, 2, L.scarf); }
+    else { p.R(5, 9 + b, 6, 1, L.scarf); p.R(4, 10 + b, 2, 3, L.scarf); p.P(4, 12 + b, hi); }
+  }
+  if (L.glasses) {
+    const lens = '#cfe6f8';
+    if (dir === 'down') {
+      p.R(5, 6 + b, 2, 2, lens); p.R(9, 6 + b, 2, 2, lens); p.R(7, 6 + b, 2, 1, L.glasses);
+      p.P(6, 7 + b, '#1a1a24'); p.P(9, 7 + b, '#1a1a24');
+      p.P(4, 6 + b, L.glasses); p.P(11, 6 + b, L.glasses);
+    } else if (side) {
+      p.R(4, 6 + b, 2, 2, lens); p.P(5, 7 + b, '#1a1a24'); p.R(6, 6 + b, 3, 1, L.glasses);
+    }
+  }
+  if (L.goggles) {
+    const strap = L.gogglesStrap || '#1a2a3a';
+    if (dir === 'down') { p.R(4, 3 + b, 8, 1, strap); p.R(5, 2 + b, 2, 2, L.goggles); p.R(9, 2 + b, 2, 2, L.goggles); p.P(5, 2 + b, '#ffffff'); p.P(9, 2 + b, '#ffffff'); }
+    else if (dir === 'up') p.R(4, 3 + b, 8, 1, strap);
+    else { p.R(4, 2 + b, 3, 2, L.goggles); p.P(4, 2 + b, '#ffffff'); p.R(7, 3 + b, 5, 1, strap); }
   }
 }
 
@@ -814,6 +974,7 @@ function drawCharacter(p, L, dir, frame) {
   }
   drawHat(p, L, dir, b);
   if (side && L.hat === 'long') p.R(9, 3 + b, 3, 7, L.hair);
+  drawAccessories(p, L, dir, b);
 }
 
 export function makeCharacterSheet(lookKey) {

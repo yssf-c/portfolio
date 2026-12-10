@@ -2,8 +2,8 @@
 // WORLD — The handcrafted overworld.
 //
 // Pure module (no DOM): builds the tile grid,
-// towns, routes, NPCs, signs and sticker capsules
-// deterministically, so the browser and the unit
+// towns, routes, NPCs, signs, sticker capsules,
+// props and A7III photo spots deterministically, so the browser and the unit
 // tests see exactly the same world.
 //
 // Layout (west → east):
@@ -48,7 +48,7 @@ export const STICKER_SPOTS = [
   { id: 'moncton',     x: 68, y: 33, area: 'The Maritimes',    clue: 'East of Montreal, near the red-rock tides.' },
   { id: 'halifax',     x: 73, y: 46, area: 'The Maritimes',    clue: 'Atlantic harbour with a lighthouse.' },
   { id: 'amsterdam',   x: 106, y: 7, area: 'Northern Europe',  clue: 'Northernmost town, ringed by canals.' },
-  { id: 'paris',       x: 99, y: 19, area: 'France',           clue: 'Under the iron tower, north of the Pyrenees.' },
+  { id: 'paris',       x: 99, y: 19, area: 'France',           clue: 'Under the Eiffel Tower, north of the Pyrenees.' },
   { id: 'interlaken',  x: 112, y: 22, area: 'Swiss Alps',      clue: 'Between the snowy peaks.' },
   { id: 'lucerne',     x: 118, y: 15, area: 'Swiss Alps',      clue: 'A lakeside town high in the Alps.' },
   { id: 'lake_como',   x: 125, y: 25, area: 'Northern Italy',  clue: 'On the shore of a long alpine lake.' },
@@ -290,6 +290,9 @@ export function buildWorld() {
     [56, 21, 2, 1.6], [96, 41, 2.4, 1.6], [92, 51, 1.6, 2], [104, 15, 1.4, 1.6], [97, 12, 2.2, 1.4],
     [121, 27, 1.6, 1.4], [116, 34, 2, 1.2], [96, 70, 2.2, 1.6], [100, 74, 2, 1.6], [42, 42, 2.4, 1.6],
     [83, 46, 1.2, 0.9],
+    // Verges along Route 1 through the Rockies pass + an alpine meadow east
+    // of Interlaken, so goats, elk, pikas & marmots have grass to hide in
+    [30, 30, 2.2, 0.6], [30, 33, 2.2, 0.6], [120, 20, 1.8, 1.0],
   ];
   for (const [cx, cy, rx, ry] of tallPatches) {
     ellipse(cx, cy, rx, ry, (x, y) => {
@@ -320,9 +323,12 @@ export function buildWorld() {
   clearArea(38, 27, 51, 39, G.GRASS);
   plaza(41, 32, 48, 36);
   building(42, 27, 5, 4, 'parliament', { name: 'Parliament Hill', info: 'The Peace Tower rises over Parliament Hill. Home base for every quest.' });
-  building(38, 31, 3, 3, 'na', { variant: 0, info: 'YOUSSEF\'s house. The packing list on the door has 47 items crossed out.' });
-  building(49, 31, 3, 3, 'na', { variant: 1 });
-  building(38, 36, 3, 3, 'na', { variant: 2 });
+  building(38, 31, 3, 3, 'na', { variant: 0, name: "Youssef's House", action: 'house', questId: 'ottawa_launch', flag: 'check_house',
+    info: 'All 47 items on the packing list are crossed out. Sony A7III: charged. Beryl AX router: packed. His Magnet Forensics badge hangs by the door, and on the desk the Chess LLM benchmark notes are still grinding through game 300-something.' });
+  building(49, 31, 3, 3, 'na', { variant: 1, name: 'NRC & AI Research Lab',
+    info: 'Where Youssef built smart-building LLM agents (IEEE EPEC 2025), sped up TrendAI prompt scanning 4× in Rust & Go, and tinkered on Ramelli.' });
+  building(38, 36, 3, 3, 'campus', { name: 'uOttawa Graph Lab', action: 'uottawa', questId: 'ottawa_launch', flag: 'visit_uottawa',
+    info: 'M.Sc. thesis on the whiteboard: "Minimum Feature Size in Proper Triangulations — a tight logarithmic bound." Next to it, algorithms TA office hours and his M.Sc. thesis draft open in Querno — the local LaTeX editor he built for Mac.' });
   building(49, 36, 3, 3, 'na', { variant: 3, name: 'Ottawa Air Terminal', info: 'Departures board: AMSTERDAM · NICE · PARIS (2026). The HM02 FLY map works from anywhere — press M.' });
   lamps([41, 31], [48, 31], [41, 37], [48, 37]);
   obj(43, 37, O.BENCH); obj(46, 37, O.FLOWERPOT);
@@ -339,15 +345,18 @@ export function buildWorld() {
   // — NANAIMO —
   clearArea(6, 16, 12, 22, G.GRASS_DARK);
   plaza(8, 18, 11, 20);
-  building(6, 16, 2, 2, 'na', { variant: 2, name: 'Nanaimo Bakery', info: 'A tray of Nanaimo bars. Rating so far: 9/10, 8/10, 10/10...' });
+  building(6, 16, 2, 2, 'na', { variant: 2, name: 'Nanaimo Bakery', action: 'bakery', questId: 'pacific_crew', flag: 'rate_nanaimo', info: 'A tray of Nanaimo bars. Rating so far: 9/10, 8/10, 10/10...' });
   building(10, 15, 3, 2, 'na', { variant: 0 });
   lamps([7, 20]);
 
   // — TOFINO (surf beach) —
   clearArea(3, 26, 9, 32);
   plaza(5, 28, 7, 30, G.SAND);
-  building(6, 26, 3, 2, 'surfshack', { info: 'Surf shack. Boards for rent — wetsuits optional (not recommended).' });
+  building(6, 26, 3, 2, 'surfshack', { name: 'Tofino Surf Shack', action: 'surfshack', info: 'Surf shack. Boards for rent — wetsuits optional (the crew chose \'none\'. Not recommended).' });
   obj(4, 26, O.SURFBOARD); obj(4, 31, O.SURFBOARD); obj(8, 31, O.UMBRELLA);
+  // Cox Bay bonfire on a little patch of beach sand
+  rect(6, 32, 8, 33, (x, y) => { if (isLand(x, y)) { setG(x, y, G.SAND); setO(x, y, O.NONE); } });
+  obj(7, 33, O.BONFIRE);
 
   // — VICTORIA (harbour, no sticker) —
   clearArea(6, 42, 13, 47, G.GRASS_DARK);
@@ -367,7 +376,7 @@ export function buildWorld() {
   plaza(54, 32, 60, 35);
   building(53, 28, 3, 3, 'brick', { variant: 0, info: 'Red-brick row houses with winding outdoor staircases.' });
   building(57, 28, 3, 3, 'basilica', { name: 'Notre-Dame', info: 'Twin bell towers watch over Old Montréal.' });
-  building(53, 34, 2, 2, 'brick', { variant: 1, name: 'Bagel Bakery', info: 'Wood-fired bagels. Sesame, still warm.' });
+  building(53, 34, 2, 2, 'brick', { variant: 1, name: 'Bagel Bakery', action: 'bagel', info: 'Wood-fired bagels. Sesame, still warm.' });
   building(60, 33, 2, 2, 'brick', { variant: 2 });
   lamps([56, 32], [59, 32]);
 
@@ -394,7 +403,7 @@ export function buildWorld() {
   plaza(70, 44, 75, 47);
   building(68, 42, 3, 2, 'na', { variant: 2 });
   building(73, 41, 3, 2, 'stone', { variant: 0, name: 'Citadel Hill', info: 'Halifax Citadel. The noon gun fires right on time.' });
-  building(76, 42, 1, 3, 'lighthouse', { name: 'Lighthouse', info: 'A red-and-white lighthouse keeps watch over the Atlantic.' });
+  building(76, 42, 1, 3, 'lighthouse', { name: 'Lighthouse', action: 'lighthouse', questId: 'maritime_road', flag: 'halifax_surf', info: 'A red-and-white lighthouse keeps watch over the Atlantic.' });
   building(69, 47, 3, 2, 'terminal', { name: 'Harbour Terminal', info: 'HARBOUR TERMINAL — ferries to Europe. Talk to the captain on the pier.' });
   obj(76, 49, O.SURFBOARD); obj(74, 50, O.SURFBOARD);
   lamps([70, 44], [75, 44]);
@@ -408,11 +417,12 @@ export function buildWorld() {
   // — PARIS —
   clearArea(94, 14, 105, 23, G.GRASS);
   plaza(96, 18, 103, 21);
-  building(98, 13, 3, 5, 'eiffel', { name: 'Iron Tower', info: 'The iron lattice tower. Sunset at Sacré-Cœur is on the 2026 list.' });
+  building(98, 13, 3, 5, 'eiffel', { name: 'Eiffel Tower', info: 'The wrought-iron lattice of the Eiffel Tower. Sunset at Sacré-Cœur is on the 2026 list.' });
   building(94, 15, 3, 3, 'haussmann', { variant: 0 });
-  building(102, 15, 3, 3, 'haussmann', { variant: 1, name: 'Boulangerie', info: 'Fresh baguettes, warm croissants. Paris, Summer 2026.' });
+  building(102, 15, 3, 3, 'haussmann', { variant: 1, name: 'Boulangerie', action: 'boulangerie', info: 'Fresh baguettes, warm croissants. Paris, Summer 2026.' });
   building(94, 21, 2, 2, 'haussmann', { variant: 2 });
   obj(96, 22, O.BENCH);
+  obj(104, 18, O.CAFE_TABLE); // terrasse outside the boulangerie
   lamps([96, 18], [103, 18], [103, 21]);
 
   // — AMSTERDAM —
@@ -426,7 +436,8 @@ export function buildWorld() {
   building(103, 10, 2, 2, 'windmill', { name: 'Windmill', info: 'A windmill turning slowly over the tulip fields.' });
   building(108, 10, 2, 2, 'dutch', { variant: 1 });
   rect(96, 4, 99, 10, (x, y) => { if (isLand(x, y) && (x + y) % 2 === 0) { setG(x, y, G.TULIPS); setO(x, y, O.NONE); } });
-  lamps([102, 6], [110, 8]);
+  lamps([103, 6], [109, 8]); // kept off the canal bridges
+  obj(109, 6, O.BIKE);
 
   // — INTERLAKEN —
   clearArea(108, 19, 116, 25, G.SNOW);
@@ -509,14 +520,15 @@ export function buildWorld() {
   clearArea(93, 62, 101, 66, G.DESERT);
   plaza(95, 63, 100, 65, G.PLAZA);
   building(93, 62, 2, 2, 'moroccan', { variant: 1, name: 'Tangier Kasbah', info: 'The Kasbah of Tangier, white and blue above the strait.' });
-  building(89, 63, 2, 2, 'cave', { name: 'Caves of Hercules', info: 'The Caves of Hercules. From inside, the sea-opening is shaped like Africa.' });
+  building(89, 63, 2, 2, 'cave', { name: 'Caves of Hercules', action: 'cave', questId: 'mint_tea_trail', flag: 'hercules_cave', info: 'The Caves of Hercules. From inside, the sea-opening is shaped like Africa.' });
   building(100, 62, 2, 2, 'moroccan', { variant: 0 });
 
   // — LARACHE —
   clearArea(87, 66, 96, 72, G.DESERT);
   plaza(89, 68, 94, 71, G.PLAZA);
   building(87, 66, 3, 2, 'medina', { name: 'Medina Gate', info: 'Old medina walls glow orange at sunset.' });
-  building(92, 66, 2, 2, 'moroccan', { variant: 0, name: 'Mint Tea Stall', info: 'Mint tea, poured from a great height. Restores 20 HP.' });
+  building(92, 66, 2, 2, 'moroccan', { variant: 0, name: 'Mint Tea Stall', action: 'teastall', questId: 'mint_tea_trail', flag: 'larache_tea', info: 'Mint tea, poured from a great height so it foams just right. Restores 25 HP.' });
+  obj(91, 67, O.TEATABLE);
   building(95, 67, 2, 2, 'moroccan', { variant: 2 });
   obj(84, 71, O.BOAT); obj(84, 68, O.BOAT);
   lamps([89, 68], [94, 71]);
@@ -605,7 +617,7 @@ export function buildWorld() {
 
   // ═══ 10. ENTITIES ═══
   const signs = [
-    { x: 42, y: 37, title: 'OTTAWA', text: 'OTTAWA — HOME TOWN.\nWhere every quest begins. 22 city stickers are scattered across the world!' },
+    { x: 42, y: 37, title: 'OTTAWA', text: 'OTTAWA — HOME TOWN.\nWhere every quest begins. uOttawa Graph Lab ◀ · 22 city stickers are scattered across the world!' },
     { x: 24, y: 26, title: 'VANCOUVER', text: 'VANCOUVER, B.C.\nSeawall bikes, mountain views and Granville Island.' },
     { x: 12, y: 20, title: 'NANAIMO', text: 'NANAIMO — FERRY LANDING.\nHome of the legendary Nanaimo bar.' },
     { x: 8, y: 28, title: 'TOFINO', text: 'TOFINO — COX BAY.\nSurf\'s up. The Pacific is FREEZING.' },
@@ -617,7 +629,7 @@ export function buildWorld() {
     { x: 71, y: 43, title: 'HALIFAX', text: 'HALIFAX, N.S.\nSurf beach ▼ · Lighthouse ▶ · Ferry to Europe ▶' },
     { x: 85, y: 45, title: 'ATLANTIC ISLE', text: 'MID-ATLANTIC REST STOP.\nWest: Halifax · East: Europe. Mind the waves!' },
     { x: 89, y: 49, title: 'IBERIA', text: 'WELCOME TO EUROPE!\nBarcelona ▶ · Málaga ▼ · Paris ▲ via the Pyrenees.' },
-    { x: 101, y: 24, title: 'PARIS', text: 'PARIS.\nThe iron tower, boulangeries and Sacré-Cœur sunsets.' },
+    { x: 101, y: 24, title: 'PARIS', text: 'PARIS.\nThe Eiffel Tower, boulangeries and Sacré-Cœur sunsets.' },
     { x: 105, y: 11, title: 'AMSTERDAM', text: 'AMSTERDAM.\nThe Jordaan canals. Watch out for bicycles!' },
     { x: 111, y: 23, title: 'INTERLAKEN', text: 'INTERLAKEN.\nGateway to the Jungfrau. Elevation: very.' },
     { x: 117, y: 17, title: 'LUCERNE', text: 'LUCERNE.\nChapel Bridge, lake steamers and Alpine air.' },
@@ -639,51 +651,105 @@ export function buildWorld() {
 
   // Sprite keys map to NPC outfits in sprites.js
   const npcs = [
-    { id: 'prof', x: 46, y: 33, dir: 'down', sprite: 'guide', name: 'PROF. ATLAS', lines: [
+    // ── CANADA ──
+    { id: 'prof', x: 46, y: 33, dir: 'down', sprite: 'guide', name: 'PROF. ATLAS', questId: 'ottawa_launch', lines: [
       'Ah, YOUSSEF! Welcome back to OTTAWA, your home town.',
       'The world is dotted with 22 CITY STICKERS — gold capsules for places you\'ve been, cyan ones for your 2026 trip.',
       'Walk onto a capsule (or face it and press SPACE) to add it to your STICKERDEX.',
+      'Before you go: check the packing list at your house, then drop by the uOttawa Graph Lab just south of it.',
       'Routes run WEST to the Pacific and EAST to the Atlantic — and a pier crosses the ocean to Europe!',
       'Tired legs? Hold SHIFT to run, or press M to FLY anywhere. Now go — fill that Stickerdex!',
+    ] },
+    // A fictional uOttawa graph-theory lab-mate (not a real person)
+    { id: 'graph_colleague', x: 41, y: 38, dir: 'left', sprite: 'researcher', name: 'LAB MATE', questId: 'proper_triangulation', lines: [
+      'YOUSSEF! Good timing — I was just sketching a proper triangulation on the lab whiteboard.',
+      'Your M.Sc. thesis with Vida Dujmović — "Minimum Feature Size in Proper Triangulations." How small can the smallest feature get? A tight logarithmic bound. Very satisfying.',
+      'Fun fact: this whole map is a planar graph. When you click to walk, A* finds the shortest path through it.',
+      'Manhattan distance never overestimates on a grid, so A* stays optimal. My thesis-deadline estimates, on the other hand…',
+      'So here\'s a proof to finish: show your travel graph is CONNECTED. Three continents, 18+ places, 5 wild sightings.',
+      'Q.E.D. when you\'re back. Bring croissants.',
+    ] },
+    { id: 'toronto_friend', x: 38, y: 42, dir: 'left', sprite: 'friend', name: 'SQUAD MATE', lines: [
+      'Still can\'t believe we did the CN Tower EdgeWalk. 356 m up, leaning back over Toronto, hands-free!',
+      'Then straight to Kensington Market for the food crawl. Tacos, dumplings, churros… I regret nothing.',
+      'Vancouver next, right? The crew\'s already arguing about who gets the window seat.',
+    ] },
+    { id: 'montreal_baker', x: 56, y: 35, dir: 'left', sprite: 'baker', name: 'BAGEL BAKER', lines: [
+      'Salut Youssef! Ça va? The wood-fired oven\'s been going since 4 a.m.',
+      'Sesame, poppy, everything — hand-rolled, boiled in honey water, then into the fire. C\'est ça, le secret.',
+      'Take one for the road east. Québec City is just north, and the Maritimes are calling!',
     ] },
     { id: 'cyclist', x: 22, y: 25, dir: 'right', sprite: 'cyclist', name: 'CYCLIST', lines: [
       'Just finished the Stanley Park seawall loop!',
       'Your crew crossed the Capilano Suspension Bridge too, right? My knees still wobble thinking about it.',
+      'And Granville Island market — you lot tried a sample from every single stall.',
     ] },
-    { id: 'surfer', x: 6, y: 31, dir: 'up', sprite: 'surfer', name: 'SURFER', lines: [
+    { id: 'surfer', x: 6, y: 31, dir: 'up', sprite: 'surfer', name: 'SURFER', questId: 'pacific_crew', flag: 'tofino_plunge', lines: [
       'Dude! Cox Bay is pumping today.',
       'Remember the group swim with zero wetsuits? Legend says your teeth are still chattering.',
-      'Bonfire on the beach tonight — bring marshmallows.',
+      'Bonfire\'s already going on the beach, just south of me. Bring marshmallows — and your camera.',
     ] },
-    { id: 'captain_v', x: 12, y: 46, dir: 'left', sprite: 'captain', name: 'HARBOUR CAPTAIN', lines: [
+    { id: 'captain_v', x: 12, y: 46, dir: 'left', sprite: 'captain', name: 'HARBOUR CAPTAIN', questId: 'pacific_crew', flag: 'spot_orcas', lines: [
       'Ahoy! Welcome to Victoria\'s Inner Harbour.',
       'See that spout out east of the wharf? Orcas! Best whale watching on the coast.',
       'Grab fish & chips at Fisherman\'s Wharf before the sunset.',
     ] },
-    { id: 'aya', x: 69, y: 34, dir: 'down', sprite: 'friend', name: 'AYA', lines: [
-      'YOUSSEF! You made it to Moncton — the whole crew, in one car!',
-      'Tide\'s going out. Want to walk the ocean floor around the Hopewell Rocks? Just south of here.',
+    { id: 'aya', x: 69, y: 34, dir: 'down', sprite: 'friend', name: 'AYA', questId: 'maritime_road', flag: 'visit_aya', lines: [
+      'YOUSSEF! You made it to Moncton — five friends, one car, and somehow everyone still talking!',
+      'The kettle\'s on. Tide\'s going out — want to walk the ocean floor around the Hopewell Rocks? Just south of here.',
       'Drive safe to Halifax. And try not to wipe out on your first wave!',
     ] },
     { id: 'ferry', x: 77, y: 45, dir: 'down', sprite: 'captain', name: 'FERRY CAPTAIN', ferryIndex: 0, lines: [
       'Ahoy, traveller! The pier runs east across the Atlantic to Europe.',
     ] },
-    { id: 'chef', x: 94, y: 56, dir: 'up', sprite: 'chef', name: 'CHEF', lines: [
+    // ── EUROPE ──
+    { id: 'amsterdam_rider', x: 104, y: 7, dir: 'right', sprite: 'cyclist', name: 'CANAL CYCLIST', giftItem: 'stroopwafel', lines: [
+      '*TRING TRING!* Watch out — Jordaan bikes have right of way, and they know it.',
+      'First time on the canals? Rule one: never stand in the red lane. Rule two: always carry stroopwafels.',
+      'Here, have one fresh off the market griddle. Set it on your coffee so the caramel melts!',
+    ] },
+    { id: 'paris_barista', x: 105, y: 18, dir: 'left', sprite: 'barista', name: 'CAFÉ REGULAR', giftItem: 'croissant', lines: [
+      'Bonjour! Fancy a game? I play the Sicilian every morning with my espresso.',
+      'You benchmarked seven language models at chess? Mon dieu. Did any of them remember where their knights were?',
+      'Summer 2026, you say? Then Sacré-Cœur at sunset is non-negotiable. Go up the steps — the whole city turns gold.',
+      'Take a croissant. Still warm. Bon voyage!',
+    ] },
+    { id: 'nice_snorkeler', x: 114, y: 41, dir: 'up', sprite: 'snorkeler', name: 'COVE SNORKELER', lines: [
+      'Just surfaced from Paloma Beach! Walk the Sentier Littoral around Cap Ferrat — the water is impossibly clear.',
+      'Socca for lunch in the old town: crispy chickpea pancake, lots of black pepper. Trust me.',
+      'Then take the coastal trail from Monaco to Plage de la Mala. Hidden cove, zero crowds.',
+    ] },
+    { id: 'bcn_picnicker', x: 102, y: 48, dir: 'left', sprite: 'hiker', name: 'BUNKERS LOCAL', giftItem: 'paella', lines: [
+      'Golden hour at the Bunkers del Carmel — the whole city glows. Best picnic spot in Barcelona.',
+      'Tomorrow? Camí de Ronda on the Costa Brava. Cliff paths, hidden coves, very sweaty.',
+      'Leftover paella? The pan was the size of a table, there\'s plenty. ¡Buen provecho!',
+    ] },
+    { id: 'chef', x: 94, y: 56, dir: 'up', sprite: 'chef', name: 'MÁLAGA CHEF', questId: 'mint_tea_trail', flag: 'malaga_chef', giftItem: 'espeto', lines: [
       '¡Hola! Sardine espetos, grilled on olive wood right on the sand.',
       'You ate four plates last summer. The chiringuito still talks about it.',
+      'Take one for the road — the strait to Morocco is just south. Say hi to Tangier for me!',
     ] },
     { id: 'hiker', x: 101, y: 56, dir: 'left', sprite: 'hiker', name: 'HIKER', lines: [
       'Kayak east past the cliffs and you\'ll find the Maro waterfall pouring into the sea.',
       'And the Caminito del Rey? Planks bolted to a gorge wall, 100 m up. You did it. Respect.',
+      'Frigiliana is up the hill — white lanes, blue doors, and the best views on the Costa del Sol.',
     ] },
     { id: 'alpine', x: 113, y: 21, dir: 'down', sprite: 'alpine', name: 'MOUNTAIN GUIDE', lines: [
       'Grüezi! In summer 2026 you\'re headed up to Jungfraujoch — the Top of Europe.',
       'Pack layers. It\'s snowing up there even in July!',
     ] },
-    { id: 'friend_ma', x: 90, y: 70, dir: 'right', sprite: 'local', name: 'OLD FRIEND', lines: [
+    // ── MOROCCO ──
+    { id: 'friend_ma', x: 90, y: 70, dir: 'right', sprite: 'local', name: 'OLD FRIEND', giftItem: 'mint_tea', lines: [
       'Marhba, YOUSSEF! Larache missed you.',
       'Fresh fish at the port, mint tea after, and the Atlantic sunset to finish. Same as always.',
+      'Stop by the Mint Tea Stall right next door — nana mint, lots of sugar, poured from up high. Tell them I sent you!',
       'Rabat is just south — the Hassan Tower is waiting for you in 2026.',
+    ] },
+    { id: 'rabat_storyteller', x: 94, y: 75, dir: 'right', sprite: 'local', name: 'STORYTELLER', questId: 'mint_tea_trail', flag: 'rabat_story', lines: [
+      'Marhba bik f Rabat, Youssef! مرحبا بيك — sit, sit.',
+      'This is Hassan Tower. The sultan dreamed of the greatest mosque in the world… and the minaret stopped here, forever unfinished.',
+      'Walk north to the Kasbah of the Udayas. Blue-washed lanes, and the Atlantic crashing below the walls.',
+      'Every traveller leaves a story here. Yours goes from Ottawa to Rabat. Not bad, ya Youssef. Not bad at all.',
     ] },
   ];
 
@@ -700,7 +766,16 @@ export function buildWorld() {
     setO(s.x, s.y, O.NONE);
     if (groundSolid(getG(s.x, s.y))) setG(s.x, s.y, G.COBBLE);
   }
-  for (const e of [...signs, ...npcs]) {
+  // A7III photo spots — walkable tiles facing iconic views (press C)
+  const photoSpots = [
+    { id: 'photo_ottawa',  x: 44,  y: 32, dir: 'up',    city: 'OTTAWA',  subject: 'Parliament Hill',       questId: 'a7iii_roll' },
+    { id: 'photo_tofino',  x: 6,   y: 33, dir: 'right', city: 'TOFINO',  subject: 'the Cox Bay bonfire',   questId: 'a7iii_roll' },
+    { id: 'photo_paris',   x: 99,  y: 18, dir: 'up',    city: 'PARIS',   subject: 'the Eiffel Tower',      questId: 'a7iii_roll' },
+    { id: 'photo_nerja',   x: 102, y: 54, dir: 'right', city: 'NERJA',   subject: 'the Maro Waterfall',    questId: 'a7iii_roll' },
+    { id: 'photo_tangier', x: 88,  y: 64, dir: 'right', city: 'TANGIER', subject: 'the Caves of Hercules', questId: 'a7iii_roll' },
+    { id: 'photo_rabat',   x: 94,  y: 76, dir: 'right', city: 'RABAT',   subject: 'Hassan Tower',          questId: 'a7iii_roll' },
+  ];
+  for (const e of [...signs, ...npcs, ...photoSpots]) {
     setO(e.x, e.y, O.NONE);
     if (groundSolid(getG(e.x, e.y))) setG(e.x, e.y, G.PATH);
   }
@@ -736,7 +811,7 @@ export function buildWorld() {
     ['MÁLAGA', 'SPAIN', 88, 51, 96, 58],
     ['NERJA', 'SPAIN', 97, 51, 105, 58],
     ['STRAIT OF GIBRALTAR', 'SPAIN ↔ MOROCCO', 95, 58, 99, 61],
-    ['TANGIER', 'MOROCCO', 91, 61, 102, 66],
+    ['TANGIER', 'MOROCCO', 88, 61, 102, 65], // includes the Caves of Hercules
     ['LARACHE', 'MOROCCO', 85, 66, 97, 72],
     ['RABAT', 'MOROCCO', 85, 72, 98, 79],
     // Regions (large)
@@ -787,7 +862,7 @@ export function buildWorld() {
     if (groundSolid(getG(f.x, f.y))) setG(f.x, f.y, G.PATH);
   }
 
-  return finalizeWorld({ w: W, h: H, ground, objects, buildings, signs, npcs, ferries, stickers, zones, flyPoints, spawn: { ...SPAWN } });
+  return finalizeWorld({ w: W, h: H, ground, objects, buildings, signs, npcs, ferries, stickers, zones, flyPoints, photoSpots, spawn: { ...SPAWN } });
 }
 
 // Adds the collision grid + lookup helpers
@@ -814,7 +889,10 @@ function finalizeWorld(world) {
     entityAt.set(s.y * w + s.x, { type: 'sticker', ref: s });
   }
 
+  const photoAt = new Map((world.photoSpots || []).map((p) => [p.y * w + p.x, p]));
+
   world.blocked = blocked;
+  world.photoSpotAt = (x, y) => photoAt.get(y * w + x) || null;
   world.inBounds = (x, y) => x >= 0 && y >= 0 && x < w && y < h;
   world.isSolid = (x, y) => !world.inBounds(x, y) || blocked[y * w + x] === 1;
   world.groundAt = (x, y) => (world.inBounds(x, y) ? ground[y * w + x] : G.DEEP);

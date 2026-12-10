@@ -1,17 +1,45 @@
 // ═══════════════════════════════════════════════
 // PARTICLES — dust puffs, grass leaves, sparkles,
-// fireflies, water twinkles, whale spouts.
+// fireflies, water twinkles, whale spouts, plus
+// biome weather (snow, petals, mist, embers, sand)
+// and feedback bursts (hearts, splash, confetti).
 // All coordinates are world pixels.
 // ═══════════════════════════════════════════════
 
 const MAX = 400;
+
+const SNOW_COLORS = ['#ffffff', '#ffffff', '#dff4ff', '#bfe6fa'];
+const PETAL_COLORS = ['#f7a8c8', '#f48cb4', '#ffd0e0', '#f6d36a'];
+const MIST_COLORS = ['rgba(240,252,255,0.85)', 'rgba(200,240,250,0.75)'];
+const SAND_COLORS = ['#f0d08a', '#e6bc6a', '#f8e2a8'];
+const HEART_COLORS = ['#f05a8c', '#ff7aa8', '#e8406c'];
+const DROP_COLORS = ['#ffffff', '#bfe8fa', '#6ac4ec', '#3a96d8'];
+const CONFETTI_COLORS = ['#f05a5a', '#f2c23e', '#5ad06a', '#4cb4f0', '#c07af0', '#ff9a3c', '#ffffff'];
+
+// Pixel masks (row strings) for shaped particles
+const HEART_BIG = ['.X.X.', 'XXXXX', '.XXX.', '..X..'];
+const HEART_SMALL = ['X.X', 'XXX', '.X.'];
+
+const pick = (arr) => arr[(Math.random() * arr.length) | 0];
 
 export function createParticles() {
   const list = [];
 
   function add(p) {
     if (list.length >= MAX) list.shift();
-    list.push({ vx: 0, vy: 0, g: 0, size: 1, age: 0, ...p });
+    list.push({ vx: 0, vy: 0, g: 0, size: 1, age: 0, drag: 0, sway: 0, swayF: 0, phase: 0, ...p });
+  }
+
+  function drawMask(ctx, mask, x, y) {
+    for (let r = 0; r < mask.length; r++) {
+      const row = mask[r];
+      let run = -1;
+      for (let c = 0; c <= row.length; c++) {
+        const on = c < row.length && row.charCodeAt(c) === 88; // 'X'
+        if (on && run < 0) run = c;
+        else if (!on && run >= 0) { ctx.fillRect(x + run, y + r, c - run, 1); run = -1; }
+      }
+    }
   }
 
   return {
@@ -55,6 +83,95 @@ export function createParticles() {
       add({ type: 'twinkle', x, y, life: 0.7, color: '#ffffff', size: 1 });
     },
 
+    // ── Biome weather ──
+
+    // Swiss Alps: slow white / ice-blue flakes swaying side to side
+    snowflake(x, y) {
+      add({
+        type: 'snow', x, y, vx: (Math.random() - 0.5) * 4, vy: 7 + Math.random() * 7,
+        life: 3 + Math.random() * 2, color: pick(SNOW_COLORS), size: Math.random() < 0.3 ? 2 : 1,
+        sway: 6 + Math.random() * 6, swayF: 1.2 + Math.random() * 1.2, phase: Math.random() * 6.28,
+      });
+    },
+
+    // Meadows & tulip fields: tumbling pink / gold petals
+    petal(x, y) {
+      add({
+        type: 'petal', x, y, vx: 6 + Math.random() * 8, vy: 5 + Math.random() * 6,
+        life: 2.5 + Math.random() * 1.5, color: pick(PETAL_COLORS), size: 2,
+        sway: 8 + Math.random() * 6, swayF: 1.6 + Math.random(), phase: Math.random() * 6.28,
+      });
+    },
+
+    // Waterfall spray: cool puffs rising and spreading out
+    mist(x, y) {
+      for (let i = 0; i < 2; i++) {
+        add({
+          type: 'mist', x: x + (Math.random() - 0.5) * 10, y: y - Math.random() * 3,
+          vx: (Math.random() - 0.5) * 16, vy: -8 - Math.random() * 10, drag: 1.2,
+          life: 1 + Math.random() * 0.6, color: pick(MIST_COLORS), size: 2,
+        });
+      }
+    },
+
+    // Bonfire: warm sparks rising and flickering
+    ember(x, y) {
+      add({
+        type: 'ember', x: x + (Math.random() - 0.5) * 6, y, vx: (Math.random() - 0.5) * 6,
+        vy: -18 - Math.random() * 16, g: 6, life: 0.8 + Math.random() * 0.7, color: '#ffe48a', size: 1,
+        sway: 10, swayF: 5 + Math.random() * 4, phase: Math.random() * 6.28,
+      });
+    },
+
+    // Desert: faint warm motes riding the wind east
+    sandMote(x, y) {
+      add({
+        type: 'sand', x, y, vx: 12 + Math.random() * 10, vy: (Math.random() - 0.5) * 2,
+        life: 2.5 + Math.random() * 1.5, color: pick(SAND_COLORS), size: 1,
+        sway: 3, swayF: 2 + Math.random() * 2, phase: Math.random() * 6.28,
+      });
+    },
+
+    // ── Feedback bursts ──
+
+    // Snacks & befriending: a few little hearts float up
+    hearts(x, y) {
+      const n = 4 + ((Math.random() * 2) | 0);
+      for (let i = 0; i < n; i++) {
+        add({
+          type: 'heart', x: x + (i - (n - 1) / 2) * 4 + (Math.random() - 0.5) * 3, y: y - Math.random() * 4,
+          vx: (Math.random() - 0.5) * 6, vy: -16 - Math.random() * 10, drag: 0.6,
+          life: 1 + Math.random() * 0.4, color: HEART_COLORS[i % HEART_COLORS.length], size: i % 2 ? 1 : 2,
+          sway: 6, swayF: 4 + Math.random() * 2, phase: Math.random() * 6.28,
+        });
+      }
+    },
+
+    // Water plunge: droplets arcing up and falling back
+    splash(x, y) {
+      for (let i = 0; i < 14; i++) {
+        const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.2;
+        const sp = 35 + Math.random() * 45;
+        add({
+          type: 'drop', x: x + (Math.random() - 0.5) * 6, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+          g: 180, life: 0.55 + Math.random() * 0.3, color: DROP_COLORS[i % DROP_COLORS.length], size: i % 3 ? 1 : 2,
+        });
+      }
+    },
+
+    // Quest complete & milestones: colourful fluttering confetti
+    confetti(x, y) {
+      for (let i = 0; i < 36; i++) {
+        const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.6;
+        const sp = 50 + Math.random() * 70;
+        add({
+          type: 'confetti', x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, g: 70, drag: 1.6,
+          life: 1.4 + Math.random() * 0.6, color: CONFETTI_COLORS[i % CONFETTI_COLORS.length], size: 2,
+          sway: 10, swayF: 5 + Math.random() * 3, phase: Math.random() * 6.28,
+        });
+      }
+    },
+
     update(dt) {
       for (let i = list.length - 1; i >= 0; i--) {
         const p = list[i];
@@ -65,8 +182,14 @@ export function createParticles() {
           p.vy += (Math.random() - 0.5) * 20 * dt;
         }
         p.vy += p.g * dt;
+        if (p.drag) {
+          const k = Math.max(0, 1 - p.drag * dt);
+          p.vx *= k;
+          p.vy *= k;
+        }
         p.x += p.vx * dt;
         p.y += p.vy * dt;
+        if (p.sway) p.x += Math.sin(p.age * p.swayF + p.phase) * p.sway * dt;
       }
     },
 
@@ -75,22 +198,54 @@ export function createParticles() {
       for (const p of list) {
         if (p.x < view.x - 8 || p.y < view.y - 8 || p.x > view.x + view.w + 8 || p.y > view.y + view.h + 8) continue;
         const t = p.age / p.life;
+        const type = p.type;
         let alpha = 1 - t;
-        if (p.type === 'firefly') alpha = (0.5 + 0.5 * Math.sin(p.age * 5 + p.phase)) * Math.min(1, (p.life - p.age));
-        if (p.type === 'twinkle') alpha = Math.sin(t * Math.PI);
+        if (type === 'firefly') alpha = (0.5 + 0.5 * Math.sin(p.age * 5 + p.phase)) * Math.min(1, (p.life - p.age));
+        else if (type === 'twinkle') alpha = Math.sin(t * Math.PI);
+        else if (type === 'snow' || type === 'petal') alpha = Math.min(1, t * 6, (1 - t) * 3);
+        else if (type === 'mist') alpha = Math.sin(t * Math.PI) * 0.55;
+        else if (type === 'sand') alpha = Math.sin(t * Math.PI) * 0.5;
+        else if (type === 'heart') alpha = Math.min(1, (1 - t) * 2.5);
+        else if (type === 'confetti') alpha = Math.min(1, (1 - t) * 3);
+        else if (type === 'ember') alpha = (1 - t) * (0.75 + 0.25 * Math.sin(p.age * 30 + p.phase));
         ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
         ctx.fillStyle = p.color;
         const s = p.size;
-        if (p.type === 'star' || p.type === 'twinkle' || p.type === 'spark') {
-          const x = Math.round(p.x), y = Math.round(p.y);
+        const x = Math.round(p.x), y = Math.round(p.y);
+        if (type === 'star' || type === 'twinkle' || type === 'spark') {
           ctx.fillRect(x, y - s, 1, s * 2 + 1);
           ctx.fillRect(x - s, y, s * 2 + 1, 1);
+        } else if (type === 'snow') {
+          if (s > 1) { ctx.fillRect(x, y - 1, 1, 3); ctx.fillRect(x - 1, y, 3, 1); } // tiny crystal
+          else ctx.fillRect(x, y, 1, 1);
+        } else if (type === 'petal' || type === 'confetti') {
+          // tumbling: flips between a flat and an upright sliver
+          const flip = Math.sin(p.age * p.swayF * 1.7 + p.phase);
+          if (flip > 0.35) ctx.fillRect(x, y, 2, 1);
+          else if (flip < -0.35) ctx.fillRect(x, y, 1, 2);
+          else ctx.fillRect(x, y, 1, 1);
+        } else if (type === 'mist') {
+          // rounded puff that swells as it rises: 2×2 → 5×5
+          const w = 2 + Math.floor(t * 4), h = w >> 1;
+          if (w <= 2) ctx.fillRect(x - 1, y - 1, 2, 2);
+          else { ctx.fillRect(x - h, y - h + 1, w, w - 2); ctx.fillRect(x - h + 1, y - h, w - 2, w); }
+        } else if (type === 'ember') {
+          // white-hot → gold → orange → deep red as it cools
+          ctx.fillStyle = t < 0.25 ? '#fff4c0' : t < 0.5 ? '#ffd050' : t < 0.75 ? '#ff9a30' : '#e0502a';
+          const a = ctx.globalAlpha;
+          ctx.globalAlpha = a * 0.3;
+          ctx.fillRect(x - 1, y - 1, 3, 3);
+          ctx.globalAlpha = a;
+          ctx.fillRect(x, y, 1, 1);
+        } else if (type === 'heart') {
+          if (s > 1) drawMask(ctx, HEART_BIG, x - 2, y - 2);
+          else drawMask(ctx, HEART_SMALL, x - 1, y - 1);
         } else {
-          ctx.fillRect(Math.round(p.x), Math.round(p.y), s, s);
+          ctx.fillRect(x, y, s, s);
         }
-        if (p.type === 'firefly') {
+        if (type === 'firefly') {
           ctx.globalAlpha *= 0.25;
-          ctx.fillRect(Math.round(p.x) - 1, Math.round(p.y) - 1, 3, 3);
+          ctx.fillRect(x - 1, y - 1, 3, 3);
         }
       }
       ctx.globalAlpha = 1;

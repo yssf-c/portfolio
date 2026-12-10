@@ -12,11 +12,13 @@ export function createStickerModal(root, audio) {
   let typeTimer = 0;
   let lineEl = null;
   let fullLine = '';
+  let lastFocus = null; // e.g. the Stickerdex VIEW CARD button
 
   function close() {
     if (!resolve) return;
     if (performance.now() - openedAt < 450) return; // ignore the key that opened it
-    if (lineEl && lineEl.textContent.length < fullLine.length) {
+    // First press finishes the typewriter line (only shown on a real ITEM GET)
+    if (lineEl && lineEl.isConnected && lineEl.textContent.length < fullLine.length) {
       clearTimeout(typeTimer);
       lineEl.textContent = fullLine;
       return;
@@ -27,12 +29,24 @@ export function createStickerModal(root, audio) {
     const r = resolve;
     resolve = null;
     audio.play('cursor');
+    if (lastFocus && lastFocus.focus && lastFocus.isConnected) lastFocus.focus({ preventScroll: true });
+    lastFocus = null;
     r();
   }
 
   root.addEventListener('click', close);
 
   function show(sticker, result = {}) {
+    // A second show() while open settles the first caller instead of
+    // leaving its promise hanging; keep the original focus to restore
+    if (resolve) {
+      clearTimeout(typeTimer);
+      const r = resolve;
+      resolve = null;
+      r();
+    } else {
+      lastFocus = document.activeElement;
+    }
     clear(root);
     const planned = sticker.status === 'planned';
     fullLine = `YOUSSEF obtained the ${sticker.city.toUpperCase()} STICKER! Added to the STICKERDEX.`;
@@ -41,7 +55,7 @@ export function createStickerModal(root, audio) {
     const sparkles = el('div', { class: 'sm-sparkles', 'aria-hidden': 'true' });
     for (let i = 0; i < 12; i++) sparkles.append(el('i', { style: { '--i': i } }));
 
-    const card = el('div', { class: `sm-card ${planned ? 'is-planned' : 'is-visited'}`, role: 'dialog', 'aria-modal': 'true', 'aria-label': `${sticker.city} sticker obtained` },
+    const card = el('div', { class: `sm-card ${planned ? 'is-planned' : 'is-visited'}`, role: 'dialog', 'aria-modal': 'true', 'aria-label': `${sticker.city} sticker ${result.preview ? 'card' : 'obtained'}`, tabindex: '-1' },
       el('div', { class: 'sm-head' },
         el('span', { class: 'sm-get', text: result.preview ? 'STICKERDEX' : 'ITEM GET!' }),
         el('span', { class: `sm-tag ${planned ? 'cyan' : 'gold'}` }, ico(planned ? '✦' : '★'), planned ? ' UPCOMING 2026' : ' VISITED'),
@@ -66,6 +80,7 @@ export function createStickerModal(root, audio) {
     root.hidden = false;
     requestAnimationFrame(() => root.classList.add('is-open'));
     openedAt = performance.now();
+    card.focus({ preventScroll: true });
 
     if (!result.preview) {
       let n = 0;
@@ -90,7 +105,9 @@ export function createStickerModal(root, audio) {
         e.preventDefault();
         if (!e.repeat) close();
       }
-      return e.code !== 'Tab';
+      // The card is the only focus stop: Tab can't wander behind the modal
+      if (e.code === 'Tab') e.preventDefault();
+      return true;
     },
   };
 }

@@ -2,16 +2,22 @@
 // ENGINE — Game loop + classic grid movement.
 // Tile-locked steps with smooth interpolation,
 // quick-tap turning, click-to-walk via A*, and
-// interaction with whatever Youssef is facing.
+// interaction with whatever Youssef is facing,
+// stamina for running, A7III photo spots and
+// biome-aware ambient particles.
 // ═══════════════════════════════════════════════
 
-import { G, TILE } from './tiles.js';
+import { G, O, TILE } from './tiles.js';
 import { findPath } from './pathfinding.js';
 
 const DELTA = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 const WALK_MS = 150;
 const RUN_MS = 90;
+const TIRED_RUN_MS = 115; // out of stamina: still faster than walking, never locked
 const TURN_MS = 90; // tap shorter than this only turns
+const RUN_STAMINA_COST = 0.6;  // per running step
+const WALK_RECOVERY = 1.5;     // stamina / second while walking
+const IDLE_RECOVERY = 3;       // stamina / second while standing still
 
 export function dirTo(fx, fy, tx, ty) {
   if (tx > fx) return 'right';
@@ -41,6 +47,14 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
   const npcs = world.npcs.map((n) => ({ ...n, look: n.sprite, baseDir: n.dir, nextTurn: 2 + Math.random() * 4, bob: 0 }));
   const npcAt = new Map(npcs.map((n) => [n.y * world.w + n.x, n]));
 
+  // Fixed ambient emitters, found once (never scanned per frame)
+  const bonfires = [];
+  const falls = [];
+  for (let y = 0; y < world.h; y++) for (let x = 0; x < world.w; x++) {
+    if (world.objectAt(x, y) === O.BONFIRE) bonfires.push({ x, y });
+    if (world.groundAt(x, y) === G.WATERFALL && world.groundAt(x, y + 1) !== G.WATERFALL) falls.push({ x, y });
+  }
+
   let paused = 0;
   let path = null;           // [{x,y}] queued steps
   let pathGoal = null;       // { x, y, interact }
@@ -55,6 +69,9 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
   let currentZone = null;
   let ambientTimer = 0;
   let running = false;
+  let runStep = false;   // the current step is a running one
+  let winded = false;    // one-shot "out of breath" hint latch
+  let afterStep = null;  // queued action (camera / menu) for when the current step lands
 
   const busy = () => paused > 0 || blocked();
 
@@ -92,7 +109,18 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
     player.toX = nx; player.toY = ny;
     player.t = 0;
     const runSpeed = player.running || (path && path.length > 5);
-    player.dur = runSpeed ? RUN_MS : WALK_MS;
+    let dur = runSpeed ? RUN_MS : WALK_MS;
+    // Only deliberate running (Shift / B / auto-run) costs stamina; long
+    // click-to-walk routes still jog for free.
+    if (player.running && state.drainStamina) {
+      const left = state.drainStamina(RUN_STAMINA_COST);
+      if (left <= 0) {
+        dur = TIRED_RUN_MS;
+        if (!winded) { winded = true; hooks.exhausted?.(); }
+      }
+    }
+    runStep = !!player.running;
+    player.dur = dur;
     player.parity = !player.parity;
     if (runSpeed) particles.dust(player.px + 8, player.py + 15);
     return true;
@@ -107,18 +135,30 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
     state.step();
     audio.play('step');
 
+    // A queued camera / menu press halts the walk right here, so it fires
+    // even while an arrow key is still held down
+    const queued = afterStep;
+    afterStep = null;
+    if (queued) { path = null; pathGoal = null; input.clear(); }
+    // Nothing may pop up behind an overlay that opened mid-step
+    const free = !busy() && !queued;
+
     const g = world.groundAt(player.x, player.y);
     if (g === G.TALL) {
       particles.leaves(player.px + 8, player.py + 12);
-      hooks.grass?.(player.x, player.y);
+      audio.play('rustle', 60);
+      if (free) hooks.grass?.(player.x, player.y);
+    } else if (free) {
+      hooks.terrain?.(player.x, player.y, g);
     }
     checkZone();
-    const s = stickerAt(player.x, player.y);
+    const s = busy() ? null : stickerAt(player.x, player.y);
     if (s) {
       path = null; pathGoal = null;
       interactWith({ type: 'sticker', ref: s });
       return;
     }
+    if (queued) { queued(); return; }
     if (path && path.length === 0) finishPath();
   }
 
@@ -136,7 +176,7 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
     path = null; pathGoal = null;
     if (goal && goal.interact) {
       player.dir = dirTo(player.x, player.y, goal.x, goal.y);
-      interact();
+      interact({ facing: true }); // a clicked landmark beats the photo spot under Youssef
     }
   }
 
@@ -164,14 +204,20 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
     }
   }
 
-  function interact() {
+  function interact({ facing = false } = {}) {
     if (busy() || player.moving) return;
+    // An unsnapped A7III photo spot wins over the landmark it faces — the
+    // prompt bubble shows a camera there, so A / Space must take the shot
+    const spot = world.photoSpotAt?.(player.x, player.y);
+    if (spot && !facing && !state.snappedPhotosSet?.has(spot.id)) { withPause(() => hooks.photoSpot?.(spot)); return; }
     const f = facingTile();
     const e = world.entityAt(f.x, f.y);
     if (e && (e.type !== 'sticker' || !state.has(e.ref.id))) { interactWith(e); return; }
     // Standing on an uncollected capsule (e.g. after loading a save)
     const here = stickerAt(player.x, player.y);
-    if (here) interactWith({ type: 'sticker', ref: here });
+    if (here) { interactWith({ type: 'sticker', ref: here }); return; }
+    // Standing on an already-snapped photo spot with nothing ahead: re-shoot it
+    if (spot) withPause(() => hooks.photoSpot?.(spot));
   }
 
   /** Click/tap-to-walk. Returns true if a route was found. */
@@ -203,6 +249,7 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
     player.px = x * TILE; player.py = y * TILE;
     player.moving = false;
     path = null; pathGoal = null;
+    afterStep = null;
     state.setPos(x, y, dir);
     renderer.follow(player.px, player.py, 0, true);
     checkZone(true);
@@ -224,6 +271,12 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
     }
 
     player.running = input.running !== !!state.setting('autoRun');
+
+    // Stamina comes back whenever Youssef isn't sprinting
+    if (state.recoverStamina && !(player.moving && runStep)) {
+      const sta = state.recoverStamina((player.moving ? WALK_RECOVERY : IDLE_RECOVERY) * dt);
+      if (winded && sta > 25) winded = false;
+    }
 
     // A step in progress always finishes, even if a menu just opened
     if (player.moving && paused === 0) {
@@ -273,6 +326,18 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
         }
       }
       if (vis(15, 46) && Math.random() < 0.05) particles.spout(15 * TILE + 13, 46 * TILE + 6);
+      // Biome life: bonfire embers, waterfall mist (fixed emitters)…
+      for (const b of bonfires) if (vis(b.x, b.y) && Math.random() < 0.6) particles.ember(b.x * TILE + 8, b.y * TILE + 6);
+      for (const f of falls) if (vis(f.x, f.y) && Math.random() < 0.55) particles.mist(f.x * TILE + 8, (f.y + 1) * TILE - 2);
+      // …and a couple of random samples of the visible ground per tick
+      const warm = renderer.night < 0.7; // desert motes by day or warm dusk
+      for (let k = 0; k < 2; k++) {
+        const x = v.x + Math.random() * v.w, y = v.y + Math.random() * v.h;
+        const g = world.groundAt(Math.floor(x / TILE), Math.floor(y / TILE));
+        if (g === G.SNOW) { if (Math.random() < 0.7) particles.snowflake(x, y - 24); }
+        else if (g === G.FLOWERS || g === G.TULIPS) { if (Math.random() < 0.25) particles.petal(x, y); }
+        else if (g === G.DESERT && warm) { if (Math.random() < 0.35) particles.sandMote(x, y); }
+      }
       if (renderer.night > 0.5) {
         if (Math.random() < 0.5) {
           const x = v.x + Math.random() * v.w, y = v.y + Math.random() * v.h;
@@ -286,9 +351,12 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
     renderer.follow(player.px, player.py, dt);
   }
 
-  // "Press A" bubble over whatever interactive thing Youssef is idly facing
+  // "Press A" bubble over whatever interactive thing Youssef is idly facing,
+  // or a camera bubble while he stands on an unsnapped photo spot
   function interactPrompt() {
     if (player.moving || busy() || path || time - lastArrive < 0.18) return null;
+    const spot = world.photoSpotAt?.(player.x, player.y);
+    if (spot && !state.snappedPhotosSet?.has(spot.id)) return { x: player.x, y: player.y, kind: 'photo' };
     const f = facingTile();
     const e = world.entityAt(f.x, f.y);
     return isInteractive(e) ? { x: f.x, y: f.y, kind: e.type } : null;
@@ -306,6 +374,7 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
       renderer.render({
         t: time, dt, player, npcs,
         collected: state.collectedSet,
+        snappedPhotos: state.snappedPhotosSet,
         particles, marker,
         emote: emote ? emote.kind : null,
         prompt: emote ? null : interactPrompt(),
@@ -345,7 +414,26 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
     walkTo,
     teleport,
     withPause,
+    /**
+     * Run `fn` as soon as the step in progress lands (halting the walk), or
+     * right away when Youssef is standing still. A newer request replaces
+     * an older one.
+     */
+    afterStep(fn) {
+      if (!player.moving) { fn(); return; }
+      afterStep = fn;
+    },
     showEmote(kind, secs = 1) { emote = { kind, until: time + secs }; },
+    /** Render one spotless frame (no bubbles, emotes or marker) for renderer.capturePostcard(). */
+    renderCleanFrame() {
+      renderer.follow(player.px, player.py, 0, true);
+      renderer.render({
+        t: time, dt: 0, player, npcs,
+        collected: state.collectedSet,
+        snappedPhotos: state.snappedPhotosSet,
+        particles, marker: null, emote: null, prompt: null,
+      });
+    },
     get paused() { return busy(); },
     get zone() { return currentZone; },
     get time() { return time; },
