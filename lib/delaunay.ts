@@ -24,7 +24,14 @@ function triangle(p: Points, a: number, b: number, c: number): Triangle | null {
   const a2 = ax * ax + ay * ay, b2 = bx * bx + by * by, c2 = cx * cx + cy * cy;
   const x = (a2 * (by - cy) + b2 * (cy - ay) + c2 * (ay - by)) / d;
   const y = (a2 * (cx - bx) + b2 * (ax - cx) + c2 * (bx - ax)) / d;
-  return { a, b, c, x, y, r: (ax - x) ** 2 + (ay - y) ** 2 };
+  const dx = ax - x, dy = ay - y;
+  return { a, b, c, x, y, r: dx * dx + dy * dy };
+}
+
+/** Edges seen once bound the cavity; an edge seen twice is interior to it. */
+function toggle(edges: Map<number, [number, number]>, u: number, v: number) {
+  const key = u < v ? u * 65536 + v : v * 65536 + u;
+  if (!edges.delete(key)) edges.set(key, [u, v]);
 }
 
 /**
@@ -36,13 +43,12 @@ export function cavity(triangles: Triangle[], x: number, y: number) {
   const edges = new Map<number, [number, number]>();
   for (let i = 0; i < triangles.length; i++) {
     const t = triangles[i];
-    if ((x - t.x) ** 2 + (y - t.y) ** 2 >= t.r) continue;
+    const dx = x - t.x, dy = y - t.y;
+    if (dx * dx + dy * dy >= t.r) continue;
     bad.push(i);
-    for (const [u, v] of [[t.a, t.b], [t.b, t.c], [t.c, t.a]] as const) {
-      const key = u < v ? u * 65536 + v : v * 65536 + u;
-      if (edges.has(key)) edges.delete(key);
-      else edges.set(key, [u, v]);
-    }
+    toggle(edges, t.a, t.b);
+    toggle(edges, t.b, t.c);
+    toggle(edges, t.c, t.a);
   }
   return { bad, edges: [...edges.values()] };
 }

@@ -1,10 +1,10 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion, useMotionValue, useReducedMotion, useSpring } from "framer-motion";
 import { ArrowUp, ArrowUpRight } from "lucide-react";
 
-const EMAIL = "ychou031@uottawa.ca";
+const EMAIL = "contact@youssefchouay.com";
 
 const links = [
   { label: "GitHub", href: "https://github.com/yssf-c" },
@@ -19,19 +19,50 @@ function Magnetic({ href, className, children }: { href: string; className?: str
   const y = useMotionValue(0);
   const springX = useSpring(x, { stiffness: 170, damping: 14, mass: 0.6 });
   const springY = useSpring(y, { stiffness: 170, damping: 14, mass: 0.6 });
+  // The link's resting centre, read once as the pointer comes in (and again
+  // only if a scroll moves it) rather than on every move. Its box then is
+  // offset by wherever the spring has it, so that offset is taken back out.
+  const centre = useRef<{ x: number; y: number } | null>(null);
+
+  useEffect(() => {
+    const forget = () => {
+      centre.current = null;
+    };
+    window.addEventListener("scroll", forget, { passive: true });
+    window.addEventListener("resize", forget, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", forget);
+      window.removeEventListener("resize", forget);
+    };
+  }, []);
+
+  const measure = (link: HTMLElement) => {
+    const box = link.getBoundingClientRect();
+    centre.current = {
+      x: box.left + box.width / 2 - springX.get(),
+      y: box.top + box.height / 2 - springY.get(),
+    };
+    return centre.current;
+  };
 
   return (
     <motion.a
       href={href}
       className={className}
       style={{ x: springX, y: springY }}
+      onPointerEnter={(event) => {
+        if (reduceMotion || event.pointerType !== "mouse") return;
+        measure(event.currentTarget);
+      }}
       onPointerMove={(event) => {
         if (reduceMotion || event.pointerType !== "mouse") return;
-        const box = event.currentTarget.getBoundingClientRect();
-        x.set((event.clientX - (box.left + box.width / 2)) * 0.38);
-        y.set((event.clientY - (box.top + box.height / 2)) * 0.38);
+        const rest = centre.current ?? measure(event.currentTarget);
+        // Measured from where the link is drawn now, as reading its box would give.
+        x.set((event.clientX - (rest.x + springX.get())) * 0.38);
+        y.set((event.clientY - (rest.y + springY.get())) * 0.38);
       }}
       onPointerLeave={() => {
+        centre.current = null;
         x.set(0);
         y.set(0);
       }}

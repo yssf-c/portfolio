@@ -11,6 +11,9 @@ export function CustomCursor() {
   const [isHovering, setIsHovering] = useState(false);
   const visibleRef = useRef(false);
   const hoveringRef = useRef(false);
+  // The last element the pointer was over: while it stays the same, so does
+  // whether it sits inside something hoverable, and the ancestor walk is skipped.
+  const lastTargetRef = useRef<EventTarget | null>(null);
   const cursorX = useMotionValue(-100);
   const cursorY = useMotionValue(-100);
 
@@ -30,6 +33,7 @@ export function CustomCursor() {
       if (!next) {
         visibleRef.current = false;
         hoveringRef.current = false;
+        lastTargetRef.current = null;
         setIsVisible(false);
         setIsHovering(false);
       }
@@ -59,6 +63,8 @@ export function CustomCursor() {
       }
 
       const target = e.target;
+      if (target === lastTargetRef.current) return;
+      lastTargetRef.current = target;
       const hoverable =
         target instanceof Element && target.closest(HOVERABLE_SELECTOR) !== null;
       if (hoverable !== hoveringRef.current) {
@@ -75,6 +81,7 @@ export function CustomCursor() {
     };
 
     const handleMouseLeave = () => {
+      lastTargetRef.current = null;
       if (visibleRef.current) {
         visibleRef.current = false;
         setIsVisible(false);
@@ -112,6 +119,7 @@ export function CustomCursor() {
         x: cursorXSpring,
         y: cursorYSpring,
         mixBlendMode: "difference",
+        willChange: "transform",
       }}
       aria-hidden="true"
     >

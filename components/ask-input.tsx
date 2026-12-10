@@ -59,9 +59,8 @@ interface Particle {
   vx: number;
   vy: number;
   opacity: number;
-  red: number;
-  green: number;
-  blue: number;
+  /** Its `rgb()` fill, built once here rather than as a new string every frame. */
+  color: string;
 }
 
 // --- Main AskInput Component ---
@@ -307,9 +306,7 @@ export function AskInput({ sources }: { sources: CitationSource[] }) {
             vx: Math.random() * 2 - 1,
             vy: Math.random() * 2 - 1,
             opacity: 1,
-            red: pixelData[index]!,
-            green: pixelData[index + 1]!,
-            blue: pixelData[index + 2]!,
+            color: `rgb(${pixelData[index]!}, ${pixelData[index + 1]!}, ${pixelData[index + 2]!})`,
           });
         }
       }
@@ -320,7 +317,10 @@ export function AskInput({ sources }: { sources: CitationSource[] }) {
   }, []);
 
   const startParticleAnimation = useCallback(() => {
-    const tick = () => {
+    // Steps are scaled by the time since the last frame, in 60Hz frames, so
+    // the vanish drifts and fades at the same pace on any refresh rate.
+    let last = 0;
+    const tick = (now: number) => {
       const canvas = canvasRef.current;
       if (!canvas) {
         animationFrameRef.current = null;
@@ -334,11 +334,23 @@ export function AskInput({ sources }: { sources: CitationSource[] }) {
         return;
       }
 
+      const step = last ? Math.min(Math.max(now - last, 0) / (1000 / 60), 2.5) : 1;
+      last = now;
+      const drag = step === 1 ? 0.99 : Math.pow(0.99, step);
+      const fade = 0.008 * step;
+      const shrink = 0.01 * step;
+
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
 
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
+      // Every particle comes from the same text, so they share a colour and,
+      // fading in step, an opacity: the fill and alpha are set only when they
+      // change, rather than a new rgba() string parsed per particle. Each
+      // circle is still filled on its own, so overlaps build up as before.
+      let fill = "";
+      let alpha = -1;
       let particlesRemaining = false;
       const particles = newDataRef.current;
       for (let i = particles.length - 1; i >= 0; i--) {
@@ -346,22 +358,33 @@ export function AskInput({ sources }: { sources: CitationSource[] }) {
         if (!p || p.opacity <= 0) continue;
 
         particlesRemaining = true;
-        p.x += p.vx;
-        p.y += p.vy;
-        p.opacity -= 0.008;
-        p.r = Math.max(0, p.r - 0.01);
-        p.vx *= 0.99;
-        p.vy *= 0.99;
+        p.x += p.vx * step;
+        p.y += p.vy * step;
+        p.opacity -= fade;
+        p.r = Math.max(0, p.r - shrink);
+        p.vx *= drag;
+        p.vy *= drag;
 
-        ctx.fillStyle = `rgba(${p.red}, ${p.green}, ${p.blue}, ${Math.max(0, p.opacity)})`;
+        const opacity = Math.max(0, p.opacity);
+        if (p.color !== fill) {
+          fill = p.color;
+          ctx.fillStyle = fill;
+        }
+        if (opacity !== alpha) {
+          alpha = opacity;
+          ctx.globalAlpha = alpha;
+        }
         ctx.beginPath();
         ctx.arc(p.x * dpr, p.y * dpr, p.r * dpr, 0, Math.PI * 2);
         ctx.fill();
 
         if (p.opacity <= 0 || p.r <= 0) {
-          particles.splice(i, 1);
+          // Swap with the last (already drawn this frame) and pop: O(1), not a splice.
+          particles[i] = particles[particles.length - 1]!;
+          particles.pop();
         }
       }
+      ctx.globalAlpha = 1;
 
       if (particlesRemaining) {
         animationFrameRef.current = requestAnimationFrame(tick);
@@ -739,7 +762,7 @@ export function AskInput({ sources }: { sources: CitationSource[] }) {
         <form
           onSubmit={handleSubmit}
           onPointerEnter={preloadAssistantMessage}
-          className="relative h-14 w-full min-w-0 overflow-hidden bg-card text-card-foreground border border-[hsl(var(--border))] rounded-lg flex items-center pointer-events-auto transition-all duration-300 shadow-lg hover:border-[hsl(var(--gold))/0.3]"
+          className="relative h-14 w-full min-w-0 overflow-hidden bg-card text-card-foreground border border-[hsl(var(--border))] rounded-lg flex items-center pointer-events-auto transition-colors duration-300 shadow-lg hover:border-[hsl(var(--gold))/0.3]"
         >
           {/* Canvas for vanishing effect */}
           <canvas

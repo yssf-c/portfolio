@@ -135,29 +135,52 @@ export function Navbar() {
   const here = navLinks.find((link) => link.href.slice(1) === activeSection && activeSection !== "home");
 
   // At most once a frame while scrolling: whether the pill has left the top, and how far down the page is.
+  // The page's height is measured only when it changes, so scrolling never forces a layout.
   useEffect(() => {
     let frame = 0;
+    let scrollRange = 0;
+    let scrolledNow: boolean | null = null;
+    let lastProgress = "";
+
+    const measure = () => {
+      scrollRange = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+    };
     const update = () => {
       frame = 0;
       const y = window.scrollY;
-      setScrolled(y > 50);
+      const past = y > 50;
+      if (past !== scrolledNow) {
+        scrolledNow = past;
+        setScrolled(past);
+      }
 
       // How far down the page: the gold line along the foot of the pill.
-      const range = document.documentElement.scrollHeight - window.innerHeight;
-      const read = range > 0 ? Math.min(1, Math.max(0, y / range)) : 0;
-      progressRef.current?.style.setProperty("--nav-progress", read.toFixed(4));
+      const read = scrollRange > 0 ? Math.min(1, Math.max(0, y / scrollRange)) : 0;
+      const value = read.toFixed(4);
+      if (value !== lastProgress) {
+        lastProgress = value;
+        progressRef.current?.style.setProperty("--nav-progress", value);
+      }
     };
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(update);
     };
+    const remeasure = () => {
+      measure();
+      schedule();
+    };
 
+    measure();
     schedule();
+    const observer = new ResizeObserver(remeasure);
+    observer.observe(document.documentElement);
     window.addEventListener("scroll", schedule, { passive: true });
-    window.addEventListener("resize", schedule, { passive: true });
+    window.addEventListener("resize", remeasure, { passive: true });
     return () => {
       if (frame) cancelAnimationFrame(frame);
+      observer.disconnect();
       window.removeEventListener("scroll", schedule);
-      window.removeEventListener("resize", schedule);
+      window.removeEventListener("resize", remeasure);
     };
   }, [pathname]);
 

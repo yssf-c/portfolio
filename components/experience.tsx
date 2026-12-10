@@ -349,7 +349,7 @@ function MiniTimeline({
                 type="button"
                 aria-label={`${r.short}, ${r.period}`}
                 onClick={() => onSelect(r.id)}
-                className={`absolute transition-all duration-500 before:absolute before:inset-x-0 before:top-[var(--hit-top)] before:bottom-[var(--hit-bottom)] before:content-[''] ${
+                className={`absolute transition-[background-color,box-shadow] duration-500 before:absolute before:inset-x-0 before:top-[var(--hit-top)] before:bottom-[var(--hit-bottom)] before:content-[''] ${
                   on
                     ? "bg-[hsl(var(--gold))] shadow-[0_0_12px_hsl(var(--gold)/0.6)]"
                     : "bg-[hsl(var(--foreground-faint))]/40 hover:bg-[hsl(var(--foreground-faint))]"
@@ -394,25 +394,62 @@ function MiniTimeline({
 
 function IndexReader() {
   const [active, setActive] = useState(roles[0].id);
+  const activeRef = useRef(active);
   const refs = useRef<Record<string, HTMLElement | null>>({});
+  const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    // Where each role starts on the page, measured only when the layout changes,
+    // so scrolling compares numbers instead of asking the browser for boxes.
+    let roleTops: number[] = [];
+    let frame = 0;
+
     // The active role is the last one whose top has crossed 40% of the viewport.
     const update = () => {
-      const line = window.innerHeight * 0.4;
+      frame = 0;
+      const line = window.scrollY + window.innerHeight * 0.4;
       let current = roles[0].id;
-      for (const r of roles) {
-        const el = refs.current[r.id];
-        if (el && el.getBoundingClientRect().top <= line) current = r.id;
+      roles.forEach((r, i) => {
+        if (roleTops[i] <= line) current = r.id;
+      });
+      if (current !== activeRef.current) {
+        activeRef.current = current;
+        setActive(current);
       }
-      setActive(current);
     };
-    window.addEventListener("scroll", update, { passive: true });
-    window.addEventListener("resize", update);
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    const readTops = () => {
+      const scrollY = window.scrollY;
+      roleTops = roles.map((r) => {
+        const el = refs.current[r.id];
+        return el ? el.getBoundingClientRect().top + scrollY : Infinity;
+      });
+    };
+    const measure = () => {
+      readTops();
+      schedule();
+    };
+
+    readTops();
     update();
+    // Opening a role's details, or anything above the section changing height, moves the roles below it.
+    const observer = new ResizeObserver(measure);
+    observer.observe(document.documentElement);
+    if (listRef.current) observer.observe(listRef.current);
+    for (const r of roles) {
+      const el = refs.current[r.id];
+      if (el) observer.observe(el);
+    }
+    document.fonts?.ready.then(measure).catch(() => {});
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", measure, { passive: true });
     return () => {
-      window.removeEventListener("scroll", update);
-      window.removeEventListener("resize", update);
+      if (frame) cancelAnimationFrame(frame);
+      observer.disconnect();
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", measure);
     };
   }, []);
 
@@ -473,7 +510,7 @@ function IndexReader() {
           </ol>
         </nav>
 
-        <div>
+        <div ref={listRef}>
           {/* Mobile: the sidebar is hidden, so pin the timeline above the roles */}
           <div className="sticky top-[60px] z-10 -mx-6 mb-10 border-b border-border bg-background/85 px-6 py-4 backdrop-blur-md md:hidden">
             <MiniTimeline

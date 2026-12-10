@@ -154,6 +154,9 @@
   z-index: 9999;
   opacity: var(--grain-opacity);
   background-image: url("/textures/grain.webp");
+  /* Isolated from the page: nothing inside or outside can invalidate its
+     layout or paint. */
+  contain: strict;
 }
 
 /* Static grain tiles, standing in for inline SVG turbulence. On a 1x screen a
@@ -223,255 +226,6 @@
   background: hsl(var(--background));
   z-index: 9998;
   pointer-events: none;
-}
-
-/* Syntax highlighting for blog */
-.hljs {
-  display: block;
-  overflow-x: auto;
-  padding: 1rem;
-  background: hsl(var(--card));
-  color: hsl(var(--foreground));
-  border: 1px solid hsl(var(--border));
-}
-
-.hljs-comment,
-.hljs-quote {
-  color: hsl(var(--muted-foreground));
-  font-style: italic;
-}
-
-.hljs-keyword,
-.hljs-selector-tag,
-.hljs-type {
-  color: hsl(var(--syntax-red));
-}
-
-.hljs-string,
-.hljs-doctag {
-  color: hsl(var(--syntax-blue));
-}
-
-.hljs-title,
-.hljs-section {
-  color: hsl(var(--syntax-purple));
-  font-weight: bold;
-}
-
-.hljs-variable,
-.hljs-template-variable {
-  color: hsl(var(--syntax-orange));
-}
-
-.hljs-number,
-.hljs-literal {
-  color: hsl(var(--syntax-blue));
-}
-
-.hljs-tag,
-.hljs-name,
-.hljs-attribute {
-  color: hsl(var(--syntax-green));
-}
-
-.hljs-built_in,
-.hljs-builtin-name {
-  color: hsl(var(--syntax-blue));
-}
-
-.blog-code-surface pre {
-  scrollbar-color: hsl(var(--border)) transparent;
-  scrollbar-width: thin;
-}
-
-.blog-code-surface pre::-webkit-scrollbar {
-  height: 10px;
-}
-
-.blog-code-surface pre::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.blog-code-surface pre::-webkit-scrollbar-thumb {
-  background: hsl(var(--border));
-  border: 3px solid transparent;
-  background-clip: content-box;
-}
-
-.blog-code-surface .hljs {
-  display: block;
-  overflow: visible;
-  padding: 0;
-  background: transparent;
-  border: 0;
-  color: hsl(var(--foreground));
-}
-
-.blog-code-surface code {
-  font-family: var(--font-roboto-mono), ui-monospace, monospace;
-  font-weight: 400;
-  letter-spacing: 0;
-}
-
-.blog-code-surface .hljs-comment,
-.blog-code-surface .hljs-quote {
-  color: hsl(var(--foreground-muted));
-  font-style: normal;
-}
-
-.blog-data-table tr:last-child td {
-  border-bottom: 0;
-}
-
-.prose .blog-data-table {
-  margin: 0;
-}
-
-.blog-data-table-wrap {
-  scrollbar-color: hsl(var(--border)) transparent;
-  scrollbar-width: thin;
-}
-
-.blog-data-table-wrap::-webkit-scrollbar {
-  height: 10px;
-}
-
-.blog-data-table-wrap::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.blog-data-table-wrap::-webkit-scrollbar-thumb {
-  background: hsl(var(--border));
-  border: 3px solid transparent;
-  background-clip: content-box;
-}
-
-.blog-data-table tbody tr {
-  transition: background-color 160ms ease;
-}
-
-.blog-data-table tbody tr:hover {
-  background: hsl(var(--wash) / 0.32);
-}
-
-.blog-data-table td,
-.blog-data-table th {
-  white-space: nowrap;
-}
-
-.blog-data-table td:last-child,
-.blog-data-table th:last-child {
-  white-space: normal;
-}
-
-.blog-data-table td:nth-child(2),
-.blog-data-table td:nth-child(3),
-.blog-data-table td:nth-child(4) {
-  font-variant-numeric: tabular-nums;
-}
-
-.blog-data-table:has(thead th:nth-child(2):last-child) th,
-.blog-data-table:has(thead th:nth-child(2):last-child) td {
-  width: 50%;
-}
-
-.blog-data-table:has(thead th:nth-child(3):last-child) th:nth-child(1),
-.blog-data-table:has(thead th:nth-child(3):last-child) td:nth-child(1) {
-  width: 32%;
-}
-
-.blog-data-table:has(thead th:nth-child(3):last-child) th:nth-child(2),
-.blog-data-table:has(thead th:nth-child(3):last-child) td:nth-child(2) {
-  width: 32%;
-}
-
-.blog-data-table:has(thead th:nth-child(3):last-child) th:nth-child(3),
-.blog-data-table:has(thead th:nth-child(3):last-child) td:nth-child(3) {
-  width: 36%;
-}
-
-.blog-data-table:has(thead th:nth-child(4)) th:nth-child(1),
-.blog-data-table:has(thead th:nth-child(4)) td:nth-child(1) {
-  width: 30%;
-}
-
-.blog-data-table:has(thead th:nth-child(4)) th:nth-child(2),
-.blog-data-table:has(thead th:nth-child(4)) td:nth-child(2) {
-  width: 20%;
-}
-
-.blog-data-table:has(thead th:nth-child(4)) th:nth-child(3),
-.blog-data-table:has(thead th:nth-child(4)) td:nth-child(3) {
-  width: 18%;
-}
-
-.blog-data-table:has(thead th:nth-child(4)) th:nth-child(4),
-.blog-data-table:has(thead th:nth-child(4)) td:nth-child(4) {
-  width: 32%;
-}
-
-@media (max-width: 640px) {
-  .blog-data-table th {
-    padding-left: 0.75rem;
-    padding-right: 0.75rem;
-    font-size: 10px;
-    line-height: 1.55;
-    white-space: normal;
-  }
-
-  .blog-data-table td {
-    padding-left: 0.75rem;
-    padding-right: 0.75rem;
-  }
-
-  .blog-data-table td:nth-child(2),
-  .blog-data-table td:nth-child(3) {
-    white-space: nowrap;
-  }
-}
-
-/* Prose styles for blog */
-.prose {
-  max-width: none;
-  color: hsl(var(--foreground));
-}
-
-.blog-article,
-.blog-article :where(h1, h2, h3, h4, h5, h6, p, li, blockquote, table, th, td, figcaption) {
-  font-family: var(--font-inter), -apple-system, BlinkMacSystemFont, sans-serif;
-}
-
-.prose p {
-  margin-bottom: 1.5rem;
-  line-height: 1.8;
-}
-
-.prose h1, .prose h2, .prose h3, .prose h4 {
-  font-weight: 300;
-  letter-spacing: -0.02em;
-  margin-top: 2.5rem;
-  margin-bottom: 1rem;
-}
-
-.prose pre {
-  border-radius: 0;
-  border: 1px solid hsl(var(--border));
-  margin: 2rem 0;
-}
-
-.prose a {
-  color: hsl(var(--gold));
-  text-decoration: none;
-  border-bottom: 1px solid hsl(var(--gold) / 0.3);
-  transition: border-color 0.3s ease;
-}
-
-.prose a:hover {
-  border-color: hsl(var(--gold));
-}
-
-.prose img {
-  border: 1px solid hsl(var(--border));
 }
 
 /* Chat message text - same monospace as the chat input */
@@ -592,28 +346,6 @@
   mix-blend-mode: multiply;
 }
 
-/* ─────────────────────────────────────────────────────────────
-   Project experiences - bespoke per-project pages
-   ───────────────────────────────────────────────────────────── */
-
-/* AtlasLLM identity: mirror the product's own palette - a near-monochrome
-   surface with a coral accent (and a teal secondary). Overriding --gold
-   locally means existing hsl(var(--gold)) references turn coral in-scope.
-   Values taken from the app's own tokens (--brand 14°, --brand-foreground 164°). */
-.atlas-theme {
-  --gold: 14 84% 52%;
-  --ring: 14 84% 52%;
-  --atlas-coral: 14 84% 52%;
-  --atlas-teal: 168 64% 38%;
-}
-
-.dark .atlas-theme {
-  --gold: 14 78% 62%;
-  --ring: 14 78% 62%;
-  --atlas-coral: 14 78% 62%;
-  --atlas-teal: 164 70% 60%;
-}
-
 /* AtlasLLM device mockups. The shell colors track Apple-like silver in light
    mode and space gray in dark mode, while the screen surface masks screenshot
    edge pixels that were captured outside the app viewport. */
@@ -719,148 +451,6 @@
 .dark .macbook-base-indent {
   background: rgba(12, 13, 14, 0.55);
   box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.08);
-}
-
-/* Dashed flow along workflow edges. */
-@keyframes atlas-flow {
-  to {
-    stroke-dashoffset: -24;
-  }
-}
-
-.atlas-flow {
-  stroke-dasharray: 4 8;
-  animation: atlas-flow 1.1s linear infinite;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .atlas-flow {
-    animation: none;
-  }
-}
-
-/* ─────────────────────────────────────────────────────────────
-   NLP phishing detector identity.
-   Security-lab light mode with a dark navy counterpart, copper signal color,
-   restrained green/red verdicts, and a high-contrast editorial serif inspired
-   by brand-protection campaigns.
-   ───────────────────────────────────────────────────────────── */
-.phish-theme {
-  color-scheme: light;
-  --background: 218 35% 97%;
-  --card: 0 0% 100%;
-  --card-foreground: 221 32% 10%;
-  --border: 218 21% 82%;
-  --foreground: 221 32% 10%;
-  --foreground-soft: 220 17% 34%;
-  --foreground-muted: 220 11% 45%;
-  --foreground-subtle: 220 10% 56%;
-  --foreground-faint: 220 17% 78%;
-  --muted-foreground: 220 11% 45%;
-  --gold: 20 86% 45%;
-  --ring: 20 86% 45%;
-  --phish-ink: 218 35% 97%;
-  --phish-ink-soft: 216 32% 92%;
-  --phish-copper: 20 86% 45%;
-  --phish-clay: 216 12% 55%;
-  --phish-safe: 147 58% 34%;
-  --phish-danger: 4 72% 50%;
-}
-
-.dark .phish-theme {
-  color-scheme: dark;
-  --background: 218 52% 9%;
-  --card: 218 43% 12%;
-  --card-foreground: 38 48% 92%;
-  --border: 216 28% 24%;
-  --foreground: 38 48% 94%;
-  --foreground-soft: 36 28% 76%;
-  --foreground-muted: 34 17% 58%;
-  --foreground-subtle: 35 12% 48%;
-  --foreground-faint: 218 18% 31%;
-  --muted-foreground: 34 17% 58%;
-  --gold: 24 94% 64%;
-  --ring: 24 94% 64%;
-  --phish-ink: 218 52% 9%;
-  --phish-ink-soft: 218 44% 15%;
-  --phish-copper: 24 94% 64%;
-  --phish-clay: 29 22% 53%;
-  --phish-safe: 145 58% 45%;
-  --phish-danger: 3 82% 60%;
-}
-
-/* ─────────────────────────────────────────────────────────────
-   Mugshot identity.
-   Warm cafe-scrapbook meets calm wellness tracker: soft ceramic
-   surfaces, coffee browns, a heavy display serif (the "MUGSHOT"
-   placard voice) and rounded utility type standing in for SF Rounded.
-   Dark mode is near-black coffee with butter/gold hero numerals.
-   Tokens mirror MugshotTheme.swift. Overriding the shared ramp here
-   re-skins the generic primitives in-scope.
-   ───────────────────────────────────────────────────────────── */
-.mugshot-theme {
-  /* mocha (#7E6346) is the primary warm accent and reuses every --gold ref */
-  --gold: 31 29% 38%;
-  --ring: 31 29% 38%;
-
-  /* warm ceramic neutrals (canvas #F5F2ED / surface #FFFEFD / cream hairline) */
-  --background: 40 26% 95%;
-  --card: 40 55% 99%;
-  --card-foreground: 28 27% 11%;
-  --border: 38 28% 88%;
-  --foreground: 28 27% 11%;
-  --foreground-soft: 30 17% 31%;
-  --foreground-muted: 32 13% 44%;
-  --foreground-subtle: 33 15% 55%;
-  --foreground-faint: 37 30% 80%;
-  --muted-foreground: 33 15% 55%;
-
-  /* brand palette (espresso #231B14 → coral #C6604A) for bespoke accents */
-  --mug-canvas: 40 26% 95%;
-  --mug-card: 40 55% 99%;
-  --mug-soft: 38 41% 93%;
-  --mug-cream: 38 38% 86%;
-  --mug-espresso: 28 27% 11%;
-  --mug-roast: 27 33% 26%;
-  --mug-mocha: 31 29% 38%;
-  --mug-latte: 32 33% 56%;
-  --mug-sage: 141 15% 47%;
-  --mug-sage-deep: 161 27% 25%;
-  --mug-ceramic: 200 41% 40%;
-  --mug-butter: 42 69% 63%;
-  --mug-coral: 11 53% 53%;
-}
-
-.dark .mugshot-theme {
-  /* butter/gold (#E2BB61) takes over as the hero numeral + accent at night */
-  --gold: 42 64% 62%;
-  --ring: 42 64% 62%;
-
-  /* near-black coffee surfaces (night #18130F / nightCard #261F18) */
-  --background: 31 23% 8%;
-  --card: 30 23% 12%;
-  --card-foreground: 36 55% 96%;
-  --border: 32 14% 20%;
-  --foreground: 36 50% 96%;
-  --foreground-soft: 35 17% 72%;
-  --foreground-muted: 35 14% 60%;
-  --foreground-subtle: 35 12% 48%;
-  --foreground-faint: 32 14% 28%;
-  --muted-foreground: 35 12% 48%;
-
-  --mug-canvas: 31 23% 8%;
-  --mug-card: 30 23% 12%;
-  --mug-soft: 32 21% 16%;
-  --mug-cream: 32 14% 22%;
-  --mug-espresso: 36 50% 96%;
-  --mug-roast: 36 40% 80%;
-  --mug-mocha: 33 30% 62%;
-  --mug-latte: 32 36% 64%;
-  --mug-sage: 141 22% 58%;
-  --mug-sage-deep: 150 24% 48%;
-  --mug-ceramic: 200 45% 60%;
-  --mug-butter: 42 69% 63%;
-  --mug-coral: 11 62% 64%;
 }
 
 /* Footer: the one place the page turns gold. */
@@ -1073,6 +663,18 @@
 html.lenis,
 html.lenis body {
   height: auto;
+}
+
+/* Lenis drives the scroll itself; native smooth scrolling would ease every
+   frame it sets. html keeps scroll-behavior: smooth for visitors without it. */
+html.lenis.lenis-smooth {
+  scroll-behavior: auto !important;
+}
+
+.lenis [data-lenis-prevent],
+.lenis [data-lenis-prevent-wheel],
+.lenis [data-lenis-prevent-touch] {
+  overscroll-behavior: contain;
 }
 
 .lenis.lenis-stopped {
@@ -1722,7 +1324,7 @@ html.theme-switching *::after {
   color: hsl(var(--foreground));
   isolation: isolate;
   outline: none;
-  transition: color 0.35s ease, padding 0.55s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: color 0.35s ease;
 }
 
 .work-index-row::before {
@@ -1739,7 +1341,6 @@ html.theme-switching *::after {
 .work-index-row[data-active],
 .work-index-row:focus-visible {
   color: var(--card-fg);
-  padding-inline: 1.5rem;
 }
 
 .work-index-row[data-active]::before,
@@ -1754,6 +1355,7 @@ html.theme-switching *::after {
   font-size: 0.6875rem;
   letter-spacing: 0.16em;
   opacity: 0.55;
+  transition: transform 0.55s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .work-index-title {
@@ -1762,6 +1364,7 @@ html.theme-switching *::after {
   font-weight: 400;
   line-height: 1.02;
   letter-spacing: -0.03em;
+  transition: transform 0.55s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .work-index-meta {
@@ -1773,6 +1376,7 @@ html.theme-switching *::after {
   letter-spacing: 0.12em;
   text-transform: uppercase;
   opacity: 0.6;
+  transition: transform 0.55s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .work-index-arrow {
@@ -1796,9 +1400,29 @@ html.theme-switching *::after {
 .work-index-row[data-active] .work-index-arrow,
 .work-index-row:focus-visible .work-index-arrow {
   opacity: 1;
-  transform: rotate(45deg);
+  transform: translateX(-1.25rem) rotate(45deg);
   background: var(--card-fg);
   color: var(--card-bg);
+}
+
+/* The active row draws its contents inward from both edges (1.25rem here,
+   from 0.25rem to 1.5rem of inset) with transforms, so the grid never
+   re-lays out mid-transition. On phones the meta sits under the title. */
+.work-index-row[data-active] :is(.work-index-number, .work-index-title, .work-index-meta),
+.work-index-row:focus-visible :is(.work-index-number, .work-index-title, .work-index-meta) {
+  transform: translateX(1.25rem);
+}
+
+/* The title and meta move right 1.25rem as the arrow moves left 1.25rem: 2.5rem
+   against a 1.25rem gap. The other 1.25rem is kept clear at the end of their
+   column, so a line that fills it can never slide under the arrow. */
+.work-index-title,
+.work-index-meta {
+  padding-inline-end: 1.25rem;
+}
+
+.work-index-float[data-show] {
+  will-change: transform;
 }
 
 .work-index-float {
@@ -1865,6 +1489,33 @@ html.theme-switching *::after {
     width: 3.5rem;
     height: 3.5rem;
   }
+
+  /* From 0.5rem to 1.5rem of inset; the meta is right-aligned beside the
+     arrow here, so it moves in from the right. */
+  .work-index-row[data-active] :is(.work-index-number, .work-index-title),
+  .work-index-row:focus-visible :is(.work-index-number, .work-index-title) {
+    transform: translateX(1rem);
+  }
+
+  /* Title right 1rem, meta left 1rem: 2rem against a 1.75rem gap, so the
+     title keeps the other 0.25rem clear. The meta now moves with the arrow. */
+  .work-index-title {
+    padding-inline-end: 0.25rem;
+  }
+
+  .work-index-meta {
+    padding-inline-end: 0;
+  }
+
+  .work-index-row[data-active] .work-index-meta,
+  .work-index-row:focus-visible .work-index-meta {
+    transform: translateX(-1rem);
+  }
+
+  .work-index-row[data-active] .work-index-arrow,
+  .work-index-row:focus-visible .work-index-arrow {
+    transform: translateX(-1rem) rotate(45deg);
+  }
 }
 
 @media (hover: hover) and (pointer: fine) and (min-width: 1024px) {
@@ -1909,6 +1560,11 @@ html.theme-switching *::after {
     0 34px 60px -34px rgb(0 0 0 / 0.5);
   transform: rotate(var(--rest)) rotateX(var(--rx)) rotateY(var(--ry));
   transition: transform 0.7s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.7s ease;
+}
+
+/* Promote a sheet only while it tilts, not for the life of the page. */
+.diploma:hover,
+.diploma[data-lit] {
   will-change: transform;
 }
 
@@ -2652,4 +2308,748 @@ html.theme-switching *::after {
 
 .xp-details-body > div {
   overflow: hidden;
+}
+
+/* ─────────────────────────────────────────────────────────────────────
+   Vinyl player (components/current-listen.tsx)
+   Sleeve, record and the sleeve-lip shadow all slide by translateX in %
+   of the record's own width, with one duration and easing, so the
+   shadow stays glued to the jacket's edge through every slide.
+   The disc's rotation, the tonearm and the progress fills are written
+   per frame from JS; everything here is static or a CSS transition.
+   ───────────────────────────────────────────────────────────────────── */
+.vp {
+  --vp-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --vp-slide: 0.85s;
+  --vp-on-vinyl-gold: 42 58% 70%;
+  --vp-shade: 224 32% 10%;
+  --vp-sleeve-shadow:
+    0 0.5px 0 hsl(var(--vp-shade) / 0.1),
+    0 1px 2px hsl(var(--vp-shade) / 0.1),
+    0 10px 22px -10px hsl(var(--vp-shade) / 0.32),
+    0 26px 48px -22px hsl(var(--vp-shade) / 0.3);
+  --vp-sleeve-shadow-hover:
+    0 0.5px 0 hsl(var(--vp-shade) / 0.1),
+    0 2px 4px hsl(var(--vp-shade) / 0.12),
+    0 16px 30px -12px hsl(var(--vp-shade) / 0.38),
+    0 36px 60px -26px hsl(var(--vp-shade) / 0.36);
+  --vp-record-shadow:
+    0 1px 2px hsl(var(--vp-shade) / 0.28),
+    0 14px 30px -12px hsl(var(--vp-shade) / 0.48);
+  --vp-contact: hsl(var(--vp-shade) / 0.34);
+  --vp-sleeve-edge: hsl(var(--vp-shade) / 0.1);
+  --vp-halo: hsl(var(--gold) / 0);
+  --vp-arm-shadow-opacity: 0.38;
+}
+
+.dark .vp {
+  --vp-shade: 0 0% 0%;
+  --vp-sleeve-shadow:
+    0 0 0 0.5px hsl(0 0% 100% / 0.05),
+    0 12px 28px -10px #000,
+    0 30px 60px -24px #000;
+  --vp-sleeve-shadow-hover:
+    0 0 0 0.5px hsl(0 0% 100% / 0.07),
+    0 18px 34px -12px #000,
+    0 40px 70px -26px #000;
+  --vp-record-shadow:
+    0 0 0 0.5px hsl(0 0% 100% / 0.1),
+    0 16px 36px -12px #000;
+  --vp-contact: rgb(0 0 0 / 0.85);
+  --vp-sleeve-edge: hsl(0 0% 100% / 0.07);
+  /* A faint warm room light, so black vinyl still reads on black */
+  --vp-halo: hsl(var(--gold) / 0.09);
+  --vp-arm-shadow-opacity: 0.7;
+}
+
+/* Stage: the sleeve's footprint. Positions live here as variables. */
+.vp-stage {
+  position: relative;
+  width: 200px;
+  aspect-ratio: 1;
+  --vp-record-x: 18%;
+  --vp-sleeve-x: 0%;
+  --vp-sleeve-lift: 0px;
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (min-width: 768px) {
+  .vp-stage { width: 280px; }
+}
+
+@media (min-width: 1280px) {
+  .vp-stage { width: 340px; }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .vp-stage:not([data-expanded]):hover {
+    --vp-record-x: 28%;
+    --vp-sleeve-lift: -3px;
+  }
+}
+
+/* Out of the sleeve. The record's centre clears the jacket's lip by an
+   eighth of its width or more, so the play control never sits under the
+   cardboard, and the whole composition stays centred inside a 360px phone. */
+.vp-stage[data-expanded] {
+  --vp-record-x: 34%;
+  --vp-sleeve-x: -28%;
+}
+
+@media (min-width: 768px) {
+  .vp-stage[data-expanded] {
+    --vp-record-x: 54%;
+    --vp-sleeve-x: -14%;
+  }
+}
+
+/* Side by side with the travel prints: balance the pair about the stage so
+   the record and its arm stay inside the viewport from 1024px up. */
+@media (min-width: 1024px) {
+  .vp-stage[data-expanded] {
+    --vp-record-x: 36%;
+    --vp-sleeve-x: -30%;
+  }
+}
+
+@media (min-width: 1280px) {
+  .vp-stage[data-expanded] {
+    --vp-record-x: 38%;
+    --vp-sleeve-x: -30%;
+  }
+}
+
+.vp-record-slot,
+.vp-sleeve-slot {
+  position: absolute;
+  inset: 0;
+  transition: transform var(--vp-slide) var(--vp-ease);
+}
+
+.vp-record-slot {
+  z-index: 1;
+  pointer-events: none; /* only the round record (and its button) take clicks */
+  transform: translate3d(var(--vp-record-x), 0, 0);
+}
+
+.vp-sleeve-slot {
+  z-index: 2;
+  pointer-events: none;
+  transform: translate3d(var(--vp-sleeve-x), 0, 0);
+}
+
+/* ── The jacket ─────────────────────────────────────────────────────── */
+.vp-sleeve-contact {
+  position: absolute;
+  left: 7%;
+  right: 7%;
+  bottom: -4%;
+  height: 9%;
+  border-radius: 50%;
+  background: var(--vp-contact);
+  filter: blur(10px);
+  opacity: 0.5;
+  transition: opacity 0.5s ease, transform 0.6s var(--vp-ease);
+}
+
+.vp-sleeve {
+  position: absolute;
+  inset: 0;
+  display: block;
+  overflow: hidden;
+  isolation: isolate;
+  pointer-events: auto;
+  cursor: pointer;
+  border-radius: 3px;
+  background: hsl(var(--cream));
+  box-shadow: var(--vp-sleeve-shadow);
+  transform: perspective(900px) translate3d(0, var(--vp-sleeve-lift), 0)
+    rotateX(var(--vp-rx, 0deg)) rotateY(var(--vp-ry, 0deg));
+  transition: transform 0.6s var(--vp-ease), box-shadow 0.5s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.vp-sleeve[data-tilt] {
+  transition: transform 0.2s ease-out, box-shadow 0.5s ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .vp-stage:hover .vp-sleeve { box-shadow: var(--vp-sleeve-shadow-hover); }
+  .vp-stage:hover .vp-sleeve-contact { opacity: 0.75; transform: scaleX(1.04); }
+}
+
+.vp-sleeve:focus-visible {
+  outline: 1.5px solid hsl(var(--gold));
+  outline-offset: 5px;
+}
+
+.vp-sleeve > span {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* Soft top-left room light across matte board */
+.vp-sleeve-light {
+  background: linear-gradient(135deg, rgb(255 255 255 / 0.1) 0%, transparent 38%, transparent 62%, rgb(0 0 0 / 0.07) 100%);
+}
+
+.vp-sleeve > .vp-sleeve-grain {
+  opacity: 0.22;
+  mix-blend-mode: overlay;
+}
+
+/* Ring wear: the record's edge pressed into the board over the years */
+.vp-sleeve-wear {
+  background:
+    radial-gradient(circle at 50% 50%, rgb(0 0 0 / 0.02) 0 44%, transparent 44.6%),
+    radial-gradient(circle at 50% 50%, transparent 45.6%, rgb(0 0 0 / 0.04) 46.4%, rgb(255 255 255 / 0.05) 47.3%, rgb(0 0 0 / 0.035) 48.2%, transparent 49%);
+}
+
+/* A soft specular that follows a fine pointer */
+.vp-sleeve-glare {
+  background: radial-gradient(circle at var(--vp-gx, 28%) var(--vp-gy, 18%), rgb(255 255 255 / 0.38), rgb(255 255 255 / 0) 52%);
+  mix-blend-mode: soft-light;
+  opacity: 0;
+  transition: opacity 0.5s ease;
+}
+
+.vp-sleeve[data-tilt] .vp-sleeve-glare { opacity: 1; }
+
+/* Folded spine: a crisp 3px bevel down the left edge */
+.vp-sleeve > .vp-sleeve-spine {
+  right: auto;
+  width: 7px;
+  background: linear-gradient(90deg, rgb(0 0 0 / 0.26) 0, rgb(0 0 0 / 0.08) 1px, rgb(255 255 255 / 0.42) 1.6px, rgb(255 255 255 / 0.1) 3px, rgb(0 0 0 / 0.09) 3.6px, transparent 7px);
+}
+
+/* The opening: a dark slit with a lit cardboard lip */
+.vp-sleeve > .vp-sleeve-slit {
+  left: auto;
+  width: 12px;
+  background: linear-gradient(270deg, rgb(0 0 0 / 0.62) 0, rgb(0 0 0 / 0.3) 1px, rgb(255 255 255 / 0.34) 1.7px, rgb(255 255 255 / 0) 3.2px, rgb(0 0 0 / 0.07) 4px, transparent 12px);
+}
+
+.vp-sleeve-edge {
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--vp-sleeve-edge), inset 0 1px 0 rgb(255 255 255 / 0.18);
+}
+
+/* ── The record ─────────────────────────────────────────────────────── */
+.vp-record-halo {
+  position: absolute;
+  inset: -12%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--vp-halo) 62%, transparent 100%);
+  pointer-events: none;
+}
+
+.vp-record {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  pointer-events: auto;
+  cursor: pointer;
+  background: #060606;
+  box-shadow: var(--vp-record-shadow);
+}
+
+.vp-record > * {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.vp-disc {
+  background: radial-gradient(circle closest-side, #0e0e0e 0%, #0a0a0a 60%, #070707 100%);
+  will-change: transform;
+}
+
+.vp-disc > * {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+}
+
+/* Micro-grooves, with quiet bands between tracks. A faint pressing
+   irregularity turns with the disc so the eye reads the spin. */
+.vp-grooves {
+  background:
+    conic-gradient(from 12deg, rgb(255 255 255 / 0.02), transparent 40deg, rgb(255 255 255 / 0.03) 95deg, transparent 150deg, rgb(255 255 255 / 0.016) 210deg, transparent 260deg, rgb(255 255 255 / 0.026) 320deg, rgb(255 255 255 / 0.02)),
+    repeating-radial-gradient(circle at 50% 50%, rgb(255 255 255 / 0.014) 0 3px, transparent 3px 7px),
+    repeating-radial-gradient(circle at 50% 50%, rgb(255 255 255 / 0) 0, rgb(255 255 255 / 0.05) 0.75px, rgb(0 0 0 / 0) 1.5px, rgb(0 0 0 / 0.35) 2px);
+  -webkit-mask-image: radial-gradient(circle closest-side, transparent 51.2%, #000 51.8%, #000 63.4%, transparent 63.8%, transparent 65.8%, #000 66.2%, #000 75.6%, transparent 76%, transparent 78%, #000 78.4%, #000 87.6%, transparent 88%, transparent 90%, #000 90.4%, #000 94.2%, transparent 94.6%);
+  mask-image: radial-gradient(circle closest-side, transparent 51.2%, #000 51.8%, #000 63.4%, transparent 63.8%, transparent 65.8%, #000 66.2%, #000 75.6%, transparent 76%, transparent 78%, #000 78.4%, #000 87.6%, transparent 88%, transparent 90%, #000 90.4%, #000 94.2%, transparent 94.6%);
+}
+
+/* Dead wax: glossy, with the lock groove and the run-out edge */
+.vp-runout {
+  background: radial-gradient(circle closest-side, transparent 38.5%, rgb(255 255 255 / 0.035) 39%, transparent 40.5%, transparent 44.6%, rgb(255 255 255 / 0.06) 45%, transparent 45.6%, transparent 51%, rgb(255 255 255 / 0.07) 51.6%, transparent 52.6%);
+}
+
+.vp-disc > .vp-label {
+  inset: 31%;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 50%, hsl(44 50% 80%) 0%, hsl(42 44% 67%) 55%, hsl(39 40% 55%) 100%);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.6), inset 0 0 0 1px rgb(255 255 255 / 0.14);
+}
+
+.vp-label > .vp-label-grain {
+  position: absolute;
+  inset: 0;
+  opacity: 0.35;
+  mix-blend-mode: multiply;
+}
+
+.vp-label-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  font-family: var(--font-roboto-mono), ui-monospace, monospace;
+  fill: hsl(30 30% 10% / 0.84);
+}
+
+.vp-label-art text { text-anchor: middle; }
+.vp-label-artist { font-size: 8px; font-weight: 500; letter-spacing: 2.6px; }
+.vp-label-title { font-size: 5.4px; letter-spacing: 1.6px; fill: hsl(30 30% 10% / 0.74); }
+.vp-label-meta { font-size: 3.5px; letter-spacing: 1px; fill: hsl(30 30% 10% / 0.55); }
+.vp-label-arc { font-size: 3.3px; letter-spacing: 1.1px; fill: hsl(30 30% 10% / 0.45); }
+.vp-label-rule { stroke: hsl(30 30% 10% / 0.35); stroke-width: 0.45; }
+.vp-label-ridge-shadow { fill: none; stroke: rgb(60 40 10 / 0.16); stroke-width: 0.6; }
+.vp-label-ridge-light { fill: none; stroke: rgb(255 250 235 / 0.4); stroke-width: 0.5; }
+
+/* Fixed room light on the paper */
+.vp-record > .vp-label-light {
+  inset: 31%;
+  background:
+    radial-gradient(circle at 32% 26%, rgb(255 252 240 / 0.38), rgb(255 252 240 / 0) 55%),
+    radial-gradient(circle at 72% 80%, rgb(60 40 10 / 0.16), transparent 60%);
+  mix-blend-mode: soft-light;
+}
+
+/* The bow-tie: two opposed wedges of light, fixed to the room */
+.vp-sheen {
+  background: conic-gradient(from -64deg at 50% 50%, rgb(255 255 255 / 0) 0deg, rgb(255 255 255 / 0.05) 12deg, rgb(255 255 255 / 0.17) 26deg, rgb(255 255 255 / 0.05) 40deg, rgb(255 255 255 / 0) 56deg, rgb(255 255 255 / 0) 180deg, rgb(255 255 255 / 0.04) 193deg, rgb(255 255 255 / 0.13) 206deg, rgb(255 255 255 / 0.04) 219deg, rgb(255 255 255 / 0) 236deg);
+  -webkit-mask-image: radial-gradient(circle closest-side, transparent 38%, #000 39%, #000 96.4%, transparent 97.4%);
+  mask-image: radial-gradient(circle closest-side, transparent 38%, #000 39%, #000 96.4%, transparent 97.4%);
+  mix-blend-mode: screen;
+}
+
+/* The smooth bands between tracks catch the light more sharply */
+.vp-sheen-bands {
+  background: conic-gradient(from -64deg at 50% 50%, rgb(255 255 255 / 0.035) 0deg, rgb(255 255 255 / 0.3) 26deg, rgb(255 255 255 / 0.035) 56deg, rgb(255 255 255 / 0.035) 180deg, rgb(255 255 255 / 0.24) 206deg, rgb(255 255 255 / 0.035) 236deg);
+  -webkit-mask-image: radial-gradient(circle closest-side, transparent 63.9%, #000 64.3%, #000 65.3%, transparent 65.7%, transparent 75.9%, #000 76.3%, #000 77.3%, transparent 77.7%, transparent 87.9%, #000 88.3%, #000 89.3%, transparent 89.7%);
+  mask-image: radial-gradient(circle closest-side, transparent 63.9%, #000 64.3%, #000 65.3%, transparent 65.7%, transparent 75.9%, #000 76.3%, #000 77.3%, transparent 77.7%, transparent 87.9%, #000 88.3%, #000 89.3%, transparent 89.7%);
+  mix-blend-mode: screen;
+}
+
+/* A whisper of diffraction inside the wedges */
+.vp-prism {
+  background: conic-gradient(from -64deg at 50% 50%, transparent 0deg, hsl(190 90% 70% / 0.05) 16deg, hsl(48 95% 70% / 0.06) 26deg, hsl(320 85% 72% / 0.05) 36deg, transparent 50deg, transparent 184deg, hsl(320 85% 72% / 0.04) 196deg, hsl(48 95% 70% / 0.05) 206deg, hsl(190 90% 70% / 0.04) 216deg, transparent 230deg);
+  -webkit-mask-image: radial-gradient(circle closest-side, transparent 52%, #000 54%, #000 94%, transparent 95%);
+  mask-image: radial-gradient(circle closest-side, transparent 52%, #000 54%, #000 94%, transparent 95%);
+  mix-blend-mode: screen;
+}
+
+/* Bevelled outer rim with a fine catchlight */
+.vp-rim {
+  background: radial-gradient(circle closest-side, transparent 96.8%, rgb(255 255 255 / 0.05) 97.6%, rgb(255 255 255 / 0.02) 98.6%, rgb(0 0 0 / 0.5) 99.5%, transparent 100%);
+  box-shadow: inset 0 1px 0.5px rgb(255 255 255 / 0.2), inset 0 -1px 1.5px rgb(0 0 0 / 0.6), inset 0 0 0 0.5px rgb(255 255 255 / 0.06);
+}
+
+.vp-rim::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(from -80deg, transparent 0deg, rgb(255 255 255 / 0.4) 26deg, transparent 54deg, transparent 180deg, rgb(255 255 255 / 0.14) 206deg, transparent 232deg);
+  -webkit-mask-image: radial-gradient(circle closest-side, transparent 98.3%, #000 99%, #000 99.7%, transparent 100%);
+  mask-image: radial-gradient(circle closest-side, transparent 98.3%, #000 99%, #000 99.7%, transparent 100%);
+}
+
+/* The jacket's lip shading the record where it leaves the sleeve */
+.vp-lip { overflow: hidden; }
+
+.vp-lip-strip {
+  position: absolute;
+  inset: 0;
+  transform: translate3d(calc(100% + var(--vp-sleeve-x) - var(--vp-record-x)), 0, 0);
+  transition: transform var(--vp-slide) var(--vp-ease);
+  background: linear-gradient(90deg, rgb(0 0 0 / 0.62) 0, rgb(0 0 0 / 0.34) 2%, rgb(0 0 0 / 0.12) 6%, transparent 12%);
+}
+
+/* Progress arc around the label */
+.vp-record > .vp-ring {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+
+.vp-stage[data-expanded] .vp-ring {
+  opacity: 1;
+  transition: opacity 0.6s ease 0.25s;
+}
+
+.vp-ring-track {
+  fill: none;
+  stroke: hsl(var(--vp-on-vinyl-gold) / 0.16);
+  stroke-width: 0.5;
+}
+
+.vp-ring-fill {
+  fill: none;
+  stroke: hsl(var(--vp-on-vinyl-gold));
+  stroke-width: 0.65;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+}
+
+.vp[data-settle] .vp-ring-fill {
+  transition: stroke-dashoffset 0.7s var(--vp-ease);
+}
+
+/* ── Tonearm ────────────────────────────────────────────────────────── */
+.vp-arm-wrap {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+.vp-stage[data-expanded] .vp-arm-wrap {
+  opacity: 1;
+  transition: opacity 0.6s ease 0.3s;
+}
+
+/* The pivot sits at (93%, 7%) of the record's box; the SVG's left edge is
+   the counterweight, 60 of its 700 units behind the pivot. */
+.vp-arm {
+  position: absolute;
+  left: 87%;
+  top: 7%;
+  width: 70%;
+  aspect-ratio: 700 / 60;
+  transform-origin: 8.5714% 50%;
+  transform: translateY(-50%) rotate(80.5deg);
+  will-change: transform;
+}
+
+.vp-arm svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.vp-arm-shadow {
+  opacity: var(--vp-arm-shadow-opacity);
+  filter: blur(1.5px);
+}
+
+.vp-arm-rest {
+  position: absolute;
+  left: 100.8%;
+  top: 53.4%;
+  width: 3.6%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  translate: -50% -50%;
+  background: radial-gradient(circle at 35% 30%, #4a4a50, #141416 70%);
+  box-shadow: 0 0 0 1px hsl(42 45% 62% / 0.7), 1px 2px 4px rgb(0 0 0 / 0.4);
+}
+
+/* ── Centre control ─────────────────────────────────────────────────── */
+.vp-control {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  opacity: 0;
+  transform: scale(0.85);
+  transition: opacity 0.3s ease, transform 0.5s var(--vp-ease);
+}
+
+.vp-stage[data-expanded] .vp-control {
+  opacity: 1;
+  transform: none;
+  transition: opacity 0.4s ease 0.18s, transform 0.6s var(--vp-ease) 0.18s;
+}
+
+.vp-play {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 13.6%;
+  min-width: 26px;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  pointer-events: auto;
+  cursor: pointer;
+  color: hsl(32 30% 9%);
+  background: hsl(44 40% 97% / 0.42);
+  border: 1px solid hsl(44 60% 99% / 0.7);
+  box-shadow:
+    0 1px 1.5px rgb(0 0 0 / 0.22),
+    0 6px 14px -4px rgb(0 0 0 / 0.45),
+    inset 0 1px 0 rgb(255 255 255 / 0.75),
+    inset 0 -1px 1px rgb(0 0 0 / 0.08);
+  -webkit-backdrop-filter: blur(6px) saturate(1.25);
+  backdrop-filter: blur(6px) saturate(1.25);
+  transition:
+    background-color 0.4s ease,
+    border-color 0.4s ease,
+    box-shadow 0.4s ease,
+    opacity 0.4s ease,
+    scale 0.45s var(--vp-ease);
+}
+
+.vp-play svg {
+  width: 44%;
+  height: 44%;
+}
+
+.vp-play:hover {
+  background: hsl(44 40% 98% / 0.6);
+  scale: 1.06;
+}
+
+.vp-play:active { scale: 0.96; }
+
+.vp-play:focus-visible {
+  outline: 1.5px solid hsl(var(--vp-on-vinyl-gold));
+  outline-offset: 3px;
+}
+
+/* While the record plays, the control recedes to a quiet pause mark */
+.vp-stage[data-playing] .vp-play:not(:hover):not(:focus-visible) {
+  background: hsl(44 40% 97% / 0);
+  border-color: hsl(44 60% 99% / 0);
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  opacity: 0.5;
+  scale: 0.86;
+}
+
+@media (hover: none) {
+  .vp-stage[data-playing] .vp-play:not(:focus-visible) { opacity: 0.72; }
+}
+
+.vp-spinner {
+  width: 46%;
+  height: 46%;
+  border-radius: 50%;
+  border: 1.5px solid currentColor;
+  border-top-color: transparent;
+  opacity: 0.8;
+  animation: vp-spin 0.85s linear infinite;
+}
+
+@keyframes vp-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* ── Caption, meter, seek ───────────────────────────────────────────── */
+.vp-eq {
+  position: absolute;
+  left: calc(100% + 12px);
+  top: 50%;
+  translate: 0 -50%;
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 12px;
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+
+.vp-eq[data-active] { opacity: 1; }
+
+.vp-eq i {
+  display: block;
+  width: 2px;
+  height: 12px;
+  border-radius: 1px;
+  background: hsl(var(--gold));
+  transform-origin: bottom;
+  transform: scaleY(0.33);
+  animation: vp-eq 0.9s ease-in-out infinite;
+  animation-play-state: paused;
+}
+
+.vp-eq i:nth-child(2) { animation-delay: -0.3s; }
+.vp-eq i:nth-child(3) { animation-delay: -0.6s; }
+.vp-eq[data-active] i { animation-play-state: running; }
+
+@keyframes vp-eq {
+  0%, 100% { transform: scaleY(0.33); }
+  25% { transform: scaleY(1); }
+  50% { transform: scaleY(0.5); }
+  75% { transform: scaleY(0.83); }
+}
+
+.vp-meta {
+  margin-top: 12px;
+  min-height: 28px;
+  width: 220px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+@media (min-width: 768px) {
+  .vp-meta { width: 260px; }
+}
+
+.vp-hint,
+.vp-retry,
+.vp-time {
+  font-family: var(--font-roboto-mono), ui-monospace, monospace;
+  font-size: 10px;
+  text-transform: uppercase;
+}
+
+.vp-hint {
+  letter-spacing: 0.2em;
+  color: hsl(var(--foreground-subtle));
+}
+
+.vp-retry {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 2px;
+  letter-spacing: 0.2em;
+  color: hsl(var(--foreground-muted));
+  border-bottom: 1px solid hsl(var(--gold) / 0.45);
+  transition: color 0.3s ease, border-color 0.3s ease;
+}
+
+.vp-retry:hover {
+  color: hsl(var(--gold));
+  border-color: hsl(var(--gold));
+}
+
+.vp-retry:focus-visible {
+  outline: 1px solid hsl(var(--gold));
+  outline-offset: 4px;
+}
+
+.vp-seek-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  animation: vp-fade-in 0.5s var(--vp-ease) both;
+}
+
+@keyframes vp-fade-in {
+  from { opacity: 0; transform: translateY(4px); }
+}
+
+.vp-seek {
+  position: relative;
+  flex: 1;
+  height: 24px;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  border-radius: 2px;
+  outline: none;
+}
+
+.vp-seek:focus-visible {
+  outline: 1px solid hsl(var(--gold) / 0.55);
+  outline-offset: 2px;
+}
+
+.vp-seek-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 1px;
+  margin-top: -0.5px;
+  overflow: hidden;
+  background: hsl(var(--foreground) / 0.14);
+  transition: transform 0.3s var(--vp-ease);
+}
+
+.vp-seek:hover .vp-seek-track,
+.vp-seek[data-scrubbing] .vp-seek-track {
+  transform: scaleY(2);
+}
+
+.vp-seek-fill {
+  position: absolute;
+  inset: 0;
+  background: hsl(var(--gold));
+  transform-origin: left;
+  transform: scaleX(0);
+  will-change: transform;
+}
+
+.vp-seek-rail {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.vp-seek-thumb {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  margin: -4.5px 0 0 -4.5px;
+  border-radius: 50%;
+  background: hsl(var(--gold));
+  box-shadow: 0 0 0 2.5px hsl(var(--background)), 0 1px 3px rgb(0 0 0 / 0.25);
+  transform: scale(0);
+  transition: transform 0.3s var(--vp-ease);
+}
+
+.vp-seek:hover .vp-seek-thumb,
+.vp-seek:focus-visible .vp-seek-thumb,
+.vp-seek[data-scrubbing] .vp-seek-thumb {
+  transform: scale(1);
+}
+
+@media (hover: none) {
+  .vp-seek-thumb { transform: scale(0.8); }
+}
+
+.vp[data-settle] .vp-seek-fill,
+.vp[data-settle] .vp-seek-rail {
+  transition: transform 0.7s var(--vp-ease);
+}
+
+.vp-time {
+  letter-spacing: 0.14em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: hsl(var(--foreground-muted));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vp { --vp-slide: 0.2s; }
+  .vp-sleeve,
+  .vp-sleeve[data-tilt] { transition: box-shadow 0.3s ease; }
+  .vp-sleeve-glare { display: none; }
+  .vp-eq i { animation: none; }
+  .vp-eq i:nth-child(2) { transform: scaleY(0.8); }
+  .vp-eq i:nth-child(3) { transform: scaleY(0.55); }
+  .vp-spinner { animation-duration: 2.4s; }
+  .vp-seek-row { animation: none; }
 }

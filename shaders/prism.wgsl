@@ -378,10 +378,20 @@ fn prism_structure(basis: PrismBasis, ro: vec3f, rd: vec3f) -> StructureLines {
   return StructureLines(clamp(rear, 0.0, 1.0), clamp(rails, 0.0, 1.0));
 }
 
+// Distance, in beam radii, beyond which a beam's glow is below anything a
+// display can show (see beam_glow).
+const BEAM_CUTOFF: f32 = 32.0;
+
 // A pencil of light crossing a room with a little haze in it: the bright core
 // is the beam itself, the wide skirt is what the air scatters sideways.
 fn beam_glow(ro: vec3f, rd: vec3f, a: vec3f, b: vec3f, radius: f32) -> f32 {
   let d = ray_segment_distance(ro, rd, a, b);
+  // Past 32 radii the core is exp(-1024) and the skirt 0.017 * exp(-8), about
+  // 6e-6: even summed over every beam and sample it stays far below one 8-bit
+  // step on the darkest background, so the two exp() calls are skipped.
+  if (d > radius * BEAM_CUTOFF) {
+    return 0.0;
+  }
   let core = exp(-(d * d) / (radius * radius));
   let scatter = exp(-d / (radius * 4.0));
   return core + scatter * 0.017;
@@ -412,6 +422,10 @@ fn beam_glow_spread(
   let ray_t = max(0.0, bard * along - rdoa);
   let d = length((a + ba * along) - (ro + rd * ray_t));
   let radius = mix(near_radius, far_radius, along);
+  // As in beam_glow: nothing visible is left this far out.
+  if (d > radius * BEAM_CUTOFF) {
+    return 0.0;
+  }
   let core = exp(-(d * d) / (radius * radius));
   let scatter = exp(-d / (radius * 4.0));
   // Spreading the same energy over a wider pencil makes it proportionally
@@ -471,8 +485,12 @@ fn spectral_light(basis: PrismBasis, ro: vec3f, rd: vec3f, wall_point: vec3f) ->
     ) * fan_strength;
 
     // ...and the light it actually deposits on the backdrop.
+    // Beyond a unit away the pool is exp(-14), under 1e-6: skip the exp().
     let offset = wall_point - sample.landing.xyz;
-    light += tint * exp(-dot(offset, offset) * 14.0) * landing_strength;
+    let d2 = dot(offset, offset);
+    if (d2 < 1.0) {
+      light += tint * exp(-d2 * 14.0) * landing_strength;
+    }
   }
   return light;
 }

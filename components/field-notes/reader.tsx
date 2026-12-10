@@ -1,7 +1,7 @@
 "use client";
 
 import { SecretRoom } from "./secret-room";
-import { useEffect, useState } from "react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { ArrowUp, Check, Link as LinkIcon } from "lucide-react";
 
 const CONSOLE_NOTES = {
@@ -16,6 +16,13 @@ const CONSOLE_NOTES = {
   other: ["Reading the source? Respect."],
 };
 
+/** The bar starts empty and is scaled from its left edge, so filling it never re-lays out the page. */
+const PROGRESS_BAR_STYLE: CSSProperties = {
+  width: "100%",
+  transform: "scaleX(0)",
+  transformOrigin: "left center",
+};
+
 export function NoteReader({
   chapters,
   kind = "other",
@@ -23,7 +30,9 @@ export function NoteReader({
   chapters: { id: string; title: string }[];
   kind?: "markets" | "chess" | "other";
 }) {
+  // Whole percent only: the label and aria-valuenow change at most a hundred times over a note.
   const [progress, setProgress] = useState(0);
+  const progressBarRef = useRef<HTMLSpanElement>(null);
   const [help, setHelp] = useState(false);
   useEffect(() => {
     const [title, body] = CONSOLE_NOTES[kind];
@@ -67,43 +76,77 @@ export function NoteReader({
   const [active, setActive] = useState("");
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState(false);
+  const activeRef = useRef("");
+  const percentRef = useRef(0);
   useEffect(() => {
+    // Where the article and its chapters sit on the page, measured only when
+    // the layout changes; scrolling then only does arithmetic.
+    let start = 0;
+    let available = 1;
+    let chapterTops: { id: string; top: number }[] = [];
+    let hasArticle = false;
+    let lastRatio = Number.NaN;
     let frame = 0;
-    const update = () => {
+
+    const measure = () => {
       const article = document.getElementById("note-body");
+      hasArticle = Boolean(article);
       if (!article) return;
-      const start = article.getBoundingClientRect().top + window.scrollY;
-      const available = article.offsetHeight - window.innerHeight + 140;
-      setProgress(
-        Math.max(
-          0,
-          Math.min(
-            100,
-            ((window.scrollY - start + 140) / Math.max(1, available)) * 100,
-          ),
-        ),
-      );
-      let current = "";
+      const scrollY = window.scrollY;
+      start = article.getBoundingClientRect().top + scrollY;
+      available = Math.max(1, article.offsetHeight - window.innerHeight + 140);
+      chapterTops = [];
       for (const chapter of chapters) {
         const element = document.getElementById(chapter.id);
-        if (element && element.getBoundingClientRect().top <= 180)
-          current = chapter.id;
+        if (element) chapterTops.push({ id: chapter.id, top: element.getBoundingClientRect().top + scrollY });
       }
-      setActive(current);
+    };
+    const update = () => {
       frame = 0;
+      if (!hasArticle) return;
+      const scrollY = window.scrollY;
+      const pct = Math.max(0, Math.min(100, ((scrollY - start + 140) / available) * 100));
+      const ratio = pct / 100;
+      if (ratio !== lastRatio) {
+        lastRatio = ratio;
+        const bar = progressBarRef.current;
+        if (bar) bar.style.transform = `scaleX(${ratio})`;
+      }
+      const rounded = Math.round(pct);
+      if (rounded !== percentRef.current) {
+        percentRef.current = rounded;
+        setProgress(rounded);
+      }
+      const line = scrollY + 180;
+      let current = "";
+      for (const chapter of chapterTops) {
+        if (chapter.top <= line) current = chapter.id;
+      }
+      if (current !== activeRef.current) {
+        activeRef.current = current;
+        setActive(current);
+      }
     };
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(update);
     };
+    const remeasure = () => {
+      measure();
+      schedule();
+    };
+
+    measure();
     update();
     window.addEventListener("scroll", schedule, { passive: true });
-    window.addEventListener("resize", schedule);
-    const observer = new ResizeObserver(schedule);
+    window.addEventListener("resize", remeasure, { passive: true });
+    const observer = new ResizeObserver(remeasure);
+    observer.observe(document.documentElement);
     const article = document.getElementById("note-body");
     if (article) observer.observe(article);
+    document.fonts?.ready.then(remeasure).catch(() => {});
     return () => {
       window.removeEventListener("scroll", schedule);
-      window.removeEventListener("resize", schedule);
+      window.removeEventListener("resize", remeasure);
       observer.disconnect();
       cancelAnimationFrame(frame);
     };
@@ -144,9 +187,9 @@ export function NoteReader({
         aria-label="Article reading progress"
         aria-valuemin={0}
         aria-valuemax={100}
-        aria-valuenow={Math.round(progress)}
+        aria-valuenow={progress}
       >
-        <span style={{ width: `${progress}%` }} />
+        <span ref={progressBarRef} style={PROGRESS_BAR_STYLE} />
       </div>
       <div className="fn-reader-desktop">
         <p className="fn-kicker">In this field note</p>
@@ -154,12 +197,12 @@ export function NoteReader({
       </div>
       <details className="fn-reader-mobile">
         <summary>
-          In this field note <span>{Math.round(progress)}%</span>
+          In this field note <span>{progress}%</span>
         </summary>
         {contents}
       </details>
       <div className="fn-reader-actions">
-        <span className="fn-kicker">{Math.round(progress)}% explored</span>
+        <span className="fn-kicker">{progress}% explored</span>
         <button
           onClick={copyLink}
           aria-label={copied ? "Link copied" : "Copy article link"}
