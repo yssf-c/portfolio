@@ -1,5 +1,7 @@
 // ═══════════════════════════════════════════════
-// STATE — Save data, XP, levels, sticker progress.
+// STATE — Save data, XP, levels, sticker progress,
+// side quests, the bag, A7III postcards, wildlife
+// sightings and trainer titles.
 // Pure module: storage is injected, every access
 // is wrapped so a throwing localStorage (Safari
 // private mode, sandboxed iframes) never breaks
@@ -7,6 +9,9 @@
 // ═══════════════════════════════════════════════
 
 export const STORAGE_KEY = 'travels-overworld-v1';
+// Postcards (base64 thumbnails) live under their own key so the frequent
+// progress autosave never re-serializes pictures.
+export const PHOTOS_STORAGE_KEY = 'travels-overworld-v1-photos';
 export const SAVE_VERSION = 1;
 
 export const XP_REWARD = {
@@ -14,9 +19,20 @@ export const XP_REWARD = {
   planned: 45,   // cyan 2026 capsule
   region: 150,   // completing Canada / Europe / Morocco
   all: 500,      // Stickerdex Master
-  grass: 5,      // tall-grass encounter
+  grass: 5,      // tall-grass encounter (repeat sightings)
   zone: 10,      // discovering a new town / region
+  photoSpot: 35,     // first A7III shot at an iconic photo spot
+  photoCandid: 5,    // first candid postcard in a zone
+  sightingPhoto: 10, // first photo of a wild creature
+  sightingSnack: 12, // first time befriending one with a snack
+  sightingWave: 5,   // first sighting greeted with a wave
 };
+
+export const DEFAULT_TITLE = 'Digital Nomad';
+export const MAX_STAT = 100;
+export const MAX_ITEM = 9;
+export const MAX_CANDID_PHOTOS = 12;
+export const MIN_HP = 15; // cozy travel stat: bumps sting, nobody ever faints
 
 // XP needed to go from `level` to `level + 1`
 export function xpToNext(level) {
@@ -48,21 +64,9 @@ export function safeStorage(storage) {
   };
 }
 
-function freshData(spawn) {
-  return {
-    version: SAVE_VERSION,
-    collected: [],
-    collectedAt: {},
-    pos: { x: spawn.x, y: spawn.y, dir: 'down' },
-    discovered: [],
-    encounters: [],
-    xp: 0,
-    steps: 0,
-    introSeen: false,
-    completedRegions: [],
-    settings: { muted: false, autoRun: false },
-  };
-}
+const clampStat = (n, fallback = MAX_STAT) => (Number.isFinite(n) ? Math.max(0, Math.min(MAX_STAT, n)) : fallback);
+const str = (v, max = 160) => (typeof v === 'string' ? v.slice(0, max) : '');
+const uniqStrings = (a) => (Array.isArray(a) ? [...new Set(a.filter((s) => typeof s === 'string' && s))] : []);
 
 /**
  * @param {object} opts
@@ -70,21 +74,114 @@ function freshData(spawn) {
  * @param {Array<{id:string,region:string,status:string}>} opts.stickers
  * @param {{x:number,y:number}} opts.spawn
  * @param {(x:number,y:number)=>boolean} [opts.isWalkable] validates a loaded position
+ * @param {Array<{id:string,xp:number,titleReward?:string,steps:{id:string}[]}>} [opts.sideQuests]
+ * @param {Array<{id:string,count?:number,hp?:number,stamina?:number}>} [opts.inventory]
+ * @param {Array<{id:string}>} [opts.wildlife]
  */
-export function createGameState({ storage, stickers, spawn, isWalkable, now = () => Date.now() }) {
+export function createGameState({
+  storage, stickers, spawn, isWalkable, now = () => Date.now(),
+  sideQuests = [], inventory = [], wildlife = [],
+}) {
   const store = safeStorage(storage);
   const byId = new Map(stickers.map((s) => [s.id, s]));
-  let data = freshData(spawn);
-  // Cached Set view of data.collected — rebuilt only when the list changes,
+  const questById = new Map(sideQuests.map((q) => [q.id, q]));
+  const itemById = new Map(inventory.map((i) => [i.id, i]));
+  const consumables = inventory.filter((i) => Number.isFinite(i.count) && (Number.isFinite(i.hp) || Number.isFinite(i.stamina)));
+  const wildById = new Map(wildlife.map((w) => [w.id, w]));
+
+  const defaultBag = () => Object.fromEntries(consumables.map((i) => [i.id, Math.max(0, Math.min(MAX_ITEM, Math.floor(i.count)))]));
+
+  function freshData() {
+    return {
+      version: SAVE_VERSION,
+      collected: [],
+      collectedAt: {},
+      pos: { x: spawn.x, y: spawn.y, dir: 'down' },
+      discovered: [],
+      encounters: [],
+      xp: 0,
+      steps: 0,
+      introSeen: false,
+      completedRegions: [],
+      settings: { muted: false, music: true, autoRun: false, hudQuest: true },
+      hp: MAX_STAT,
+      stamina: MAX_STAT,
+      bag: defaultBag(),
+      questSteps: {},
+      completedQuests: [],
+      activeQuestId: sideQuests[0]?.id ?? null,
+      photos: [],
+      spotsSnapped: [],
+      sightings: {},
+      titles: [DEFAULT_TITLE],
+      equippedTitle: DEFAULT_TITLE,
+      flags: [],
+    };
+  }
+
+  let data = freshData();
+  // Cached Set views — rebuilt only when the underlying list changes,
   // so the render loop never allocates a Set per frame.
   let collectedSet = new Set();
+  let snappedSet = new Set();
   const syncCollected = () => { collectedSet = new Set(data.collected); };
+  const syncSnapped = () => {
+    snappedSet = new Set(data.spotsSnapped);
+    for (const p of data.photos) if (p.spotId) snappedSet.add(p.spotId);
+  };
+  const syncAll = () => { syncCollected(); syncSnapped(); };
   const listeners = new Set();
+  let photoSeq = 0;
 
   const emit = () => listeners.forEach((fn) => fn(api));
 
-  function sanitize(raw) {
-    const base = freshData(spawn);
+  const questDone = (id) => data.completedQuests.includes(id);
+  const firstOpenQuest = (after = null) => {
+    if (!sideQuests.length) return null;
+    const start = after ? Math.max(0, sideQuests.findIndex((q) => q.id === after)) : 0;
+    for (let k = 0; k < sideQuests.length; k++) {
+      const q = sideQuests[(start + k) % sideQuests.length];
+      if (!questDone(q.id)) return q.id;
+    }
+    return null;
+  };
+
+  function sanitizePhoto(p) {
+    if (!p || typeof p !== 'object') return null;
+    const id = str(p.id, 40);
+    if (!id) return null;
+    const spotId = str(p.spotId, 40) || null;
+    const thumb = typeof p.thumb === 'string' && /^data:image\/(webp|png|jpeg);base64,/.test(p.thumb) && p.thumb.length < 600000 ? p.thumb : null;
+    return {
+      id,
+      spotId,
+      title: str(p.title, 80),
+      city: str(p.city, 40),
+      zone: str(p.zone, 40),
+      caption: str(p.caption, 200),
+      x: Number.isInteger(p.x) ? p.x : 0,
+      y: Number.isInteger(p.y) ? p.y : 0,
+      theme: p.theme === 'day' ? 'day' : 'night',
+      at: Number.isFinite(p.at) ? p.at : 0,
+      thumb,
+    };
+  }
+
+  function sanitizePhotos(list) {
+    let photos = Array.isArray(list) ? list.map(sanitizePhoto).filter(Boolean) : [];
+    const seenIds = new Set();
+    photos = photos.filter((ph) => !seenIds.has(ph.id) && seenIds.add(ph.id));
+    const candid = photos.filter((ph) => !ph.spotId);
+    if (candid.length > MAX_CANDID_PHOTOS) {
+      const drop = new Set(candid.slice(0, candid.length - MAX_CANDID_PHOTOS).map((ph) => ph.id));
+      photos = photos.filter((ph) => !drop.has(ph.id));
+    }
+    return photos;
+  }
+
+  /** @param {object} raw main save · @param {Array} [rawPhotos] the separate photo album (else legacy raw.photos) */
+  function sanitize(raw, rawPhotos) {
+    const base = freshData();
     if (!raw || typeof raw !== 'object') return base;
     const out = { ...base };
     out.collected = Array.isArray(raw.collected) ? [...new Set(raw.collected.filter((id) => byId.has(id)))] : [];
@@ -96,15 +193,113 @@ export function createGameState({ storage, stickers, spawn, isWalkable, now = ()
     out.steps = Number.isFinite(raw.steps) && raw.steps >= 0 ? Math.floor(raw.steps) : 0;
     out.introSeen = !!raw.introSeen;
     out.settings = { ...base.settings, ...(raw.settings && typeof raw.settings === 'object' ? raw.settings : {}) };
+    for (const k of ['muted', 'music', 'autoRun', 'hudQuest']) out.settings[k] = !!out.settings[k];
     const p = raw.pos;
     if (p && Number.isInteger(p.x) && Number.isInteger(p.y) && (!isWalkable || isWalkable(p.x, p.y))) {
       out.pos = { x: p.x, y: p.y, dir: ['up', 'down', 'left', 'right'].includes(p.dir) ? p.dir : 'down' };
     }
+
+    // ── Overworld RPG layer (absent from older v1 saves → defaults) ──
+    out.hp = clampStat(raw.hp);
+    out.stamina = clampStat(raw.stamina);
+
+    out.bag = defaultBag();
+    if (raw.bag && typeof raw.bag === 'object') {
+      for (const id of Object.keys(out.bag)) {
+        const n = raw.bag[id];
+        if (Number.isFinite(n)) out.bag[id] = Math.max(0, Math.min(MAX_ITEM, Math.floor(n)));
+      }
+      // Non-consumable stackables that were gifted (still known items)
+      for (const [id, n] of Object.entries(raw.bag)) {
+        if (!(id in out.bag) && itemById.has(id) && Number.isFinite(n)) out.bag[id] = Math.max(0, Math.min(MAX_ITEM, Math.floor(n)));
+      }
+    }
+
+    out.questSteps = {};
+    if (raw.questSteps && typeof raw.questSteps === 'object') {
+      for (const q of sideQuests) {
+        const valid = new Set(q.steps.map((s) => s.id));
+        const done = uniqStrings(raw.questSteps[q.id]).filter((s) => valid.has(s));
+        if (done.length) out.questSteps[q.id] = done;
+      }
+    }
+    out.completedQuests = uniqStrings(raw.completedQuests).filter((id) => questById.has(id));
+    // A quest whose every step is done counts as complete (e.g. a save cut mid-celebration)
+    for (const q of sideQuests) {
+      if (!out.completedQuests.includes(q.id) && q.steps.length && q.steps.every((s) => out.questSteps[q.id]?.includes(s.id))) out.completedQuests.push(q.id);
+    }
+
+    out.photos = sanitizePhotos(Array.isArray(rawPhotos) ? rawPhotos : raw.photos);
+    out.spotsSnapped = uniqStrings(raw.spotsSnapped);
+
+    out.sightings = {};
+    if (raw.sightings && typeof raw.sightings === 'object') {
+      for (const [id, s] of Object.entries(raw.sightings)) {
+        if (wildById.size && !wildById.has(id)) continue;
+        if (!s || typeof s !== 'object') continue;
+        out.sightings[id] = { seen: true, photographed: !!s.photographed, befriended: !!s.befriended };
+      }
+    }
+
+    out.titles = uniqStrings(raw.titles);
+    if (!out.titles.includes(DEFAULT_TITLE)) out.titles.unshift(DEFAULT_TITLE);
+    for (const id of out.completedQuests) {
+      const t = questById.get(id)?.titleReward;
+      if (t && !out.titles.includes(t)) out.titles.push(t);
+    }
+    out.equippedTitle = typeof raw.equippedTitle === 'string' && out.titles.includes(raw.equippedTitle) ? raw.equippedTitle : DEFAULT_TITLE;
+    out.flags = uniqStrings(raw.flags);
+
+    const active = typeof raw.activeQuestId === 'string' && questById.has(raw.activeQuestId) && !out.completedQuests.includes(raw.activeQuestId)
+      ? raw.activeQuestId : null;
+    out.activeQuestId = active;
     return out;
   }
 
   const regionTotal = (region) => stickers.filter((s) => s.region === region).length;
   const regionHave = (region) => data.collected.filter((id) => byId.get(id)?.region === region).length;
+
+  // Award XP without emitting (callers emit once after all their changes)
+  function grant(xp) {
+    const before = levelForXp(data.xp).level;
+    data.xp += Math.max(0, Math.floor(xp));
+    const after = levelForXp(data.xp).level;
+    return { leveledUp: after > before, level: after, from: before };
+  }
+
+  // ── Persistence ──
+  // `dirty` / `photosDirty` track unsaved changes, so the periodic autosave
+  // is a free no-op while Youssef stands still and pictures are only
+  // serialized when the album itself changes.
+  let dirty = false;
+  let photosDirty = false;
+
+  // Progress only: the album lives under PHOTOS_STORAGE_KEY
+  function writeMain() {
+    const progress = { ...data };
+    delete progress.photos;
+    return store.set(STORAGE_KEY, JSON.stringify(progress));
+  }
+
+  // On quota errors drop candid thumbnails (oldest first) in the written
+  // copy only — the in-memory album keeps them for this session.
+  function writePhotos() {
+    if (store.set(PHOTOS_STORAGE_KEY, JSON.stringify(data.photos))) return true;
+    if (!data.photos.some((p) => p.thumb)) return false;
+    const candid = data.photos.filter((p) => !p.spotId && p.thumb);
+    const keepCandid = new Set(candid.slice(-1).map((p) => p.id)); // newest candid survives
+    const slim = data.photos.map((p) => (p.spotId || keepCandid.has(p.id) ? p : { ...p, thumb: null }));
+    if (store.set(PHOTOS_STORAGE_KEY, JSON.stringify(slim))) return true;
+    // Last resort: keep every postcard entry, without pictures
+    return store.set(PHOTOS_STORAGE_KEY, JSON.stringify(data.photos.map((p) => ({ ...p, thumb: null }))));
+  }
+
+  /** Mark progress changed and write it now (every important event). */
+  function persist({ photos = false } = {}) {
+    dirty = true;
+    if (photos) photosDirty = true;
+    return api.save();
+  }
 
   const api = {
     get data() { return data; },
@@ -117,25 +312,52 @@ export function createGameState({ storage, stickers, spawn, isWalkable, now = ()
     get total() { return stickers.length; },
 
     load() {
+      dirty = false; photosDirty = false;
       const raw = store.get(STORAGE_KEY);
-      if (!raw) { data = freshData(spawn); syncCollected(); return false; }
-      try { data = sanitize(JSON.parse(raw)); } catch { data = freshData(spawn); syncCollected(); return false; }
-      syncCollected();
+      if (!raw) { data = freshData(); syncAll(); return false; }
+      let parsed;
+      try { parsed = JSON.parse(raw); } catch { data = freshData(); syncAll(); return false; }
+      let rawPhotos = null;
+      const photoJson = store.get(PHOTOS_STORAGE_KEY);
+      if (photoJson) { try { rawPhotos = JSON.parse(photoJson); } catch { rawPhotos = null; } }
+      const legacyPhotos = !Array.isArray(rawPhotos) && parsed && Array.isArray(parsed.photos);
+      data = sanitize(parsed, Array.isArray(rawPhotos) ? rawPhotos : undefined);
+      if (!data.activeQuestId) data.activeQuestId = firstOpenQuest();
+      syncAll();
+      // Older saves kept the album inside the main key: move it out once
+      if (legacyPhotos || (parsed && typeof parsed === 'object' && 'photos' in parsed)) persist({ photos: legacyPhotos });
       emit();
       return true;
     },
 
-    save() {
-      return store.set(STORAGE_KEY, JSON.stringify(data));
+    /** True while changes are waiting to be written. */
+    get dirty() { return dirty || photosDirty; },
+
+    /**
+     * Write pending changes. A no-op (returns true) when nothing changed,
+     * unless { force: true } (the SAVE GAME button). Photos are only
+     * re-serialized when the album changed.
+     */
+    save({ force = false } = {}) {
+      if (!force && !dirty && !photosDirty) return true;
+      let ok = true;
+      if (dirty || force) {
+        if (writeMain()) dirty = false; else ok = false;
+      }
+      if (photosDirty) {
+        if (writePhotos()) photosDirty = false; else ok = false;
+      }
+      return ok;
     },
 
     reset() {
       const settings = { ...data.settings };
-      data = freshData(spawn);
+      data = freshData();
       data.settings = settings;
-      syncCollected();
+      syncAll();
       store.remove(STORAGE_KEY);
-      api.save();
+      store.remove(PHOTOS_STORAGE_KEY);
+      persist({ photos: true });
       emit();
     },
 
@@ -144,11 +366,10 @@ export function createGameState({ storage, stickers, spawn, isWalkable, now = ()
     has(id) { return collectedSet.has(id); },
 
     addXp(amount) {
-      const before = levelForXp(data.xp).level;
-      data.xp += Math.max(0, Math.floor(amount));
-      const after = levelForXp(data.xp).level;
+      const r = grant(amount);
+      dirty = true;
       emit();
-      return { leveledUp: after > before, level: after, from: before };
+      return r;
     },
 
     /**
@@ -177,7 +398,7 @@ export function createGameState({ storage, stickers, spawn, isWalkable, now = ()
 
       data.xp += xp;
       const after = levelForXp(data.xp).level;
-      api.save();
+      persist();
       emit();
       return { isNew: true, xp, leveledUp: after > before, level: after, from: before, regionCompleted, allComplete };
     },
@@ -195,6 +416,7 @@ export function createGameState({ storage, stickers, spawn, isWalkable, now = ()
     discover(name) {
       if (data.discovered.includes(name)) return false;
       data.discovered.push(name);
+      dirty = true;
       emit();
       return true;
     },
@@ -203,23 +425,269 @@ export function createGameState({ storage, stickers, spawn, isWalkable, now = ()
     encounter(key) {
       if (data.encounters.includes(key)) return false;
       data.encounters.push(key);
+      dirty = true;
       return true;
     },
 
+    /** Marks the save dirty only when the position or facing really changed. */
     setPos(x, y, dir) {
+      const p = data.pos;
+      if (p && p.x === x && p.y === y && p.dir === dir) return;
       data.pos = { x, y, dir };
+      dirty = true;
     },
 
-    step() { data.steps++; },
+    step() { data.steps++; dirty = true; },
 
-    setIntroSeen() { data.introSeen = true; api.save(); },
+    setIntroSeen() { data.introSeen = true; persist(); },
 
     setting(key, value) {
       if (value === undefined) return data.settings[key];
       data.settings[key] = value;
-      api.save();
+      persist();
       emit();
       return value;
+    },
+
+    // ── HP & stamina ──
+    get hp() { return data.hp; },
+    get maxHp() { return MAX_STAT; },
+    get stamina() { return data.stamina; },
+    get maxStamina() { return MAX_STAT; },
+    /** High-frequency (per step / per frame): no save, no emit. */
+    drainStamina(n) {
+      const next = clampStat(data.stamina - Math.max(0, n || 0), 0);
+      if (next !== data.stamina) { data.stamina = next; dirty = true; }
+      return data.stamina;
+    },
+    /** High-frequency (per frame while walking / idle): no save, no emit. */
+    recoverStamina(n) {
+      const next = clampStat(data.stamina + Math.max(0, n || 0), MAX_STAT);
+      if (next !== data.stamina) { data.stamina = next; dirty = true; }
+      return data.stamina;
+    },
+    restoreAll() {
+      data.hp = MAX_STAT;
+      data.stamina = MAX_STAT;
+      persist();
+      emit();
+    },
+    /**
+     * A light knock (icy plunge, feisty goose, desert slog). HP never drops
+     * below MIN_HP — this is a cozy trip, not a game over. Returns the HP lost.
+     */
+    damageHp(amount) {
+      const n = Math.max(0, Number.isFinite(amount) ? amount : 0);
+      const before = data.hp;
+      data.hp = Math.max(Math.min(before, MIN_HP), Math.min(MAX_STAT, before - n));
+      const lost = before - data.hp;
+      if (lost > 0) { persist(); emit(); }
+      return lost;
+    },
+
+    // ── Bag ──
+    bagCount(id) { return data.bag[id] || 0; },
+    /** Add (or with negative n, remove) a known item. Returns the new count. */
+    addItem(id, n = 1) {
+      if (!itemById.has(id)) return 0;
+      const cur = data.bag[id] || 0;
+      data.bag[id] = Math.max(0, Math.min(MAX_ITEM, cur + Math.floor(n)));
+      persist();
+      emit();
+      return data.bag[id];
+    },
+    removeItem(id, n = 1) { return api.addItem(id, -Math.abs(n)); },
+    /**
+     * Eat / use a consumable. Returns { ok, item, hpDelta, staminaDelta, reason? }
+     * reason: 'unknown' | 'empty' | 'full'
+     */
+    useItem(id) {
+      const item = itemById.get(id);
+      if (!item || !(Number.isFinite(item.hp) || Number.isFinite(item.stamina))) return { ok: false, item: item || null, hpDelta: 0, staminaDelta: 0, reason: 'unknown' };
+      if (api.bagCount(id) <= 0) return { ok: false, item, hpDelta: 0, staminaDelta: 0, reason: 'empty' };
+      const hpGain = Math.max(0, item.hp || 0), staGain = Math.max(0, item.stamina || 0);
+      const hpDelta = Math.min(MAX_STAT - data.hp, hpGain);
+      const staminaDelta = Math.min(MAX_STAT - data.stamina, staGain);
+      if (hpDelta <= 0 && staminaDelta <= 0) return { ok: false, item, hpDelta: 0, staminaDelta: 0, reason: 'full' };
+      data.bag[id] -= 1;
+      data.hp = clampStat(data.hp + hpDelta);
+      data.stamina = clampStat(data.stamina + staminaDelta);
+      persist();
+      emit();
+      return { ok: true, item, hpDelta: Math.round(hpDelta), staminaDelta: Math.round(staminaDelta) };
+    },
+
+    // ── A7III postcards ──
+    /** Read-only cached Set of snapped photo-spot ids (do not mutate). */
+    get snappedPhotosSet() { return snappedSet; },
+    get photos() { return data.photos; },
+    /**
+     * Save a postcard. Iconic spots keep one (latest) shot each; candid
+     * shots are capped at MAX_CANDID_PHOTOS (oldest dropped).
+     * Returns { isNewSpot, xp, leveledUp, level, photo }.
+     */
+    savePhoto(photo) {
+      const ph = sanitizePhoto({ ...photo, id: photo?.id || `ph${now().toString(36)}${(photoSeq++).toString(36)}`, at: Number.isFinite(photo?.at) ? photo.at : now() });
+      if (!ph) return { isNewSpot: false, xp: 0, leveledUp: false, level: api.level, photo: null };
+      let xp = 0;
+      let isNewSpot = false;
+      if (ph.spotId) {
+        isNewSpot = !snappedSet.has(ph.spotId);
+        if (isNewSpot) xp = XP_REWARD.photoSpot;
+        data.photos = data.photos.filter((p) => p.spotId !== ph.spotId);
+        if (!data.spotsSnapped.includes(ph.spotId)) data.spotsSnapped.push(ph.spotId);
+      } else {
+        // Candid XP only for the first postcard in each zone (no shutter farming)
+        if (!data.photos.some((p) => !p.spotId && p.zone === ph.zone)) xp = XP_REWARD.photoCandid;
+      }
+      data.photos.push(ph);
+      const candid = data.photos.filter((p) => !p.spotId);
+      if (candid.length > MAX_CANDID_PHOTOS) {
+        const drop = new Set(candid.slice(0, candid.length - MAX_CANDID_PHOTOS).map((p) => p.id));
+        data.photos = data.photos.filter((p) => !drop.has(p.id));
+      }
+      syncSnapped();
+      const r = grant(xp);
+      persist({ photos: true });
+      emit();
+      return { isNewSpot, xp, leveledUp: r.leveledUp, level: r.level, photo: ph };
+    },
+    /** Remove a postcard from the album (the spot stays snapped). */
+    deletePhoto(id) {
+      const before = data.photos.length;
+      data.photos = data.photos.filter((p) => p.id !== id);
+      if (data.photos.length === before) return false;
+      syncSnapped();
+      persist({ photos: true });
+      emit();
+      return true;
+    },
+
+    // ── Wildlife field guide ──
+    /**
+     * Log a tall-grass sighting. action: 'photo' | 'snack' | 'wave'.
+     * Full XP for a first sighting / first photo / first befriending,
+     * otherwise the classic grass reward. Returns { isNew, xp, leveledUp, level }.
+     */
+    recordSighting(id, action = 'wave') {
+      if (typeof id !== 'string' || !id || (wildById.size && !wildById.has(id))) {
+        return { isNew: false, xp: 0, leveledUp: false, level: api.level, unknown: true };
+      }
+      const prev = data.sightings[id];
+      const isNew = !prev;
+      const next = { seen: true, photographed: !!prev?.photographed, befriended: !!prev?.befriended };
+      let xp = XP_REWARD.grass;
+      if (action === 'photo') {
+        if (!next.photographed) xp = XP_REWARD.sightingPhoto;
+        next.photographed = true;
+      } else if (action === 'snack') {
+        if (!next.befriended) xp = XP_REWARD.sightingSnack;
+        next.befriended = true;
+      } else if (isNew) {
+        xp = XP_REWARD.sightingWave;
+      }
+      data.sightings[id] = next;
+      api.encounter(id); // keeps the legacy encounter count & Grass Whisperer in sync
+      const r = grant(xp);
+      persist();
+      emit();
+      return { isNew, xp, leveledUp: r.leveledUp, level: r.level };
+    },
+    /**
+     * The exact XP recordSighting() would grant for each encounter choice
+     * right now, so the encounter card never promises more than it pays.
+     * canFeed=false: the snack choice can't befriend (no snack in the bag, or
+     * wildlife that shouldn't be fed) and is recorded as a wave.
+     */
+    sightingXpPreview(id, { canFeed = true } = {}) {
+      const prev = data.sightings[id];
+      const wave = prev ? XP_REWARD.grass : XP_REWARD.sightingWave;
+      return {
+        photo: prev?.photographed ? XP_REWARD.grass : XP_REWARD.sightingPhoto,
+        snack: canFeed ? (prev?.befriended ? XP_REWARD.grass : XP_REWARD.sightingSnack) : wave,
+        wave,
+      };
+    },
+    sighting(id) { return data.sightings[id] || null; },
+    get sightingCount() { return Object.keys(data.sightings).length; },
+
+    // ── Side quests ──
+    /**
+     * Mark a quest step done. Idempotent. Completing the last step awards the
+     * quest XP + title and moves the tracker to the next open quest.
+     * Returns { stepNew, questCompleted, xp, leveledUp, level, titleUnlocked, quest, step }.
+     */
+    completeStep(questId, stepId) {
+      const quest = questById.get(questId);
+      const step = quest?.steps.find((s) => s.id === stepId) || null;
+      const none = { stepNew: false, questCompleted: false, xp: 0, leveledUp: false, level: api.level, titleUnlocked: null, quest: quest || null, step };
+      if (!quest || !step || questDone(questId)) return none;
+      const done = data.questSteps[questId] || (data.questSteps[questId] = []);
+      if (done.includes(stepId)) return none;
+      done.push(stepId);
+
+      let xp = 0;
+      let titleUnlocked = null;
+      let questCompleted = false;
+      if (quest.steps.every((s) => done.includes(s.id))) {
+        questCompleted = true;
+        data.completedQuests.push(questId);
+        xp = Math.max(0, quest.xp || 0);
+        if (quest.titleReward && !data.titles.includes(quest.titleReward)) {
+          data.titles.push(quest.titleReward);
+          titleUnlocked = quest.titleReward;
+        }
+        if (data.activeQuestId === questId || !data.activeQuestId || questDone(data.activeQuestId)) {
+          data.activeQuestId = firstOpenQuest(questId);
+        }
+      } else if (!data.activeQuestId) {
+        data.activeQuestId = questId;
+      }
+      const r = grant(xp);
+      persist();
+      emit();
+      return { stepNew: true, questCompleted, xp, leveledUp: r.leveledUp, level: r.level, titleUnlocked, quest, step };
+    },
+    isStepDone(questId, stepId) { return !!data.questSteps[questId]?.includes(stepId); },
+    isQuestDone(questId) { return questDone(questId); },
+    /** { done, total, completed, nextStep:{id,label}|null } */
+    questProgress(questId) {
+      const quest = questById.get(questId);
+      if (!quest) return { done: 0, total: 0, completed: false, nextStep: null };
+      const have = data.questSteps[questId] || [];
+      const done = quest.steps.filter((s) => have.includes(s.id)).length;
+      const completed = questDone(questId);
+      return { done, total: quest.steps.length, completed, nextStep: completed ? null : quest.steps.find((s) => !have.includes(s.id)) || null };
+    },
+    get activeQuestId() { return data.activeQuestId; },
+    get completedQuestCount() { return data.completedQuests.length; },
+    setActiveQuest(id) {
+      if (id !== null && !questById.has(id)) return false;
+      data.activeQuestId = id;
+      persist();
+      emit();
+      return true;
+    },
+
+    // ── Trainer titles ──
+    get titles() { return data.titles; },
+    get equippedTitle() { return data.equippedTitle; },
+    equipTitle(title) {
+      if (!data.titles.includes(title)) return false;
+      data.equippedTitle = title;
+      persist();
+      emit();
+      return true;
+    },
+
+    // ── One-off story flags (NPC gifts etc.) ──
+    hasFlag(flag) { return data.flags.includes(flag); },
+    /** Returns true the first time a flag is set. */
+    setFlag(flag) {
+      if (typeof flag !== 'string' || !flag || data.flags.includes(flag)) return false;
+      data.flags.push(flag);
+      persist();
+      return true;
     },
 
     /** Live game feats for the Trainer Card. */
@@ -233,6 +701,9 @@ export function createGameState({ storage, stickers, spawn, isWalkable, now = ()
         { icon: '🌿', name: 'Grass Whisperer', description: 'Find 10 tall-grass encounters', unlocked: data.encounters.length >= 10 },
         { icon: '🧭', name: 'Pathfinder', description: 'Discover 20 towns & regions', unlocked: data.discovered.length >= 20 },
         { icon: '🏆', name: 'Stickerdex Master', description: `Collect all ${stickers.length} stickers`, unlocked: data.collected.length === stickers.length },
+        { icon: '📷', name: 'A7III Shutterbug', description: 'Snap all 6 iconic photo spots', unlocked: snappedSet.size >= 6 || questDone('a7iii_roll') },
+        { icon: '📜', name: 'Quest Finisher', description: 'Complete 3 overworld side quests', unlocked: data.completedQuests.length >= 3 },
+        { icon: '🔺', name: 'Graph Theorist', description: 'Complete Proper Triangulation', unlocked: questDone('proper_triangulation') },
       ];
     },
   };

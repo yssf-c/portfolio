@@ -70,6 +70,10 @@ export const O = {
   WHALE: 17,     // Victoria's harbour whale (sits on water)
   CRATE: 18,
   FLOWERPOT: 19,
+  BONFIRE: 20,    // Tofino Cox Bay beach bonfire (animated + lit)
+  BIKE: 21,       // Amsterdam canal bicycle
+  TEATABLE: 22,   // Moroccan brass mint tea table
+  CAFE_TABLE: 23, // Parisian café table (with a chess game on it)
 };
 
 // Every object blocks movement
@@ -80,4 +84,4 @@ export function objectSolid(o) {
 // Tall objects are drawn y-sorted with characters
 export const TALL_OBJECTS = new Set([O.PINE, O.OAK, O.PALM, O.SNOWPINE, O.LAMP, O.SURFBOARD, O.UMBRELLA, O.OLIVE]);
 
-export const LIGHT_OBJECTS = new Set([O.LAMP]);
+export const LIGHT_OBJECTS = new Set([O.LAMP, O.BONFIRE]);
