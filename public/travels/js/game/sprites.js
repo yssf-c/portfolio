@@ -870,6 +870,25 @@ export const LOOKS = {
   // Ottawa orthopaedic surgeon / physio: white coat over teal scrubs + stethoscope
   doctor: { skin: '#c8946a', skinDark: '#a27048', hair: '#1e1612', hat: 'none', shirt: '#2aa89a', vest: '#fafbfd', vestDark: '#d2d8e2', pants: '#238a80', shoe: '#f4f4f4', belt: '#fafbfd',
     stethoscope: '#3a3e4c', stethoscopeBell: '#c8ccd4' },
+  // ── Duel trainers (world.duelists[].sprite) ──
+  // Tide Warden: deep-teal wetsuit jacket, seafoam crest, surf goggles, barefoot
+  duelist_tide: { skin: '#c88a5c', skinDark: '#a06a40', hair: '#a8f4e0', hat: 'none', shirt: '#16888c', vest: '#0f6a6e', vestDark: '#0a4a4e', pants: '#0a4a4e', shoe: '#c88a5c', belt: '#a8f4e0',
+    goggles: '#7ae8f0', gogglesStrap: '#0a2a30' },
+  // Gale Captain: navy storm-coat with gold captain trim and a red scarf
+  duelist_gale: { skin: '#f0c8a0', skinDark: '#c89c74', hair: '#c86a3a', hat: 'captain', cap: '#f4f6fa', capDark: '#1c2a4a', capLight: '#ffffff', badge: '#f2c23e', shirt: '#f2c23e', vest: '#1c2a4a', vestDark: '#101a30', pants: '#1c2a4a', shoe: '#1a1a1a', belt: '#f2c23e',
+    scarf: '#d02c3c', scarfLight: '#f05a64' },
+  // Gorge Guardian: terracotta canyon cloak, climbing harness & gold-visored helmet
+  duelist_gorge: { skin: '#d8a070', skinDark: '#b07a4e', hair: '#3a2418', hat: 'helmet', cap: '#d8a03a', capDark: '#a8741c', capLight: '#ffe08a', shirt: '#3a3a44', vest: '#c0603a', vestDark: '#8a3e22', pants: '#6a4a30', shoe: '#4a2a1a', belt: '#f2c23e',
+    pack: '#5a5a64', goggles: '#f2c23e', gogglesStrap: '#8a3e22' },
+  // Atlas Mirage: royal-indigo desert cloak with saffron trim and a crimson sash
+  duelist_atlas: { skin: '#b8805a', skinDark: '#946040', hair: '#1a1410', hat: 'beanie', cap: '#3a2a8a', capDark: '#26196a', capLight: '#f4b42a', shirt: '#f4b42a', vest: '#3a2a8a', vestDark: '#26196a', pants: '#f4b42a', shoe: '#c8742a', belt: '#c8283c',
+    scarf: '#c8283c', scarfLight: '#e85060' },
+  // Tower Ace: crimson & charcoal varsity jacket, sport visor
+  duelist_ace: { skin: '#a87048', skinDark: '#85552f', hair: '#1a1410', hat: 'cap', cap: '#c8283c', capDark: '#1e1e26', capLight: '#e85060', badge: '#ffffff', shirt: '#2a2a34', vest: '#c8283c', vestDark: '#8c1828', pants: '#2a2a34', shoe: '#f4f4f4', belt: '#1e1e26',
+    glasses: '#1e1e26' },
+  // Canal Racer: orange Dutch cycling jersey (blue stripes), aero helmet, shades
+  duelist_racer: { skin: '#f0c8a0', skinDark: '#c89c74', hair: '#e8c860', hat: 'helmet', cap: '#f07818', capDark: '#b05010', capLight: '#ffffff', shirt: '#ffffff', vest: '#f07818', vestDark: '#c05a10', pants: '#1a1a24', shoe: '#f4f4f4', belt: '#1a1a24',
+    stripes: '#1e3a8a', glasses: '#1a1a24' },
 };
 
 function drawHat(p, L, dir, b) {
@@ -1145,4 +1164,235 @@ export function makeRivalSprite(frame = 0) {
     p.P(29 + f, f ? 10 : 15, goldLight);             // frayed tip
     p.R(12, 13, 2, 2, gold); p.P(12, 13, goldLight); // clasp
   }, [10, 6, 16]);
+}
+
+// ═══ DUEL TRAINER BATTLE SPRITES ═══
+// 32×32, two frames each (the duel screen alternates them for an idle
+// shimmer). Every trainer gets its own silhouette — a surfer with a
+// longboard, a flared storm-coat, a cloaked climber against a cliff, a
+// hooded desert wanderer with a staff, a varsity skyline sprinter and a
+// racer crouched on a bike — so they read at a glance.
+
+// Midpoint ring (used for bike wheels / rope coils)
+function ring(p, cx, cy, r, c) {
+  let x = r, y = 0, err = 1 - r;
+  while (x >= y) {
+    for (const [dx, dy] of [[x, y], [y, x], [-y, x], [-x, y], [-x, -y], [-y, -x], [y, -x], [x, -y]]) p.P(cx + dx, cy + dy, c);
+    y++;
+    if (err < 0) err += 2 * y + 1;
+    else { x--; err += 2 * (y - x) + 1; }
+  }
+}
+
+// Shared front-facing head: face block, two eyes, optional mouth
+function duelHead(p, x, y, skin, skinDark, eye = '#1a1a24') {
+  p.R(x, y, 8, 6, skin); p.R(x, y + 5, 8, 1, skinDark);
+  p.R(x + 2, y + 2, 1, 2, eye); p.R(x + 5, y + 2, 1, 2, eye);
+}
+
+const DUELIST_DRAW = {
+  // TIDE WARDEN — seafoam-crested surfer, longboard upright, a wave curling behind
+  tide_warden(p, f) {
+    const teal = '#0f6a6e', tealD = '#0a4a4e', tealL = '#16888c', foam = '#e8fffa', sea = '#2a9ad0', seaD = '#1a6aa8';
+    const skin = '#c88a5c', skinD = '#a06a40', crest = '#a8f4e0', crestD = '#5cc8b0';
+    // the wave: a tall blue curl on the left, lip pitching over
+    for (let y = 8; y <= 31; y++) {
+      const w = Math.min(9, 3 + Math.floor((y - 8) * 0.45));
+      p.R(0, y, w, 1, y % 3 === f ? seaD : sea);
+    }
+    const lip = f ? [[3, 5], [5, 4], [7, 4], [9, 5], [10, 7]] : [[2, 6], [4, 5], [6, 5], [8, 6], [9, 8]];
+    for (const [x, y] of lip) p.R(x, y, 2, 2, foam);
+    p.R(0, 7, 3, 2, foam);
+    for (const [x, y] of f ? [[11, 3], [13, 6], [2, 2]] : [[12, 4], [10, 2], [4, 3]]) p.P(x, y, foam); // spray
+    // longboard standing in the sand
+    p.R(24, 4, 4, 25, '#f4e0a0'); p.R(25, 3, 2, 1, '#f4e0a0'); p.R(25, 29, 2, 1, '#f4e0a0');
+    p.R(25, 4, 1, 25, '#c83c3c'); p.R(27, 5, 1, 23, '#d8c080');
+    // legs (bare feet) + wetsuit
+    p.R(12, 24, 3, 6, tealD); p.R(17, 24, 3, 6, tealD);
+    p.R(12, 30, 3, 1, skin); p.R(17, 30, 3, 1, skin);
+    p.R(11, 14, 10, 10, teal); p.R(15, 14, 2, 10, tealL); p.R(11, 22, 10, 2, tealD);
+    p.R(12, 18, 8, 1, crest);                         // seafoam chest stripe
+    // arms: left on hip, right gripping the board
+    p.R(8, 14, 3, 6, teal); p.R(8, 20, 3, 2, skin);
+    p.R(21, 14, 3, 4, teal); p.R(22, 12, 2, 3, skin);
+    // head, goggles pushed up, seafoam crest
+    duelHead(p, 12, 7, skin, skinD);
+    p.R(12, 7, 8, 1, '#0a2a30'); p.R(13, 6, 2, 2, '#7ae8f0'); p.R(17, 6, 2, 2, '#7ae8f0'); p.P(13, 6, '#ffffff'); p.P(17, 6, '#ffffff');
+    p.R(13, 2, 6, 4, crest); p.R(14, 1, 4, 1, crest); p.R(15, 0, 2, 1, crestD);
+    p.R(13, 4, 6, 1, crestD); p.P(12, 3, crest); p.P(19, 3 - f, crest);
+  },
+
+  // GALE CAPTAIN — flared navy storm-coat, gold trim, red scarf, driving rain
+  gale_captain(p, f) {
+    const navy = '#1c2a4a', navyL = '#2e4270', navyD = '#101a30', gold = '#f2c23e', goldL = '#ffe48a';
+    const red = '#d02c3c', redL = '#f05a64', skin = '#f0c8a0', skinD = '#c89c74';
+    // rain & wind streaks
+    for (let k = 0; k < 12; k++) {
+      const x = (k * 7 + f * 2) % 30, y = (k * 11 + f * 3) % 27;
+      line(p, x + 2, y, x, y + 3, '#8ab4d8');
+    }
+    // storm-coat flaring to the hem
+    for (let y = 12; y <= 30; y++) {
+      const half = Math.min(11, 5 + Math.floor((y - 12) * 0.36) + (y > 26 ? f : 0));
+      p.R(16 - half, y, half * 2, 1, navy);
+      p.R(16 - half, y, 1, 1, gold); p.R(16 + half - 1, y, 1, 1, gold);   // gold piping
+      p.R(16 + half - 3, y, 2, 1, navyD);
+    }
+    p.R(15, 13, 2, 17, navyL); for (let y = 15; y <= 27; y += 4) { p.P(13, y, gold); p.P(18, y, gold); } // buttons
+    p.R(5, 30, 22, 1, gold);                                                  // hem trim
+    // epaulettes + arms; brass spyglass in the left hand
+    p.R(8, 12, 4, 2, gold); p.R(20, 12, 4, 2, gold); p.R(8, 12, 4, 1, goldL);
+    p.R(7, 14, 3, 7, navy); p.R(22, 14, 3, 7, navy);
+    p.R(2, 19, 7, 2, '#c8942a'); p.R(2, 19, 1, 2, goldL); p.R(7, 21, 2, 1, skin);
+    p.R(22, 21, 3, 1, skin);
+    // head, ginger hair, captain hat
+    duelHead(p, 12, 6, skin, skinD);
+    p.R(11, 7, 1, 5, '#c86a3a'); p.R(20, 7, 1, 5, '#c86a3a');
+    p.R(10, 1, 12, 4, '#f4f6fa'); p.R(10, 4, 12, 1, navy); p.R(15, 2, 2, 2, gold); p.P(15, 2, goldL);
+    p.R(11, 5, 10, 1, '#141414');
+    // red scarf, tail whipping in the gale
+    p.R(11, 11, 10, 2, red); p.R(11, 11, 10, 1, redL);
+    const tail = f ? [[21, 10, 3], [24, 9, 3], [27, 8, 2]] : [[21, 11, 3], [24, 12, 3], [27, 13, 2]];
+    for (const [x, y, w] of tail) { p.R(x, y, w, 2, red); p.R(x, y, w, 1, redL); }
+  },
+
+  // GORGE GUARDIAN — gold-visored helmet, terracotta cloak, harness, rope, cliff
+  gorge_guardian(p, f) {
+    const terra = '#c0603a', terraL = '#d8804e', terraD = '#8a3e22', gold = '#d8a03a', goldL = '#ffe08a';
+    const strap = '#3a3a44', rope = '#e8d8a8', ropeD = '#b8a470', skin = '#d8a070', skinD = '#b07a4e';
+    // layered canyon wall on the right with falling pebbles
+    for (let y = 0; y < 32; y++) {
+      const w = 4 + ((y >> 2) % 3);
+      p.R(32 - w, y, w, 1, (y >> 2) % 2 ? '#b8683e' : '#9a5232');
+    }
+    for (const [x, y] of f ? [[24, 6], [26, 14], [23, 22]] : [[24, 3], [26, 11], [23, 19]]) p.R(x, y, 1, 2, '#6a3a20');
+    // flowing cloak
+    for (let y = 11; y <= 30; y++) {
+      const half = Math.min(10, 5 + Math.floor((y - 11) * 0.3));
+      p.R(15 - half, y, half * 2, 1, terra);
+      p.R(15 - half, y, 2, 1, terraL); p.R(15 + half - 2, y, 2, 1, terraD);
+    }
+    for (let x = 6; x < 24; x += 4) p.R(x + f, 30, 2, 1, terraD); // ragged hem
+    // harness straps crossing the chest, gold carabiners
+    line(p, 10, 12, 19, 22, strap); line(p, 20, 12, 11, 22, strap);
+    p.R(10, 22, 11, 2, strap); p.R(14, 22, 2, 2, gold); p.P(14, 22, goldL);
+    p.R(8, 24, 2, 3, gold); p.R(20, 24, 2, 3, gold);
+    // rope coil over the shoulder, trailing end swinging
+    ring(p, 7, 15, 3, rope); ring(p, 7, 15, 2, ropeD);
+    line(p, 7, 18, 5 + f * 2, 28, rope);
+    // head + helmet with a reflective gold visor
+    duelHead(p, 11, 5, skin, skinD);
+    p.R(10, 1, 10, 4, gold); p.R(11, 0, 8, 1, gold); p.R(12, 1, 3, 1, goldL);
+    p.R(10, 6, 10, 2, '#f2c23e'); p.R(11, 6, 3, 1, goldL); p.P(17 + f, 6, '#ffffff');
+    p.R(10, 4, 10, 1, '#a8741c');
+  },
+
+  // ATLAS MIRAGE — hooded indigo robe, saffron trim, crimson sash, crescent staff
+  atlas_mirage(p, f) {
+    const indigo = '#3a2a8a', indigoL = '#5442b0', indigoD = '#26196a', saffron = '#f4b42a', saffronL = '#ffd870';
+    const crimson = '#c8283c', crimsonL = '#e85060', skin = '#b8805a';
+    // mirage double, faint and offset (kept under the outline threshold)
+    const gx = f ? 3 : -3;
+    for (let y = 4; y <= 30; y++) {
+      const half = Math.min(10, 3 + Math.floor((y - 4) * 0.32));
+      p.R(15 - half + gx, y, half * 2, 1, 'rgba(244,180,42,0.14)');
+    }
+    // heat shimmer
+    for (let k = 0; k < 4; k++) {
+      const y = 24 + k * 2, off = (k + f) % 2;
+      for (let x = 1 + off; x < 31; x += 4) p.R(x, y, 2, 1, 'rgba(255,216,112,0.12)');
+    }
+    // the robe
+    for (let y = 10; y <= 30; y++) {
+      const half = Math.min(10, 5 + Math.floor((y - 10) * 0.28));
+      p.R(15 - half, y, half * 2, 1, indigo);
+      p.R(15 - half, y, 1, 1, saffron); p.R(15 + half - 1, y, 1, 1, saffron);
+      p.R(15 + half - 3, y, 2, 1, indigoD);
+    }
+    for (let x = 6; x < 25; x += 3) { p.P(x, 29, saffron); p.P(x + 1, 30, saffronL); } // zellige hem
+    p.R(14, 14, 2, 15, indigoL);
+    // crimson sash shoulder → hip, tail fluttering
+    for (let i = 0; i < 10; i++) p.R(9 + i, 12 + i, 2, 2, crimson);
+    p.R(9, 12, 2, 1, crimsonL);
+    p.R(19, 22, 2, 4 + f, crimson); p.R(21, 23 + f, 2, 3, crimsonL);
+    // hood with saffron rim, veiled face, gleaming eyes
+    p.R(10, 2, 10, 9, indigo); p.R(11, 1, 8, 1, indigo); p.R(10, 2, 2, 8, indigoL);
+    p.R(12, 4, 6, 6, '#1a1230');
+    p.R(12, 5, 6, 2, skin); p.P(13, 5, f ? saffronL : '#1a1410'); p.P(16, 5, f ? saffronL : '#1a1410');
+    p.R(12, 7, 6, 3, saffron); p.R(12, 7, 6, 1, saffronL);
+    p.R(10, 10, 10, 1, saffron);
+    // staff with a golden crescent
+    p.R(25, 5, 1, 26, '#6a4a2a'); p.R(26, 6, 1, 24, '#8a6a3a');
+    p.R(24, 0, 2, 1, saffron); p.P(23, 1, saffron); p.R(22, 2, 1, 2, saffron); p.P(23, 4, saffron); p.R(24, 5, 2, 1, saffron);
+    p.P(26, 0, saffronL); p.P(26, 5, saffronL); p.P(25, 2 + f, saffronL);   // crescent + twinkling star
+    p.R(21, 15, 4, 2, indigo); p.R(24, 15, 2, 2, skin);
+  },
+
+  // TOWER ACE — varsity jacket, sport visor, CN Tower behind, speed lines
+  tower_ace(p, f) {
+    const crim = '#c8283c', crimL = '#e85060', crimD = '#8c1828', char = '#2a2a34', charL = '#44444f';
+    const skin = '#a87048', skinD = '#85552f', tower = '#5a6072', towerL = '#7a8296';
+    // CN Tower silhouette
+    p.R(4, 0, 1, 4, towerL); p.R(3, 4, 3, 26, tower); p.R(4, 4, 1, 26, towerL);
+    p.R(1, 9, 7, 3, tower); p.R(1, 9, 7, 1, towerL); p.R(2, 12, 5, 1, '#f2c23e');
+    // speed lines streaming right
+    for (const [y, w] of [[8, 5], [13, 7], [19, 4], [25, 6]]) p.R(25 + ((y + f * 3) % 4), y, w - 1, 1, '#d8dce6');
+    // legs in an athletic stance
+    p.R(11, 23, 3, 7, char); p.R(18, 23, 3, 7, char); p.R(10, 30, 5, 1, '#f4f4f4'); p.R(17, 30, 5, 1, '#f4f4f4');
+    // varsity jacket: crimson body, charcoal sleeves, striped cuffs & hem
+    p.R(10, 12, 12, 11, crim); p.R(15, 12, 2, 11, crimD); p.R(10, 21, 12, 2, char); p.R(10, 22, 12, 1, '#f4f4f4');
+    p.R(11, 14, 3, 4, '#f4f4f4'); p.R(12, 15, 1, 2, crim);            // chest letter patch
+    p.R(6, 12, 4, 7, char); p.R(6, 12, 4, 1, charL); p.R(6, 18, 4, 1, '#f4f4f4');
+    p.R(22, 13, 4, 5, char); p.R(22, 13, 4, 1, charL);
+    p.R(6, 19, 4, 2, skin);                                            // left fist down
+    p.R(25 - f, 12, 3, 3, skin);                                       // right fist forward
+    // head, crimson cap + charcoal visor with a glint
+    duelHead(p, 12, 5, skin, skinD);
+    p.R(11, 1, 10, 4, crim); p.R(12, 1, 4, 1, crimL); p.R(15, 2, 2, 1, '#ffffff');
+    p.R(10, 4, 12, 1, char);
+    p.R(12, 7, 8, 2, '#1e1e26'); p.P(13 + f * 4, 7, '#9ad6f0');       // sport shades
+  },
+
+  // CANAL RACER — crouched on a bike, aero helmet, orange jersey, spinning wheels
+  canal_racer(p, f) {
+    const orange = '#f07818', orangeL = '#ffa050', orangeD = '#c05a10', blue = '#1e3a8a', black = '#1a1a24';
+    const skin = '#f0c8a0', tyre = '#2a2a34', rim = '#c8ccd4';
+    // motion lines trailing behind (right)
+    for (const [y, w] of [[10, 5], [15, 6], [20, 4]]) p.R(27 - ((y + f * 2) % 3), y, w - 2, 1, '#d8dce6');
+    // wheels with rotating spokes
+    for (const cx of [8, 24]) {
+      ring(p, cx, 25, 5, tyre); ring(p, cx, 25, 4, rim);
+      const a = f ? [[1, 3], [-3, 1]] : [[3, 1], [-1, 3]];
+      for (const [dx, dy] of a) { line(p, cx - dx, 25 - dy, cx + dx, 25 + dy, '#8a8e9a'); }
+      p.P(cx, 25, '#f4f4f4');
+    }
+    // frame (Dutch-blue), bars, saddle
+    line(p, 8, 25, 14, 18, blue); line(p, 14, 18, 22, 18, blue); line(p, 22, 18, 24, 25, blue);
+    line(p, 14, 18, 16, 25, blue); line(p, 16, 25, 24, 25, blue);
+    p.R(6, 15, 3, 1, black); line(p, 8, 16, 8, 24, blue);               // handlebars + fork
+    p.R(21, 16, 4, 1, black);                                          // saddle
+    // rider: crouched torso stretched toward the bars
+    p.R(10, 11, 13, 5, orange); p.R(10, 11, 13, 1, orangeL); p.R(10, 15, 13, 1, orangeD);
+    p.R(12, 13, 9, 1, blue);                                           // jersey stripe
+    p.R(7, 13, 4, 2, orange); p.R(6, 14, 2, 2, skin);                  // arm → bars
+    // legs pedalling (alternating)
+    p.R(18 + f, 16, 3, 4, black); p.R(15 - f, 16, 3, 5, black);
+    p.R(17 + f * 2, 21, 3, 1, '#f4f4f4'); p.R(14 - f, 21, 3, 1, '#f4f4f4');
+    // head forward, teardrop aero helmet with its tail streaming back
+    p.R(5, 8, 6, 5, skin); p.P(6, 10, black);
+    p.R(5, 9, 5, 1, black);                                            // shades
+    p.R(5, 5, 8, 3, orange); p.R(6, 4, 6, 1, orange); p.R(12, 6, 5, 2, orange); p.R(16, 7, 3, 1, orangeD);
+    p.R(6, 5, 6, 1, '#ffffff'); p.R(12, 6, 4, 1, orangeL);
+  },
+};
+
+/**
+ * Battle sprite for one of the 6 duel trainers (32×32, frame 0 / 1).
+ * Falls back to RIVAL FATE for 'rival_fate' or any unknown id.
+ */
+export function makeDuelistSprite(id, frame = 0) {
+  const draw = DUELIST_DRAW[id];
+  if (!draw) return makeRivalSprite(frame);
+  const f = frame ? 1 : 0;
+  return sprite(32, 32, (p) => draw(p, f), [14, 12, 22]);
 }

@@ -249,12 +249,37 @@ const SOUNDS = {
     tone(NOTE(96), t, 0.1, { type: 'sine', vol: 0.025 });
     tone(NOTE(100), t + 0.1, 0.16, { type: 'sine', vol: 0.02 });
   },
+  // Power-up: a rising square sweep under a quick sparkle arpeggio (attack boost / Arc synergy)
+  buff: () => {
+    const t = ctx.currentTime;
+    tone(NOTE(60), t, 0.32, { type: 'square', vol: 0.045, slide: 2 });
+    tone(NOTE(72), t + 0.06, 0.05, { type: 'triangle', vol: 0.05 });
+    tone(NOTE(76), t + 0.11, 0.05, { type: 'triangle', vol: 0.05 });
+    tone(NOTE(79), t + 0.16, 0.05, { type: 'triangle', vol: 0.05 });
+    tone(NOTE(84), t + 0.21, 0.12, { type: 'triangle', vol: 0.06 });
+    tone(NOTE(96), t + 0.24, 0.06, { type: 'sine', vol: 0.025 });
+    tone(NOTE(100), t + 0.3, 0.1, { type: 'sine', vol: 0.02 });
+  },
+  // Guard: a bright metallic clank, then a ringing two-partial harmonic chime
+  shield: () => {
+    const t = ctx.currentTime;
+    noise(t, 0.05, { vol: 0.08, freq: 4800, q: 4 });
+    tone(NOTE(81), t, 0.05, { type: 'square', vol: 0.04 });
+    tone(NOTE(88), t + 0.03, 0.42, { type: 'triangle', vol: 0.06 });
+    tone(NOTE(95), t + 0.03, 0.34, { type: 'sine', vol: 0.03 });
+    tone(NOTE(100), t + 0.05, 0.22, { type: 'sine', vol: 0.015 });
+  },
+  // Trainer-defeated victory fanfare (original phrase): bright triplet run-up, a march, a held tonic
+  victory: () => melody(
+    [[67, 0.5], [67, 0.5], [67, 0.5], [72, 1.5], [0, 0.5], [71], [72], [74], [76, 2], [74], [76], [79, 2], [77], [76], [74], [72, 5]],
+    { type: 'square', step: 0.1, vol: 0.065, bass: [[48, 3], [55, 2], [53, 3], [55, 3], [48, 3], [43, 2], [48, 4]] },
+  ),
 };
 
 // Long jingles briefly duck the BGM (seconds to hold it down)
 const DUCK = {
   itemGet: 1.4, region: 1.8, master: 2.4, levelUp: 0.9, save: 0.6, questStart: 0.8, questDone: 1.6,
-  battleStart: 1.4, faint: 2.2, heal: 1.4,
+  battleStart: 1.4, faint: 2.2, heal: 1.4, victory: 2.2,
 };
 
 // ═══════════════════════════════════════════════

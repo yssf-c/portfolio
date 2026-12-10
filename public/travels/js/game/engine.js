@@ -30,7 +30,7 @@ export function dirTo(fx, fy, tx, ty) {
 
 /** True for things Youssef can talk to / read / board by pressing A. */
 export function isInteractive(e) {
-  return !!e && (e.type === 'npc' || e.type === 'sign' || e.type === 'ferry' || (e.type === 'building' && !!e.ref.info));
+  return !!e && (e.type === 'npc' || e.type === 'duelist' || e.type === 'sign' || e.type === 'ferry' || (e.type === 'building' && !!e.ref.info));
 }
 
 /**
@@ -48,6 +48,10 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
   };
   const npcs = world.npcs.map((n) => ({ ...n, look: n.sprite, baseDir: n.dir, nextTurn: 2 + Math.random() * 4, bob: 0 }));
   const npcAt = new Map(npcs.map((n) => [n.y * world.w + n.x, n]));
+  // Duel trainers stand their ground (no idle look-around); they turn to
+  // face Youssef when challenged and back to their post afterwards
+  const duelists = (world.duelists || []).map((d) => ({ ...d, look: d.sprite, baseDir: d.dir }));
+  const duelistAt = new Map(duelists.map((d) => [d.y * world.w + d.x, d]));
 
   // Fixed ambient emitters, found once (never scanned per frame)
   const bonfires = [];
@@ -208,6 +212,12 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
         const n = npcAt.get(entity.ref.y * world.w + entity.ref.x);
         if (n) n.dir = dirTo(n.x, n.y, player.x, player.y);
         withPause(() => hooks.npc?.(entity.ref)).finally(() => { if (n) n.nextTurn = 3; });
+        break;
+      }
+      case 'duelist': {
+        const d = duelistAt.get(entity.ref.y * world.w + entity.ref.x);
+        if (d) d.dir = dirTo(d.x, d.y, player.x, player.y);
+        withPause(() => hooks.duelist?.(entity.ref)).finally(() => { if (d) d.dir = d.baseDir; });
         break;
       }
       case 'sign':
@@ -391,7 +401,8 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
     try {
       update(dt);
       renderer.render({
-        t: time, dt, player, npcs,
+        t: time, dt, player, npcs, duelists,
+        defeatedDuelists: state.defeatedDuelistsSet, // cached; the renderer falls back to its shared empty Set
         collected: state.collectedSet,
         snappedPhotos: state.snappedPhotosSet,
         particles, marker,
@@ -424,6 +435,7 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
   return {
     player,
     npcs,
+    duelists,
     start() {
       renderer.follow(player.px, player.py, 0, true);
       checkZone(true);
@@ -448,7 +460,8 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
     renderCleanFrame() {
       renderer.follow(player.px, player.py, 0, true);
       renderer.render({
-        t: time, dt: 0, player, npcs,
+        t: time, dt: 0, player, npcs, duelists,
+        defeatedDuelists: state.defeatedDuelistsSet, // cached; the renderer falls back to its shared empty Set
         collected: state.collectedSet,
         snappedPhotos: state.snappedPhotosSet,
         particles, marker: null, emote: null, prompt: null,

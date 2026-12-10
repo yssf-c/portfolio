@@ -26,6 +26,7 @@ export const XP_REWARD = {
   sightingPhoto: 10, // first photo of a wild creature
   sightingSnack: 12, // first time befriending one with a snack
   sightingWave: 5,   // first sighting greeted with a wave
+  arc: 150,          // clearing a campaign arc (all its stickers + its bosses)
 };
 
 export const DEFAULT_TITLE = 'Digital Nomad';
@@ -70,6 +71,7 @@ export function safeStorage(storage) {
 const clampStat = (n, fallback = MAX_STAT) => (Number.isFinite(n) ? Math.max(0, Math.min(MAX_STAT, n)) : fallback);
 const str = (v, max = 160) => (typeof v === 'string' ? v.slice(0, max) : '');
 const uniqStrings = (a) => (Array.isArray(a) ? [...new Set(a.filter((s) => typeof s === 'string' && s))] : []);
+const DUELIST_ID = /^[a-z0-9_]{1,40}$/;
 // Candid-XP bookkeeping key for a postcard's zone ('' → a stable placeholder)
 const candidZoneKey = (zone) => (typeof zone === 'string' && zone ? zone.slice(0, 40) : '·');
 
@@ -82,10 +84,15 @@ const candidZoneKey = (zone) => (typeof zone === 'string' && zone ? zone.slice(0
  * @param {Array<{id:string,xp:number,titleReward?:string,steps:{id:string}[]}>} [opts.sideQuests]
  * @param {Array<{id:string,count?:number,hp?:number,stamina?:number}>} [opts.inventory]
  * @param {Array<{id:string}>} [opts.wildlife]
+ * @param {Array<{id:string,stickers?:string[],bossId?:string,midBossId?:string,lockedUntilAllThree?:boolean}>} [opts.arcs]
+ *   config.arcs — Acts I–III are cleared by collecting every arc sticker and
+ *   defeating its boss (and mid-boss); the `lockedUntilAllThree` arc is Act IV
+ * @param {string[]|null} [opts.duelistIds] known duel trainer ids (config.duelists keys);
+ *   null accepts any safe id
  */
 export function createGameState({
   storage, stickers, spawn, isWalkable, now = () => Date.now(),
-  sideQuests = [], inventory = [], wildlife = [],
+  sideQuests = [], inventory = [], wildlife = [], arcs = [], duelistIds = null,
 }) {
   const store = safeStorage(storage);
   const byId = new Map(stickers.map((s) => [s.id, s]));
@@ -93,6 +100,15 @@ export function createGameState({
   const itemById = new Map(inventory.map((i) => [i.id, i]));
   const consumables = inventory.filter((i) => Number.isFinite(i.count) && (Number.isFinite(i.hp) || Number.isFinite(i.stamina)));
   const wildById = new Map(wildlife.map((w) => [w.id, w]));
+
+  // ── Campaign arcs ──
+  const arcList = Array.isArray(arcs) ? arcs.filter((a) => a && typeof a.id === 'string') : [];
+  const mainArcs = arcList.filter((a) => !a.lockedUntilAllThree);
+  const grandArc = arcList.find((a) => a.lockedUntilAllThree) || null;
+  const arcById = new Map(arcList.map((a) => [a.id, a]));
+  const mainArcIds = new Set(mainArcs.map((a) => a.id));
+  const knownDuelists = Array.isArray(duelistIds) ? new Set(duelistIds) : null;
+  const validDuelist = (id) => typeof id === 'string' && DUELIST_ID.test(id) && (!knownDuelists || knownDuelists.has(id));
 
   const defaultBag = () => Object.fromEntries(consumables.map((i) => [i.id, Math.max(0, Math.min(MAX_ITEM, Math.floor(i.count)))]));
 
@@ -125,6 +141,11 @@ export function createGameState({
       // deleting / evicting a candid postcard never re-opens the reward.
       candidZones: [],
       injuryStage: 'none',
+      // Campaign: the arc the HUD guides toward, the exact order Acts I–III
+      // were cleared in (shapes the battle loadout) and beaten duel trainers
+      activeArc: mainArcs[0]?.id ?? null,
+      arcOrder: [],
+      defeatedDuelists: [],
     };
   }
 
@@ -133,12 +154,14 @@ export function createGameState({
   // so the render loop never allocates a Set per frame.
   let collectedSet = new Set();
   let snappedSet = new Set();
+  let defeatedSet = new Set();
   const syncCollected = () => { collectedSet = new Set(data.collected); };
+  const syncDefeated = () => { defeatedSet = new Set(data.defeatedDuelists); };
   const syncSnapped = () => {
     snappedSet = new Set(data.spotsSnapped);
     for (const p of data.photos) if (p.spotId) snappedSet.add(p.spotId);
   };
-  const syncAll = () => { syncCollected(); syncSnapped(); };
+  const syncAll = () => { syncCollected(); syncSnapped(); syncDefeated(); };
   const listeners = new Set();
   let photoSeq = 0;
 
@@ -270,11 +293,63 @@ export function createGameState({
     out.equippedTitle = typeof raw.equippedTitle === 'string' && out.titles.includes(raw.equippedTitle) ? raw.equippedTitle : DEFAULT_TITLE;
     out.flags = uniqStrings(raw.flags);
 
+    // ── Campaign (absent from older saves → defaults) ──
+    out.defeatedDuelists = uniqStrings(raw.defeatedDuelists).filter(validDuelist).slice(0, 64);
+    out.arcOrder = uniqStrings(raw.arcOrder).filter((id) => mainArcIds.has(id));
+    // Heal a save whose arc is complete but unrecorded (no bonus XP twice)
+    for (const a of mainArcs) {
+      if (!out.arcOrder.includes(a.id) && arcComplete(a, out)) out.arcOrder.push(a.id);
+    }
+    out.activeArc = typeof raw.activeArc === 'string' && arcById.has(raw.activeArc)
+      && (raw.activeArc !== grandArc?.id || act4Open(out))
+      ? raw.activeArc : nextOpenArc(out);
+
     const active = typeof raw.activeQuestId === 'string' && questById.has(raw.activeQuestId) && !out.completedQuests.includes(raw.activeQuestId)
       && !questHidden(questById.get(raw.activeQuestId), out.injuryStage)
       ? raw.activeQuestId : null;
     out.activeQuestId = active;
     return out;
+  }
+
+  /** Every arc sticker collected + boss (and mid-boss) defeated, for a data snapshot. */
+  function arcComplete(arc, d = data) {
+    if (!arc || arc.lockedUntilAllThree) return false;
+    const list = Array.isArray(arc.stickers) ? arc.stickers.filter((id) => byId.has(id)) : [];
+    if (!list.every((id) => d.collected.includes(id))) return false;
+    if (arc.bossId && !d.defeatedDuelists.includes(arc.bossId)) return false;
+    if (arc.midBossId && !d.defeatedDuelists.includes(arc.midBossId)) return false;
+    return true;
+  }
+  /**
+   * Act IV is open once all three arcs are cleared — and never re-locks for
+   * saves already in the Achilles / 2027 story, legacy saves that already
+   * hold every Act IV sticker, or games with no campaign arcs at all.
+   */
+  function act4Open(d = data) {
+    if (!mainArcs.length) return true;
+    if (d.arcOrder.length >= mainArcs.length || d.injuryStage !== 'none') return true;
+    const g = grandArc?.stickers;
+    return Array.isArray(g) && g.length > 0 && g.every((id) => d.collected.includes(id));
+  }
+  /** First main arc not cleared yet (config order), else Act IV, else null. */
+  function nextOpenArc(d = data) {
+    const open = mainArcs.find((a) => !d.arcOrder.includes(a.id));
+    if (open) return open.id;
+    return grandArc && act4Open(d) ? grandArc.id : (mainArcs[0]?.id ?? null);
+  }
+  /**
+   * Record any arc that just became complete (no save / emit). Returns the
+   * cleared arc (config object) and its bonus, or { arc: null, xp: 0 }.
+   */
+  function checkArcs() {
+    for (const a of mainArcs) {
+      if (data.arcOrder.includes(a.id) || !arcComplete(a)) continue;
+      data.arcOrder.push(a.id);
+      // Keep guiding: move the tracker on when the followed arc closes
+      if (!data.activeArc || data.activeArc === a.id || data.arcOrder.includes(data.activeArc)) data.activeArc = nextOpenArc();
+      return { arc: a, xp: XP_REWARD.arc };
+    }
+    return { arc: null, xp: 0 };
   }
 
   const regionTotal = (region) => stickers.filter((s) => s.region === region).length;
@@ -399,8 +474,8 @@ export function createGameState({
      */
     collect(id) {
       const s = byId.get(id);
-      if (!s) return { isNew: false, xp: 0, leveledUp: false, level: api.level, regionCompleted: null, allComplete: false, unknown: true };
-      if (api.has(id)) return { isNew: false, xp: 0, leveledUp: false, level: api.level, regionCompleted: null, allComplete: false };
+      if (!s) return { isNew: false, xp: 0, leveledUp: false, level: api.level, regionCompleted: null, allComplete: false, clearedArc: null, unknown: true };
+      if (api.has(id)) return { isNew: false, xp: 0, leveledUp: false, level: api.level, regionCompleted: null, allComplete: false, clearedArc: null };
 
       const before = levelForXp(data.xp).level;
       data.collected.push(id);
@@ -416,12 +491,15 @@ export function createGameState({
       }
       const allComplete = data.collected.length === stickers.length;
       if (allComplete) xp += XP_REWARD.all;
+      // The last sticker of an arc whose bosses are already beaten clears it
+      const cleared = checkArcs();
+      xp += cleared.xp;
 
       data.xp += xp;
       const after = levelForXp(data.xp).level;
       persist();
       emit();
-      return { isNew: true, xp, leveledUp: after > before, level: after, from: before, regionCompleted, allComplete };
+      return { isNew: true, xp, leveledUp: after > before, level: after, from: before, regionCompleted, allComplete, clearedArc: cleared.arc };
     },
 
     regionProgress(region) {
@@ -771,6 +849,60 @@ export function createGameState({
       return true;
     },
 
+    // ── Campaign arcs & duel trainers ──
+    /** 'pacific' | 'atlantic' | 'med' | 'grand' | null — the arc the HUD guides toward. */
+    get activeArc() { return data.activeArc; },
+    /** Pick the arc to follow. Act IV only once unlocked. Returns true when set. */
+    setActiveArc(id) {
+      if (!arcById.has(id) || (id === grandArc?.id && !act4Open())) return false;
+      if (data.activeArc !== id) { data.activeArc = id; persist(); emit(); }
+      return true;
+    },
+    /** Read-only: main arc ids in the exact order they were cleared. */
+    get arcOrder() { return data.arcOrder; },
+    isArcCleared(id) { return data.arcOrder.includes(id); },
+    /** True once all 3 arcs are cleared (or the save is already in the Achilles / 2027 story). */
+    get act4Unlocked() { return act4Open(); },
+    /** Read-only cached Set of defeated duelist ids (do not mutate). */
+    get defeatedDuelistsSet() { return defeatedSet; },
+    hasDefeated(id) { return defeatedSet.has(id); },
+    /**
+     * Record a duel win. Idempotent: XP (and any arc bonus) is paid once.
+     * Returns { isNew, xp, leveledUp, level, clearedArc } — clearedArc is the
+     * config arc this win just completed, else null.
+     */
+    defeatDuelist(id, xp = 0) {
+      if (!validDuelist(id) || defeatedSet.has(id)) {
+        return { isNew: false, xp: 0, leveledUp: false, level: api.level, clearedArc: null, ...(validDuelist(id) ? {} : { unknown: true }) };
+      }
+      data.defeatedDuelists.push(id);
+      defeatedSet.add(id);
+      const cleared = checkArcs();
+      const gain = Math.max(0, Number.isFinite(xp) ? Math.floor(xp) : 0) + cleared.xp;
+      const r = grant(gain);
+      persist();
+      emit();
+      return { isNew: true, xp: gain, leveledUp: r.leveledUp, level: r.level, clearedArc: cleared.arc };
+    },
+    /**
+     * { stickersHave, stickersTotal, bossDefeated, midBossDefeated, hasMidBoss, cleared, orderIndex }
+     * midBossDefeated is true for arcs without a mid-boss; orderIndex is -1 until cleared.
+     */
+    arcProgress(arcId) {
+      const arc = arcById.get(arcId);
+      const list = arc && Array.isArray(arc.stickers) ? arc.stickers.filter((id) => byId.has(id)) : [];
+      const orderIndex = data.arcOrder.indexOf(arcId);
+      return {
+        stickersHave: list.filter((id) => collectedSet.has(id)).length,
+        stickersTotal: list.length,
+        bossDefeated: !!arc?.bossId && defeatedSet.has(arc.bossId),
+        midBossDefeated: !arc?.midBossId || defeatedSet.has(arc.midBossId),
+        hasMidBoss: !!arc?.midBossId,
+        cleared: arc?.lockedUntilAllThree ? list.length > 0 && list.every((id) => collectedSet.has(id)) : orderIndex >= 0,
+        orderIndex,
+      };
+    },
+
     /** Live game feats for the Trainer Card. */
     feats() {
       const r = (region) => data.completedRegions.includes(region);
@@ -785,6 +917,8 @@ export function createGameState({
         { icon: '📷', name: 'A7III Shutterbug', description: 'Snap all 6 iconic photo spots', unlocked: snappedSet.size >= 6 || questDone('a7iii_roll') },
         { icon: '📜', name: 'Quest Finisher', description: 'Complete 3 overworld side quests', unlocked: data.completedQuests.length >= 3 },
         { icon: '🔺', name: 'Graph Theorist', description: 'Complete Proper Triangulation', unlocked: questDone('proper_triangulation') },
+        { icon: '⚔️', name: 'Arc Champion', description: 'Clear all 3 travel arcs and defeat every arc boss', unlocked: data.arcOrder.length >= 3 },
+        { icon: '🏅', name: 'Rival Slayer', description: 'Defeat all 6 duelists across the world', unlocked: data.defeatedDuelists.length >= 6 },
         // Hidden until RIVAL FATE's duel so the twist stays a surprise
         ...(data.injuryStage === 'none' ? [] : [
           { icon: '🩹', name: 'Achilles Reborn', description: 'Recover from surgery and rebook the 2027 trip', unlocked: data.injuryStage === 'recovered' && questDone('the_comeback') },

@@ -15,7 +15,8 @@ import {
   DEFAULT_TITLE, MAX_STAT, MAX_ITEM, MAX_CANDID_PHOTOS, MIN_HP, INJURY_STAGES, BOOT_MAX_STAMINA,
 } from "../public/travels/js/game/state.js";
 import { isInteractive, createEngine } from "../public/travels/js/game/engine.js";
-import { plural, nearestFly } from "../public/travels/js/ui/menu.js";
+import { plural, nearestFly, haversineKm } from "../public/travels/js/ui/menu.js";
+import { buildLoadout, getNextCampaignStep, describeDirection, mainArcs, grandArc, focusArc } from "../public/travels/js/game/combat.js";
 
 const ROOT = join(import.meta.dirname, "..", "public", "travels");
 const world = buildWorld();
@@ -544,8 +545,10 @@ describe("engine: photo-spot interaction", () => {
   function fakeEngine(snapped) {
     globalThis.document ??= { addEventListener() {}, visibilityState: "hidden" };
     const calls = [];
+    // Stand on the Paris spot facing the Eiffel Tower (looked up, never hardcoded)
+    const paris = world.photoSpots.find((p) => p.id === "photo_paris");
     const state = {
-      data: { pos: { x: 99, y: 18, dir: "up" } },
+      data: { pos: { x: paris.x, y: paris.y, dir: paris.dir } },
       snappedPhotosSet: new Set(snapped), collectedSet: new Set(),
       has: () => false, setting: () => false, setPos() {}, step() {},
     };
@@ -2218,5 +2221,1079 @@ describe("achilles arc: review fixes", () => {
   test("CSS polish: the duel scrolls on short viewports; no dead .recovering rule", () => {
     assert.match(GAME_CSS, /\.duel-screen \{[^}]*margin: auto;/);
     assert.doesNotMatch(MENU_CSS, /\.tc-status\.recovering/);
+  });
+});
+
+// ═══════════════════════════════════════════════
+// PLAYABLE ARCS, ADAPTIVE BATTLES & REALISTIC WORLD
+// ═══════════════════════════════════════════════
+
+const ARC_IDS = ["pacific", "atlantic", "med"];
+const PERMS = [
+  ["pacific", "atlantic", "med"], ["pacific", "med", "atlantic"],
+  ["atlantic", "pacific", "med"], ["atlantic", "med", "pacific"],
+  ["med", "pacific", "atlantic"], ["med", "atlantic", "pacific"],
+];
+const arcCfg = (id) => config.arcs.find((a) => a.id === id);
+const campaignState = (storage = memoryStorage(), extra = {}) =>
+  rpgState(storage, { arcs: config.arcs, duelistIds: Object.keys(config.duelists), ...extra });
+/** Clear one arc the way play does: (mid-)boss duels, then every arc sticker. */
+function clearArc(st, id) {
+  const a = arcCfg(id);
+  if (a.midBossId) st.defeatDuelist(a.midBossId, config.duelists[a.midBossId].xp);
+  st.defeatDuelist(a.bossId, config.duelists[a.bossId].xp);
+  let last = null;
+  for (const sid of a.stickers) last = st.collect(sid);
+  return last;
+}
+const ids = (lo) => lo.moves.map((m) => m.id);
+
+describe("realistic 192×104 world & the 6 duelists", () => {
+  test("dimensions and a deterministic build (entities included)", () => {
+    assert.equal(WORLD_W, 192);
+    assert.equal(WORLD_H, 104);
+    assert.equal(world.ground.length, 192 * 104);
+    const again = buildWorld();
+    assert.deepEqual(again.blocked, world.blocked);
+    assert.deepEqual(again.duelists, world.duelists);
+    assert.deepEqual(again.flyPoints, world.flyPoints);
+    assert.deepEqual(again.photoSpots, world.photoSpots);
+  });
+
+  test("entity counts: 22 stickers, 19 NPCs, 6 duelists, 2 ferries, 27 fly points, 6 photo spots", () => {
+    assert.equal(world.stickers.length, 22);
+    assert.equal(world.npcs.length, 19);
+    assert.equal(world.duelists.length, 6);
+    assert.equal(world.ferries.length, 2);
+    assert.equal(world.flyPoints.length, 27);
+    assert.equal(new Set(world.flyPoints.map((f) => f.id)).size, 27);
+    assert.equal(world.photoSpots.length, 6);
+    assert.ok(world.signs.length >= 20);
+  });
+
+  test("no two entities, photo spots, fly points or CLINIC_SPAWN share a tile; all are reachable", () => {
+    const pts = [
+      ...world.stickers.map((e) => [`sticker:${e.id}`, e]),
+      ...world.npcs.map((e) => [`npc:${e.id}`, e]),
+      ...world.duelists.map((e) => [`duelist:${e.id}`, e]),
+      ...world.signs.map((e, i) => [`sign:${i}`, e]),
+      ...world.ferries.map((e) => [`ferry:${e.dest}`, e]),
+      ...world.photoSpots.map((e) => [`photo:${e.id}`, e]),
+      ["clinicSpawn", CLINIC_SPAWN],
+      ["spawn", world.spawn],
+    ];
+    const at = new Map();
+    for (const [name, e] of pts) {
+      const k = `${e.x},${e.y}`;
+      assert.ok(!at.has(k), `${name} overlaps ${at.get(k)} at ${k}`);
+      at.set(k, name);
+      assert.ok(canReachOrFace(world, seen, e.x, e.y), `${name} can't be reached or faced from spawn`);
+    }
+    // Fly points are landing tiles: walkable, reachable, never on a blocking entity
+    for (const f of world.flyPoints) {
+      assert.ok(seen[f.y * world.w + f.x], `fly ${f.id} unreachable`);
+      const e = world.entityAt(f.x, f.y);
+      assert.ok(!e || e.type === "sticker", `fly ${f.id} lands on a ${e?.type}`);
+    }
+    for (const f of world.ferries) assert.ok(seen[f.to.y * world.w + f.to.x], `ferry ${f.dest} landing unreachable`);
+    assert.ok(seen[CLINIC_SPAWN.y * world.w + CLINIC_SPAWN.x], "CLINIC_SPAWN unreachable");
+  });
+
+  test("ferries: one eastbound to EUROPE, one westbound to HALIFAX, each landing on its own continent", () => {
+    assert.deepEqual(world.ferries.map((f) => f.dest).sort(), ["EUROPE", "HALIFAX"]);
+    const east = world.ferries.find((f) => f.dest === "EUROPE");
+    const west = world.ferries.find((f) => f.dest === "HALIFAX");
+    assert.equal(world.continentAt(east.to.x, east.to.y), "EUROPE");
+    assert.equal(world.continentAt(west.to.x, west.to.y), "CANADA");
+    assert.equal(world.cityZoneAt(west.to.x, west.to.y)?.name, "HALIFAX");
+  });
+
+  test("every duelist: a config spec, a town, solid + faceable, an interactive 'duelist' entity", () => {
+    const expectTown = {
+      tide_warden: "TOFINO", gale_captain: "HALIFAX", gorge_guardian: "MÁLAGA",
+      atlas_mirage: "LARACHE", tower_ace: "TORONTO", canal_racer: "AMSTERDAM",
+    };
+    assert.deepEqual(new Set(world.duelists.map((d) => d.id)), new Set(Object.keys(config.duelists)));
+    for (const d of world.duelists) {
+      const spec = config.duelists[d.id];
+      assert.ok(spec, `${d.id} has no config.duelists spec`);
+      assert.equal(spec.id, d.id);
+      assert.equal(spec.arc, d.arc);
+      assert.equal(spec.role, d.role);
+      assert.equal(spec.moves.length, 4, `${d.id} needs 4 moves`);
+      assert.ok(spec.maxHp > 0 && spec.xp > 0 && spec.level > 0);
+      assert.equal(world.cityZoneAt(d.x, d.y)?.name, expectTown[d.id]);
+      assert.ok(world.isSolid(d.x, d.y), `${d.id} must block movement`);
+      const e = world.entityAt(d.x, d.y);
+      assert.equal(e?.type, "duelist");
+      assert.equal(e.ref, d);
+      assert.ok(isInteractive(e));
+      assert.equal(world.duelistById(d.id), d);
+      assert.ok(["up", "down", "left", "right"].includes(d.dir));
+    }
+    assert.equal(world.duelistById("nobody"), null);
+  });
+
+  test("every arc boss / mid-boss exists in the world, on its arc's continent", () => {
+    const continent = { pacific: "CANADA", atlantic: "CANADA", med: ["EUROPE", "AFRICA"] };
+    for (const a of mainArcs(config)) {
+      for (const id of [a.bossId, a.midBossId].filter(Boolean)) {
+        const d = world.duelistById(id);
+        assert.ok(d, `${a.id} boss ${id} missing`);
+        assert.equal(config.duelists[id].arc, a.id);
+        assert.ok([].concat(continent[a.id]).includes(world.continentAt(d.x, d.y)), `${id} on the wrong continent`);
+      }
+    }
+  });
+
+  test("every wildlife region has ≥6 reachable tall-grass tiles", () => {
+    for (const region of new Set(config.wildlife.map((w) => w.region))) {
+      let n = 0;
+      for (let y = 0; y < world.h; y++) for (let x = 0; x < world.w; x++) {
+        if (world.groundAt(x, y) === G.TALL && seen[y * world.w + x] && world.regionZoneAt(x, y)?.name === region) n++;
+      }
+      assert.ok(n >= 6, `${region} has only ${n} reachable tall-grass tiles`);
+    }
+  });
+
+  test("config.flyGeo covers exactly the 27 fly points with valid [lon, lat]", () => {
+    assert.deepEqual(new Set(Object.keys(config.flyGeo)), new Set(world.flyPoints.map((f) => f.id)));
+    for (const [id, [lon, lat]] of Object.entries(config.flyGeo)) {
+      assert.ok(lon >= -180 && lon <= 180 && lat >= -90 && lat <= 90, id);
+    }
+    // Western points sit further west in game space too (the map is roughly geographic)
+    const fp = (id) => world.flyPoints.find((f) => f.id === id);
+    assert.ok(fp("tofino").x < fp("ottawa").x && fp("ottawa").x < fp("halifax").x && fp("halifax").x < fp("paris").x);
+    assert.ok(fp("amsterdam").y < fp("paris").y && fp("paris").y < fp("barcelona").y && fp("barcelona").y < fp("rabat").y);
+  });
+
+  test("world.continentAt: towns, regions and the open sea", () => {
+    const fp = (id) => world.flyPoints.find((f) => f.id === id);
+    assert.equal(world.continentAt(fp("ottawa").x, fp("ottawa").y), "CANADA");
+    assert.equal(world.continentAt(fp("tofino").x, fp("tofino").y), "CANADA");
+    assert.equal(world.continentAt(fp("paris").x, fp("paris").y), "EUROPE");
+    assert.equal(world.continentAt(fp("barcelona").x, fp("barcelona").y), "EUROPE");
+    assert.equal(world.continentAt(fp("larache").x, fp("larache").y), "AFRICA");
+    assert.equal(world.continentAt(fp("rabat").x, fp("rabat").y), "AFRICA");
+    assert.equal(world.continentAt(115, 50), null, "mid-Atlantic is open sea");
+    for (const z of world.zones) assert.ok(z.continent === null || ["CANADA", "EUROPE", "AFRICA"].includes(z.continent), z.name);
+    // Every sticker's continent matches its Stickerdex region
+    for (const s of stickers) {
+      const w = world.stickers.find((x) => x.id === s.id);
+      assert.equal(world.continentAt(w.x, w.y), s.region, s.id);
+    }
+  });
+
+  test("the 4 arcs cover all 22 stickers exactly once", () => {
+    const all = config.arcs.flatMap((a) => a.stickers);
+    assert.equal(all.length, 22);
+    assert.deepEqual(new Set(all), new Set(stickers.map((s) => s.id)));
+    assert.deepEqual(grandArc(config).stickers.slice().sort(), stickers.filter((s) => s.status === "planned").map((s) => s.id).sort(),
+      "Act IV is exactly the 7 cyan 2026 stickers");
+    for (const a of config.arcs) assert.ok(world.flyPoints.some((f) => f.id === a.startFly), `${a.id} startFly`);
+  });
+});
+
+describe("adaptive combat: buildLoadout", () => {
+  test("return shape: 4 slotted moves, passive, synergy, order, badges", () => {
+    const st = campaignState(); st.load();
+    const lo = buildLoadout({ state: st, config });
+    assert.deepEqual(Object.keys(lo).sort(), ["badges", "moves", "order", "passive", "synergy"]);
+    assert.equal(lo.moves.length, 4);
+    lo.moves.forEach((m, i) => {
+      assert.equal(m.slot, i + 1);
+      assert.ok(m.id && m.label && m.type && typeof m.source === "string" && m.source.length, `slot ${i + 1}`);
+      assert.ok((m.power ?? 0) > 0 || (m.heal ?? 0) > 0, `${m.id} does something`);
+    });
+    assert.equal(lo.passive, null);
+    assert.equal(lo.synergy, null);
+    assert.deepEqual(lo.order, []);
+    assert.equal(lo.badges.length, 4);
+    for (const b of lo.badges) {
+      assert.deepEqual(Object.keys(b).sort(), ["badge", "color", "earned", "id", "name", "order"]);
+      assert.equal(b.earned, false);
+      assert.equal(b.order, null);
+    }
+    assert.deepEqual(ids(lo), ["trail_dash", "graph_shortcut", "a7iii_flash", "paella_feast"]);
+  });
+
+  test("never throws without a state / config", () => {
+    const lo = buildLoadout();
+    assert.equal(lo.moves.length, 4);
+    assert.deepEqual(ids(lo), ["trail_dash", "graph_shortcut", "a7iii_flash", "second_wind"]);
+    assert.equal(buildLoadout({ state: {}, config: {} }).moves.length, 4);
+  });
+
+  test("all 6 arc orders → 6 distinct synergy moves & styles, distinct decks after 2 and 3 arcs", () => {
+    const styles = new Set(), synergies = new Set(), after1 = new Map(), after2 = new Set(), endgame = new Set();
+    for (const perm of PERMS) {
+      const st = campaignState(); st.load();
+      for (let i = 0; i < 3; i++) {
+        const r = clearArc(st, perm[i]);
+        assert.equal(r.clearedArc?.id, perm[i], `${perm.join(">")}: arc ${perm[i]} should clear on its last sticker`);
+        const lo = buildLoadout({ state: st, config });
+        assert.equal(new Set(ids(lo)).size, 4, `${perm.join(">")} after ${i + 1}: duplicate move ${ids(lo)}`);
+        if (i === 0) {
+          // After one arc: the deck depends only on which arc came first
+          const key = ids(lo).join();
+          if (after1.has(perm[0])) assert.equal(after1.get(perm[0]), key);
+          after1.set(perm[0], key);
+          assert.equal(lo.moves[0].id, config.arcMoves[arcCfg(perm[0]).rewardMove].id, "first arc fills the signature slot");
+          assert.equal(lo.passive.kind, config.firstArcPassives[perm[0]].kind);
+        }
+        if (i === 1) {
+          after2.add(ids(lo).join());
+          assert.equal(lo.moves[1].id, config.arcMoves[arcCfg(perm[1]).rewardMove].id, "second arc fills the tactical slot");
+        }
+      }
+      assert.deepEqual([...st.arcOrder], perm);
+      assert.equal(st.act4Unlocked, true);
+      const lo = buildLoadout({ state: st, config });
+      assert.equal(lo.synergy.orderKey, perm.join(">"));
+      assert.equal(lo.synergy.style, config.orderSynergies[perm.join(">")].style);
+      assert.equal(lo.moves[0].id, lo.synergy.move.id);
+      assert.equal(lo.moves[0].synergy, true);
+      assert.equal(lo.moves[0].slot, 1);
+      assert.equal(lo.moves[3].id, "larache_atay", "the Med arc always brings the atay heal");
+      assert.equal(new Set(ids(lo)).size, 4);
+      assert.ok(lo.badges.filter((b) => b.id !== "grand").every((b) => b.earned));
+      assert.deepEqual(lo.badges.filter((b) => b.id !== "grand").map((b) => b.order), ["pacific", "atlantic", "med"].map((id) => perm.indexOf(id) + 1));
+      styles.add(lo.synergy.style);
+      synergies.add(lo.synergy.move.id);
+      endgame.add(ids(lo).join());
+    }
+    assert.equal(styles.size, 6, "6 distinct Traveler Styles");
+    assert.equal(synergies.size, 6, "6 distinct Synergy Moves");
+    assert.equal(new Set(after1.values()).size, 3, "3 distinct decks after the first arc (one per opener)");
+    assert.equal(after2.size, 6, "6 distinct decks after two arcs");
+    assert.equal(endgame.size, 6, "6 distinct endgame decks");
+  });
+
+  test("med → pacific → atlantic forges MEDINA TEMPEST (Nomad Reversed)", () => {
+    const st = campaignState(); st.load();
+    for (const id of ["med", "pacific", "atlantic"]) clearArc(st, id);
+    const lo = buildLoadout({ state: st, config });
+    assert.equal(lo.synergy.style, "Nomad Reversed");
+    assert.equal(lo.moves[0].label, "MEDINA TEMPEST");
+    assert.equal(lo.passive.kind, "regen");
+  });
+
+  test("Sony A7III postcards evolve slot 3: 0 → FLASH, 1 → SHUTTER BURST, 3+ → GOLDEN HOUR", () => {
+    const st = campaignState(); st.load();
+    const slot3 = () => buildLoadout({ state: st, config }).moves[2].id;
+    assert.equal(slot3(), "a7iii_flash");
+    const spots = world.photoSpots;
+    st.savePhoto({ spotId: spots[0].id, title: spots[0].subject, city: spots[0].city, zone: spots[0].city });
+    assert.equal(slot3(), "shutter_burst");
+    st.savePhoto({ spotId: spots[1].id, title: spots[1].subject, city: spots[1].city, zone: spots[1].city });
+    assert.equal(slot3(), "shutter_burst");
+    st.savePhoto({ spotId: spots[2].id, title: spots[2].subject, city: spots[2].city, zone: spots[2].city });
+    assert.equal(slot3(), "golden_hour");
+    // Three candid postcards count as a full album too
+    const st2 = campaignState(); st2.load();
+    for (const z of ["A", "B", "C"]) st2.savePhoto({ title: `candid ${z}`, zone: z });
+    assert.equal(buildLoadout({ state: st2, config }).moves[2].id, "golden_hour");
+  });
+
+  test("Bag snacks evolve slot 4: paella → espeto → mint tea → café → second wind; the Med arc overrides", () => {
+    const st = campaignState(); st.load();
+    const slot4 = () => buildLoadout({ state: st, config }).moves[3].id;
+    const drain = (id) => st.removeItem(id, 99);
+    assert.equal(slot4(), "paella_feast");
+    drain("paella");
+    assert.equal(slot4(), "espeto_grill");
+    drain("espeto");
+    assert.equal(slot4(), "mint_tea_sip");
+    drain("mint_tea");
+    assert.equal(slot4(), "cafe_snack");
+    drain("croissant");
+    assert.equal(slot4(), "cafe_snack", "stroopwafels count as a café snack");
+    drain("stroopwafel");
+    assert.equal(slot4(), "second_wind");
+    st.addItem("croissant", 1);
+    assert.equal(slot4(), "cafe_snack");
+    clearArc(st, "med");
+    assert.equal(slot4(), "larache_atay");
+  });
+
+  test("rival perks & Proper Triangulation: tower_ace, canal_racer, MIN-CUT FINISHER", () => {
+    const st = campaignState(); st.load();
+    const lo = () => buildLoadout({ state: st, config });
+    st.defeatDuelist("tower_ace", 10);
+    assert.deepEqual(ids(lo()).slice(0, 2), ["skyline_focus", "graph_shortcut"]);
+    st.defeatDuelist("canal_racer", 10);
+    assert.deepEqual(ids(lo()).slice(0, 2), ["skyline_focus", "canal_cadence"]);
+    for (const s of sideQuests.find((q) => q.id === "proper_triangulation").steps) st.completeStep("proper_triangulation", s.id);
+    assert.ok(st.isQuestDone("proper_triangulation"));
+    assert.deepEqual(ids(lo()).slice(0, 2), ["skyline_focus", "min_cut"]);
+    assert.equal(lo().moves[1].label, "MIN-CUT FINISHER");
+    // One arc in: the arc move takes the signature slot, never duplicated
+    clearArc(st, "pacific");
+    assert.deepEqual(ids(lo()).slice(0, 2), ["cox_bay_swell", "min_cut"]);
+    // Second arc: its reward move takes the tactical slot
+    clearArc(st, "atlantic");
+    assert.deepEqual(ids(lo()).slice(0, 2), ["cox_bay_swell", "fundy_tidebreak"]);
+  });
+
+  test("tower_ace after exactly one arc moves SKYLINE FOCUS to the tactical slot", () => {
+    const st = campaignState(); st.load();
+    st.defeatDuelist("tower_ace", 10);
+    clearArc(st, "atlantic");
+    assert.deepEqual(ids(buildLoadout({ state: st, config })).slice(0, 2), ["fundy_tidebreak", "skyline_focus"]);
+  });
+
+  test("property: no combination of arcs, rivals, quest, photos and bag ever yields a duplicate move", () => {
+    const orders = [[], ...ARC_IDS.map((a) => [a]), ...PERMS.map((p) => p.slice(0, 2)), ...PERMS];
+    const flags = [];
+    for (let i = 0; i < 16; i++) flags.push({ ace: !!(i & 1), racer: !!(i & 2), tri: !!(i & 4), photos: (i & 8) ? 3 : 0 });
+    const bags = [{}, { paella: 1 }, { espeto: 1 }, { mint_tea: 1 }, { croissant: 1 }];
+    let n = 0;
+    for (const order of orders) for (const f of flags) for (const b of bags) {
+      const defeated = new Set([f.ace && "tower_ace", f.racer && "canal_racer"].filter(Boolean));
+      const fake = {
+        arcOrder: order,
+        hasDefeated: (id) => defeated.has(id),
+        isArcCleared: (id) => order.includes(id),
+        isQuestDone: (id) => f.tri && id === "proper_triangulation",
+        snappedPhotosSet: new Set(Array.from({ length: f.photos }, (_, k) => `p${k}`)),
+        photos: [],
+        bagCount: (id) => b[id] || 0,
+        has: () => false,
+      };
+      const lo = buildLoadout({ state: fake, config });
+      assert.equal(new Set(ids(lo)).size, 4, `${order.join(">")} ${JSON.stringify(f)} ${JSON.stringify(b)} → ${ids(lo)}`);
+      lo.moves.forEach((m, i) => assert.equal(m.slot, i + 1));
+      n++;
+    }
+    assert.ok(n > 1000);
+  });
+
+  test("buildLoadout hands out copies: mutating a move never leaks into config or the next call", () => {
+    const st = campaignState(); st.load();
+    for (const id of PERMS[0]) clearArc(st, id);
+    const a = buildLoadout({ state: st, config });
+    a.moves.forEach((m) => { m.label = "HACKED"; m.slot = 99; });
+    const b = buildLoadout({ state: st, config });
+    assert.ok(b.moves.every((m) => m.label !== "HACKED"));
+    assert.equal(config.orderSynergies["pacific>atlantic>med"].move.label, "DOUBLE OCEAN");
+    assert.equal(config.orderSynergies["pacific>atlantic>med"].move.slot, undefined);
+    assert.equal(config.arcMoves.cox_bay_swell.slot, undefined);
+  });
+
+  test("every arc / synergy move and duelist move is a valid duel.battle() move", () => {
+    const EFFECTS = [undefined, "dazzle", "boost", "pierce", "guard"];
+    const all = [
+      ...Object.values(config.arcMoves),
+      ...Object.values(config.orderSynergies).map((s) => s.move),
+      ...Object.values(config.duelists).flatMap((d) => d.moves),
+    ];
+    for (const m of all) {
+      assert.ok(m.id && m.label && m.type, JSON.stringify(m));
+      assert.ok(EFFECTS.includes(m.effect), `${m.id} effect ${m.effect}`);
+      assert.ok((m.power ?? 0) >= 0 && (m.heal ?? 0) >= 0);
+      if (m.hits !== undefined) assert.ok(Number.isInteger(m.hits) && m.hits >= 1 && m.hits <= 3);
+      if (m.crit !== undefined) assert.ok(m.crit > 0 && m.crit < 1);
+    }
+    for (const k of Object.keys(config.firstArcPassives)) assert.ok(ARC_IDS.includes(k));
+    for (const p of Object.values(config.firstArcPassives)) assert.ok(["wave_boost", "crit_boost", "regen"].includes(p.kind));
+    assert.deepEqual(new Set(Object.keys(config.orderSynergies)), new Set(PERMS.map((p) => p.join(">"))));
+  });
+});
+
+describe("campaign guidance: getNextCampaignStep & describeDirection", () => {
+  test("describeDirection: 8-point compass in screen space + Manhattan distance", () => {
+    assert.deepEqual(describeDirection(0, 0, 10, 0), { dir: "EAST", dist: 10, text: "EAST · 10 tiles" });
+    assert.equal(describeDirection(0, 0, -7, 0).dir, "WEST");
+    assert.equal(describeDirection(0, 0, 0, -5).dir, "NORTH");
+    assert.equal(describeDirection(0, 0, 0, 5).dir, "SOUTH");
+    assert.equal(describeDirection(0, 0, -5, -5).dir, "NORTH-WEST");
+    assert.equal(describeDirection(0, 0, 5, -5).dir, "NORTH-EAST");
+    assert.equal(describeDirection(0, 0, 5, 5).dir, "SOUTH-EAST");
+    assert.equal(describeDirection(0, 0, -5, 5).dir, "SOUTH-WEST");
+    assert.deepEqual(describeDirection(3, 3, 4, 3), { dir: null, dist: 1, text: "RIGHT HERE" });
+    assert.equal(describeDirection(3, 3, 3, 3).text, "RIGHT HERE");
+    assert.equal(describeDirection(0, 0, 9, -3).dist, 12);
+  });
+
+  test("Acts I–III: the active arc's nearest sticker, then its (mid-)boss", () => {
+    const st = campaignState(); st.load();
+    let step = getNextCampaignStep({ state: st, world, config });
+    assert.equal(step.arc.id, "pacific");
+    assert.equal(step.kind, "sticker");
+    assert.ok(arcCfg("pacific").stickers.some((id) => world.stickers.find((s) => s.id === id && s.x === step.targetX && s.y === step.targetY)));
+    assert.equal(step.isAct4, false);
+    assert.equal(step.done, false);
+    // Switch focus to the Med arc
+    assert.ok(st.setActiveArc("med"));
+    assert.equal(focusArc({ state: st, config }).id, "med");
+    step = getNextCampaignStep({ state: st, world, config });
+    assert.equal(step.arc.id, "med");
+    // Collect every Med sticker: the mid-boss comes before the boss
+    for (const id of arcCfg("med").stickers) st.collect(id);
+    step = getNextCampaignStep({ state: st, world, config });
+    assert.equal(step.kind, "duelist");
+    assert.match(step.label, /^Defeat GORGE GUARDIAN in Málaga$/);
+    const gg = world.duelistById("gorge_guardian");
+    assert.deepEqual([step.targetX, step.targetY], [gg.x, gg.y]);
+    st.defeatDuelist("gorge_guardian", 1);
+    step = getNextCampaignStep({ state: st, world, config });
+    assert.match(step.label, /^Defeat ATLAS MIRAGE in Larache$/);
+    const r = st.defeatDuelist("atlas_mirage", 1);
+    assert.equal(r.clearedArc.id, "med");
+    // Med cleared → guidance moves on to the first open arc
+    step = getNextCampaignStep({ state: st, world, config });
+    assert.equal(step.arc.id, "pacific");
+    assert.equal(st.activeArc, "pacific", "the tracker follows on when the active arc clears");
+  });
+
+  test("the nearest target is picked from the saved position", () => {
+    const st = campaignState(); st.load();
+    st.setActiveArc("pacific");
+    const tofino = world.stickers.find((s) => s.id === "tofino");
+    st.setPos(tofino.x + 1, tofino.y, "left");
+    assert.equal(getNextCampaignStep({ state: st, world, config }).targetName, "Tofino");
+    const van = world.stickers.find((s) => s.id === "vancouver");
+    st.setPos(van.x, van.y + 1, "up");
+    assert.equal(getNextCampaignStep({ state: st, world, config }).targetName, "Vancouver");
+  });
+
+  test("Act IV: unlocked → the nearest cyan sticker", () => {
+    const st = campaignState(); st.load();
+    for (const id of ARC_IDS) clearArc(st, id);
+    const step = getNextCampaignStep({ state: st, world, config });
+    assert.equal(step.isAct4, true);
+    assert.equal(step.arc.id, "grand");
+    assert.equal(step.kind, "sticker");
+    assert.match(step.label, /^Act IV unlocked! Step onto the .+ 2026 sticker$/);
+    assert.ok(grandArc(config).stickers.some((id) => world.stickers.find((s) => s.id === id && s.x === step.targetX)));
+  });
+
+  test("Act IV part 2: boot → rest → physio → rebook → 2027 stickers → done", () => {
+    const st = campaignState(); st.load();
+    for (const id of ARC_IDS) clearArc(st, id);
+    const door = (action) => {
+      const b = world.buildings.find((x) => x.action === action);
+      return [b.x + Math.floor(b.w / 2), b.y + b.h];
+    };
+    const at = () => getNextCampaignStep({ state: st, world, config });
+    st.setInjuryStage("boot");
+    let s = at();
+    assert.equal(s.kind, "building");
+    assert.match(s.label, /Rest & ice/);
+    assert.deepEqual([s.targetX, s.targetY], door("house"));
+    st.completeStep("the_comeback", "rehab_rest");
+    s = at();
+    assert.match(s.label, /physio at Ottawa Ortho Clinic/);
+    assert.deepEqual([s.targetX, s.targetY], door("clinic"));
+    st.setInjuryStage("recovered");
+    s = at();
+    assert.match(s.label, /Rebook the Grand Continental for 2027/);
+    assert.deepEqual([s.targetX, s.targetY], door("terminal"));
+    st.completeStep("the_comeback", "rebook_2027");
+    s = at();
+    assert.equal(s.kind, "sticker");
+    assert.match(s.label, /2027 sticker \(0\/7\)$/);
+    for (const id of grandArc(config).stickers) st.collect(id);
+    s = at();
+    assert.equal(s.done, true);
+    assert.equal(s.kind, "done");
+    assert.equal(s.targetX, null);
+    // Every door is a walkable, reachable tile
+    for (const a of ["house", "clinic", "terminal"]) {
+      const [x, y] = door(a);
+      assert.ok(!world.isSolid(x, y) && seen[y * world.w + x], `${a} door unreachable`);
+    }
+  });
+});
+
+describe("campaign state (state.js)", () => {
+  test("a fresh save: active arc pacific, nothing cleared, Act IV locked", () => {
+    const st = campaignState(); st.load();
+    assert.equal(st.activeArc, "pacific");
+    assert.deepEqual([...st.arcOrder], []);
+    assert.equal(st.act4Unlocked, false);
+    assert.equal(st.defeatedDuelistsSet.size, 0);
+    assert.deepEqual(st.arcProgress("med"), {
+      stickersHave: 0, stickersTotal: 8, bossDefeated: false, midBossDefeated: false, hasMidBoss: true, cleared: false, orderIndex: -1,
+    });
+    assert.equal(st.arcProgress("pacific").midBossDefeated, true, "no mid-boss counts as beaten");
+  });
+
+  test("setActiveArc validates ids, refuses 'grand' while locked, persists and emits once", () => {
+    const store = memoryStorage();
+    const st = campaignState(store); st.load();
+    let emits = 0;
+    st.onChange(() => emits++);
+    assert.equal(st.setActiveArc("grand"), false);
+    assert.equal(st.setActiveArc("bogus"), false);
+    assert.equal(st.setActiveArc(undefined), false);
+    assert.equal(emits, 0);
+    assert.equal(st.setActiveArc("atlantic"), true);
+    assert.equal(emits, 1);
+    assert.equal(st.setActiveArc("atlantic"), true, "re-selecting is a no-op success");
+    assert.equal(emits, 1);
+    st.save();
+    const again = campaignState(store); again.load();
+    assert.equal(again.activeArc, "atlantic");
+  });
+
+  test("defeatDuelist is idempotent; unknown ids are refused", () => {
+    const st = campaignState(); st.load();
+    const xp0 = st.xp;
+    const set0 = st.defeatedDuelistsSet;
+    assert.equal(st.defeatedDuelistsSet, set0, "cached instance between reads");
+    const r = st.defeatDuelist("tower_ace", 140);
+    assert.equal(r.isNew, true);
+    assert.equal(r.xp, 140);
+    assert.equal(r.clearedArc, null);
+    assert.equal(st.xp, xp0 + 140);
+    assert.ok(st.hasDefeated("tower_ace"));
+    assert.ok(st.defeatedDuelistsSet.has("tower_ace"));
+    assert.equal(st.defeatedDuelistsSet, st.defeatedDuelistsSet);
+    const again = st.defeatDuelist("tower_ace", 140);
+    assert.equal(again.isNew, false);
+    assert.equal(again.xp, 0);
+    assert.equal(st.xp, xp0 + 140, "no XP twice");
+    assert.equal(st.data.defeatedDuelists.length, 1);
+    for (const bad of ["fake_trainer", "<script>", "", 42, null, "a".repeat(41)]) {
+      const u = st.defeatDuelist(bad, 999);
+      assert.equal(u.isNew, false);
+      assert.equal(u.unknown, true, String(bad));
+    }
+    assert.equal(st.xp, xp0 + 140);
+    // Negative / NaN XP never subtracts
+    assert.equal(st.defeatDuelist("canal_racer", -50).xp, 0);
+    assert.equal(st.defeatDuelist("gale_captain", NaN).xp, 0);
+  });
+
+  test("an arc clears once: +150 XP bonus, whichever comes last (boss or sticker)", () => {
+    assert.equal(XP_REWARD.arc, 150);
+    // Boss last
+    const a = campaignState(); a.load();
+    for (const id of arcCfg("pacific").stickers) assert.equal(a.collect(id).clearedArc, null);
+    const xp = a.xp;
+    const r = a.defeatDuelist("tide_warden", 220);
+    assert.equal(r.clearedArc.id, "pacific");
+    assert.equal(r.xp, 220 + 150);
+    assert.equal(a.xp, xp + 370);
+    assert.ok(a.isArcCleared("pacific"));
+    assert.equal(a.arcProgress("pacific").cleared, true);
+    assert.equal(a.arcProgress("pacific").orderIndex, 0);
+    // Sticker last
+    const b = campaignState(); b.load();
+    b.defeatDuelist("gale_captain", 0);
+    const [last, ...rest] = arcCfg("atlantic").stickers.slice().reverse();
+    for (const id of rest) assert.equal(b.collect(id).clearedArc, null);
+    const before = b.xp;
+    const c = b.collect(last);
+    assert.equal(c.clearedArc.id, "atlantic");
+    assert.equal(b.xp - before, c.xp);
+    assert.ok(c.xp >= XP_REWARD.arc);
+    // The Med arc also needs its mid-boss
+    const m = campaignState(); m.load();
+    for (const id of arcCfg("med").stickers) m.collect(id);
+    assert.equal(m.defeatDuelist("atlas_mirage", 0).clearedArc, null, "boss without the mid-boss isn't a clear");
+    assert.equal(m.defeatDuelist("gorge_guardian", 0).clearedArc.id, "med");
+  });
+
+  test("arcOrder keeps the real clear order through save/load; Act IV opens on the third", () => {
+    const store = memoryStorage();
+    const st = campaignState(store); st.load();
+    clearArc(st, "atlantic");
+    assert.equal(st.act4Unlocked, false);
+    clearArc(st, "med");
+    assert.equal(st.act4Unlocked, false);
+    assert.equal(st.setActiveArc("grand"), false);
+    clearArc(st, "pacific");
+    assert.equal(st.act4Unlocked, true);
+    assert.equal(st.activeArc, "grand", "the tracker moves on to Act IV");
+    assert.equal(st.setActiveArc("grand"), true);
+    st.save();
+    const again = campaignState(store); again.load();
+    assert.deepEqual([...again.arcOrder], ["atlantic", "med", "pacific"]);
+    assert.equal(again.act4Unlocked, true);
+    assert.equal(again.activeArc, "grand");
+    assert.equal(again.defeatedDuelistsSet.size, 4);
+  });
+
+  test("Arc Champion & Rival Slayer feats", () => {
+    const st = campaignState(); st.load();
+    const feat = (n) => st.feats().find((f) => f.name === n);
+    assert.equal(feat("Arc Champion").unlocked, false);
+    assert.equal(feat("Rival Slayer").unlocked, false);
+    for (const id of ARC_IDS) clearArc(st, id);
+    assert.equal(feat("Arc Champion").unlocked, true);
+    assert.equal(feat("Rival Slayer").unlocked, false, "4 bosses aren't all 6 duelists");
+    st.defeatDuelist("tower_ace", 0);
+    st.defeatDuelist("canal_racer", 0);
+    assert.equal(feat("Rival Slayer").unlocked, true);
+  });
+
+  test("legacy saves: Act IV stays open for Achilles / 2027 saves and full-Act-IV Stickerdexes", () => {
+    const load = (raw) => {
+      const store = memoryStorage();
+      store.setItem(STORAGE_KEY, JSON.stringify(raw));
+      const st = campaignState(store); st.load();
+      return st;
+    };
+    const base = { version: 1, collected: [], xp: 0 };
+    const boot = load({ ...base, injuryStage: "boot" });
+    assert.equal(boot.act4Unlocked, true, "a save in the walking boot is never re-locked");
+    assert.equal(load({ ...base, injuryStage: "recovered" }).act4Unlocked, true);
+    const allGrand = load({ ...base, collected: grandArc(config).stickers.slice() });
+    assert.equal(allGrand.act4Unlocked, true, "a legacy save holding every cyan sticker stays unlocked");
+    const pre = load({ ...base, collected: ["vancouver"] });
+    assert.equal(pre.act4Unlocked, false);
+    assert.deepEqual([...pre.arcOrder], []);
+    assert.equal(pre.activeArc, "pacific");
+    assert.equal(pre.defeatedDuelistsSet.size, 0);
+  });
+
+  test("save/load sanitizes tampered campaign fields", () => {
+    const store = memoryStorage();
+    store.setItem(STORAGE_KEY, JSON.stringify({
+      version: 1, collected: [], xp: 0,
+      arcOrder: ["med", "med", "grand", "nope", 7, null, "pacific"],
+      defeatedDuelists: ["tower_ace", "tower_ace", "<img onerror>", "made_up", 3, "a".repeat(80)],
+      activeArc: "grand",
+    }));
+    const st = campaignState(store); st.load();
+    assert.deepEqual([...st.arcOrder], ["med", "pacific"], "only main arcs, unique, order kept");
+    assert.deepEqual([...st.defeatedDuelistsSet], ["tower_ace"]);
+    assert.equal(st.activeArc, "atlantic", "a locked 'grand' falls back to the first open arc");
+    store.setItem(STORAGE_KEY, JSON.stringify({ version: 1, collected: [], xp: 0, activeArc: { evil: true }, arcOrder: "pacific", defeatedDuelists: "tower_ace" }));
+    st.load();
+    assert.deepEqual([...st.arcOrder], []);
+    assert.equal(st.defeatedDuelistsSet.size, 0);
+    assert.equal(st.activeArc, "pacific");
+  });
+
+  test("load heals an arc that is complete but missing from arcOrder (bonus never paid twice)", () => {
+    const store = memoryStorage();
+    store.setItem(STORAGE_KEY, JSON.stringify({
+      version: 1, collected: arcCfg("pacific").stickers.slice(), xp: 500, defeatedDuelists: ["tide_warden"], arcOrder: [],
+    }));
+    const st = campaignState(store); st.load();
+    assert.deepEqual([...st.arcOrder], ["pacific"]);
+    assert.equal(st.xp, 500, "healing never re-pays the arc bonus");
+    assert.equal(st.activeArc, "atlantic");
+  });
+
+  test("reset clears the campaign; load replaces the cached defeated Set", () => {
+    const store = memoryStorage();
+    const st = campaignState(store); st.load();
+    clearArc(st, "pacific");
+    st.save();
+    const before = st.defeatedDuelistsSet;
+    st.load();
+    assert.notEqual(st.defeatedDuelistsSet, before, "load re-syncs the cached Set");
+    assert.ok(st.defeatedDuelistsSet.has("tide_warden"));
+    st.reset();
+    assert.deepEqual([...st.arcOrder], []);
+    assert.equal(st.defeatedDuelistsSet.size, 0);
+    assert.equal(st.activeArc, "pacific");
+    assert.equal(st.act4Unlocked, false);
+  });
+});
+
+describe("geographic map helper (menu.js)", () => {
+  const g = config.flyGeo;
+  test("haversineKm matches real great-circle distances", () => {
+    const near = (a, b, tol) => assert.ok(Math.abs(a - b) <= tol, `${a} km vs ≈${b} km`);
+    near(haversineKm(g.ottawa, g.paris), 5650, 60);
+    near(haversineKm(g.ottawa, g.vancouver), 3550, 60);
+    near(haversineKm(g.malaga, g.tangier), 160, 25);
+    assert.equal(haversineKm(g.ottawa, g.ottawa), 0);
+    assert.equal(haversineKm(g.paris, g.ottawa), haversineKm(g.ottawa, g.paris), "symmetric");
+    assert.ok(Number.isInteger(haversineKm(g.tofino, g.rabat)));
+    near(haversineKm([0, 0], [180, 0]), Math.round(Math.PI * 6371), 1);
+  });
+});
+
+describe("cross-module wiring: arcs, duels, renderer, minimap", () => {
+  const read = (...p) => readFileSync(join(ROOT, ...p), "utf8");
+  const MENU = read("js", "ui", "menu.js");
+  const ENGINE = read("js", "game", "engine.js");
+  const RENDERER = read("js", "game", "renderer.js");
+  const MINIMAP = read("js", "ui", "minimap.js");
+  const DUEL = read("js", "ui", "duel.js");
+  const COMBAT = read("js", "game", "combat.js");
+
+  test("main.js builds state with the arcs + duelist ids and passes onSelectArc once", () => {
+    assert.match(MAIN_SRC, /createGameState\(\{[\s\S]*?arcs,\s*duelistIds: Object\.keys\(duelSpecs\)/);
+    assert.equal((MAIN_SRC.match(/onSelectArc:/g) || []).length, 1);
+    // The menu defers to main.js when onSelectArc is given (no double setActiveArc / sound)
+    const sel = MENU.slice(MENU.indexOf("function selectArc"), MENU.indexOf("function loadoutOf"));
+    assert.match(sel, /if \(onSelectArc\) onSelectArc\(id\);\s*else if \(state\.setActiveArc/);
+  });
+
+  test("duel.run() gets the loadout moves; duel.battle() gets moves, passive, the foe spec and both canvases", () => {
+    const story = MAIN_SRC.slice(MAIN_SRC.indexOf("async function achillesDuel"), MAIN_SRC.indexOf("// ── 11b."));
+    assert.match(story, /const loadout = buildLoadout\(\{ state, config \}\)/);
+    assert.match(story, /duel\.run\(\{[\s\S]*moves: loadout\.moves/);
+    const enc = MAIN_SRC.slice(MAIN_SRC.indexOf("async function duelistEncounter"), MAIN_SRC.indexOf("const BUILDING_ACTIONS"));
+    for (const k of ["moves: before.moves", "passive: before.passive", "foe: spec", "hp: state.hp", "maxHp: state.maxHp", "foeCanvas: [makeDuelistSprite(d.id, 0), makeDuelistSprite(d.id, 1)]"]) {
+      assert.ok(enc.includes(k), `duel.battle() is missing ${k}`);
+    }
+    assert.match(enc, /if \(!res \|\| res\.interrupted\) return;/);
+    assert.match(enc, /state\.defeatDuelist\(d\.id, spec\.xp \|\| 0\)/);
+    assert.match(DUEL, /function battle\(\{\s*playerName = 'YOUSSEF', level = 1, hp = 100, maxHp = 100, moves = \[\], passive = null,\s*foe = \{\}, playerCanvas = null, foeCanvas = null,/);
+    assert.match(DUEL, /function run\(\{ playerName = 'YOUSSEF', level = 1, city = 'PARIS', playerCanvas = null, rivalCanvas = null, moves = null \} = \{\}\)/);
+  });
+
+  test("the Act IV gate runs before RIVAL FATE on a cyan sticker", () => {
+    const col = MAIN_SRC.slice(MAIN_SRC.indexOf("async collect(sticker)"), MAIN_SRC.indexOf("async duelist(d)"));
+    const gate = col.indexOf("if (!state.act4Unlocked) { await act4Gate(); return; }");
+    assert.ok(gate > 0, "collect() must gate Act IV");
+    assert.ok(gate < col.indexOf("await achillesDuel(sticker)"));
+    assert.match(col, /if \(res\.clearedArc\) await celebrateArcCleared\(res\.clearedArc\)/);
+  });
+
+  test("engine → renderer: duelists + the cached defeated Set; engine routes A to hooks.duelist", () => {
+    assert.equal((ENGINE.match(/defeatedDuelists: state\.defeatedDuelistsSet/g) || []).length, 2, "render + renderCleanFrame");
+    assert.match(ENGINE, /case 'duelist': \{[\s\S]*?hooks\.duelist\?\.\(entity\.ref\)/);
+    assert.match(MAIN_SRC, /async duelist\(d\) \{\s*await duelistEncounter\(d\);/);
+    assert.match(RENDERER, /const defeated = s\.defeatedDuelists \|\| EMPTY_SET;/);
+    assert.match(RENDERER, /drawDuelBadge\(d, t, defeated\.has\(d\.id\)\)/);
+    assert.match(RENDERER, /flip = f\.dest === 'HALIFAX'/);
+    assert.match(RENDERER, /PROMPT_LIFT = \{[^}]*duelist:/);
+  });
+
+  test("every duelist sprite key exists, and the minimap draws undefeated duelists at MINI_SCALE 2", () => {
+    const SPRITES = read("js", "game", "sprites.js");
+    for (const d of world.duelists) assert.match(SPRITES, new RegExp(`\\n\\s+${d.sprite}: \\{`), `missing sprite ${d.sprite}`);
+    assert.match(MINIMAP, /export const MINI_SCALE = 2;/);
+    assert.match(MAIN_SRC, /minimap\.draw\(engine\.player, state\.collectedSet, now \/ 1000, state\.defeatedDuelistsSet\)/);
+    assert.match(MINIMAP, /if \(beaten\?\.has\?\.\(d\.id\)\) continue;/);
+    // 192×104 at 2px/tile stays a sensible radar size
+    assert.equal(WORLD_W * 2, 384);
+    assert.equal(WORLD_H * 2, 208);
+  });
+
+  test("the debug handle exposes buildLoadout() and campaignStep()", () => {
+    assert.match(MAIN_SRC, /buildLoadout: \(\) => buildLoadout\(\{ state, config \}\)/);
+    assert.match(MAIN_SRC, /campaignStep: \(\) => getNextCampaignStep\(\{ state, world, config \}\)/);
+  });
+
+  test("combat.js is pure: no DOM, storage, randomness or innerHTML", () => {
+    const code = COMBAT.replace(/\/\/.*$/gm, "");
+    assert.doesNotMatch(code, /\b(document|window|localStorage|Math\.random|innerHTML|Date\.now)\b/);
+  });
+
+  test("config.arcs[].color matches the menu's --arc palette (night theme)", () => {
+    const css = read("css", "menu.css");
+    for (const a of config.arcs) {
+      const cls = a.lockedUntilAllThree ? "arc-continental" : `arc-${a.id}`;
+      const m = css.match(new RegExp(`^\\.${cls} \\{ --arc: (#[0-9a-f]{6}); \\}`, "m"));
+      assert.ok(m, `menu.css has no .${cls} colour`);
+      assert.equal(a.color.toLowerCase(), m[1], `${a.id} colour drifted from .${cls}`);
+    }
+  });
+
+  test("the Trainer badge case and buildLoadout agree: a badge needs the whole arc, not just the boss", () => {
+    const bc = MENU.slice(MENU.indexOf("function renderBadgeCase"), MENU.indexOf("function renderChronicles"));
+    assert.match(bc, /const got = prog\.cleared;/);
+    const st = campaignState(); st.load();
+    st.defeatDuelist("tide_warden", 0);
+    const pac = buildLoadout({ state: st, config }).badges.find((b) => b.id === "pacific");
+    assert.equal(pac.earned, false, "boss beaten but stickers missing → no badge yet");
+  });
+});
+
+describe("battle SFX & page shell", () => {
+  const AUDIO = readFileSync(join(ROOT, "js", "game", "audio.js"), "utf8");
+  const DUEL = readFileSync(join(ROOT, "js", "ui", "duel.js"), "utf8");
+  const BATTLE_SFX = ["buff", "shield", "victory"];
+
+  test("buff, shield and victory exist in the synth and the duel plays them", () => {
+    for (const n of BATTLE_SFX) {
+      assert.match(AUDIO, new RegExp(`\\n\\s+${n}: \\(\\) =>`), `audio has no '${n}'`);
+      assert.match(DUEL, new RegExp(`audio\\.play\\('${n}'\\)`), `'${n}' is never played`);
+    }
+    assert.match(AUDIO, /DUCK = \{[^}]*victory: [\d.]+/, "the victory fanfare ducks the BGM");
+  });
+
+  test("buff, shield and victory play through a fake AudioContext without throwing", async () => {
+    const saved = { window: globalThis.window, document: globalThis.document };
+    const param = () => ({ value: 0, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}, cancelScheduledValues() {}, setTargetAtTime() {} });
+    const node = (extra = {}) => ({ connect(n) { return n; }, disconnect() {}, ...extra });
+    let made = 0;
+    class Ctx {
+      constructor() { this.state = "suspended"; this.currentTime = 0; this.sampleRate = 8000; this.destination = node(); }
+      createGain() { made++; return node({ gain: param() }); }
+      createOscillator() { made++; return node({ type: "", frequency: param(), detune: param(), start() {}, stop() {} }); }
+      createBiquadFilter() { return node({ type: "", frequency: param(), Q: param() }); }
+      createBufferSource() { made++; return node({ buffer: null, start() {}, stop() {}, playbackRate: param() }); }
+      createBuffer(_c, len) { const d = new Float32Array(len); return { getChannelData: () => d }; }
+      resume() { this.state = "running"; return Promise.resolve(); }
+      suspend() { this.state = "suspended"; return Promise.resolve(); }
+    }
+    globalThis.window = { AudioContext: Ctx };
+    globalThis.document = { visibilityState: "visible", addEventListener() {} };
+    let audio;
+    try {
+      ({ audio } = await import(new URL("../public/travels/js/game/audio.js?battle-sfx", import.meta.url).href));
+      audio.setMusicEnabled?.(false);
+      audio.unlock();
+      await new Promise((r) => setTimeout(r, 0));
+      for (const n of BATTLE_SFX) {
+        const before = made;
+        assert.doesNotThrow(() => audio.play(n), n);
+        assert.ok(made > before, `'${n}' builds audio nodes`);
+      }
+    } finally {
+      audio?.setMusicEnabled?.(false);
+      await new Promise((r) => setTimeout(r, 50));
+      globalThis.window = saved.window;
+      globalThis.document = saved.document;
+    }
+  });
+
+  test("combat.js is covered by the shell checks: no innerHTML, no rAF loop, no per-frame Set", () => {
+    const files = readdirSync(join(ROOT, "js"), { recursive: true }).filter((f) => f.endsWith(".js"));
+    assert.ok(files.includes(join("game", "combat.js")));
+    for (const f of files) {
+      const code = readFileSync(join(ROOT, "js", f), "utf8").replace(/\/\/.*$/gm, "");
+      assert.doesNotMatch(code, /\.(innerHTML|outerHTML)\b|insertAdjacentHTML|document\.write/, f);
+    }
+    const main = MAIN_SRC.slice(MAIN_SRC.indexOf("function onFrame"), MAIN_SRC.indexOf("let booted"));
+    assert.doesNotMatch(main, /new (Set|Map)\(/);
+    // paintCampaignDir runs every 100 ms: it must stay allocation-light and DOM-lazy
+    const paint = MAIN_SRC.slice(MAIN_SRC.indexOf("function paintCampaignDir"), MAIN_SRC.indexOf("function updateCampaign"));
+    assert.doesNotMatch(paint, /new (Set|Map)\(|getNextCampaignStep/);
+    assert.match(paint, /if \(!force && key === dirFrom\) return;/);
+    const draw = readFileSync(join(ROOT, "js", "ui", "minimap.js"), "utf8");
+    const body = draw.slice(draw.indexOf("draw(player"));
+    assert.match(body, /Array\.isArray\(defeatedDuelists\) \? new Set/, "only legacy array callers pay for a Set");
+  });
+});
+
+// ═══ Wave 4B: balance, copy, legacy guidance, coastlines & HUD polish ═══
+describe("Wave 4B: battle balance & move copy", () => {
+  const DUEL = readFileSync(join(ROOT, "js", "ui", "duel.js"), "utf8");
+  const COMBAT = readFileSync(join(ROOT, "js", "game", "combat.js"), "utf8");
+  const MAIN = readFileSync(join(ROOT, "js", "main.js"), "utf8");
+  const MENU = readFileSync(join(ROOT, "js", "ui", "menu.js"), "utf8");
+
+  test("passive copy matches the code: +15% crit (PASSIVE_CRIT) and TIDE is a wave type", () => {
+    const crit = Number(DUEL.match(/const PASSIVE_CRIT = ([\d.]+);/)[1]);
+    assert.equal(crit, 0.15);
+    const pct = Number(config.firstArcPassives.atlantic.desc.match(/\+(\d+)% critical/)[1]);
+    assert.equal(pct / 100, crit, "the Atlantic passive text states the real crit bonus");
+    assert.equal(config.firstArcPassives.atlantic.kind, "crit_boost");
+    const waveTypes = DUEL.match(/const WAVE_TYPES = new Set\(\[([^\]]+)\]\)/)[1];
+    for (const t of ["WAVE", "SOLAR", "ATAY", "TIDE"]) assert.ok(waveTypes.includes(`'${t}'`), `${t} gets Saltwater Grit`);
+    assert.equal(config.arcMoves.fundy_tidebreak.type, "TIDE");
+    const mul = Number(DUEL.match(/const PASSIVE_MUL = ([\d.]+);/)[1]);
+    assert.match(config.firstArcPassives.pacific.desc, new RegExp(`\\+${Math.round((mul - 1) * 100)}% damage`));
+  });
+
+  test("every slot-4 recovery move is capped at pp: 2 per battle (SECOND WIND: heal 22, no guard)", () => {
+    const heals = [...COMBAT.matchAll(/^ {2}(\w+): \{\n([\s\S]*?)\n {2}\},/gm)].filter(([, , body]) => /\bheal: \d+/.test(body));
+    assert.ok(heals.length >= 6, "LARACHE ATAY, PAELLA, ESPETO, MINT TEA, CAFÉ SNACK, SECOND WIND");
+    for (const [, id, body] of heals) assert.match(body, /\bpp: 2\b/, `${id} has pp: 2`);
+    const sw = COMBAT.match(/second_wind: \{\n([\s\S]*?)\n {2}\},/)[1];
+    assert.match(sw, /heal: 22/);
+    assert.doesNotMatch(sw, /effect: 'guard'/, "no stacked guard on top of the heal");
+    // …and the live loadout carries them
+    const st = campaignState(); st.load();
+    const s4 = buildLoadout({ state: st, config }).moves[3];
+    assert.ok(s4.heal > 0 && !s4.power, "slot 4 is the recovery slot");
+    assert.equal(s4.pp, 2);
+    clearArc(st, "med");
+    const atay = buildLoadout({ state: st, config }).moves[3];
+    assert.equal(atay.id, "larache_atay");
+    assert.equal(atay.pp, 2);
+  });
+
+  test("MEDINA TEMPEST is strong but not immortal: power 26, heal 12", () => {
+    const m = config.orderSynergies["med>pacific>atlantic"].move;
+    assert.equal(m.power, 26);
+    assert.equal(m.heal, 12);
+  });
+
+  test("battle(): PP tracked per move, shown as PP x/y, spent moves refused with a bump", () => {
+    assert.match(DUEL, /pp: Number\.isInteger\(m\?\.pp\) && m\.pp > 0 \? m\.pp : null/, "normMove keeps a positive integer pp");
+    assert.match(DUEL, /pp: o\.moves\.map\(\(m\) => \(m\.pp \? m\.pp : null\)\)/, "uses left per move index");
+    assert.match(DUEL, /`PP \$\{ppLeft\[i\]\}\/\$\{m\.pp\}`/);
+    assert.match(DUEL, /const NO_PP_LINE = 'No uses left for this battle!';/);
+    const loop = DUEL.slice(DUEL.indexOf("const spent = (i) =>"), DUEL.indexOf("await act('player', o.moves[i]);"));
+    assert.match(loop, /if \(spent\(i\)\) \{\s*audio\.play\('bump'\);\s*await step\(say\(NO_PP_LINE/);
+    assert.ok(loop.indexOf("st.pp[i]--") > loop.indexOf("if (spent(i))"), "PP is only spent on a legal pick");
+    assert.ok(loop.indexOf("st.turns++") > loop.indexOf("if (spent(i))"), "a refused pick is not a turn");
+  });
+
+  test("foe AI: every heal (emergency or rotation) counts, capped at 2 per battle", () => {
+    assert.match(DUEL, /const FOE_MAX_HEALS = 2;/);
+    const ai = DUEL.slice(DUEL.indexOf("function foeChoice()"), DUEL.indexOf("try {", DUEL.indexOf("function foePlan()")));
+    assert.match(ai, /const m = foePlan\(\);\s*if \(m && m\.heal > 0\) st\.foeHeals\+\+;/, "one counter for every heal the foe uses");
+    assert.match(ai, /const healsLeft = st\.foeHeals < FOE_MAX_HEALS;/);
+    assert.match(ai, /m\.heal > 0 && \(f\.hp >= f\.max \* 0\.8 \|\| !healsLeft\)/, "rotation skips heals once the cap is hit");
+    assert.doesNotMatch(ai.slice(ai.indexOf("function foePlan()")), /foeHeals\+\+/, "foePlan never double-counts");
+  });
+
+  test("battle intro + Rival Fate's turn 1 heal / prep line", () => {
+    assert.match(DUEL, /`\$\{F\.name\} \(\$\{F\.title\}\) challenges you!`/);
+    assert.doesNotMatch(DUEL, /wants to battle!`\)\);\n\n {6}for/, "no 'TITLE NAME wants to battle!' in battle()");
+    assert.match(DUEL, /if \(m1\.heal > 0 && !m1\.power\) \{[\s\S]*?steadied up for \$\{city\} — ready for anything!/);
+  });
+
+  test("boss victory lines praise without handing over the badge early", () => {
+    for (const id of ["tide_warden", "gale_captain", "atlas_mirage"]) {
+      const line = config.duelists[id].victoryLine;
+      assert.ok(line.length > 20);
+      assert.doesNotMatch(line, /BADGE|badge/, `${id} leaves the badge to celebrateArcCleared`);
+    }
+  });
+
+  test("arc-clearing boss wins: celebrateArcCleared announces the move & +150 XP, never twice", () => {
+    const win = MAIN.slice(MAIN.indexOf("const r = state.defeatDuelist(d.id"), MAIN.indexOf("// Lost: a cozy regroup"));
+    assert.match(win, /const duelXp = r\.clearedArc \? Math\.max\(0, r\.xp - XP_REWARD\.arc\) : r\.xp;/);
+    assert.match(win, /if \(!r\.clearedArc\) for \(const m of newMoves\(before, after\)\)/);
+    assert.match(win, /if \(r\.clearedArc\) await celebrateArcCleared\(r\.clearedArc\);/);
+    const cel = MAIN.slice(MAIN.indexOf("async function celebrateArcCleared"), MAIN.indexOf("async function act4Gate"));
+    assert.match(cel, /\+\$\{XP_REWARD\.arc\} XP arc bonus/);
+    assert.match(cel, /ORDER SYNERGY MOVE: .*SIGNATURE slot \(Slot 1\)/);
+    assert.match(cel, /state\.arcOrder\.length >= campaignArcs\.length && state\.injuryStage !== 'none'/, "no second ACT IV UNLOCKED for saves past the Achilles story");
+    assert.match(MENU, /fuses your journey into a signature Synergy Move in Slot 1/);
+    assert.doesNotMatch(MENU, /a 4th move/);
+  });
+
+  test("losing a duel restores max(pre-battle HP, 35) — never a free heal to 60", () => {
+    const enc = MAIN.slice(MAIN.indexOf("async function duelistEncounter"), MAIN.indexOf("// ── 12.") > 0 ? MAIN.indexOf("// ── 12.") : undefined);
+    assert.match(MAIN, /const LOSS_HP_FLOOR = 35;/);
+    assert.match(enc, /const preBattleHp = state\.hp;/);
+    assert.match(enc, /syncBattleHp\(Math\.max\(preBattleHp, LOSS_HP_FLOOR\)\);/);
+    assert.doesNotMatch(enc, /state\.healHp\(60 - state\.hp\)/);
+  });
+
+  test("every move & foe type has its own pill colour", () => {
+    const css = readFileSync(join(ROOT, "css", "game.css"), "utf8");
+    const types = new Set();
+    for (const d of Object.values(config.duelists)) for (const m of d.moves) types.add(m.type);
+    for (const m of Object.values(config.arcMoves)) types.add(m.type);
+    for (const s of Object.values(config.orderSynergies)) types.add(s.move.type);
+    for (const [, t] of COMBAT.matchAll(/type: '([A-Z]+)'/g)) types.add(t);
+    for (const t of types) assert.match(css, new RegExp(`\\.t-${t.toLowerCase()} \\{ --type: #[0-9a-f]{6}; \\}`), `.t-${t.toLowerCase()}`);
+  });
+});
+
+describe("Wave 4B: Prof. Atlas & legacy saves", () => {
+  const MAIN = readFileSync(join(ROOT, "js", "main.js"), "utf8");
+
+  test("healed + rebooked legacy saves are guided through open Arcs I–III (honouring the active arc)", () => {
+    const st = campaignState(); st.load();
+    st.setInjuryStage("boot");
+    let s = getNextCampaignStep({ state: st, world, config });
+    assert.equal(s.isAct4, true, "the boot always comes first");
+    st.completeStep("the_comeback", "rehab_rest");
+    st.setInjuryStage("recovered");
+    s = getNextCampaignStep({ state: st, world, config });
+    assert.match(s.label, /Rebook the Grand Continental for 2027/, "not rebooked yet: the comeback comes first");
+    st.completeStep("the_comeback", "rebook_2027");
+    s = getNextCampaignStep({ state: st, world, config });
+    assert.equal(s.isAct4, false);
+    assert.equal(s.arc.id, "pacific");
+    assert.ok(st.setActiveArc("med"));
+    s = getNextCampaignStep({ state: st, world, config });
+    assert.equal(s.arc.id, "med", "SET ACTIVE ARC is respected");
+    for (const id of ARC_IDS) clearArc(st, id);
+    s = getNextCampaignStep({ state: st, world, config });
+    assert.equal(s.isAct4, true, "every arc done → back to the 2027 stickers");
+    assert.match(s.label, /2027 sticker/);
+  });
+
+  test("Prof. Atlas: full briefing once (atlas_briefed), then a 1-line check-in + the arc picker", () => {
+    const brief = MAIN.slice(MAIN.indexOf("const atlasBriefed"), MAIN.indexOf("/** Badge, reward move"));
+    assert.match(brief, /state\.hasFlag\('atlas_briefed'\)/);
+    assert.match(brief, /state\.setFlag\('atlas_briefed'\)/);
+    assert.match(brief, /state\.injuryStage === 'none' \|\| openArcs\(\)\.length > 0/, "the picker survives the Achilles story while arcs remain");
+    assert.match(brief, /if \(!atlasHasCampaignTalk\(\)\) return;/);
+    assert.match(brief, /dialogue\.ask\('Which arc will you follow\?'/);
+    assert.match(MAIN, /const atlasCheckIn = npc\.id === 'prof' && atlasBriefed\(\) && atlasHasCampaignTalk\(\);\s*if \(!atlasCheckIn\) await dialogue\.say\(npcLines\(npc\), npc\.name\);/);
+  });
+});
+
+describe("Wave 4B: coastlines, minimap & HUD contrast", () => {
+  const inRing = ([x, y], ring) => {
+    let c = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const [xi, yi] = ring[i], [xj, yj] = ring[j];
+      if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c;
+    }
+    return c;
+  };
+
+  test("all 27 fly pins sit on land (inside a continent, outside every lake)", () => {
+    const pins = Object.entries(config.flyGeo);
+    assert.equal(pins.length, 27);
+    for (const [id, p] of pins) {
+      assert.ok(config.continents.some((ring) => inRing(p, ring)), `${id} ${p} is on land`);
+      assert.ok(!(config.lakes || []).some((ring) => inRing(p, ring)), `${id} ${p} is not in a lake`);
+    }
+  });
+
+  test("coastline rings are well-formed [lon, lat] polygons; the Eurasia & North America outlines never cross themselves", () => {
+    const crosses = (a, b, c, d) => {
+      const o = (p, q, r) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
+      return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0;
+    };
+    for (const ring of [...config.continents, ...config.lakes]) {
+      assert.ok(ring.length >= 4);
+      for (const [lon, lat] of ring) assert.ok(Math.abs(lon) <= 180 && Math.abs(lat) <= 90);
+    }
+    // The two big detailed outlines (the ones every map view shows)
+    const big = config.continents.filter((r) => r.length > 150);
+    assert.ok(big.length >= 2);
+    for (const r of [...big, ...config.lakes]) {
+      for (let i = 0; i < r.length - 1; i++) {
+        for (let j = i + 2; j < r.length - 1; j++) {
+          if (i === 0 && j === r.length - 2) continue;
+          assert.ok(!crosses(r[i], r[i + 1], r[j], r[j + 1]), `edges ${i} and ${j} cross`);
+        }
+      }
+    }
+    // Key coasts are water just offshore
+    const sea = [[-4.42, 36.5], [7.26, 43.55], [-5.6, 35.95], [-63.5, 44.3], [-126.3, 49.0], [-123.6, 49.25], [-85, 60], [-82, 43.6]];
+    for (const p of sea) {
+      const land = config.continents.some((r) => inRing(p, r)) && !config.lakes.some((r) => inRing(p, r));
+      assert.ok(!land, `${p} is water`);
+    }
+  });
+
+  test("the menu map cuts lakes out of the land and uses an allocation-free 4-neighbour BFS", () => {
+    const menu = readFileSync(join(ROOT, "js", "ui", "menu.js"), "utf8");
+    assert.match(menu, /rasterize\(config\.continents \|\| \[\], config\.lakes \|\| \[\]\)/);
+    assert.match(menu, /globalCompositeOperation = 'destination-out'/);
+    const bfs = menu.slice(menu.indexOf("const relax ="), menu.indexOf("const pal ="));
+    assert.doesNotMatch(bfs, /const nb = \[/, "no per-pixel neighbour array");
+    assert.match(menu, /width: '12px', height: '12px'/, "WORLD pins are 12px");
+    const css = readFileSync(join(ROOT, "css", "menu.css"), "utf8");
+    assert.match(css, /button\.pin::before \{ content: ''; position: absolute; inset: -5px;/, "≥20px hit area");
+  });
+
+  test("the minimap canvas keeps the radar's exact 384:208 aspect on desktop and mobile", () => {
+    const css = readFileSync(join(ROOT, "css", "game.css"), "utf8");
+    const sizes = [...css.matchAll(/\.minimap canvas \{ width: (\d+)px; height: (\d+)px;/g)].map((m) => [Number(m[1]), Number(m[2])]);
+    assert.ok(sizes.length >= 2);
+    for (const [w, h] of sizes) assert.ok(Math.abs(w / h - 384 / 208) < 0.01, `${w}×${h} matches 384:208`);
+    assert.deepEqual(sizes[0], [204, 110]);
+    assert.ok(sizes.some(([w, h]) => w === 136 && h === 74));
+    assert.match(css, /--mm-h: 90px;/, "the phone 3-band layout follows the 74px canvas");
+  });
+
+  test("day theme: quest-tracker arc name & compass meet AA contrast on #fcf8ee", () => {
+    const css = readFileSync(join(ROOT, "css", "game.css"), "utf8");
+    const lum = (hex) => {
+      const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+        .map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    };
+    const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+    for (const sel of ["qt-arc-name", "qt-dir"]) {
+      const m = css.match(new RegExp(`\\[data-theme="day"\\] \\.${sel} \\{[^}]*color: (#[0-9a-f]{6})`));
+      assert.ok(m, `${sel} has a day colour`);
+      assert.ok(ratio(m[1], "#fcf8ee") >= 4.5, `${sel} ${m[1]} ≥ 4.5:1`);
+    }
   });
 });

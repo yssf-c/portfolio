@@ -7,15 +7,16 @@
 // ═══════════════════════════════════════════════
 
 import config from '../data/config.js';
-import { buildWorld } from './game/world.js';
+import { buildWorld, EUROPE_MIN_X, AFRICA_MIN_Y } from './game/world.js';
 import { buildStickers, REGION_LABEL } from './game/stickers.js';
 import { createGameState, XP_REWARD } from './game/state.js';
+import { buildLoadout, getNextCampaignStep, describeDirection, mainArcs } from './game/combat.js';
 import { createRenderer } from './game/renderer.js';
 import { createParticles } from './game/particles.js';
 import { createInput, isModifiedKey, isTypingTarget } from './game/input.js';
 import { createEngine } from './game/engine.js';
 import { audio } from './game/audio.js';
-import { makeCharacterSheet, makePlane, makeRivalSprite, CHAR_W, CHAR_H } from './game/sprites.js';
+import { makeCharacterSheet, makePlane, makeRivalSprite, makeDuelistSprite, CHAR_W, CHAR_H } from './game/sprites.js';
 import { TILE, G } from './game/tiles.js';
 import { $ } from './ui/dom.js';
 import { initTheme, toggleTheme, getTheme, onThemeChange } from './ui/theme.js';
@@ -42,6 +43,10 @@ const sideQuests = config.sideQuests || [];
 const questById = new Map(sideQuests.map((q) => [q.id, q]));
 const wildlife = config.wildlife || [];
 const itemById = new Map((config.inventory || []).map((i) => [i.id, i]));
+const arcs = Array.isArray(config.arcs) ? config.arcs : [];
+const campaignArcs = mainArcs(config); // Acts I–III, clearable in any order
+const arcById = new Map(arcs.map((a) => [a.id, a]));
+const duelSpecs = config.duelists || {};
 
 const storage = (() => { try { return window.localStorage; } catch { return null; } })();
 const state = createGameState({
@@ -52,6 +57,8 @@ const state = createGameState({
   sideQuests,
   inventory: config.inventory || [],
   wildlife,
+  arcs,
+  duelistIds: Object.keys(duelSpecs),
 });
 state.load();
 audio.setMuted(!!state.setting('muted'));
@@ -188,10 +195,65 @@ function updateHud() {
 state.onChange(updateHud);
 updateHud();
 
-// HUD quest tracker: active quest + its next step
+// HUD quest tracker: campaign arc + compass, active quest + its next step
 const tracker = $('#quest-tracker');
+const qtArc = tracker?.querySelector('.qt-arc');
+const qtArcName = tracker?.querySelector('.qt-arc-name');
+const qtDir = tracker?.querySelector('.qt-dir');
+let campaignStep = null;     // cached getNextCampaignStep() (recomputed on state / zone changes)
+let dirFrom = -1;            // player tile the compass text was last computed from
+let engineReady = false;     // the tracker paints before the engine exists (save position until then)
+
+/** "ARC I · PACIFIC" / "ACT IV · COMEBACK" for a campaign step. */
+function arcTag(step) {
+  const a = step?.arc;
+  if (!a) return '';
+  if (step.isAct4) return state.injuryStage !== 'none' ? 'ACT IV · COMEBACK' : `ACT IV · ${String(a.short || a.name).toUpperCase()}`;
+  return `ARC ${a.num} · ${String(a.short || a.name).toUpperCase()}`;
+}
+
+/** Objectives done / total for a main arc (stickers + its duel trainers). */
+function arcTally(arc) {
+  const p = state.arcProgress(arc.id);
+  const duels = [arc.midBossId, arc.bossId].filter(Boolean);
+  return { done: p.stickersHave + duels.filter((id) => state.hasDefeated(id)).length, total: p.stickersTotal + duels.length };
+}
+
+/** Compass pill: only touches the DOM when the text changes. */
+function paintCampaignDir(force = false) {
+  if (!qtDir) return;
+  const pos = engineReady ? engine.player : state.data.pos;
+  const key = pos.y * world.w + pos.x;
+  if (!force && key === dirFrom) return;
+  dirFrom = key;
+  const st = campaignStep;
+  let text = '';
+  if (st && !st.done && Number.isInteger(st.targetX) && Number.isInteger(st.targetY)) {
+    const d = describeDirection(pos.x, pos.y, st.targetX, st.targetY);
+    text = `➜ ${d.text}${st.targetName ? ` · ${String(st.targetName).toUpperCase()}` : ''}`;
+  }
+  if (qtDir.textContent !== text) qtDir.textContent = text;
+  const hide = !text;
+  if (qtDir.hidden !== hide) qtDir.hidden = hide;
+}
+
+function updateCampaign() {
+  if (!tracker) return;
+  campaignStep = campaignArcs.length ? getNextCampaignStep({ state, world, config }) : null;
+  const st = campaignStep;
+  let tag = arcTag(st);
+  if (tag && st.arc && !st.isAct4) {
+    const t = arcTally(st.arc);
+    tag = `${tag} · ${t.done}/${t.total}`;
+  }
+  if (qtArcName && qtArcName.textContent !== tag) qtArcName.textContent = tag;
+  if (qtArc && qtArc.hidden !== !tag) qtArc.hidden = !tag;
+  paintCampaignDir(true);
+}
+
 function updateQuestTracker() {
   if (!tracker) return;
+  updateCampaign();
   const nameEl = tracker.querySelector('.qt-name');
   const stepEl = tracker.querySelector('.qt-step');
   if (state.setting('hudQuest') === false || !sideQuests.length) { tracker.hidden = true; return; }
@@ -210,6 +272,8 @@ function updateQuestTracker() {
   }
   if (nameEl && nameEl.textContent !== name) nameEl.textContent = name;
   if (stepEl && stepEl.textContent !== step) stepEl.textContent = step;
+  const st = campaignStep;
+  if (st && st.label) label = `${arcTag(st) || 'Campaign'}: ${st.label}. ${label}`;
   tracker.setAttribute('aria-label', label);
   tracker.title = `${label} (Q)`;
   tracker.classList.toggle('is-done', !quest); // ✓ instead of ○ once every quest is cleared
@@ -317,6 +381,12 @@ const menu = createMenu({
     const q = questById.get(questId);
     if (q) showToast('❖', `Tracking: ${q.name}`, 1600);
   },
+  onSelectArc: (arcId) => {
+    if (!state.setActiveArc(arcId)) { audio.play('bump'); return; }
+    audio.play('select');
+    updateQuestTracker();
+    showToast('🧭', 'Active campaign arc updated!', 1600);
+  },
 });
 
 /**
@@ -391,12 +461,8 @@ function announceQuest(questId, res, { quiet = false } = {}) {
   return res;
 }
 
-// Which continent a zone belongs to (for Proper Triangulation)
-const CONTINENT_OF_ZONE = new Map(world.zones.map((z) => {
-  const cx = (z.x0 + z.x1) / 2, cy = (z.y0 + z.y1) / 2;
-  const c = cx < 79 ? 'CANADA' : cx >= 85 && cy >= 60 ? 'AFRICA' : cx >= 87 ? 'EUROPE' : null;
-  return [z.name, c];
-}));
+// Which continent a zone belongs to (for Proper Triangulation); null = open sea
+const CONTINENT_OF_ZONE = new Map(world.zones.map((z) => [z.name, z.continent || null]));
 
 /** Milestone-driven quest steps; safe to call any time. */
 function checkAutoQuests(opts) {
@@ -406,7 +472,8 @@ function checkAutoQuests(opts) {
   if (d.discovered.includes('HOPEWELL ROCKS')) advanceQuest('maritime_road', 'see_hopewell', opts);
   const continents = new Set(d.discovered.map((n) => CONTINENT_OF_ZONE.get(n)).filter(Boolean));
   const p = engine.player;
-  if (continents.has('EUROPE') || (p.x >= 87 && p.y < 60)) advanceQuest('maritime_road', 'cross_atlantic', opts);
+  const here = world.continentAt ? world.continentAt(p.x, p.y) : null;
+  if (continents.has('EUROPE') || here === 'EUROPE' || (p.x >= EUROPE_MIN_X && p.y < AFRICA_MIN_Y)) advanceQuest('maritime_road', 'cross_atlantic', opts);
   if (continents.has('CANADA') && continents.has('EUROPE') && continents.has('AFRICA')) advanceQuest('proper_triangulation', 'three_continents', opts);
   if (d.discovered.length >= 18) advanceQuest('proper_triangulation', 'discover_18', opts);
   if (state.sightingCount >= 5) advanceQuest('proper_triangulation', 'sightings_5', opts);
@@ -682,17 +749,38 @@ async function terminalVisit(b, name) {
   menu.refresh();
 }
 
+/** RIVAL FATE's take on the road Youssef took through Acts I–III. */
+function fateOnTheJourney(loadout) {
+  const names = loadout.order.map((id) => arcById.get(id)?.short || id);
+  if (names.length < 3) {
+    return [
+      '"So. The traveller who already holds every ticket."',
+      `"Show me what your road has taught you, ${config.character.name}… before I show you mine."`,
+    ];
+  }
+  const syn = loadout.synergy;
+  return [
+    `"${names.join(' → ')}. ${syn ? `The ${syn.style}.` : ''} I watched every step of it, ${config.character.name}."`,
+    syn ? `"Your road even forged a move of its own: ${syn.move.label}. Impressive."` : '"Every arc you cleared is in your moveset now. Impressive."',
+    '"But every journey has one road it cannot take. Let\'s find out which one is yours."',
+  ];
+}
+
 /** Act 1 — RIVAL FATE blocks the first 2026 sticker. Resolves after the clinic wake-up. */
 async function achillesDuel(sticker) {
-  // duel.run() plays the battleStart cue itself with its shutter wipe
+  // Youssef walks in with the moveset his clear order built (synergy move included)
+  const loadout = buildLoadout({ state, config });
   engine.showEmote('!', 0.6);
   await wait(350);
+  await dialogue.say(fateOnTheJourney(loadout), 'RIVAL FATE');
+  // duel.run() plays the battleStart cue itself with its shutter wipe
   await duel.run({
     playerName: config.character.name,
     level: state.level,
     city: sticker.city,
     playerCanvas: makePlayerDuelCanvas(),
     rivalCanvas: [makeRivalSprite(0), makeRivalSprite(1)], // two-frame idle
+    moves: loadout.moves,
   });
   state.setInjuryStage('boot'); // HP 15, stamina ≤ 40, pins The Comeback
   const spot = world.clinicSpawn;
@@ -709,6 +797,260 @@ async function achillesDuel(sticker) {
     'Rest at home, clear physio here at the clinic, then rebook the flights for SUMMER 2027.',
   ], sami?.name || 'DR. SAMI');
   showToast('❖', 'New story quest: The Comeback (2026 → 2027)', 2800);
+}
+
+// ── 11b. Campaign: arcs, duel trainers, Act IV ──
+const arcLabel = (a) => `ARC ${a.num}: ${String(a.short || a.name).toUpperCase()}`;
+const openArcs = () => campaignArcs.filter((a) => !state.isArcCleared(a.id));
+
+/** Where to start an arc: its first fly point + the next waypoint. */
+function arcDirections(arc) {
+  const fp = world.flyPoints.find((f) => f.id === arc.startFly);
+  const step = getNextCampaignStep({ state, world, config });
+  const lines = [];
+  if (step.arc === arc && step.label) {
+    const p = engine.player;
+    const d = Number.isInteger(step.targetX) ? describeDirection(p.x, p.y, step.targetX, step.targetY) : null;
+    lines.push(`Next waypoint: ${step.label}${d?.dir ? ` — ${d.dir.toLowerCase()}, ${d.dist} tiles from here` : ''}.`);
+  }
+  if (fp) lines.push(`Press M to FLY to ${fp.name}, or follow the compass on your quest tracker!`);
+  return lines;
+}
+
+/** Prof. Atlas has already given his full campaign briefing (any save version). */
+const atlasBriefed = () => state.hasFlag('atlas_briefed') || state.hasFlag('campaign_brief');
+
+/**
+ * Whether talking to Prof. Atlas leads to his campaign talk: always before
+ * Act IV's comeback story, and afterwards only while Arcs I–III remain open
+ * (older saves that reached the Achilles story without clearing every arc).
+ */
+const atlasHasCampaignTalk = () => campaignArcs.length > 0 && (state.injuryStage === 'none' || openArcs().length > 0);
+
+/**
+ * Prof. Atlas' campaign briefing + arc picker (any order; attacks adapt to
+ * the order and gear; all three unlock Act IV). The full multi-page briefing
+ * plays once (`full` = forced, first-time talk); later talks are a one-line
+ * check-in + the arc picker.
+ */
+async function campaignBriefing({ full = false } = {}) {
+  if (!atlasHasCampaignTalk()) return;
+  const name = 'PROF. ATLAS';
+  if (state.injuryStage === 'none' && state.act4Unlocked && state.arcOrder.length >= campaignArcs.length) {
+    const lo = buildLoadout({ state, config });
+    await dialogue.say([
+      `All three arcs cleared — ${lo.order.map((id) => arcById.get(id)?.short || id).join(' → ')}! ${lo.synergy ? `The ${lo.synergy.style}.` : ''}`,
+      `ACT IV: THE GRAND CONTINENTAL (${state.tripYear}) is open. Step onto any cyan sticker — Paris is a fine place to start.`,
+      lo.synergy ? `And take ${lo.synergy.move.label} with you. Something tells me you'll need it.` : 'Something tells me you\'ll need every move you\'ve got.',
+    ], name);
+    return;
+  }
+  const cleared = state.arcOrder.length;
+  if (full || !atlasBriefed()) {
+    await dialogue.say([
+      'Your journey has THREE PLAYABLE ARCS: ARC I · THE PACIFIC CROSSING, ARC II · THE ATLANTIC ROAD, and ARC III · MEDITERRANEAN & MOROCCO.',
+      'Clear an arc by collecting its city stickers and beating its duel boss. Tackle them in ANY ORDER you like!',
+      'Your battle attacks ADAPT to your order and your gear: the first arc you clear sets your Traveler Style, the second fills your tactical slot — and your postcards and Bag snacks power up the rest.',
+      state.injuryStage === 'none'
+        ? 'Clear all three and ACT IV: THE GRAND CONTINENTAL (2026) unlocks — with a signature Synergy Move only YOUR route can forge.'
+        : 'Clear all three and your route fuses into a signature Synergy Move only YOUR journey can forge.',
+    ], name);
+    state.setFlag('campaign_brief');
+    state.setFlag('atlas_briefed');
+  } else {
+    const left = openArcs().map((a) => a.short || a.name);
+    await dialogue.say(`Welcome back, YOUSSEF! ${cleared}/${campaignArcs.length} arcs cleared — still open: ${left.join(', ')}. Which route today?`, name);
+  }
+  const options = [...campaignArcs.map((a) => `${arcLabel(a)}${state.isArcCleared(a.id) ? ' ✓' : ''}`), 'KEEP EXPLORING'];
+  const pick = await dialogue.ask('Which arc will you follow?', options, name);
+  const arc = campaignArcs[pick];
+  if (!arc) {
+    await dialogue.say('Splendid — the world rewards wanderers. Your quest tracker will point the way whenever you need it.', name);
+    return;
+  }
+  state.setActiveArc(arc.id);
+  audio.play('select');
+  updateQuestTracker();
+  showToast('🧭', `Active arc: ${arc.name}`, 1800);
+  await dialogue.say([
+    state.isArcCleared(arc.id) ? `${arc.name} is already cleared — but the road is always open for a victory lap!` : arc.summary,
+    ...arcDirections(arc),
+  ], name);
+}
+
+/** Badge, reward move, order passive — and Act IV + the order synergy on the third arc. */
+async function celebrateArcCleared(arc) {
+  if (!arc) return;
+  audio.play('region');
+  const p = playerTop();
+  particles.confetti(p.x, p.y);
+  engine.showEmote('music', 1.4);
+  const lo = buildLoadout({ state, config });
+  const rank = state.arcOrder.indexOf(arc.id) + 1;
+  const move = config.arcMoves?.[arc.rewardMove];
+  const pages = [
+    `★ ARC ${arc.num} CLEARED: ${arc.name.toUpperCase()}! ★`,
+    `${arc.badge} earned!  +${XP_REWARD.arc} XP arc bonus.`,
+  ];
+  if (move && rank === 1) {
+    pages.push(`New signature move: ${move.label} — ${move.desc} It takes your SIGNATURE slot.`);
+    if (lo.passive) pages.push(`First arc cleared → Traveler Style: ${lo.passive.name}. ${lo.passive.desc}, in every battle!`);
+  } else if (move && rank === 2) {
+    pages.push(`New move: ${move.label} — ${move.desc} As your SECOND arc it fills your TACTICAL slot. Your clear order is shaping your moveset!`);
+  } else if (move) {
+    pages.push(`${move.label} mastered — and a third arc does something special to your SIGNATURE slot…`);
+  }
+  showToast('🏅', `${arc.badge} earned!`, 2600, 'good');
+  const route = lo.order.map((id) => arcById.get(id)?.short || id).join(' → ');
+  const synergyPages = lo.synergy ? [
+    `Your route — ${route} — forged a one-of-six travel style: ${lo.synergy.style.toUpperCase()}!`,
+    `ORDER SYNERGY MOVE: ${lo.synergy.move.label} — ${lo.synergy.move.desc} It fuses into your SIGNATURE slot (Slot 1).`,
+  ] : [];
+  if (state.arcOrder.length >= campaignArcs.length && state.injuryStage !== 'none') {
+    // An older save that already lived through Act IV: no second unlock fanfare
+    await dialogue.say([...pages, ...synergyPages], 'PROF. ATLAS');
+  } else if (state.act4Unlocked && state.arcOrder.length >= campaignArcs.length) {
+    await dialogue.say(pages, 'PROF. ATLAS');
+    audio.play('master');
+    particles.confetti(p.x, p.y);
+    const act4 = [`★ ACT IV UNLOCKED: THE GRAND CONTINENTAL (${state.tripYear})! ★`, ...synergyPages];
+    act4.push('Paris, Milan, Lake Como, La Spezia, Interlaken, Lucerne and Rabat await. Step onto any cyan sticker to board!');
+    await dialogue.say(act4, 'PROF. ATLAS');
+    showToast('★', 'ACT IV UNLOCKED: The Grand Continental!', 3000, 'good');
+  } else {
+    const left = openArcs();
+    const goal = state.injuryStage === 'none' ? 'unlock ACT IV' : 'forge your Order Synergy Move';
+    if (left.length) pages.push(`${left.length} arc${left.length === 1 ? '' : 's'} to go: ${left.map((a) => a.name).join(' & ')}. Clear ${left.length === 1 ? 'it' : 'them all'} to ${goal}!`);
+    await dialogue.say(pages, 'PROF. ATLAS');
+  }
+  updateQuestTracker();
+  menu.refresh();
+}
+
+/** The Act IV gate: cyan 2026 stickers wait until all three arcs are cleared. */
+async function act4Gate() {
+  audio.play('bump');
+  const left = openArcs().map((a) => `${arcLabel(a)} (${a.name})`);
+  await dialogue.say([
+    `HOLD ON! Act IV: The Grand Continental (2026) unlocks once you clear all 3 travel arcs (${state.arcOrder.length}/3 cleared)!`,
+    `Still to clear: ${left.join(' · ')}.`,
+    'Open Quests (Q) to pick an arc, or talk to PROF. ATLAS in Ottawa — your quest tracker compass will lead the way.',
+  ], 'PROF. ATLAS');
+}
+
+/** Moves in `after` that weren't in `before` (by id). */
+const newMoves = (before, after) => after.moves.filter((m) => !before.moves.some((b) => b.id === m.id));
+
+const LOSS_HP_FLOOR = 35; // HP after a lost duel, when it started lower
+
+/** Bring overworld HP in line with the battle's result (cozy floor: never 0). */
+function syncBattleHp(remaining) {
+  const target = Math.max(0, Math.min(state.maxHp, Math.round(Number(remaining) || 0)));
+  if (target > state.hp) state.healHp(target - state.hp);
+  else if (target < state.hp) state.damageHp(state.hp - target);
+}
+
+/** A visible duel trainer: challenge, the real battle, and its rewards. */
+async function duelistEncounter(d) {
+  const spec = duelSpecs[d.id];
+  const name = spec?.name || d.name || 'TRAINER';
+  if (!spec) { await dialogue.say(`${name} is warming up. Come back later!`, name); return; }
+  const speaker = spec.title ? `${name} · ${spec.title}` : name;
+  const beaten = state.hasDefeated(d.id);
+
+  if (state.isInjured) {
+    await dialogue.say(beaten
+      ? `${name} spots the walking boot. "Rematch when that Achilles heals. Go see DR. SAMI!"`
+      : `${name} spots the walking boot. "No duels in a cast, champ. Clear physio at Ottawa Ortho Clinic, then come find me."`, speaker);
+    return;
+  }
+  // The mid-boss opens the road to its arc's boss
+  const arc = arcById.get(spec.arc);
+  if (!beaten && spec.role === 'boss' && arc?.midBossId && !state.hasDefeated(arc.midBossId)) {
+    const mid = duelSpecs[arc.midBossId];
+    const midSpot = world.duelistById?.(arc.midBossId);
+    const town = midSpot ? world.cityZoneAt(midSpot.x, midSpot.y)?.name : null;
+    await dialogue.say([
+      spec.intro,
+      `"Not so fast. First prove you can keep your footing — beat the ${mid?.name || 'GORGE GUARDIAN'}${town ? ` in ${town.charAt(0)}${town.slice(1).toLowerCase()}` : ''}. Then we talk."`,
+    ], speaker);
+    return;
+  }
+
+  const choice = beaten
+    ? await dialogue.ask([spec.rematchLine || `"Back for more?"`], ['REMATCH!', 'NOT NOW'], speaker)
+    : await dialogue.ask([spec.intro || `${name} wants to battle!`, `${name} · ${spec.title || 'TRAINER'} challenges you to a duel!`], ['ACCEPT DUEL!', 'NOT YET'], speaker);
+  if (choice !== 0) {
+    await dialogue.say(beaten ? '"Anytime. I\'ll be right here."' : `"Take your time. ${name} doesn't go anywhere."`, speaker);
+    return;
+  }
+
+  const before = buildLoadout({ state, config });
+  const preBattleHp = state.hp;
+  engine.showEmote('!', 0.6);
+  await wait(300);
+  const res = await duel.battle({
+    playerName: config.character.name,
+    level: state.level,
+    hp: state.hp,
+    maxHp: state.maxHp,
+    moves: before.moves,
+    passive: before.passive,
+    foe: spec,
+    playerCanvas: makePlayerDuelCanvas(),
+    foeCanvas: [makeDuelistSprite(d.id, 0), makeDuelistSprite(d.id, 1)],
+  });
+  if (!res || res.interrupted) return; // closed mid-battle: no penalty, no reward
+
+  const p = playerTop();
+  if (res.outcome === 'won') {
+    syncBattleHp(res.remainingHp);
+    if (beaten) {
+      // duel.battle() already played the victory fanfare
+      particles.confetti(p.x, p.y);
+      engine.showEmote('music', 1.2);
+      await dialogue.say([spec.victoryLine || `${name} was defeated!`, `Friendly rematch won in ${res.turns} turn${res.turns === 1 ? '' : 's'}. Bragging rights: renewed.`], speaker);
+      return;
+    }
+    const r = state.defeatDuelist(d.id, spec.xp || 0);
+    audio.play('questDone');
+    particles.confetti(p.x, p.y);
+    engine.showEmote('music', 1.4);
+    const after = buildLoadout({ state, config });
+    // An arc-clearing win: celebrateArcCleared() announces the badge, the arc
+    // XP bonus and the new Arc / Synergy move — don't say them twice here
+    const duelXp = r.clearedArc ? Math.max(0, r.xp - XP_REWARD.arc) : r.xp;
+    const pages = [spec.victoryLine || `${name} was defeated!`, `${name} defeated in ${res.turns} turn${res.turns === 1 ? '' : 's'}!  +${duelXp} XP`];
+    if (!r.clearedArc) for (const m of newMoves(before, after)) pages.push(`New move learned: ${m.label}! ${m.desc || ''}`.trim());
+    // A boss win whose arc still has stickers out: the badge waits for them
+    if (!r.clearedArc && arc && spec.role !== 'rival' && !state.isArcCleared(arc.id)) {
+      const pr = state.arcProgress(arc.id);
+      const missing = pr.stickersTotal - pr.stickersHave;
+      if (spec.role === 'boss' && missing > 0) {
+        pages.push(`Collect the last ${missing} ${arc.short} sticker${missing === 1 ? '' : 's'} to clear ${arcLabel(arc)} and claim the ${arc.badge}!`);
+      } else if (spec.role === 'midboss') {
+        const boss = duelSpecs[arc.bossId];
+        if (boss) pages.push(`The road to the ${boss.name} is open!`);
+      }
+    }
+    await dialogue.say(pages, speaker);
+    levelUp(r);
+    menu.refresh();
+    updateQuestTracker();
+    if (r.clearedArc) await celebrateArcCleared(r.clearedArc);
+    return;
+  }
+
+  // Lost: a cozy regroup — never a game over. Back to the pre-battle HP
+  // (losing on purpose is never a free heal), but never stranded below 35.
+  syncBattleHp(Math.max(preBattleHp, LOSS_HP_FLOOR));
+  audio.play('heal');
+  particles.hearts(p.x, p.y);
+  await dialogue.say([
+    spec.defeatLine || `${name} won this round!`,
+    'You took a breather and regrouped! Grab some snacks from the Bag or power up your moves and challenge again!',
+  ], speaker);
+  menu.refresh();
 }
 
 const BUILDING_ACTIONS = {
@@ -921,8 +1263,13 @@ function baseNpcLines(npc) {
 const hooks = {
   async collect(sticker) {
     if (sticker.status === 'planned' && !state.has(sticker.id)) {
-      // Act 1: RIVAL FATE ambushes the first Summer 2026 sticker
-      if (state.injuryStage === 'none') { await achillesDuel(sticker); return; }
+      if (state.injuryStage === 'none') {
+        // Act IV waits until all three travel arcs are cleared…
+        if (!state.act4Unlocked) { await act4Gate(); return; }
+        // …then RIVAL FATE ambushes the first Summer 2026 sticker
+        await achillesDuel(sticker);
+        return;
+      }
       // Grounded until rehab is done and the trip is rebooked for 2027
       if (state.injuryStage === 'boot' || !state.isStepDone('the_comeback', 'rebook_2027')) {
         audio.play('bump');
@@ -951,8 +1298,14 @@ const hooks = {
         '…until the next trip. Thanks for exploring! Press M any time to revisit the world.',
       ], 'PROF. ATLAS');
     }
+    // The last sticker of an arc whose bosses are already beaten clears it
+    if (res.clearedArc) await celebrateArcCleared(res.clearedArc);
     checkAutoQuests();
     menu.refresh();
+  },
+
+  async duelist(d) {
+    await duelistEncounter(d);
   },
 
   async npc(npc) {
@@ -967,7 +1320,10 @@ const hooks = {
       return;
     }
 
-    await dialogue.say(npcLines(npc), npc.name);
+    // Prof. Atlas: after his first briefing, a one-line check-in + arc picker
+    // (campaignBriefing below) instead of repeating his whole speech
+    const atlasCheckIn = npc.id === 'prof' && atlasBriefed() && atlasHasCampaignTalk();
+    if (!atlasCheckIn) await dialogue.say(npcLines(npc), npc.name);
 
     if (npc.id === 'captain_v') particles.spout(15 * TILE + 13, 46 * TILE + 6);
     if (npc.id === 'surfer' && !state.isStepDone('pacific_crew', 'tofino_plunge')) {
@@ -983,6 +1339,9 @@ const hooks = {
       audio.play('itemGet');
       showToast(item.emoji || '🎁', `${npc.name} gave YOUSSEF a ${item.name}! (Bag)`, 2400, 'good');
     }
+
+    // Prof. Atlas runs the campaign: the 3 arcs, any order, the arc picker
+    if (npc.id === 'prof') await campaignBriefing();
   },
 
   async sign(sign) {
@@ -1023,7 +1382,7 @@ const hooks = {
       const r = state.addXp(XP_REWARD.zone);
       levelUp(r);
     }
-    if (booted) checkAutoQuests();
+    if (booted) { checkAutoQuests(); updateCampaign(); }
   },
 
   bootRun() {
@@ -1130,11 +1489,13 @@ function onFrame(now) {
   updateStaminaBar(); // cheap: writes the DOM only when the % changes
   if (now - mmLast < 100) return;
   mmLast = now;
-  minimap.draw(engine.player, state.collectedSet, now / 1000);
+  minimap.draw(engine.player, state.collectedSet, now / 1000, state.defeatedDuelistsSet);
+  paintCampaignDir(); // cheap: recomputed only when Youssef's tile changes
 }
 
 let booted = false;
 const engine = createEngine({ world, state, renderer, particles, input, audio, hooks, blocked: () => mode() !== 'play', onFrame });
+engineReady = true;
 
 // ── 12. Resize / save lifecycle ──
 let resizeRaf = 0;
@@ -1163,6 +1524,11 @@ const touchFirst = (() => {
   try { return !!window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth <= 720; } catch { return window.innerWidth <= 720; }
 })();
 
+// Short campaign teaser in the welcome talk; campaignBriefing() then explains & offers the arc picker
+const introCampaign = campaignArcs.length ? [
+  'One more thing: your journey is a CAMPAIGN of three playable arcs — the Pacific, the Atlantic, and the Mediterranean & Morocco — guarded by DUEL TRAINERS wearing ⚔ badges.',
+] : [];
+
 if (!state.data.introSeen) {
   setTimeout(() => {
     engine.withPause(() => dialogue.say(touchFirst ? [
@@ -1170,18 +1536,26 @@ if (!state.data.introSeen) {
       `YOUSSEF has stuck 22 CITY STICKERS around the world: GOLD for places visited, CYAN for the ${state.tripYear} trip.`,
       'Walk with the D-pad or tap any tile, press A to talk, and B to toggle running. Go collect them all!',
       'Tap the CAMERA button to snap a postcard with the Sony A7III. Side quests and the FLY map live in MENU → Quests & Map.',
+      ...introCampaign,
     ] : [
       'Welcome to the TRAVEL JOURNAL overworld! I\'m PROF. ATLAS.',
       `YOUSSEF has stuck 22 CITY STICKERS around the world: GOLD for places visited, CYAN for the ${state.tripYear} trip.`,
       'Walk with WASD / arrows (or click a tile), SPACE to talk, M for the map & FLY. Go collect them all!',
       'Side quests are tracked top-left (Q opens them). Press C anywhere to snap a postcard with the Sony A7III!',
-    ], 'PROF. ATLAS')).then(() => state.setIntroSeen());
+      ...introCampaign,
+    ], 'PROF. ATLAS').then(() => campaignBriefing({ full: true }))).then(() => state.setIntroSeen());
   }, 700);
 } else {
-  setTimeout(() => showToast('📍', config.site.welcomeMessage, 1800), 800);
+  setTimeout(() => {
+    showToast('📍', config.site.welcomeMessage, 1800);
+    // Older saves: point them at the new campaign once
+    if (campaignArcs.length && state.injuryStage === 'none' && !state.hasFlag('campaign_brief') && state.arcOrder.length === 0) {
+      setTimeout(() => showToast('⚔️', 'NEW: 3 playable travel arcs & duel trainers! Talk to PROF. ATLAS in Ottawa.', 3200), 2000);
+    }
+  }, 800);
 }
 
 // Debug handle for tests & the console — only with ?debug in the URL
 if (new URLSearchParams(window.location.search).has('debug')) {
-  Object.defineProperty(window, '__travels', { value: { world, state, engine, renderer, menu, encounter, camera, duel, takePhoto, advanceQuest }, configurable: true });
+  Object.defineProperty(window, '__travels', { value: { world, state, engine, renderer, menu, encounter, camera, duel, takePhoto, advanceQuest, buildLoadout: () => buildLoadout({ state, config }), campaignStep: () => getNextCampaignStep({ state, world, config }) }, configurable: true });
 }

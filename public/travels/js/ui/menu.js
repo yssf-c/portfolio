@@ -1,16 +1,20 @@
 // ═══════════════════════════════════════════════
 // MENU — the START menu / Travel Journal overlay.
 //  1. STICKERDEX (+ wildlife FIELD GUIDE)
-//  2. MAP & FLY (+ A7III photo-spot markers)
-//  3. QUESTS (overworld quests + travel chronicles)
+//  2. MAP & FLY — real-world Mercator map (WORLD /
+//     CANADA / EUROPE & MOROCCO), arc filters, duelist
+//     & lock pins, great-circle flight distances
+//  3. QUESTS (main campaign arcs + adaptive battle
+//     loadout, overworld quests, travel chronicles)
 //  4. POSTCARDS (Sony A7III photo album)
-//  5. TRAINER CARD (titles, live HP/STA, usable bag,
+//  5. TRAINER CARD (badge case, battle style, titles, live HP/STA, usable bag,
 //     equipment, stats, skills, feats, weather, save)
 // ═══════════════════════════════════════════════
 
 import { el, clear, ico, bidiTitle } from './dom.js';
 import { REGIONS, REGION_LABEL, stickerMemory, plannedTag } from '../game/stickers.js';
 import { fetchWeather, paintWeather } from './weather.js';
+import { buildLoadout } from '../game/combat.js';
 
 const TABS = [
   { id: 'dex', label: 'STICKERDEX', short: 'DEX', icon: '★' },
@@ -93,7 +97,265 @@ function questCleared(state, q) {
   return q.steps.length > 0 && questStepsDone(state, q) === q.steps.length;
 }
 
-export function createMenu({ root, config, stickers, state, world, terrain, audio, portrait, getPlayer, onFly, onSave, onReset, onPreview, onUseItem, onViewPhoto, onTrackQuest }) {
+// ═══ Real-world geography (Map & Fly) ═══
+const RAD = Math.PI / 180;
+
+/** Great-circle distance in km between two [lon, lat] points (rounded). */
+export function haversineKm([lon1, lat1], [lon2, lat2]) {
+  const dLat = (lat2 - lat1) * RAD, dLon = (lon2 - lon1) * RAD;
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * RAD) * Math.cos(lat2 * RAD) * Math.sin(dLon / 2) ** 2;
+  return Math.round(2 * 6371 * Math.asin(Math.min(1, Math.sqrt(a))));
+}
+
+// Three Mercator viewports. `w` is the canvas resolution (chunky pixels,
+// upscaled with image-rendering: pixelated); the height follows the projection.
+const GEO_VIEWS = [
+  { key: 'world', label: 'WORLD', lon: [-138, 26], lat: [24, 64], w: 360, grid: 10, sep: 5, shift: 4, compact: true },
+  { key: 'canada', label: 'CANADA', lon: [-132, -56], lat: [40, 56], w: 336, grid: 5, sep: 8, shift: 6 },
+  { key: 'europe', label: 'EUROPE & MOROCCO', lon: [-14, 20], lat: [31, 56], w: 272, grid: 5, sep: 7, shift: 6, maxW: '540px' },
+];
+const mercY = (lat) => Math.log(Math.tan(Math.PI / 4 + (lat * RAD) / 2));
+const invMercY = (y) => Math.atan(Math.sinh(y)) / RAD;
+
+function viewGeom(v) {
+  const [lon0, lon1] = v.lon, [lat0, lat1] = v.lat;
+  const yTop = mercY(lat1), yBot = mercY(lat0);
+  const W = v.w, H = Math.round((W * (yTop - yBot)) / ((lon1 - lon0) * RAD));
+  return {
+    W, H,
+    project: ([lon, lat]) => ({ x: ((lon - lon0) / (lon1 - lon0)) * W, y: ((yTop - mercY(lat)) / (yTop - yBot)) * H }),
+    latAt: (py) => invMercY(yTop - (py / H) * (yTop - yBot)),
+    inside: ([lon, lat], pad = 0) => lon >= lon0 - pad && lon <= lon1 + pad && lat >= lat0 - pad && lat <= lat1 + pad,
+  };
+}
+
+const currentTheme = () => (typeof document !== 'undefined' && document.documentElement.getAttribute('data-theme') === 'day' ? 'day' : 'night');
+
+const GEO_PALETTE = {
+  night: {
+    deep: '#0d2550', mid: '#143a74', shallow: '#21579e', shore: '#3d80c4', grid: '#2a5a96', gridDeep: '#1a3a6c',
+    coast: '#10141e', land: '#4e8f44', landAlt: '#447f3c', north: '#6a8e6c', northAlt: '#5e8062',
+    forest: '#2b663a', forestAlt: '#21522e', jungle: '#2a7438', jungleAlt: '#1f5e2c',
+    desert: '#d4b06a', desertAlt: '#c09a54', savanna: '#b4a85a', savannaAlt: '#9e944c',
+    tundra: '#bcc8cc', tundraAlt: '#a6b4ba', mountain: '#856a52', mountainAlt: '#a88a6e', peak: '#e8ecf4',
+  },
+  day: {
+    deep: '#4a8cd0', mid: '#62a2dc', shallow: '#86bee8', shore: '#a8d6f2', grid: '#9ac8ec', gridDeep: '#6aa8de',
+    coast: '#2a3440', land: '#84c46a', landAlt: '#76b45e', north: '#9ec09a', northAlt: '#90b28c',
+    forest: '#4a945a', forestAlt: '#3e824c', jungle: '#46a056', jungleAlt: '#3a8a48',
+    desert: '#ecd08e', desertAlt: '#dcbc76', savanna: '#d0c47a', savannaAlt: '#bcb06a',
+    tundra: '#dfe8ea', tundraAlt: '#ccd8dc', mountain: '#a6866a', mountainAlt: '#c4a486', peak: '#ffffff',
+  },
+};
+const BIOMES = ['savanna', 'desert', 'jungle', 'forest', 'tundra', 'mountain']; // later = drawn on top
+
+const hexRgb = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+const pxHash = (x, y) => {
+  let h = (x * 374761393 + y * 668265263) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+};
+
+const geoCache = new Map();
+
+/**
+ * Retro-cartography canvas for one viewport: dithered ocean depth bands and a
+ * lat/lon graticule, land from config.continents (minus config.lakes), biome shading from
+ * config.terrain, crisp dark coastlines. Cached per (view, theme).
+ */
+function renderGeoCanvas(config, view, theme = currentTheme()) {
+  const key = `${view.key}:${theme}`;
+  const hit = geoCache.get(key);
+  if (hit) return hit;
+  const g = viewGeom(view);
+  const { W, H } = g;
+  const N = W * H;
+  const scratch = document.createElement('canvas');
+  scratch.width = W; scratch.height = H;
+  const sctx = scratch.getContext('2d', { willReadFrequently: true });
+
+  // Rasterise polygons into a hard-edged 0/1 mask (antialiasing thresholded away)
+  // (`holes` — lakes — are cut back out of the filled polygons)
+  const rasterize = (polys, holes = []) => {
+    sctx.clearRect(0, 0, W, H);
+    sctx.fillStyle = '#fff';
+    const fillAll = (list) => {
+      for (const poly of list) {
+        if (!Array.isArray(poly) || poly.length < 3) continue;
+        sctx.beginPath();
+        poly.forEach((pt, i) => { const { x, y } = g.project(pt); if (i) sctx.lineTo(x, y); else sctx.moveTo(x, y); });
+        sctx.closePath();
+        sctx.fill();
+      }
+    };
+    fillAll(polys);
+    if (holes.length) {
+      sctx.globalCompositeOperation = 'destination-out';
+      fillAll(holes);
+      sctx.globalCompositeOperation = 'source-over';
+    }
+    const d = sctx.getImageData(0, 0, W, H).data;
+    const m = new Uint8Array(N);
+    for (let i = 0; i < N; i++) m[i] = d[i * 4 + 3] >= 128 ? 1 : 0;
+    return m;
+  };
+
+  const land = rasterize(config.continents || [], config.lakes || []);
+  const biome = new Uint8Array(N);
+  BIOMES.forEach((type, bi) => {
+    const polys = (config.terrain || []).filter((z) => z.type === type).map((z) => z.poly);
+    if (!polys.length) return;
+    const m = rasterize(polys);
+    for (let i = 0; i < N; i++) if (m[i] && land[i]) biome[i] = bi + 1;
+  });
+
+  // Distance (in pixels, capped) from each water pixel to the nearest land
+  const CAP = 14;
+  const dist = new Uint8Array(N).fill(CAP);
+  const queue = new Int32Array(N);
+  let qh = 0, qt = 0;
+  for (let i = 0; i < N; i++) if (land[i]) { dist[i] = 0; queue[qt++] = i; }
+  // 4-neighbour BFS, no per-pixel allocation
+  const relax = (j, nd) => { if (dist[j] > nd) { dist[j] = nd; queue[qt++] = j; } };
+  while (qh < qt) {
+    const i = queue[qh++], x = i % W, nd = dist[i] + 1;
+    if (nd >= CAP) continue;
+    if (x > 0) relax(i - 1, nd);
+    if (x < W - 1) relax(i + 1, nd);
+    if (i >= W) relax(i - W, nd);
+    if (i + W < N) relax(i + W, nd);
+  }
+
+  const pal = Object.fromEntries(Object.entries(GEO_PALETTE[theme] || GEO_PALETTE.night).map(([k, v]) => [k, hexRgb(v)]));
+  // Graticule lines (every `grid` degrees) — ocean only, dotted
+  const gridX = new Set(), gridY = new Set();
+  for (let lon = Math.ceil(view.lon[0] / view.grid) * view.grid; lon <= view.lon[1]; lon += view.grid) gridX.add(Math.round(g.project([lon, 0]).x));
+  for (let lat = Math.ceil(view.lat[0] / view.grid) * view.grid; lat <= view.lat[1]; lat += view.grid) gridY.add(Math.round(g.project([0, lat]).y));
+  const rowLat = Array.from({ length: H }, (_, y) => g.latAt(y + 0.5));
+
+  const img = sctx.createImageData(W, H);
+  const out = img.data;
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const i = y * W + x;
+      const h = pxHash(x, y);
+      const chk = (x + y) & 1;
+      let col;
+      if (land[i]) {
+        const coast = (x > 0 && !land[i - 1]) || (x < W - 1 && !land[i + 1]) || (y > 0 && !land[i - W]) || (y < H - 1 && !land[i + W]);
+        if (coast) col = pal.coast;
+        else {
+          const b = BIOMES[biome[i] - 1];
+          if (b === 'mountain') col = h > 0.9 && rowLat[y] > 42 ? pal.peak : h > 0.55 ? pal.mountainAlt : pal.mountain;
+          else if (b) col = h < 0.22 ? pal[`${b}Alt`] : pal[b];
+          else if (rowLat[y] > 57) col = h < 0.22 ? pal.northAlt : pal.north;
+          else col = h < 0.18 ? pal.landAlt : pal.land;
+        }
+      } else {
+        const d = dist[i];
+        // Depth bands with a checkerboard dither on each band edge
+        col = d <= 1 ? pal.shore
+          : d === 2 ? (chk ? pal.shore : pal.shallow)
+            : d <= 4 ? pal.shallow
+              : d === 5 ? (chk ? pal.shallow : pal.mid)
+                : d <= 9 ? pal.mid
+                  : d === 10 ? (chk ? pal.mid : pal.deep)
+                    : pal.deep;
+        if ((gridX.has(x) || gridY.has(y)) && chk && d > 1) col = d >= 10 ? pal.gridDeep : pal.grid;
+      }
+      const o = i * 4;
+      out[o] = col[0]; out[o + 1] = col[1]; out[o + 2] = col[2]; out[o + 3] = 255;
+    }
+  }
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  c.getContext('2d').putImageData(img, 0, 0);
+  geoCache.set(key, c);
+  return c;
+}
+
+/** Nudge overlapping pins apart (in canvas px), never more than `maxShift` from the truth. */
+function declutter(items, minSep, maxShift) {
+  for (let iter = 0; iter < 20; iter++) {
+    let moved = false;
+    for (let i = 0; i < items.length; i++) {
+      for (let j = i + 1; j < items.length; j++) {
+        const a = items[i], b = items[j];
+        let dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
+        if (d >= minSep) continue;
+        if (d < 1e-3) { dx = Math.cos(j * 2.4); dy = Math.sin(j * 2.4); d = 1; }
+        const push = (minSep - d) / 2;
+        a.x -= (dx / d) * push; a.y -= (dy / d) * push;
+        b.x += (dx / d) * push; b.y += (dy / d) * push;
+        moved = true;
+      }
+    }
+    for (const it of items) {
+      const ox = it.x - it.x0, oy = it.y - it.y0, o = Math.hypot(ox, oy);
+      if (o > maxShift) { it.x = it.x0 + (ox / o) * maxShift; it.y = it.y0 + (oy / o) * maxShift; }
+    }
+    if (!moved) break;
+  }
+  return items;
+}
+
+// ═══ Main campaign readers (state grows these in Wave 2A — degrade gracefully) ═══
+const isAct = (arc) => !!arc.lockedUntilAllThree || arc.id === 'grand';
+const arcLabel = (arc) => `${isAct(arc) ? 'ACT' : 'ARC'} ${arc.num}`;
+const arcClass = (arc) => (isAct(arc) ? 'arc-continental' : `arc-${arc.id}`);
+const badgeParts = (arc) => {
+  const [emoji, ...rest] = String(arc.badge || '★ Badge').split(' ');
+  return { emoji, name: rest.join(' ') || arc.name };
+};
+const typeClass = (type) => `t-${String(type).toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+
+function defeatedOf(state) {
+  const s = state.defeatedDuelistsSet;
+  if (s instanceof Set) return s;
+  return new Set([].concat(state.defeatedDuelists || state.data?.defeatedDuelists || []));
+}
+function hasBeaten(state, id) {
+  if (!id) return false;
+  const v = state.hasDefeated?.(id);
+  return typeof v === 'boolean' ? v : defeatedOf(state).has(id);
+}
+function arcOrderOf(state) {
+  const o = state.arcOrder ?? state.data?.arcOrder;
+  return Array.isArray(o) ? o : [];
+}
+function activeArcOf(state) {
+  return state.activeArc ?? state.data?.activeArc ?? null;
+}
+
+/** Progress of one arc: prefers state.arcProgress(), fills any gap itself. */
+function arcProg(state, arc) {
+  const fs = state.arcProgress?.(arc.id) || {};
+  const ids = arc.stickers || [];
+  const order = arcOrderOf(state);
+  const have = ids.filter((id) => state.has?.(id)).length;
+  const bossDefeated = typeof fs.bossDefeated === 'boolean' ? fs.bossDefeated : hasBeaten(state, arc.bossId);
+  const midBossDefeated = typeof fs.midBossDefeated === 'boolean' ? fs.midBossDefeated : hasBeaten(state, arc.midBossId);
+  const viaFn = state.isArcCleared?.(arc.id);
+  const cleared = typeof fs.cleared === 'boolean' ? fs.cleared
+    : typeof viaFn === 'boolean' ? viaFn
+      : order.includes(arc.id) || (have === ids.length && ids.length > 0 && (!arc.bossId || bossDefeated));
+  const idx = order.indexOf(arc.id);
+  const orderIndex = idx >= 0 ? idx : Number.isInteger(fs.orderIndex) && fs.orderIndex >= 0 ? fs.orderIndex : -1;
+  return {
+    stickersHave: Number.isFinite(fs.stickersHave) ? fs.stickersHave : have,
+    stickersTotal: Number.isFinite(fs.stickersTotal) ? fs.stickersTotal : ids.length,
+    bossDefeated, midBossDefeated, cleared, orderIndex,
+  };
+}
+
+function act4Open(state, config) {
+  if (typeof state.act4Unlocked === 'boolean') return state.act4Unlocked;
+  const main = (config.arcs || []).filter((a) => !isAct(a));
+  return main.length > 0 && main.every((a) => arcProg(state, a).cleared);
+}
+
+// `terrain` (the overworld thumbnail) is still accepted for older callers.
+export function createMenu({ root, config, stickers, state, world, terrain, audio, portrait, getPlayer, onFly, onSave, onReset, onPreview, onUseItem, onViewPhoto, onTrackQuest, onSelectArc }) {
   root.hidden = true;
   let tab = 'dex';
   let filter = 'ALL';
@@ -105,6 +367,8 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
   let lastFocus = null;
   let lastPick = { id: null, at: 0 }; // double-click / double-tap to fly
   let mapObserver = null;
+  let mapView = null; // 'world' | 'canada' | 'europe' — null: follow the selection
+  let mapArc = 'ALL'; // arc highlight filter on the map
 
   const tooltip = el('div', { class: 'tip', role: 'tooltip', hidden: true },
     el('div', { class: 'tip-name' }), el('div', { class: 'tip-type' }), el('div', { class: 'tip-desc' }));
@@ -167,6 +431,7 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
     if (id === 'map' && (fly || tab !== 'map' || entering)) {
       const p = getPlayer();
       selectedFly = fly || nearestFly(world.flyPoints, p.x, p.y)?.id || selectedFly;
+      syncViewTo(selectedFly);
     }
     if (tab !== id) audio.play('cursor');
     tab = id;
@@ -381,88 +646,252 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
     root.querySelector(focusSel)?.focus({ preventScroll: true });
   }
 
+  // ── Real-world geography lookups ──
+  const cityByName = new Map((config.cities || []).map((c) => [norm(c.name), c]));
+  const flyByKey = new Map();
+  for (const f of world.flyPoints) { flyByKey.set(norm(f.id), f); flyByKey.set(norm(f.name), f); }
+  /** [lon, lat] for a fly point id (or a config.cities name). */
+  function geoOf(idOrName) {
+    const f = world.flyPoints.find((x) => x.id === idOrName) || flyByKey.get(norm(idOrName));
+    const g = f && config.flyGeo?.[f.id];
+    if (g) return g;
+    const c = cityByName.get(norm(f?.name || idOrName));
+    return c ? [c.lon, c.lat] : null;
+  }
+  const viewByKey = (k) => GEO_VIEWS.find((v) => v.key === k) || GEO_VIEWS[0];
+  /** CANADA for anything west of mid-Atlantic, else EUROPE & MOROCCO. */
+  function regionViewFor(id) {
+    const g = geoOf(id);
+    return g && g[0] < -40 ? 'canada' : 'europe';
+  }
+  function syncViewTo(id) {
+    const g = geoOf(id);
+    if (!mapView || (g && !viewGeom(viewByKey(mapView)).inside(g))) mapView = regionViewFor(id);
+  }
+
+  // Which campaign arc each fly point / city belongs to: arc stickers, start
+  // towns and duelist towns first, then the nearest assigned town (≤ 800 km).
+  // Ottawa is home base — every arc's hub, so it belongs to none.
+  const duelistCity = new Map((world.duelists || []).map((d) => [d.id, nearestFly(world.flyPoints, d.x, d.y)]));
+  const arcOfFly = new Map();
+  for (const a of config.arcs || []) {
+    for (const id of [...(a.stickers || []), a.startFly]) if (id && !arcOfFly.has(id)) arcOfFly.set(id, a.id);
+  }
+  for (const d of world.duelists || []) {
+    const c = duelistCity.get(d.id);
+    if (c && d.arc && !arcOfFly.has(c.id)) arcOfFly.set(c.id, d.arc);
+  }
+  function arcNear(g) {
+    if (!g) return null;
+    let best = null, bestKm = 800;
+    for (const [id, arcId] of arcOfFly) {
+      const g2 = geoOf(id);
+      if (!g2) continue;
+      const km = haversineKm(g, g2);
+      if (km < bestKm) { bestKm = km; best = arcId; }
+    }
+    return best;
+  }
+  for (const f of world.flyPoints) if (f.id !== 'ottawa' && !arcOfFly.has(f.id)) { const a = arcNear(geoOf(f.id)); if (a) arcOfFly.set(f.id, a); }
+  const arcOfPlace = (name) => {
+    const f = flyByKey.get(norm(name));
+    if (f) return arcOfFly.get(f.id) || null;
+    return norm(name) === 'ottawa' ? null : arcNear(geoOf(name));
+  };
+  const arcById = (id) => (config.arcs || []).find((a) => a.id === id) || null;
+  const duelistsAt = (flyId) => (world.duelists || []).filter((d) => duelistCity.get(d.id)?.id === flyId);
+  const duelistName = (id) => config.duelists?.[id]?.label || config.duelists?.[id]?.name || world.duelistById?.(id)?.name || String(id).toUpperCase();
+
+  /** Youssef's live position in [lon, lat]: inverse-distance blend of the 3 nearest towns. */
+  function playerGeo(p) {
+    const near = world.flyPoints
+      .map((f) => ({ d: (f.x - p.x) ** 2 + (f.y - p.y) ** 2, g: geoOf(f.id) }))
+      .filter((o) => o.g).sort((a, b) => a.d - b.d).slice(0, 3);
+    if (!near.length) return null;
+    if (near[0].d < 2) return near[0].g;
+    let ws = 0, lon = 0, lat = 0;
+    for (const o of near) { const w = 1 / o.d; ws += w; lon += o.g[0] * w; lat += o.g[1] * w; }
+    return [lon / ws, lat / ws];
+  }
+
   function renderMap() {
     const p = getPlayer();
-    const wrap = el('div', { class: 'map-wrap' });
-    const mapImg = el('canvas', { class: 'map-canvas', width: terrain.width, height: terrain.height, 'aria-hidden': 'true' });
-    mapImg.getContext('2d').drawImage(terrain, 0, 0);
+    syncViewTo(selectedFly);
+    const view = viewByKey(mapView);
+    const geom = viewGeom(view);
+    const { W, H } = geom;
+    const pct = (v, max) => `${(v / max) * 100}%`;
+    const stickerById = new Map(stickers.map((s) => [s.id, s]));
+    const beaten = defeatedOf(state);
+    const act4 = act4Open(state, config);
+    const grandIds = new Set((config.arcs || []).filter(isAct).flatMap((a) => a.stickers || []));
+    const isLocked = (id) => {
+      const st = stickerById.get(id);
+      if (!st || state.has(st.id)) return false;
+      return (grandIds.has(id) && !act4) || (st.status === 'planned' && plannedLocked(state));
+    };
+    const dimmed = (arcId) => mapArc !== 'ALL' && arcId !== mapArc;
 
-    // Flight arcs from config.flights
-    const byName = new Map(world.flyPoints.map((f) => [norm(f.name), f]));
-    const statusOf = new Map(config.cities.map((c) => [norm(c.name), c.status]));
+    // ── Canvas: real coastlines & biomes (cached per view + theme) ──
+    const wrap = el('div', {
+      class: 'map-wrap',
+      style: { aspectRatio: `${W} / ${H}`, ...(view.maxW ? { width: '100%', maxWidth: view.maxW, justifySelf: 'center' } : {}) },
+    });
+    const mapImg = el('canvas', { class: 'map-canvas', width: W, height: H, role: 'img', 'aria-label': `${view.label} map` });
+    const mctx = mapImg.getContext('2d');
+    mctx.imageSmoothingEnabled = false;
+    mctx.drawImage(renderGeoCanvas(config, view), 0, 0);
+
+    // ── Pin positions: true [lon, lat], gently de-cluttered ──
+    const placed = declutter(world.flyPoints.map((f) => {
+      const g = geoOf(f.id);
+      if (!g) return null;
+      const { x, y } = geom.project(g);
+      return { f, g, x0: x, y0: y, x, y };
+    }).filter(Boolean), view.sep, view.shift);
+    const pos = new Map(placed.map((it) => [it.f.id, it]));
+    const pointOf = (name) => {
+      const f = flyByKey.get(norm(name));
+      if (f && pos.has(f.id)) return pos.get(f.id);
+      const g = geoOf(name);
+      return g ? geom.project(g) : null;
+    };
+
+    // ── Flight arcs: curved like a great circle bowing toward the pole ──
     const svgNS = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(svgNS, 'svg');
-    svg.setAttribute('viewBox', `0 0 ${world.w} ${world.h}`);
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
     svg.setAttribute('class', 'map-arcs');
     svg.setAttribute('aria-hidden', 'true');
     svg.setAttribute('preserveAspectRatio', 'none');
-    for (const [a, b] of config.flights) {
-      const fa = byName.get(norm(a)), fb = byName.get(norm(b));
-      if (!fa || !fb) continue;
-      const planned = statusOf.get(norm(a)) === 'planned' || statusOf.get(norm(b)) === 'planned';
-      const mx = (fa.x + fb.x) / 2, my = (fa.y + fb.y) / 2 - Math.max(2, Math.hypot(fb.x - fa.x, fb.y - fa.y) * 0.22);
+    const statusOf = (name) => cityByName.get(norm(name))?.status;
+    const gold = currentTheme() === 'day' ? 'rgba(176,120,12,0.95)' : 'rgba(242,194,62,0.92)';
+    for (const [a, b] of config.flights || []) {
+      const pa = pointOf(a), pb = pointOf(b);
+      if (!pa || !pb) continue;
+      const planned = statusOf(a) === 'planned' || statusOf(b) === 'planned';
+      const arcs = planned ? ['grand'] : [arcOfPlace(a), arcOfPlace(b)].filter(Boolean);
+      const dx = pb.x - pa.x, dy = pb.y - pa.y, len = Math.hypot(dx, dy) || 1;
+      let nx = -dy / len, ny = dx / len;
+      if (ny > 0) { nx = -nx; ny = -ny; }
+      const lift = Math.min(len * 0.2, H * 0.3);
       const path = document.createElementNS(svgNS, 'path');
-      path.setAttribute('d', `M${fa.x + 0.5},${fa.y + 0.5} Q${mx},${my} ${fb.x + 0.5},${fb.y + 0.5}`);
+      path.setAttribute('d', `M${pa.x.toFixed(1)},${pa.y.toFixed(1)} Q${((pa.x + pb.x) / 2 + nx * lift).toFixed(1)},${((pa.y + pb.y) / 2 + ny * lift).toFixed(1)} ${pb.x.toFixed(1)},${pb.y.toFixed(1)}`);
       path.setAttribute('class', planned ? 'arc planned' : 'arc');
+      if (!planned) { path.style.stroke = gold; path.style.strokeDasharray = 'none'; }
+      if (mapArc !== 'ALL') {
+        if (arcs.includes(mapArc)) path.style.strokeWidth = '2.6px';
+        else path.style.opacity = '0.14';
+      }
       svg.append(path);
     }
 
+    // ── City pins, duelist markers, A7III photo spots, Youssef ──
     const pins = el('div', { class: 'map-pins' });
-    const stickerById = new Map(stickers.map((s) => [s.id, s]));
-    for (const f of world.flyPoints) {
+    // WORLD view: 12px visual pins with a ≥20px hit area (button.pin.is-compact::before)
+    const compact = view.compact ? { width: '12px', height: '12px', margin: '-6px 0 0 -6px' } : {};
+    for (const it of placed) {
+      const { f } = it;
+      if (!geom.inside(it.g, 0.5)) continue;
       const st = stickerById.get(f.id);
-      const cls = st ? (state.has(st.id) ? 'got' : st.status === 'planned' ? 'planned' : 'visited') : 'town';
+      const locked = isLocked(f.id);
+      const cls = locked ? 'locked' : st ? (state.has(st.id) ? 'got' : st.status === 'planned' ? 'planned' : 'visited') : 'town';
+      const foes = duelistsAt(f.id).filter((d) => !beaten.has(d.id));
+      const sel = selectedFly === f.id;
       pins.append(el('button', {
         type: 'button',
-        class: `pin ${cls}${selectedFly === f.id ? ' is-sel' : ''}`,
-        style: { left: `${((f.x + 0.5) / world.w) * 100}%`, top: `${((f.y + 0.5) / world.h) * 100}%` },
-        'aria-label': `${f.name}${st ? (state.has(st.id) ? ', sticker collected' : ', sticker not collected') : ''}`,
-        'aria-pressed': selectedFly === f.id ? 'true' : 'false',
-        title: `${f.name} — double-click to fly`,
+        class: `pin ${cls}${sel ? ' is-sel' : ''}${view.compact ? ' is-compact' : ''}`,
+        style: { left: pct(it.x, W), top: pct(it.y, H), ...compact, ...(dimmed(arcOfFly.get(f.id)) && !sel ? { opacity: '0.35' } : {}) },
+        'aria-label': `${f.name}${st ? (state.has(st.id) ? ', sticker collected' : ', sticker not collected') : ''}${locked ? ', locked' : ''}${foes.length ? `, duelist ${foes.map((d) => d.name).join(' & ')} awaits` : ''}`,
+        'aria-pressed': sel ? 'true' : 'false',
+        title: `${f.name}${locked ? ' 🔒' : ''} — double-click to fly`,
         dataset: { pin: f.id },
         onclick: () => pickFly(f, `[data-pin="${f.id}"]`),
       }));
+      for (const [k, d] of duelistsAt(f.id).entries()) {
+        const done = beaten.has(d.id);
+        pins.append(el('span', {
+          class: `pin duelist${done ? ' is-cleared' : ''}`,
+          style: {
+            left: pct(it.x, W), top: pct(it.y, H), margin: `${-8 + k * 16}px 0 0 13px`, // to the right: the name tag sits above
+            ...(view.compact ? { width: '11px', height: '11px', margin: `${-6 + k * 12}px 0 0 7px` } : {}),
+            ...(dimmed(d.arc) ? { opacity: '0.3' } : {}),
+          },
+          title: `${done ? '✓ Defeated' : '⚔ Duelist'}: ${d.name} — ${d.title} (${f.name})`,
+          'aria-hidden': 'true',
+          onclick: () => pickFly(f, `[data-pin="${f.id}"]`),
+        }));
+      }
     }
-    // A7III viewpoints: gold = still to snap, green = in the album
     const snapped = snappedSet(state, photosOf(state));
     for (const sp of world.photoSpots || []) {
+      const it = pointOf(sp.city);
+      const g = geoOf(sp.city);
+      if (!it || !g || !geom.inside(g, 0.5)) continue;
       const got = snapped.has(sp.id);
       pins.append(el('span', {
         class: `pin-cam${got ? ' got' : ''}`,
-        style: { left: `${((sp.x + 0.5) / world.w) * 100}%`, top: `${((sp.y + 0.5) / world.h) * 100}%` },
+        style: { left: pct(it.x, W), top: pct(it.y, H), margin: view.compact ? '3px 0 0 3px' : '7px 0 0 5px' },
         title: `${got ? '✓ Snapped' : 'Photo spot'}: ${sp.subject} (${sp.city})`,
         'aria-hidden': 'true',
       }));
     }
-    pins.append(el('span', { class: 'pin-you', style: { left: `${((p.x + 0.5) / world.w) * 100}%`, top: `${((p.y + 0.5) / world.h) * 100}%` }, 'aria-hidden': 'true', text: '▼' }));
+    const youGeo = playerGeo(p);
+    if (youGeo && geom.inside(youGeo, 1)) {
+      const yp = geom.project(youGeo);
+      pins.append(el('span', { class: 'pin-you', style: { left: pct(yp.x, W), top: pct(yp.y, H) }, 'aria-hidden': 'true', text: '▼' }));
+    }
 
     const f = world.flyPoints.find((x) => x.id === selectedFly) || world.flyPoints[0];
+    const fPos = pos.get(f.id);
+    const fShown = !!fPos && geom.inside(fPos.g, 0.5);
     // Floating name tag over the selected pin, kept inside the map frame
-    const pinLabel = el('span', { class: 'pin-label px', 'aria-hidden': 'true', text: f.name.toUpperCase() });
+    const pinLabel = el('span', { class: 'pin-label px', 'aria-hidden': 'true', hidden: !fShown, text: f.name.toUpperCase() });
     pins.append(pinLabel);
     wrap.append(mapImg, svg, pins);
     const placeLabel = () => {
-      const W = wrap.clientWidth, H = wrap.clientHeight;
-      if (!W || !H) return;
+      const MW = wrap.clientWidth, MH = wrap.clientHeight;
+      if (!MW || !MH || !fShown) return;
       const lw = pinLabel.offsetWidth, lh = pinLabel.offsetHeight;
-      const px = ((f.x + 0.5) / world.w) * W, py = ((f.y + 0.5) / world.h) * H;
-      const x = Math.max(4, Math.min(W - lw - 4, px - lw / 2));
+      const px = (fPos.x / W) * MW, py = (fPos.y / H) * MH;
+      const x = Math.max(4, Math.min(MW - lw - 4, px - lw / 2));
       let y = py - lh - 14;
       const below = y < 4;
-      if (below) y = Math.min(H - lh - 4, py + 14);
+      if (below) y = Math.min(MH - lh - 4, py + 14);
       pinLabel.classList.toggle('is-below', below);
       pinLabel.style.setProperty('--tail', `${Math.round(Math.max(6, Math.min(lw - 6, px - x)))}px`);
       pinLabel.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
     };
+
+    // ── Info card: sticker, arc, duelist, lock & real flight distance ──
     const st = stickerById.get(f.id);
     const zone = world.cityZoneAt(f.x, f.y);
     const yr = tripYear(state);
-    const plannedText = plannedLocked(state) ? '🔒 Complete rehab & rebook for 2027' : `✦ Cyan ${yr} sticker waiting here`;
+    const lockedHere = isLocked(f.id);
+    const plannedText = lockedHere ? '🔒 Sticker locked for now' : `✦ Cyan ${yr} sticker waiting here`;
+    const arc = arcById(arcOfFly.get(f.id));
+    const from = nearestFly(world.flyPoints, p.x, p.y);
+    const fromG = from && geoOf(from.id), toG = geoOf(f.id);
+    const km = fromG && toG ? haversineKm(fromG, toG) : null;
+    const dist = km === null ? null
+      : from.id === f.id || km < 30 ? el('span', { class: 'map-dist', text: '📍 You are near here' })
+        : el('span', { class: 'map-dist', title: 'Real-world great-circle distance' }, '✈ ', el('b', { text: `${km.toLocaleString()} km` }), ` from ${from.name}`);
+    const foesHere = duelistsAt(f.id);
+    const mainLeft = (config.arcs || []).filter((a) => !isAct(a) && !arcProg(state, a).cleared).length;
     const info = el('div', { class: 'map-info' },
       el('div', { class: 'map-info-title' },
         el('span', { class: 'px', text: f.name.toUpperCase() }),
         el('span', { class: 'muted small', text: zone ? zone.sub : f.group })),
+      dist,
+      arc ? el('div', { class: `small ${arcClass(arc)}`, style: { color: 'var(--arc)' }, text: `◆ ${arcLabel(arc)} · ${arc.name}${activeArcOf(state) === arc.id ? ' (active)' : ''}` })
+        : f.id === 'ottawa' ? el('div', { class: 'small muted', text: '⌂ Home base — every Arc starts and ends here' }) : null,
       el('div', { class: 'small', text: st ? (state.has(st.id) ? '★ Sticker collected' : st.status === 'planned' ? plannedText : '★ Gold sticker waiting here') : 'No sticker — but worth a visit!' }),
+      foesHere.map((d) => (beaten.has(d.id)
+        ? el('div', { class: 'small green', text: `✓ ${d.name} defeated` })
+        : el('div', { class: 'small gold', text: `⚔ ${d.name} awaits here!${d.role === 'boss' ? ' (Arc boss)' : d.role === 'midboss' ? ' (mid-boss)' : ''}` }))),
+      lockedHere ? el('div', { class: 'small hint', text: grandIds.has(f.id) && !act4
+        ? `🔒 Act IV — clear ${plural(mainLeft, 'more Arc')} to unlock`
+        : '🔒 Complete rehab & rebook for 2027' }) : null,
       el('button', { type: 'button', class: 'btn', onclick: () => { close(false); onFly(f); } }, ico('✈'), ` FLY TO ${f.name.toUpperCase()}`),
     );
 
@@ -470,22 +899,63 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
       el('div', { class: 'fly-group-title px', text: g }),
       el('div', { class: 'fly-group-btns' }, world.flyPoints.filter((x) => x.group === g).map((x) => {
         const s2 = stickerById.get(x.id);
+        const foe = duelistsAt(x.id).some((d) => !beaten.has(d.id));
         return el('button', {
           type: 'button', class: `chip${x.id === selectedFly ? ' is-active' : ''}${s2 && state.has(s2.id) ? ' got' : ''}`,
-          text: `${s2 ? (state.has(s2.id) ? '★ ' : s2.status === 'planned' ? '✦ ' : '☆ ') : '· '}${x.name}`,
+          text: `${isLocked(x.id) ? '🔒 ' : s2 ? (state.has(s2.id) ? '★ ' : s2.status === 'planned' ? '✦ ' : '☆ ') : '· '}${x.name}${foe ? ' ⚔' : ''}`,
+          style: dimmed(arcOfFly.get(x.id)) && x.id !== selectedFly ? { opacity: '0.5' } : undefined,
           dataset: { flyChip: x.id },
           onclick: () => pickFly(x, `[data-fly-chip="${x.id}"]`),
         });
       })),
     )));
 
+    // ── Toolbar: region viewports + arc highlight chips ──
+    const views = el('div', { class: 'map-views', role: 'group', 'aria-label': 'Map region' }, GEO_VIEWS.map((v) => el('button', {
+      type: 'button', class: `map-view${v.key === view.key ? ' is-active' : ''}`,
+      'aria-pressed': v.key === view.key ? 'true' : 'false', text: v.label,
+      onclick: () => {
+        if (mapView === v.key) return;
+        mapView = v.key;
+        const vg = viewGeom(v), sg = geoOf(selectedFly);
+        if (!sg || !vg.inside(sg)) {
+          // keep a pin selected inside the new view: the one nearest Youssef
+          const inView = world.flyPoints.filter((x) => { const g2 = geoOf(x.id); return g2 && vg.inside(g2); });
+          if (inView.length) selectedFly = nearestFly(inView, p.x, p.y).id;
+        }
+        audio.play('cursor');
+        rerender();
+      },
+    })));
+    const filterChip = (id, text, cls = '', title = '') => el('button', {
+      type: 'button', class: `chip map-filter${cls ? ` ${cls}` : ''}${mapArc === id ? ' is-active' : ''}`,
+      'aria-pressed': mapArc === id ? 'true' : 'false', text, title: title || undefined,
+      onclick: () => {
+        if (mapArc === id) return;
+        mapArc = id;
+        const a = arcById(id);
+        if (a) {
+          if (arcOfFly.get(selectedFly) !== a.id && a.startFly) selectedFly = a.startFly;
+          mapView = a.region === 'CANADA' ? 'canada' : a.region === 'EUROPE' ? 'europe' : regionViewFor(selectedFly);
+        }
+        audio.play('cursor');
+        rerender();
+      },
+    });
+    const filters = el('div', { class: 'map-filters', role: 'group', 'aria-label': 'Highlight a campaign arc' },
+      filterChip('ALL', 'ALL'),
+      (config.arcs || []).map((a) => filterChip(a.id, arcLabel(a), arcClass(a), a.name)));
+
     body.append(
+      el('div', { class: 'map-toolbar' }, views, filters),
       el('div', { class: 'map-legend small' },
         el('span', { class: 'gold', text: '● Gold: visited city' }),
         el('span', { class: 'cyan', text: `● Cyan: ${yr} trip` }),
         el('span', { class: 'green', text: '● Collected' }),
+        el('span', {}, el('i', { class: 'legend-duelist', 'aria-hidden': 'true' }), ' Duelist'),
+        el('span', { class: 'muted' }, el('i', { class: 'legend-locked', 'aria-hidden': 'true' }), ' Locked'),
         el('span', { class: 'gold' }, el('i', { class: 'legend-cam', 'aria-hidden': 'true' }), ' A7III photo spot'),
-        el('span', { class: 'muted', text: '— flights · - - planned' })),
+        el('span', { class: 'muted', text: '— flown · - - planned' })),
       el('div', { class: 'map-layout' }, wrap, el('div', { class: 'map-side' }, info, groups)),
     );
     placeLabel();
@@ -561,11 +1031,181 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
   }
 
   function renderQuests() {
-    body.append(renderSideQuests() || '', el('section', { class: 'quest-section' },
+    body.append(renderCampaign() || '', renderSideQuests() || '', el('section', { class: 'quest-section' },
       el('div', { class: 'quest-section-head' },
         el('h3', { class: 'px', text: 'TRAVEL CHRONICLES' }),
         el('span', { class: 'small muted', text: "Youssef's real-life trips — the stories behind every sticker" })),
       renderChronicles()));
+  }
+
+  // ═══ 3a. MAIN CAMPAIGN — playable arcs, adaptive loadout, badges ═══
+  function selectArc(id) {
+    // main.js owns the side effects when it passes onSelectArc (no double save)
+    if (onSelectArc) onSelectArc(id);
+    else if (state.setActiveArc?.(id) !== false) audio.play('select');
+    rerender();
+  }
+
+  function loadoutOf() {
+    try {
+      return buildLoadout({ state, config }) || null;
+    } catch (err) {
+      console.warn('[menu] buildLoadout failed', err);
+      return null;
+    }
+  }
+
+  const shortOf = (id) => { const a = arcById(id); return a ? (a.short || a.name) : String(id); };
+
+  /** Order-synergy banner + the 4 live battle moves. `compact` drops the prose. */
+  function renderLoadout(lo, { compact = false } = {}) {
+    const mainArcs = (config.arcs || []).filter((a) => !isAct(a));
+    const order = (Array.isArray(lo?.order) ? lo.order : arcOrderOf(state)).filter((id) => mainArcs.some((a) => a.id === id));
+    const syn = lo?.synergy || null;
+    const passive = lo?.passive || null;
+    const moves = Array.isArray(lo?.moves) ? lo.moves : [];
+    const trail = order.map(shortOf).join(' → ');
+    const firstArc = order.length ? arcById(order[0]) : null;
+
+    const kicker = syn ? 'ORDER SYNERGY UNLOCKED' : passive ? 'FIRST-ARC PASSIVE' : 'YOUR TRAVEL STYLE';
+    const name = syn ? (syn.style || syn.name || 'Signature Style') : passive ? passive.name : 'Uncharted Traveller';
+    const synMove = syn?.move?.label || syn?.move?.name;
+    const desc = syn
+      ? `Clearing ${trail} fuses your journey into a signature Synergy Move in Slot 1${synMove ? `: ${synMove}` : ''} — only this order unlocks it.${passive ? ` ${passive.name} (from ${shortOf(order[0])}) still applies: ${passive.desc}.` : ''}`
+      : passive
+        ? `${passive.desc}. Clearing ${firstArc ? firstArc.short || firstArc.name : 'your first Arc'} first set this passive — the order you clear the remaining Arcs decides your signature Order Synergy move.`
+        : `Clear Arcs I–III in any order: your first Arc grants a passive trait, and your full completion order unlocks one of ${Object.keys(config.orderSynergies || {}).length || 6} signature Order Synergy moves.`;
+    const steps = [
+      ...order.map((id) => el('span', { class: `order-step ${arcClass(arcById(id) || { id })}`, text: shortOf(id) })),
+      ...Array.from({ length: Math.max(0, mainArcs.length - order.length) }, () => el('span', { class: 'order-step', style: { opacity: '0.45' }, text: '???' })),
+    ];
+    const banner = el('div', { class: 'synergy-banner' },
+      el('span', { class: 'synergy-kicker', text: kicker }),
+      el('span', { class: 'synergy-name', text: name }),
+      compact ? null : el('p', { class: 'synergy-desc', text: desc }),
+      el('div', { class: 'synergy-order', 'aria-label': order.length ? `Completion order: ${trail}` : 'No Arcs cleared yet' },
+        compact ? null : el('span', { text: 'ORDER:' }), steps));
+
+    const grid = moves.length ? el('div', { class: 'loadout-grid' }, moves.map((m) => {
+      const label = m.label || m.name || m.id || '???';
+      const type = String(m.type || 'NORMAL');
+      const src = m.src || m.source || m.from || m.origin || m.unlock || m.earned || '';
+      const isSyn = !!(m.synergy || m.isSynergy || (syn?.move?.id && m.id === syn.move.id) || /synergy/i.test(String(src)));
+      const hits = Number(m.hits) > 1 ? ` ×${m.hits}` : '';
+      const stats = [
+        Number(m.power) > 0 ? `POW ${m.power}${hits}` : null,
+        Number(m.heal) > 0 ? `HEAL +${m.heal}` : null,
+        Number(m.crit) > 0 ? `CRIT ${Math.round(Number(m.crit) * 100)}%` : null,
+        m.effect ? String(m.effect).toUpperCase() : null,
+      ].filter(Boolean).join(' · ') || 'STATUS';
+      return el('div', { class: `loadout-move ${typeClass(type)}${isSyn ? ' is-synergy' : ''}`, title: m.desc || label },
+        el('span', { class: 'loadout-name', text: label }),
+        el('span', { class: 'loadout-type', text: type }),
+        el('span', { class: 'loadout-power', text: stats }),
+        !compact && m.desc ? el('p', { class: 'loadout-desc', text: m.desc }) : null,
+        src ? el('span', { class: 'loadout-src', text: String(src) }) : null);
+    })) : el('p', { class: 'small muted', text: 'Your battle moves appear here once the duel system loads.' });
+
+    return el('div', { class: 'loadout-box' },
+      el('div', { class: 'loadout-head' },
+        el('h4', { class: 'px', text: compact ? `${moves.length || 4} LIVE MOVES` : 'ADAPTIVE BATTLE LOADOUT' }),
+        passive ? el('span', { class: 'loadout-passive', title: passive.desc || passive.name, text: `✦ ${passive.name}` }) : null),
+      banner, grid);
+  }
+
+  function renderArcCard(a, prog, { act4, activeId, mainLeft }) {
+    const locked = isAct(a) && !act4;
+    const active = activeId === a.id;
+    const { emoji, name: badgeName } = badgeParts(a);
+    const pctDone = prog.stickersTotal ? Math.round((prog.stickersHave / prog.stickersTotal) * 100) : 0;
+    const orderText = prog.orderIndex >= 0 ? `#${prog.orderIndex + 1}` : prog.cleared ? 'CLEARED' : locked ? 'LOCKED' : 'OPEN';
+    const start = world.flyPoints.find((x) => x.id === a.startFly);
+    const foeLine = (id, role) => {
+      if (!id) return null;
+      const won = hasBeaten(state, id);
+      const town = duelistCity.get(id)?.name;
+      return el('div', { class: `arc-boss${won ? ' is-beaten' : ''}`, text: won ? `✓ ${duelistName(id)} defeated` : `⚔ ${role}: ${duelistName(id)}${town ? ` · ${town}` : ''}` });
+    };
+    return el('article', {
+      class: `arc-card ${arcClass(a)}${active ? ' is-active' : ''}${prog.cleared ? ' is-cleared' : ''}${locked ? ' is-locked' : ''}`,
+      'aria-label': `${arcLabel(a)}: ${a.name}${prog.cleared ? ', cleared' : locked ? ', locked' : ''}${active ? ', active' : ''}`,
+    },
+    el('div', { class: 'arc-head' },
+      el('span', { class: 'arc-badge', 'aria-hidden': 'true', text: emoji }),
+      el('div', { class: 'arc-title' },
+        el('span', { class: 'arc-kicker', text: `${arcLabel(a)} · ${a.region}${active ? ' · ACTIVE' : ''}` }),
+        el('span', { class: 'arc-name', text: a.name }),
+        el('span', { class: 'arc-sub', text: `${prog.cleared ? '★' : '☆'} ${badgeName}` })),
+      el('span', { class: `arc-order${prog.orderIndex >= 0 || prog.cleared ? '' : ' is-empty'}`, title: prog.orderIndex >= 0 ? `Cleared ${['first', 'second', 'third'][prog.orderIndex] || `#${prog.orderIndex + 1}`}` : undefined, text: orderText })),
+    el('p', { class: 'arc-desc', text: a.summary }),
+    el('div', { class: 'arc-prog' },
+      el('span', {}, el('b', { text: `${prog.stickersHave}/${prog.stickersTotal}` }), ' stickers'),
+      el('span', { text: `${pctDone}%` })),
+    el('span', { class: 'arc-meter', role: 'meter', 'aria-label': `${a.name} stickers`, 'aria-valuemin': '0', 'aria-valuemax': String(prog.stickersTotal), 'aria-valuenow': String(prog.stickersHave) },
+      el('i', { style: { width: `${pctDone}%` } })),
+    foeLine(a.midBossId, 'Mid-boss'),
+    foeLine(a.bossId, 'Boss'),
+    isAct(a) ? el('div', { class: `arc-boss${prog.cleared ? ' is-beaten' : ''}`, text: prog.cleared ? `✓ ${a.badge} earned` : locked ? `🔒 Clear ${plural(mainLeft, 'more Arc')} to board` : `🏆 Collect every sticker to earn the ${badgeName}` }) : null,
+    el('div', { class: 'arc-actions' },
+      el('button', {
+        type: 'button', class: `btn${active ? '' : ' ghost'}`,
+        'aria-pressed': active ? 'true' : 'false', disabled: locked,
+        text: active ? '★ ACTIVE ARC' : 'SET ACTIVE ARC',
+        onclick: active || locked ? undefined : () => selectArc(a.id),
+      }),
+      start ? el('button', {
+        type: 'button', class: 'btn', disabled: locked, title: `Fly to ${start.name}`,
+        onclick: locked ? undefined : () => flyTo(start.id),
+      }, ico('✈'), ' FLY TO START') : null));
+  }
+
+  function renderCampaign() {
+    const arcs = config.arcs || [];
+    if (!arcs.length) return null;
+    const main = arcs.filter((a) => !isAct(a));
+    const progs = new Map(arcs.map((a) => [a.id, arcProg(state, a)]));
+    const clearedMain = main.filter((a) => progs.get(a.id).cleared);
+    const act4 = act4Open(state, config);
+    const grand = arcs.find(isAct);
+    const rank = (a) => { const i = progs.get(a.id).orderIndex; return i < 0 ? 99 : i; };
+    const pipArcs = [...clearedMain].sort((x, y) => rank(x) - rank(y));
+    const unlock = el('div', { class: 'arc-unlock' },
+      el('span', { class: 'arc-pips', role: 'img', 'aria-label': `${clearedMain.length} of ${main.length} Arcs cleared` },
+        main.map((_, i) => {
+          const a = pipArcs[i];
+          return el('span', { class: `arc-pip${a ? ` on ${arcClass(a)}` : ''}`, title: a ? `#${i + 1} ${a.short || a.name}` : undefined });
+        })),
+      el('span', {}, el('b', { class: 'gold', text: `${clearedMain.length}/${main.length} Arcs Cleared` }),
+        grand ? ` → ${arcLabel(grand)}: ${grand.name}${act4 ? ' — UNLOCKED!' : ''}` : ''));
+    const ctx = { act4, activeId: activeArcOf(state), mainLeft: main.length - clearedMain.length };
+    return el('section', { class: 'quest-section' },
+      el('div', { class: 'quest-section-head' },
+        el('h3', { class: 'px', text: 'MAIN CAMPAIGN — PLAYABLE ARCS' }),
+        el('span', { class: 'small muted', text: 'Clear Arcs I–III in any order — your order shapes your battle style' })),
+      unlock,
+      el('div', { class: 'arc-grid' }, arcs.map((a) => renderArcCard(a, progs.get(a.id), ctx))),
+      renderLoadout(loadoutOf()));
+  }
+
+  function renderBadgeCase() {
+    const arcs = config.arcs || [];
+    if (!arcs.length) return null;
+    return el('div', { class: 'badge-case', role: 'group', 'aria-label': 'Travel badges' }, arcs.map((a) => {
+      const prog = arcProg(state, a);
+      // Same rule as buildLoadout().badges and celebrateArcCleared(): a badge
+      // is earned when its arc clears (every sticker + every boss), not on the boss alone
+      const got = prog.cleared;
+      const { emoji, name } = badgeParts(a);
+      const nth = prog.orderIndex >= 0 ? ` #${prog.orderIndex + 1}` : '';
+      return el('button', {
+        type: 'button', class: `badge-slot ${arcClass(a)}${got ? ' got' : ''}`,
+        'aria-label': `${name}${got ? `, earned${nth ? `, cleared${nth}` : ''}` : ', not earned yet'}`,
+        title: got ? `${a.badge} — ${a.name}${nth ? ` (cleared${nth})` : ''}` : `${arcLabel(a)}: ${a.name} — not earned yet`,
+        onclick: () => select('quests'),
+      },
+      el('span', { class: 'badge-ico', 'aria-hidden': 'true', text: emoji }),
+      el('span', { class: 'badge-name', text: `${name.toUpperCase()}${got ? nth : ''}` }));
+    }));
   }
 
   function renderChronicles() {
@@ -828,7 +1468,11 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
     paintSave();
 
     const section = (title, ...kids) => el('section', { class: 'tc-sec' }, el('h4', { class: 'px', text: title }), ...kids);
-    body.append(card, titleRow ? section('TITLES', titleRow) : null, el('div', { class: 'tc-cols' },
+    const badgeCase = renderBadgeCase();
+    body.append(card,
+      badgeCase ? section('TRAVEL BADGES', badgeCase) : null,
+      (config.arcs || []).length ? section('ACTIVE BATTLE STYLE & MOVES', renderLoadout(loadoutOf(), { compact: true })) : null,
+      titleRow ? section('TITLES', titleRow) : null, el('div', { class: 'tc-cols' },
       el('div', {},
         section('EQUIPMENT', equip),
         section(`BAG (${bagUsed}/${Math.max(bagUsed, config.inventoryMax || bagUsed)})`, inventory,

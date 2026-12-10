@@ -19,6 +19,7 @@ const WATER_OBJECTS = new Set([O.BOAT, O.YACHT, O.WHALE, O.SEASTACK]);
 const O_BONFIRE = O.BONFIRE ?? 20;
 // Shared fallback so render() never allocates a Set per frame
 const EMPTY_SET = new Set();
+const EMPTY_LIST = [];
 
 // Drifting daytime cloud shadows: deterministic lobe shapes + motion
 const CLOUD_RGB = 'rgb(20,35,70)';
@@ -40,6 +41,10 @@ const EMOTE_CAMERA_LENS = ['........', '......X.', '..XXXX..', '..X..X..', '..XX
 const EMOTE_WAVE = ['.XX...XX', 'X..X.X..', '....X...'];
 const EMOTE_NOTE = ['...XX..', '...X.X.', '...X..X', '...X...', '.XXX...', 'XXXX...', '.XX....'];
 const PROMPT_CAMERA = ['.XX..', 'XXXXX', 'XX.XX', 'XXXXX'];
+// Duel-challenge badge: crossed swords (blades + gold hilts) and a calm ✓
+const DUEL_BLADES = ['X.....X', '.X...X.', '..X.X..', '...X...', '..X.X..', '.......', '.......'];
+const DUEL_HILTS = ['.......', '.......', '.......', '.......', '.......', 'XX...XX', 'X.....X'];
+const DUEL_CHECK = ['.....X', '....XX', 'X..XX.', 'XXXX..', '.XX...'];
 
 export function createRenderer(canvas, world) {
   const ctx = canvas.getContext('2d', { alpha: false });
@@ -85,6 +90,9 @@ export function createRenderer(canvas, world) {
   // Reused per-frame NPC row buckets (no per-frame Map/array churn)
   const npcRows = Array.from({ length: world.h }, () => []);
   const npcDirty = [];
+  // …and the same for duel trainers
+  const duelRows = Array.from({ length: world.h }, () => []);
+  const duelDirty = [];
 
   // Light sources (world px)
   const lamps = [];
@@ -157,10 +165,12 @@ export function createRenderer(canvas, world) {
 
   /**
    * @param {object} s scene: { t, dt, player, npcs, collected:Set, particles, marker, emote, prompt,
-   *   snappedPhotos?:Set<photoSpot.id>, injured?:boolean }
+   *   snappedPhotos?:Set<photoSpot.id>, injured?:boolean, duelists?:object[], defeatedDuelists?:Set<id> }
+   *   duelists: duel trainers ({ x, y, dir, look }); undefeated ones wear a
+   *   bobbing crossed-swords challenge badge, defeated ones a calm ✓
    *   injured: draws Youssef in the walking boot (state.isInjured)
    *   emote: '!' | '?' | 'heart' | 'camera' | 'shiver' | 'music'
-   *   prompt.kind: 'npc' | 'sign' | 'ferry' | 'building' | 'photo'
+   *   prompt.kind: 'npc' | 'duelist' | 'sign' | 'ferry' | 'building' | 'photo'
    */
   function render(s) {
     const t = s.t;
@@ -235,6 +245,16 @@ export function createRenderer(canvas, world) {
       if (!row.length) npcDirty.push(n.y);
       row.push(n);
     }
+    for (let i = 0; i < duelDirty.length; i++) duelRows[duelDirty[i]].length = 0;
+    duelDirty.length = 0;
+    const duelists = s.duelists || EMPTY_LIST;
+    for (let i = 0; i < duelists.length; i++) {
+      const d = duelists[i];
+      const row = duelRows[d.y];
+      if (!row) continue;
+      if (!row.length) duelDirty.push(d.y);
+      row.push(d);
+    }
     for (let y = y0; y <= Math.min(world.h - 1, y1 + 6); y++) {
       for (let x = x0; x <= x1; x++) {
         const o = world.objectAt(x, y);
@@ -264,7 +284,7 @@ export function createRenderer(canvas, world) {
         } else if (e.kind === 'sign') {
           ctx.drawImage(signSprite, e.s.x * TILE, e.s.y * TILE - 2);
         } else if (e.kind === 'ferry') {
-          const f = e.f, flip = f.x > 80;
+          const f = e.f, flip = f.dest === 'HALIFAX'; // the westbound boat faces home
           const bob = Math.round(Math.sin(t * 1.6) * 1);
           if (flip) {
             ctx.save(); ctx.translate(f.x * TILE + 16, 0); ctx.scale(-1, 1);
@@ -278,6 +298,8 @@ export function createRenderer(canvas, world) {
       }
       const ns = npcRows[y];
       if (ns.length) for (const n of ns) drawChar(n.look, n.dir, 0, n.x * TILE, n.y * TILE, n.bob || 0);
+      const ds = duelRows[y];
+      if (ds.length) for (let i = 0; i < ds.length; i++) { const d = ds[i]; drawChar(d.look, d.dir, 0, d.x * TILE, d.y * TILE); }
       if (y === playerRow) {
         // Walking boot while the Achilles heals (sheet() caches it once)
         drawChar(s.injured ? 'youssef_boot' : 'youssef', player.dir, player.frame, Math.round(player.px), Math.round(player.py));
@@ -298,8 +320,17 @@ export function createRenderer(canvas, world) {
     // 5. lighting
     if (night > 0.01) drawNight(ox, oy, t, s);
 
-    // 6. interact prompt (above the lighting so it reads at night too)
-    if (s.prompt) drawPrompt(s.prompt, t);
+    // 6. duel badges + interact prompt (above the lighting so they read at night too)
+    const defeated = s.defeatedDuelists || EMPTY_SET;
+    const p = s.prompt;
+    for (let i = 0; i < duelists.length; i++) {
+      const d = duelists[i];
+      if (d.x < x0 || d.x > x1 || d.y < y0 || d.y > y1) continue;
+      // the "···" bubble takes the badge's place while Youssef faces the trainer
+      if (p && p.kind === 'duelist' && p.x === d.x && p.y === d.y) continue;
+      drawDuelBadge(d, t, defeated.has(d.id));
+    }
+    if (p) drawPrompt(p, t);
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
   }
@@ -494,8 +525,47 @@ export function createRenderer(canvas, world) {
     }
   }
 
+  // Crimson-gold crossed swords bobbing over a trainer still up for a duel;
+  // a small green ✓ (no aura) once beaten
+  function drawDuelBadge(d, t, done) {
+    const px = d.x * TILE, py = d.y * TILE;
+    if (done) {
+      const x = px + 5, y = py - 13;
+      ctx.globalAlpha = 0.85;
+      mask(DUEL_CHECK, x + 1, y + 1, '#1a1a24');
+      mask(DUEL_CHECK, x, y, '#5ad06a');
+      ctx.globalAlpha = 1;
+      return;
+    }
+    const bob = Math.round(Math.sin(t * 4 + d.x * 0.9) * 1.5);
+    const x = px + 2, y = py - 21 + bob;
+    // pulsing crimson aura ring
+    const ph = (t * 0.9 + d.x * 0.17) % 1;
+    ctx.globalAlpha = (1 - ph) * 0.55;
+    ctx.fillStyle = '#ff5a4a';
+    const g = Math.round(ph * 3);
+    ctx.fillRect(x - g, y - 1 - g, 12 + g * 2, 1); ctx.fillRect(x - g, y + 10 + g, 12 + g * 2, 1);
+    ctx.fillRect(x - 1 - g, y - g, 1, 10 + g * 2); ctx.fillRect(x + 12 + g, y - g, 1, 10 + g * 2);
+    ctx.globalAlpha = 1;
+    // badge body: dark outline, crimson fill, gold trim
+    ctx.fillStyle = '#1a1a24';
+    ctx.fillRect(x + 1, y - 1, 10, 1); ctx.fillRect(x + 1, y + 10, 10, 1);
+    ctx.fillRect(x, y, 1, 10); ctx.fillRect(x + 11, y, 1, 10);
+    ctx.fillRect(x + 5, y + 11, 2, 1);
+    ctx.fillStyle = '#c8283c';
+    ctx.fillRect(x + 1, y, 10, 10);
+    ctx.fillStyle = '#8c1828';
+    ctx.fillRect(x + 1, y + 8, 10, 2);
+    ctx.fillStyle = '#f2c23e';
+    ctx.fillRect(x + 1, y, 10, 1);
+    // crossed swords; the blades glint every couple of seconds
+    const glint = ((t * 0.5 + d.y * 0.11) % 1) < 0.1;
+    mask(DUEL_BLADES, x + 3, y + 2, glint ? '#ffffff' : '#e8eef6');
+    mask(DUEL_HILTS, x + 3, y + 2, '#f2c23e');
+  }
+
   // Head-room above each kind of faced entity, in world px
-  const PROMPT_LIFT = { npc: 15, sign: 12, ferry: 16, building: 4, photo: 10 };
+  const PROMPT_LIFT = { npc: 15, duelist: 15, sign: 12, ferry: 16, building: 4, photo: 10 };
 
   // Tiny bobbing speech bubble "···" (or a camera at photo spots) — tells
   // players Space / A will interact
@@ -558,6 +628,13 @@ export function createRenderer(canvas, world) {
     for (let i = 0; i < photoSpots.length; i++) {
       const ps = photoSpots[i];
       if (!snapped.has(ps.id)) hole(ps.x * TILE + 8, ps.y * TILE + 8, 14, 0.6);
+    }
+    // undefeated duel trainers keep a faint glow so they can be spotted at night
+    const duelists = s.duelists || EMPTY_LIST;
+    const defeated = s.defeatedDuelists || EMPTY_SET;
+    for (let i = 0; i < duelists.length; i++) {
+      const d = duelists[i];
+      if (!defeated.has(d.id)) hole(d.x * TILE + 8, d.y * TILE + 2, 22, 0.7);
     }
     lctx.globalCompositeOperation = 'source-over';
     ctx.drawImage(light, lx, ly);

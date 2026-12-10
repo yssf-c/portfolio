@@ -206,6 +206,31 @@ button { font: inherit; color: inherit; }
 }
 .qt-step::before { content: '○ '; color: var(--capsule-gold); }
 .quest-tracker.is-done .qt-step::before { content: '✓ '; color: #5aca6a; }
+/* Active Arc (campaign) pill: its own top row, above QUEST + name */
+.qt-arc {
+  order: -1; grid-column: 1 / -1;
+  display: flex; align-items: center; gap: 6px; min-width: 0;
+  padding-bottom: 5px; margin-bottom: 1px;
+  border-bottom: 1px dashed var(--hud-inner);
+}
+.qt-arc .qt-kicker { background: #c8483c; color: #fff; }
+.qt-arc-name {
+  min-width: 0; font-family: 'Roboto Mono', monospace; font-size: 10.5px; font-weight: 500; letter-spacing: 0.04em;
+  color: var(--capsule-gold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+/* Compass / distance hint to the next objective: "➜ NE · 14 tiles" */
+.qt-dir {
+  grid-column: 1 / -1; justify-self: start;
+  display: inline-flex; align-items: center; gap: 4px; max-width: 100%;
+  font-family: 'Roboto Mono', monospace; font-size: 9.5px; line-height: 1; letter-spacing: 0.06em;
+  padding: 3px 6px 2px; border-radius: 3px;
+  color: var(--capsule-cyan); border: 1px solid currentColor;
+  background: rgba(76, 210, 228, 0.1);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+[data-theme="day"] .qt-dir { color: #0f6470; background: rgba(31, 143, 160, 0.08); }
+/* Day theme: AA (≥4.5:1) text on the #fcf8ee tracker card */
+[data-theme="day"] .qt-arc-name { color: #7a5a08; }
 body[data-mode]:not([data-mode="play"]) .quest-tracker { opacity: 0; pointer-events: none; }
 /* With the tracker showing, the region banner fades in just below it instead of sweeping across it */
 @media (min-width: 721px) {
@@ -270,7 +295,8 @@ body[data-mode]:not([data-mode="play"]) .quest-tracker { opacity: 0; pointer-eve
 .minimap {
   padding: 6px; cursor: pointer; display: block; line-height: 0; position: absolute;
 }
-.minimap canvas { width: 204px; height: 120px; image-rendering: pixelated; border-radius: 2px; }
+/* Exactly the radar's 384:208 aspect (no vertical stretch) */
+.minimap canvas { width: 204px; height: 110px; image-rendering: pixelated; border-radius: 2px; }
 .mm-label {
   position: absolute; top: 9px; left: 10px; font-size: 6px; line-height: 1;
   color: #fff; text-shadow: 1px 1px 0 #000; opacity: 0.8;
@@ -667,7 +693,7 @@ body[data-mode]:not([data-mode="play"]) .quest-tracker { opacity: 0; pointer-eve
 
   .hud-bl { display: none; }
   .hud-br { bottom: auto; top: calc(max(12px, env(safe-area-inset-top)) + 96px); }
-  .minimap canvas { width: 136px; height: 80px; }
+  .minimap canvas { width: 136px; height: 74px; }
   .dialogue { bottom: calc(max(14px, env(safe-area-inset-bottom)) + 160px); }
   .hud-tr { max-width: calc(100vw - 24px); }
 }
@@ -682,7 +708,7 @@ body[data-mode]:not([data-mode="play"]) .quest-tracker { opacity: 0; pointer-eve
     --row1: max(10px, env(safe-area-inset-top));
     --bar-h: 38px;
     --row2: calc(var(--row1) + var(--bar-h) + 8px);
-    --mm-h: 96px; /* 80px canvas + padding + border */
+    --mm-h: 90px; /* 74px canvas + padding + border */
     --row3: calc(var(--row2) + var(--mm-h) + 8px);
   }
   .hud-tr {
@@ -697,7 +723,7 @@ body[data-mode]:not([data-mode="play"]) .quest-tracker { opacity: 0; pointer-eve
 
   .hud-tl { top: var(--row2); left: var(--gut-l); display: block; }
   .hud-br { top: var(--row2); right: var(--gut-r); bottom: auto; }
-  .minimap canvas { width: 136px; height: 80px; }
+  .minimap canvas { width: 136px; height: 74px; }
   .pill-main { min-width: 92px; }
   .pill-status { position: absolute; top: -6px; right: 6px; margin: 0; z-index: 1; }
   /* Quests stay 1 tap away in MENU; the 3-band layout stays overlap-free */
@@ -956,7 +982,7 @@ body[data-mode]:not([data-mode="play"]) .quest-tracker { opacity: 0; pointer-eve
 .duel-move-lbl { font-size: 9px; line-height: 1.3; overflow-wrap: anywhere; }
 .duel-move-type {
   justify-self: start; font-size: 6px; line-height: 1; padding: 3px 4px 2px; border-radius: 2px;
-  background: #2c3a6a; color: #fff;
+  background: var(--type, #2c3a6a); color: #fff;
 }
 .duel-move.t-air .duel-move-type { background: #4a7ad8; }
 .duel-move.t-gear .duel-move-type { background: #6a6a7a; }
@@ -965,6 +991,96 @@ body[data-mode]:not([data-mode="play"]) .quest-tracker { opacity: 0; pointer-eve
 .duel-move.t-grit .duel-move-type { background: #a03828; }
 .duel-move.t-sos .duel-move-type { background: #c8483c; }
 .duel-move.t-plan .duel-move-type { background: #7a5ab8; }
+/* Move-type palette as tokens: the duel badges and the menu's Loadout share them */
+.t-air { --type: #4a7ad8; }
+.t-gear { --type: #6a6a7a; }
+.t-graph { --type: #2f8a7a; }
+.t-speed { --type: #d08a1c; }
+.t-grit { --type: #a03828; }
+.t-sos { --type: #c8483c; }
+.t-plan { --type: #7a5ab8; }
+.t-wave { --type: #2a6ec4; }
+.t-solar { --type: #d0700c; }
+.t-atay { --type: #2f8a4a; }
+.t-crit { --type: #b4306a; }
+.t-snack { --type: #a85a2c; }
+.t-shield { --type: #4a5ab0; }
+.t-road { --type: #6a5a4a; }
+.t-cliff { --type: #8a6a2a; }
+.t-normal { --type: #6a6a7a; }
+.t-tide { --type: #1f7f9a; }
+.t-wind { --type: #4f8a9e; }
+.t-sound { --type: #8a4ab0; }
+.t-sand { --type: #b07a2a; }
+.t-height { --type: #3a6a8a; }
+.t-glass { --type: #3a8aa8; }
+
+/* Limited-use (PP) moves: a tiny counter pill beside the type, greyed out once spent */
+.duel-move-meta { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.duel-move-pp {
+  font-size: 6px; line-height: 1; padding: 3px 4px 2px; border-radius: 2px;
+  background: rgba(44, 58, 106, 0.14); color: var(--duel-menu-fg);
+}
+.duel-move.is-spent { opacity: 0.5; }
+.duel-move.is-spent .duel-move-pp { background: #a03828; color: #fff; }
+
+/* Move Detail strip: a one/two-line readout of the highlighted move, atop the 2×2 grid */
+.duel-desc {
+  grid-column: 1 / -1; margin: 0 0 2px;
+  padding: 6px 9px 5px; border-radius: 4px;
+  background: var(--duel-box-bg); color: var(--duel-box-fg);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  font-family: 'Roboto Mono', monospace; font-size: 11px; line-height: 1.4; font-weight: 500;
+  text-shadow: 1px 1px 0 rgba(0, 0, 0, 0.35);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  overflow-wrap: anywhere;
+}
+[data-theme="day"] .duel-desc { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22), 0 1px 0 rgba(0, 0, 0, 0.15); }
+
+/* Traveler Style / passive: a tiny gold trait pill on YOUSSEF's HUD */
+.duel-passive {
+  align-self: flex-start; max-width: 100%;
+  font-size: 6px; line-height: 1; letter-spacing: 0.04em;
+  padding: 3px 5px 2px; border-radius: 2px;
+  background: linear-gradient(180deg, #f8d468, #e0a828); color: #3a2a08;
+  box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.18), 0 1px 0 rgba(0, 0, 0, 0.2);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+[data-theme="night"] .duel-passive { box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.18), 0 0 6px rgba(242, 194, 62, 0.45); }
+
+/* Battle status pills (ATK+ / GUARD / DAZED) reuse .duel-status */
+.duel-status[data-kind="buff"] { background: #d08a1c; color: #fff8e0; }
+.duel-status[data-kind="guard"] { background: #1f8fa0; color: #fff; }
+.duel-status[data-kind="daze"] { background: #7a5ab8; color: #fff; }
+
+/* Heal (green), buff (gold) and guard (cyan) shimmers — one-shot, replayed from JS */
+.duel-arena .duel-mon.duel-hit-heal { animation: duelHealGlow 0.8s steps(4); }
+.duel-arena .duel-mon.duel-buff { animation: duelBuffGlow 0.9s steps(6); }
+.duel-arena .duel-mon.duel-shield { animation: duelShieldGlow 0.9s steps(4); }
+.duel-arena .duel-hud.duel-hit-heal { animation: duelHudHeal 0.8s steps(4); }
+.duel-mon.foe.is-faint { transition: transform 0.6s steps(6), opacity 0.6s steps(6); transform: translateY(45%); opacity: 0; }
+.duel-arena.is-victory .duel-hud.player {
+  box-shadow: inset 0 0 0 2px var(--duel-hud-bg), inset 0 0 0 4px #f2c23e, 0 4px 0 rgba(0,0,0,0.3), 0 0 14px rgba(242,194,62,0.55);
+}
+@keyframes duelHealGlow {
+  0%, 100% { filter: none; }
+  25%, 75% { filter: drop-shadow(0 0 6px #5fe07a) brightness(1.25); }
+  50% { filter: drop-shadow(0 0 2px #5fe07a); }
+}
+@keyframes duelBuffGlow {
+  0%, 100% { filter: none; transform: translateY(0); }
+  33% { filter: drop-shadow(0 0 8px #f2c23e) brightness(1.3); transform: translateY(-4%); }
+  66% { filter: drop-shadow(0 0 4px #ffe8a0) brightness(1.15); transform: translateY(-2%); }
+}
+@keyframes duelShieldGlow {
+  0%, 100% { filter: none; }
+  25%, 75% { filter: drop-shadow(0 0 7px #4cd2e4) brightness(1.15); }
+  50% { filter: drop-shadow(0 0 3px #bff4fc); }
+}
+@keyframes duelHudHeal {
+  0%, 100% { box-shadow: inset 0 0 0 2px var(--duel-hud-bg), inset 0 0 0 4px var(--duel-hud-inner), 0 4px 0 rgba(0,0,0,0.3); }
+  25%, 75% { box-shadow: inset 0 0 0 2px var(--duel-hud-bg), inset 0 0 0 4px #5fe07a, 0 4px 0 rgba(0,0,0,0.3), 0 0 12px rgba(95,224,122,0.6); }
+}
 
 /* Battle-flash intro: dark-gold stripes wipe across, then retract */
 .duel-shutter { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; pointer-events: none; }
@@ -1019,12 +1135,15 @@ body[data-mode]:not([data-mode="play"]) .quest-tracker { opacity: 0; pointer-eve
   .duel-mon.player { left: 2%; width: 44%; bottom: 6%; height: 44%; }
   .duel-move { min-height: 46px; padding: 6px; }
   .duel-move-lbl { font-size: 8px; }
+  .duel-desc { font-size: 10px; line-height: 1.35; padding: 4px 7px 3px; }
+  .duel-passive { font-size: 5px; padding: 2px 4px 1px; }
 }
 @media (max-width: 360px) {
   .duel-hud-name { font-size: 7px; }
   .duel-hud-sub, .duel-status { font-size: 5px; }
   .duel-move-lbl { font-size: 7px; }
   .duel-text { font-size: 12px; }
+  .duel-desc { font-size: 9.5px; }
 }
 /* Short landscape screens: side-by-side command bar, slimmer arena */
 @media (max-height: 520px) and (min-width: 560px) {
@@ -1033,6 +1152,7 @@ body[data-mode]:not([data-mode="play"]) .quest-tracker { opacity: 0; pointer-eve
   .duel-box { min-height: 72px; padding: 10px 14px 14px; }
   .duel-text { font-size: 12px; }
   .duel-move { min-height: 36px; padding: 4px 6px; row-gap: 3px; }
+  .duel-desc { -webkit-line-clamp: 1; font-size: 10px; padding: 3px 7px 2px; }
 }
 @media (pointer: coarse) { .duel-screen { cursor: default; } }
 
@@ -1087,4 +1207,10 @@ body[data-mode]:not([data-mode="play"]) .quest-tracker { opacity: 0; pointer-eve
   .duel-arena.is-crit .duel-redflash { animation: none; opacity: 0.18; }
   .duel-mon.is-flash .duel-sprite { animation: none; opacity: 0.6; }
   .duel-blackout { transition: none; }
+  /* Heal / buff / guard: a calm static glow instead of a flicker */
+  .duel-arena .duel-mon.duel-hit-heal, .duel-arena .duel-mon.duel-buff, .duel-arena .duel-mon.duel-shield,
+  .duel-arena .duel-hud.duel-hit-heal { animation: none; }
+  .duel-arena .duel-mon.duel-hit-heal { filter: drop-shadow(0 0 4px #5fe07a); }
+  .duel-arena .duel-mon.duel-buff { filter: drop-shadow(0 0 4px #f2c23e); }
+  .duel-arena .duel-mon.duel-shield { filter: drop-shadow(0 0 4px #4cd2e4); }
 }
