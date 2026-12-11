@@ -32,12 +32,19 @@ export const G = {
   CARPET: 21,    // Cannes red carpet
   WATERFALL: 22, // Nerja's Maro waterfall
   PIER: 23,      // dock planks
+  FLOOR: 24,     // interior wood floor
+  INWALL: 25,    // interior wall (solid)
+  LADDER: 26,    // via-ferrata rungs on a cliff (Clip-In)
+  RUG: 27,       // interior rug
+  DOORMAT: 28,   // interior exit mat
 };
 
-export const G_COUNT = 24;
+export const G_COUNT = 29;
 
+// LADDER is solid on the base grid; the walker opens it with Clip-In.
 const SOLID_GROUND = new Set([
   G.DEEP, G.WATER, G.MOUNTAIN, G.PEAK, G.CLIFF, G.REDROCK, G.WALL, G.WATERFALL,
+  G.INWALL, G.LADDER,
 ]);
 
 export function groundSolid(g) {
@@ -74,14 +81,29 @@ export const O = {
   BIKE: 21,       // Amsterdam canal bicycle
   TEATABLE: 22,   // Moroccan brass mint tea table
   CAFE_TABLE: 23, // Parisian café table (with a chess game on it)
+  REDTAPE: 24,    // red-tape cordon: Min-Cut clears it
+  HOOP: 25,       // driveway basketball hoop (minigame)
+  FRIDGE: 26,     // Youssef's fridge (Stickerdex)
+  BED: 27,        // rest stop bed
+  DESK: 28,       // desk + laptop
+  SHELF: 29,      // bookshelf
+  COUNTER: 30,    // kitchen counter
+  TURNSTILE: 31,  // ferry-pass turnstile
+  TABLE: 32,      // dining table
+  COUCH: 33,      // couch
 };
 
-// Every object blocks movement
+// Every object blocks movement (gate objects are opened by the walker
+// when the player holds the right ability)
 export function objectSolid(o) {
   return o !== O.NONE;
 }
 
+// Objects an ability lets the player pass through
+export const GATE_OBJECTS = { [O.REDTAPE]: 'min_cut', [O.TURNSTILE]: 'ferry_pass' };
+export const GATE_GROUND = { [G.LADDER]: 'clip_in', [G.WATER]: 'surf' };
+
 // Tall objects are drawn y-sorted with characters
-export const TALL_OBJECTS = new Set([O.PINE, O.OAK, O.PALM, O.SNOWPINE, O.LAMP, O.SURFBOARD, O.UMBRELLA, O.OLIVE]);
+export const TALL_OBJECTS = new Set([O.PINE, O.OAK, O.PALM, O.SNOWPINE, O.LAMP, O.SURFBOARD, O.UMBRELLA, O.OLIVE, O.HOOP, O.SHELF, O.FRIDGE]);
 
 export const LIGHT_OBJECTS = new Set([O.LAMP, O.BONFIRE]);

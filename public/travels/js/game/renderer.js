@@ -1,6 +1,7 @@
 // ═══════════════════════════════════════════════
 // RENDERER — Crisp integer-scaled canvas renderer.
-//  1. static ground layer (pre-rendered once)
+//  1. static ground layer (pre-rendered in 32×32-tile chunks on demand,
+//     LRU-cached, so the 384×208 world never needs one giant canvas)
 //  2. animated tiles (water glints, tall grass, falls)
 //  3. y-sorted objects, buildings, characters
 //  4. particles
@@ -32,6 +33,8 @@ const CLOUDS = [
   { x: 0.86, y: 0.66, s: 0.9, v: 5.4 },
 ];
 const CLOUD_ALPHA = 0.085;
+const CHUNK = 32;            // tiles per ground chunk side
+const MAX_CHUNKS = 28;       // ~28 MB of 512×512 chunks at most
 
 // Pixel glyphs (row strings, 'X' = on)
 const EMOTE_QUESTION = ['.XXXX.', 'XX..XX', '....XX', '..XXX.', '..XX..', '......', '..XX..'];
@@ -46,16 +49,48 @@ const DUEL_BLADES = ['X.....X', '.X...X.', '..X.X..', '...X...', '..X.X..', '...
 const DUEL_HILTS = ['.......', '.......', '.......', '.......', '.......', 'XX...XX', 'X.....X'];
 const DUEL_CHECK = ['.....X', '....XX', 'X..XX.', 'XXXX..', '.XX...'];
 
-export function createRenderer(canvas, world) {
+export function createRenderer(canvas, initialWorld) {
   const ctx = canvas.getContext('2d', { alpha: false });
-  const W = world.w * TILE, H = world.h * TILE;
+  let world = initialWorld;
+  let W = world.w * TILE, H = world.h * TILE;
 
-  // ── Static ground layer ──
-  const [ground, gctx] = makeCanvas(W, H);
-  for (let y = 0; y < world.h; y++) for (let x = 0; x < world.w; x++) {
-    drawGround(gctx, world.groundAt(x, y), x * TILE, y * TILE, (x * 73856093) ^ (y * 19349663), 0);
+  // ── Static ground layer: chunk cache ──
+  // Each chunk is CHUNK×CHUNK tiles drawn once (ground + shore/path edges)
+  // and kept in a small LRU, so only the chunks around the camera exist.
+  let chunks = new Map(); // key → { canvas, used }
+  let chunkClock = 0;
+  function buildChunk(cx, cy) {
+    const tw = Math.min(CHUNK, world.w - cx * CHUNK), th = Math.min(CHUNK, world.h - cy * CHUNK);
+    const [c, cctx] = makeCanvas(tw * TILE, th * TILE);
+    cctx.save();
+    cctx.translate(-cx * CHUNK * TILE, -cy * CHUNK * TILE);
+    for (let y = cy * CHUNK; y < cy * CHUNK + th; y++) for (let x = cx * CHUNK; x < cx * CHUNK + tw; x++) {
+      drawGround(cctx, world.groundAt(x, y), x * TILE, y * TILE, (x * 73856093) ^ (y * 19349663), 0);
+    }
+    for (let y = cy * CHUNK; y < cy * CHUNK + th; y++) for (let x = cx * CHUNK; x < cx * CHUNK + tw; x++) drawEdges(cctx, world, x, y);
+    cctx.restore();
+    return c;
   }
-  for (let y = 0; y < world.h; y++) for (let x = 0; x < world.w; x++) drawEdges(gctx, world, x, y);
+  function chunk(cx, cy) {
+    const key = cy * 1024 + cx;
+    let e = chunks.get(key);
+    if (!e) {
+      e = { canvas: buildChunk(cx, cy), used: 0 };
+      chunks.set(key, e);
+      if (chunks.size > MAX_CHUNKS) {
+        let oldK = null, oldU = Infinity;
+        for (const [k, v] of chunks) if (v.used < oldU && k !== key) { oldU = v.used; oldK = k; }
+        if (oldK !== null) chunks.delete(oldK);
+      }
+    }
+    e.used = ++chunkClock;
+    return e.canvas;
+  }
+  /** Drop cached ground (after a tile changes, e.g. a gate opening). */
+  function invalidate(x, y) {
+    if (x === undefined) { chunks.clear(); return; }
+    chunks.delete(Math.floor(y / CHUNK) * 1024 + Math.floor(x / CHUNK));
+  }
 
   // Animated tile frames
   const tallFrames = [0, 1].map((f) => { const [c, c2] = makeCanvas(16, 16); drawGround(c2, G.TALL, 0, 0, 1, f); return c; });
@@ -69,7 +104,8 @@ export function createRenderer(canvas, world) {
   const ferrySprite = makeFerry();
   const sheets = {};
   const sheet = (look) => (sheets[look] ||= makeCharacterSheet(look));
-  const buildingSprites = new Map(world.buildings.map((b) => [b, makeBuilding(b)]));
+  const buildingSpriteCache = new Map(); // building → sprite (kept across map switches)
+  let buildingSprites = new Map();
   let bonfireFrames = null;
   if (typeof Sprites.makeBonfireFrames === 'function') {
     try {
@@ -77,36 +113,56 @@ export function createRenderer(canvas, world) {
       if (Array.isArray(f) && f.length) bonfireFrames = f;
     } catch { bonfireFrames = null; }
   }
-  const photoSpots = Array.isArray(world.photoSpots) ? world.photoSpots : [];
   const clouds = CLOUDS.map(makeCloudShadow);
 
-  // Index everything by the row it stands on (for painter's order)
-  const byRow = Array.from({ length: world.h }, () => []);
-  for (const b of world.buildings) byRow[b.y + b.h - 1].push({ kind: 'building', b });
-  for (const s of world.signs) byRow[s.y].push({ kind: 'sign', s });
-  for (const f of world.ferries) byRow[f.y].push({ kind: 'ferry', f });
-  for (const s of world.stickers) byRow[s.y].push({ kind: 'sticker', s });
-
-  // Reused per-frame NPC row buckets (no per-frame Map/array churn)
-  const npcRows = Array.from({ length: world.h }, () => []);
-  const npcDirty = [];
-  // …and the same for duel trainers
-  const duelRows = Array.from({ length: world.h }, () => []);
-  const duelDirty = [];
-
-  // Light sources (world px)
-  const lamps = [];
-  const bonfires = [];
-  for (let y = 0; y < world.h; y++) for (let x = 0; x < world.w; x++) {
-    const o = world.objectAt(x, y);
-    if (o === O.LAMP) lamps.push({ x: x * TILE + 8, y: y * TILE - 8, r: 44 });
-    else if (o === O_BONFIRE) bonfires.push({ x: x * TILE + 8, y: y * TILE + 9, seed: (x * 7 + y * 13) % 10 });
+  // ── Per-map indexes (rebuilt by setWorld, cached per map id) ──
+  let photoSpots, byRow, npcRows, npcDirty, duelRows, duelDirty, lamps, bonfires, windows;
+  const mapCache = new Map();
+  function loadWorld(next) {
+    world = next;
+    W = world.w * TILE; H = world.h * TILE;
+    const cached = mapCache.get(world.id || 'world');
+    if (cached && cached.world === world) {
+      ({ photoSpots, byRow, npcRows, npcDirty, duelRows, duelDirty, lamps, bonfires, windows, buildingSprites, chunks } = cached);
+      return;
+    }
+    buildingSprites = new Map(world.buildings.map((b) => {
+      let spr = buildingSpriteCache.get(b);
+      if (!spr) { spr = makeBuilding(b); buildingSpriteCache.set(b, spr); }
+      return [b, spr];
+    }));
+    photoSpots = Array.isArray(world.photoSpots) ? world.photoSpots : [];
+    // Index everything by the row it stands on (for painter's order)
+    byRow = Array.from({ length: world.h }, () => []);
+    for (const b of world.buildings) byRow[b.y + b.h - 1].push({ kind: 'building', b });
+    for (const s of world.signs) byRow[s.y].push({ kind: 'sign', s });
+    for (const f of world.ferries) byRow[f.y].push({ kind: 'ferry', f });
+    for (const s of world.stickers) byRow[s.y].push({ kind: 'sticker', s });
+    for (const it of world.items || []) if (!it.hidden) byRow[it.y].push({ kind: 'item', it });
+    // Reused per-frame NPC row buckets (no per-frame Map/array churn)
+    npcRows = Array.from({ length: world.h }, () => []);
+    npcDirty = [];
+    // …and the same for duel trainers + route travellers
+    duelRows = Array.from({ length: world.h }, () => []);
+    duelDirty = [];
+    // Light sources (world px)
+    lamps = [];
+    bonfires = [];
+    for (let y = 0; y < world.h; y++) for (let x = 0; x < world.w; x++) {
+      const o = world.objectAt(x, y);
+      if (o === O.LAMP) lamps.push({ x: x * TILE + 8, y: y * TILE - 8, r: 44 });
+      else if (o === O_BONFIRE) bonfires.push({ x: x * TILE + 8, y: y * TILE + 9, seed: (x * 7 + y * 13) % 10 });
+    }
+    windows = [];
+    for (const b of world.buildings) {
+      const spr = buildingSprites.get(b);
+      for (const w of spr.windows) windows.push({ x: b.x * TILE + w.x, y: b.y * TILE + w.y, w: w.w, h: w.h, lighthouse: b.style === 'lighthouse' });
+    }
+    chunks = new Map();
+    mapCache.set(world.id || 'world', { world, photoSpots, byRow, npcRows, npcDirty, duelRows, duelDirty, lamps, bonfires, windows, buildingSprites, chunks });
   }
-  const windows = [];
-  for (const b of world.buildings) {
-    const spr = buildingSprites.get(b);
-    for (const w of spr.windows) windows.push({ x: b.x * TILE + w.x, y: b.y * TILE + w.y, w: w.w, h: w.h, lighthouse: b.style === 'lighthouse' });
-  }
+  loadWorld(world);
+  let found = EMPTY_SET; // picked-up route items (render skips them)
 
   // Light buffer at world-pixel resolution (scaled up → chunky retro halos)
   let [light, lctx] = makeCanvas(64, 64);
@@ -180,7 +236,7 @@ export function createRenderer(canvas, world) {
 
     const ox = offX(), oy = offY();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = '#2f74cc';
+    ctx.fillStyle = world.interior ? '#1c1410' : '#2f74cc';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.setTransform(cam.zoom, 0, 0, cam.zoom, -ox * cam.zoom, -oy * cam.zoom);
     ctx.imageSmoothingEnabled = false;
@@ -189,10 +245,18 @@ export function createRenderer(canvas, world) {
     const x1 = Math.min(world.w - 1, Math.ceil((ox + cam.vw) / TILE) + 1);
     const y1 = Math.min(world.h - 1, Math.ceil((oy + cam.vh) / TILE) + 1);
 
-    // 1. ground (one blit)
-    const sx = Math.max(0, Math.floor(ox)), sy = Math.max(0, Math.floor(oy));
-    const sw = Math.min(W - sx, Math.ceil(cam.vw) + 2), sh = Math.min(H - sy, Math.ceil(cam.vh) + 2);
-    if (sw > 0 && sh > 0) ctx.drawImage(ground, sx, sy, sw, sh, sx, sy, sw, sh);
+    // 1. ground: blit the visible part of each cached chunk
+    const cpx = CHUNK * TILE;
+    const cx0 = Math.max(0, Math.floor(ox / cpx)), cy0 = Math.max(0, Math.floor(oy / cpx));
+    const cx1 = Math.min(Math.ceil(world.w / CHUNK) - 1, Math.floor((ox + cam.vw) / cpx));
+    const cy1 = Math.min(Math.ceil(world.h / CHUNK) - 1, Math.floor((oy + cam.vh) / cpx));
+    for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
+      const c = chunk(cx, cy);
+      const bx = cx * cpx, by = cy * cpx;
+      const sx = Math.max(0, Math.floor(ox) - bx), sy = Math.max(0, Math.floor(oy) - by);
+      const sw = Math.min(c.width - sx, Math.ceil(cam.vw) + 2), sh = Math.min(c.height - sy, Math.ceil(cam.vh) + 2);
+      if (sw > 0 && sh > 0) ctx.drawImage(c, sx, sy, sw, sh, bx + sx, by + sy, sw, sh);
+    }
 
     // 2. animated tiles
     const tallF = Math.floor(t * 2.2) % 2;
@@ -255,6 +319,15 @@ export function createRenderer(canvas, world) {
       if (!row.length) duelDirty.push(d.y);
       row.push(d);
     }
+    const travellers = s.travellers || EMPTY_LIST;
+    for (let i = 0; i < travellers.length; i++) {
+      const d = travellers[i];
+      const ty = Math.round(d.y + (d.oy || 0));
+      const row = duelRows[ty];
+      if (!row) continue;
+      if (!row.length) duelDirty.push(ty);
+      row.push(d);
+    }
     for (let y = y0; y <= Math.min(world.h - 1, y1 + 6); y++) {
       for (let x = x0; x <= x1; x++) {
         const o = world.objectAt(x, y);
@@ -294,13 +367,23 @@ export function createRenderer(canvas, world) {
           const st = e.s;
           if (s.collected.has(st.id)) continue;
           drawCapsule(st, t);
+        } else if (e.kind === 'item') {
+          if (found.has(e.it.id)) continue;
+          drawItemBall(e.it, t);
         }
       }
       const ns = npcRows[y];
       if (ns.length) for (const n of ns) drawChar(n.look, n.dir, 0, n.x * TILE, n.y * TILE, n.bob || 0);
       const ds = duelRows[y];
-      if (ds.length) for (let i = 0; i < ds.length; i++) { const d = ds[i]; drawChar(d.look, d.dir, 0, d.x * TILE, d.y * TILE); }
+      if (ds.length) for (let i = 0; i < ds.length; i++) { const d = ds[i]; drawChar(d.look, d.dir, 0, Math.round((d.x + (d.ox || 0)) * TILE), Math.round((d.y + (d.oy || 0)) * TILE)); }
       if (y === playerRow) {
+        // Surf: a board under Youssef on shallow water
+        if (player.surfing) {
+          const bx = Math.round(player.px), by = Math.round(player.py) + 10;
+          ctx.fillStyle = '#f8f0d8'; ctx.fillRect(bx + 1, by + 2, 14, 4);
+          ctx.fillStyle = '#f06848'; ctx.fillRect(bx + 2, by + 3, 12, 1);
+          ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.fillRect(bx - 1, by + 6, 18, 1);
+        }
         // Walking boot while the Achilles heals (sheet() caches it once)
         drawChar(s.injured ? 'youssef_boot' : 'youssef', player.dir, player.frame, Math.round(player.px), Math.round(player.py));
         // Tall grass hides Youssef's feet
@@ -317,8 +400,11 @@ export function createRenderer(canvas, world) {
     // 4. particles
     s.particles.draw(ctx, { x: ox, y: oy, w: cam.vw, h: cam.vh });
 
-    // 5. lighting
-    if (night > 0.01) drawNight(ox, oy, t, s);
+    // 5. lighting (+ the region's tint: palette / time-of-day mood)
+    const look = s.look || null;
+    if (look && look.tint) { ctx.fillStyle = look.tint; ctx.fillRect(ox, oy, cam.vw, cam.vh); }
+    if (night > 0.01 && !world.interior) drawNight(ox, oy, t, s);
+    if (world.dark) drawDark(ox, oy, s);
 
     // 6. duel badges + interact prompt (above the lighting so they read at night too)
     const defeated = s.defeatedDuelists || EMPTY_SET;
@@ -333,6 +419,28 @@ export function createRenderer(canvas, world) {
     if (p) drawPrompt(p, t);
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
+  }
+
+  // Visible route item: a little travel-pouch on the ground
+  function drawItemBall(it, t) {
+    const px = it.x * TILE, py = it.y * TILE + Math.round(Math.sin(t * 3 + it.x) * 1);
+    ctx.fillStyle = 'rgba(0,0,0,0.2)'; ctx.fillRect(px + 4, py + 12, 8, 2);
+    ctx.fillStyle = '#c84a3a'; ctx.fillRect(px + 4, py + 6, 8, 6);
+    ctx.fillStyle = '#e8b060'; ctx.fillRect(px + 4, py + 8, 8, 1);
+    ctx.fillStyle = '#f8f0d8'; ctx.fillRect(px + 5, py + 6, 2, 1);
+  }
+
+  // Dark maps: black everywhere but a small radius (wide with Flash)
+  function drawDark(ox, oy, s) {
+    const r = s.flash ? 72 : 20;
+    const cx = s.player.px + 8, cy = s.player.py + 6;
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,0.94)';
+    ctx.beginPath();
+    ctx.rect(ox, oy, cam.vw, cam.vh);
+    ctx.arc(cx, cy, r, 0, Math.PI * 2, true);
+    ctx.fill('evenodd');
+    ctx.restore();
   }
 
   function drawCapsule(st, t) {
@@ -708,6 +816,21 @@ export function createRenderer(canvas, world) {
     resize,
     follow,
     render,
+    /** Switch the map being drawn (doors, warps). Caches are kept per map. */
+    setWorld(next) { if (next !== world) loadWorld(next); },
+    get world() { return world; },
+    invalidate,
+    /** Picked-up item ids (a Set the renderer only reads). */
+    setFound(set) { found = set || EMPTY_SET; },
+    /** Build the chunks around a world point ahead of time (idle frames). */
+    prewarm(px, py) {
+      const cx = Math.floor(px / (CHUNK * TILE)), cy = Math.floor(py / (CHUNK * TILE));
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const x = cx + dx, y = cy + dy;
+        if (x >= 0 && y >= 0 && x * CHUNK < world.w && y * CHUNK < world.h && !chunks.has(y * 1024 + x)) { chunk(x, y); return true; }
+      }
+      return false;
+    },
     screenToTile,
     capturePostcard,
     get night() { return night; },

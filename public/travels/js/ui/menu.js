@@ -355,7 +355,9 @@ function act4Open(state, config) {
 }
 
 // `terrain` (the overworld thumbnail) is still accepted for older callers.
-export function createMenu({ root, config, stickers, state, world, terrain, audio, portrait, getPlayer, onFly, onSave, onReset, onPreview, onUseItem, onViewPhoto, onTrackQuest, onSelectArc }) {
+// `canFly(flyPoint)` → true, or a short reason string when Fly can't go
+// there yet (no Fly ability / town not walked into).
+export function createMenu({ root, config, stickers, state, world, terrain, audio, portrait, getPlayer, onFly, onSave, onReset, onPreview, onUseItem, onViewPhoto, onTrackQuest, onSelectArc, canFly = () => true }) {
   root.hidden = true;
   let tab = 'dex';
   let filter = 'ALL';
@@ -877,6 +879,7 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
       : from.id === f.id || km < 30 ? el('span', { class: 'map-dist', text: '📍 You are near here' })
         : el('span', { class: 'map-dist', title: 'Real-world great-circle distance' }, '✈ ', el('b', { text: `${km.toLocaleString()} km` }), ` from ${from.name}`);
     const foesHere = duelistsAt(f.id);
+    const flyWhy = canFly(f);
     const mainLeft = (config.arcs || []).filter((a) => !isAct(a) && !arcProg(state, a).cleared).length;
     const info = el('div', { class: 'map-info' },
       el('div', { class: 'map-info-title' },
@@ -892,7 +895,9 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
       lockedHere ? el('div', { class: 'small hint', text: grandIds.has(f.id) && !act4
         ? `🔒 Act IV — clear ${plural(mainLeft, 'more Arc')} to unlock`
         : '🔒 Complete rehab & rebook for 2027' }) : null,
-      el('button', { type: 'button', class: 'btn', onclick: () => { close(false); onFly(f); } }, ico('✈'), ` FLY TO ${f.name.toUpperCase()}`),
+      flyWhy === true
+        ? el('button', { type: 'button', class: 'btn', onclick: () => { close(false); onFly(f); } }, ico('✈'), ` FLY TO ${f.name.toUpperCase()}`)
+        : el('div', { class: 'small hint fly-locked', text: `🔒 ${flyWhy}` }),
     );
 
     const groups = el('div', { class: 'fly-list' }, ['CANADA', 'EUROPE', 'AFRICA'].map((g) => el('div', { class: 'fly-group' },
@@ -902,7 +907,7 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
         const foe = duelistsAt(x.id).some((d) => !beaten.has(d.id));
         return el('button', {
           type: 'button', class: `chip${x.id === selectedFly ? ' is-active' : ''}${s2 && state.has(s2.id) ? ' got' : ''}`,
-          text: `${isLocked(x.id) ? '🔒 ' : s2 ? (state.has(s2.id) ? '★ ' : s2.status === 'planned' ? '✦ ' : '☆ ') : '· '}${x.name}${foe ? ' ⚔' : ''}`,
+          text: `${isLocked(x.id) ? '🔒 ' : s2 ? (state.has(s2.id) ? '★ ' : s2.status === 'planned' ? '✦ ' : '☆ ') : '· '}${x.name}${foe ? ' ⚔' : ''}${canFly(x) === true ? '' : ' ·'}`,
           style: dimmed(arcOfFly.get(x.id)) && x.id !== selectedFly ? { opacity: '0.5' } : undefined,
           dataset: { flyChip: x.id },
           onclick: () => pickFly(x, `[data-fly-chip="${x.id}"]`),

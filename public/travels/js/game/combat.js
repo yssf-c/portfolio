@@ -24,7 +24,7 @@ const STARTER_MOVES = {
     line: 'Trail runners on — a quick dash straight in!',
   },
   skyline_focus: {
-    id: 'skyline_focus', label: 'SKYLINE FOCUS', type: 'CRIT', power: 24, crit: 0.3,
+    id: 'skyline_focus', label: 'SKYLINE FOCUS', type: 'SPEED', power: 24, crit: 0.3,
     desc: '356m CN Tower nerve — sharp critical strike.', source: 'Tower Ace',
     line: 'EdgeWalk nerves of steel — a pinpoint strike!',
   },
@@ -59,32 +59,32 @@ const STARTER_MOVES = {
     line: 'The A7III flash pops right in their eyes!',
   },
   larache_atay: {
-    id: 'larache_atay', label: 'LARACHE ATAY', type: 'ATAY', heal: 34, effect: 'boost', pp: 2,
+    id: 'larache_atay', label: 'LARACHE ATAY', type: 'SOUL', heal: 34, effect: 'boost', pp: 2,
     desc: 'Mint tea poured high — heals 34 HP & boosts next attack!', source: 'Med & Morocco Arc',
     line: 'Nana mint tea poured from a great height. Pure focus!',
   },
   paella_feast: {
-    id: 'paella_feast', label: 'PAELLA FEAST', type: 'SNACK', heal: 38, pp: 2,
+    id: 'paella_feast', label: 'PAELLA FEAST', type: 'SOUL', heal: 38, pp: 2,
     desc: 'Barcelona saffron paella — restores 38 HP!', source: 'Bag: Paella',
     line: 'A pan of saffron paella the size of a table!',
   },
   espeto_grill: {
-    id: 'espeto_grill', label: 'ESPETO GRILL', type: 'SNACK', heal: 30, pp: 2,
+    id: 'espeto_grill', label: 'ESPETO GRILL', type: 'SOUL', heal: 30, pp: 2,
     desc: 'Málaga olive-wood sardines — restores 30 HP!', source: 'Bag: Espeto',
     line: 'Sardines charred over olive wood, right on the beach!',
   },
   mint_tea_sip: {
-    id: 'mint_tea_sip', label: 'MINT TEA SIP', type: 'ATAY', heal: 26, effect: 'boost', pp: 2,
+    id: 'mint_tea_sip', label: 'MINT TEA SIP', type: 'SOUL', heal: 26, effect: 'boost', pp: 2,
     desc: 'Warm Larache mint tea — restores 26 HP & boosts!', source: 'Bag: Mint Tea',
     line: 'A warm glass of Larache mint tea. Sweet and sharp!',
   },
   cafe_snack: {
-    id: 'cafe_snack', label: 'CAFÉ SNACK', type: 'SNACK', heal: 24, pp: 2,
+    id: 'cafe_snack', label: 'CAFÉ SNACK', type: 'SOUL', heal: 24, pp: 2,
     desc: 'Quick pastry bite — restores 24 HP!', source: 'Bag: Snack',
     line: 'A quick pastry bite between rounds!',
   },
   second_wind: {
-    id: 'second_wind', label: 'SECOND WIND', type: 'SHIELD', heal: 22, pp: 2,
+    id: 'second_wind', label: 'SECOND WIND', type: 'SOUL', heal: 22, pp: 2,
     desc: 'Catch your breath — restores 22 HP.', source: 'Grit',
     line: 'Deep breath. Plant the feet. Ready for anything.',
   },

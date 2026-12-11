@@ -1,0 +1,91 @@
+// ═══════════════════════════════════════════════
+// WORLD SYSTEMS TEXT — every player-facing line the
+// Phase 1 systems show (rest stops, doors, gates, fly,
+// travellers, hidden items, stamps, warps, legacy mode).
+// Keyed by stable ids; edit freely, no code changes.
+// ═══════════════════════════════════════════════
+
+export const HOUSE_TEXT = {
+  name: "YOUSSEF'S HOUSE",
+  zone: "YOUSSEF'S HOUSE",
+  fridge: 'THE FRIDGE',
+  desk: 'DESK',
+  bed: 'BED',
+  shelf: 'BOOKSHELF',
+  shelfText: 'Graph theory, a dog-eared Lonely Planet, and three chess books that all open to the Sicilian.',
+  couch: 'COUCH',
+  couchText: 'The couch where every trip gets planned. There is a dent exactly Youssef-shaped.',
+  counter: 'KITCHEN COUNTER',
+  counterText: 'A jar of maple taffy and a kettle that has seen things.',
+  enter: "Youssef's House",
+  leave: 'Back out to the driveway.',
+};
+
+export const REST_TEXT = {
+  prompt: (name) => `${name}\nRest here? You'll heal fully, and this becomes the place you wake up if a battle goes badly.`,
+  confirm: 'REST',
+  cancel: 'NOT NOW',
+  rested: (name) => `Rested at ${name}. HP and stamina fully restored.`,
+  respawnSet: 'Respawn point saved.',
+  carryOn: 'PACK CARRY-ON',
+  bed: 'You flop onto your own bed. Nothing beats it.',
+};
+
+export const LOSS_TEXT = {
+  woke: (place) => `You catch your breath at ${place}. Full HP. Nothing lost.`,
+  easier: (name) => `${name} has beaten you three times. Want an easier attempt next time?`,
+  easierYes: 'YES, EASIER',
+  easierNo: 'KEEP IT HARD',
+  easierOn: 'Next attempt will be easier.',
+};
+
+export const GATE_TEXT = {
+  sealed: {
+    newyork: 'NEW YORK — The road south is closed for now. (Opens in Chapter 5.)',
+    default: 'This region is not open yet. The story will get you there.',
+  },
+  // ability gates use data/abilities.js `blocked` lines; these are the "used" lines
+  used: {
+    min_cut: 'MIN-CUT! Three snips and the red tape falls away.',
+    clip_in: 'Clipped in. Up the rungs you go.',
+    surf: 'Board out. Paddling across.',
+    ferry_pass: 'The turnstile reads your ferry pass. Beep.',
+  },
+};
+
+export const FLY_TEXT = {
+  needAbility: 'You have not learned Fly yet.',
+  notVisited: (name) => `${name}: you have to walk into a town before you can fly there.`,
+  noneVisited: 'Walk into a town first, then you can fly back to it.',
+  locked: 'Not visited yet',
+};
+
+export const TRAVELLER_TEXT = {
+  spotted: '!',
+  beaten: (name) => `${name} waves you past.`,
+};
+
+export const ITEM_TEXT = {
+  found: (item) => `Found ${item}!`,
+  dowseHum: 'Your passport hums. Something is hidden nearby.',
+  cacheLocked: (ability) => `Something glints behind here. You'd need ${ability} to reach it.`,
+};
+
+export const STAMP_TEXT = {
+  earned: (name, ability) => `PASSPORT STAMP: ${name}!${ability ? ` New ability: ${ability}.` : ''}`,
+};
+
+export const TOWN_TEXT = {
+  firstVisit: (name) => `${name} added to your FLY map.`,
+};
+
+export const LEGACY_TEXT = {
+  banner: 'The story chapters are still being written. Explore freely!',
+};
+
+export const WARP_TEXT = {
+  banner: (label) => `DEBUG WARP: ${label}. Progress here is not saved unless you keep it.`,
+  keep: 'KEEP THIS SAVE',
+  kept: 'Warp save kept. It is now your real save.',
+  unknown: (id) => `Unknown warp "${id}".`,
+};

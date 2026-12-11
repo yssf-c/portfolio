@@ -11,10 +11,10 @@
 //           gives out → blackout → resolves 'injured'
 //
 // battle() a real, playable turn-based battle against
-//          an Arc boss / rival: 4 adaptive moves with
-//          heal, multi-hit, crit, dazzle, boost, pierce
-//          and guard effects, an optional passive, and
-//          a foe AI → resolves { outcome, remainingHp, turns }.
+//          an Arc boss / rival / wild foe. The rules (types,
+//          effects, statuses, phases, foe AI) live in the pure
+//          game/battle.js; battle() animates its events →
+//          resolves { outcome, remainingHp, turns, opener, typeUsage }.
 //
 // Built only with el()/clear() — text via textContent. Every
 // beat advances on Space/Enter/click after a tiny
@@ -25,6 +25,10 @@
 // ═══════════════════════════════════════════════
 
 import { el, clear } from './dom.js';
+import {
+  normalizeMove, createBattle, startEvents, resolveTurn, availableMoves, playerLocked,
+  battleOver, battleResult, scaleFoe,
+} from '../game/battle.js';
 
 const GUARD_MS = 180;       // a held key from the overworld can't skip frame 1
 const SHUTTER_MS = 420;     // battle-flash intro length
@@ -63,37 +67,33 @@ const MOVES_T3 = [
 ];
 const CAUTIOUS_T3 = 3;
 
-// ── battle() tuning ──
-const BASE_CRIT = 1 / 16;   // GBA-ish base critical-hit chance
-const CRIT_MUL = 1.5;
-const BOOST_MUL = 1.35;     // effect: 'boost' → next attack
-const PIERCE_MUL = 1.2;     // effect: 'pierce' → ignores guard + extra punch
-const GUARD_MUL = 0.5;      // effect: 'guard'  → halves the next hit
-const PASSIVE_MUL = 1.15;   // passive 'wave_boost'
-const PASSIVE_CRIT = 0.15;  // passive 'crit_boost'
-const REGEN_HP = 6;         // passive 'regen', end of each turn
-const FOE_DAZE_MISS = 0.45; // a dazzled foe misses its next attack 45% of the time
-const ME_DAZE_MISS = 0.3;   // a dazzled YOUSSEF is a little luckier
+// ── battle() presentation (the maths lives in game/battle.js) ──
 const HEAVY_FRAC = 0.22;    // a hit this big (of max HP) shakes the screen
-const MIN_DMG_ME = 8;
-const MIN_DMG_FOE = 4;
-const WAVE_TYPES = new Set(['WAVE', 'SOLAR', 'ATAY', 'TIDE']);
-const FOE_MAX_HEALS = 2;   // a foe heals at most twice per battle (no stall loops)
 const NO_PP_LINE = 'No uses left for this battle!';
+const RED_TAPE_LINE = 'RED TAPE! The same move twice in a row? Denied.';
 const EFFECT_NOTE = {
   dazzle: 'Dazzles the foe: 45% chance its next attack misses!',
   boost: 'Powers up your next attack ×1.35!',
   pierce: 'Ignores guard and hits extra hard!',
   guard: 'Halves the next hit you take!',
 };
+const INFLICT_NOTE = {
+  delayed: 'Inflicts DELAYED: the foe\'s moves land a turn late.',
+  jetlag: 'Inflicts JET-LAG: foe attacks −25% for 2 turns.',
+  redtape: 'Inflicts RED TAPE: no same move twice in a row.',
+};
+const STATUS_TAG = {
+  boost: ['ATK+', 'buff'], guard: ['GUARD', 'guard'], dazed: ['DAZED', 'daze'],
+  delayed: ['DELAYED', 'delayed'], jetlag: ['JET-LAG', 'jetlag'], redtape: ['RED TAPE', 'redtape'], regen: ['REGEN', 'regen'],
+};
+const EFF_HINT = { strong: '▲ STRONG', weak: '▼ WEAK' };
 // Used when battle() is called without moves / a foe without moves
 const DEFAULT_BATTLE_MOVES = [
   { id: 'stride', label: 'QUICK STRIDE', type: 'SPEED', power: 24 },
   { id: 'flash', label: 'A7III FLASH', type: 'GEAR', power: 14, effect: 'dazzle' },
   { id: 'route', label: 'PLOT ROUTE', type: 'GRAPH', effect: 'boost' },
-  { id: 'snack', label: 'TRAIL SNACK', type: 'SNACK', heal: 25 },
+  { id: 'snack', label: 'TRAIL SNACK', type: 'SOUL', heal: 25 },
 ];
-const DEFAULT_FOE_MOVES = [{ id: 'tackle', label: 'TACKLE', type: 'NORMAL', power: 16 }];
 
 // ── Fallback pixel sprites (drawn on a canvas, never markup) ──
 const PALETTE = {
@@ -196,43 +196,24 @@ const upper = (v, d) => String(v == null || v === '' ? d : v).toUpperCase();
 const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
 const typeClass = (type) => `t-${String(type).toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
 
-/** `crit` may be true (+25%), a 0–1 chance, or a percentage. */
-function critBonus(c) {
-  if (c === true) return 0.25;
-  const n = num(c);
-  if (n <= 0) return 0;
-  return Math.min(0.9, n > 1 ? n / 100 : n);
-}
-
-/** Sanitise one move object (player or foe) into a predictable shape. */
-function normMove(m, i) {
-  const effect = ['dazzle', 'boost', 'pierce', 'guard'].includes(m?.effect) ? m.effect : null;
-  return {
-    id: String(m?.id ?? `move${i}`),
-    label: upper(m?.label, 'STRUGGLE'),
-    type: upper(m?.type, 'NORMAL'),
-    power: Math.max(0, Math.round(num(m?.power))),
-    heal: Math.max(0, Math.round(num(m?.heal))),
-    hits: Math.min(3, Math.max(1, Math.floor(num(m?.hits, 1)))),
-    crit: critBonus(m?.crit),
-    effect,
-    synergy: !!m?.synergy,
-    pp: Number.isInteger(m?.pp) && m.pp > 0 ? m.pp : null,
-    desc: m?.desc ? String(m.desc) : '',
-    line: m?.line ?? null,
-  };
-}
+/** Sanitise one move object (player or foe) into the battle.js move shape. */
+const normMove = (m, i) => normalizeMove(m, i);
 
 /** One-line tactical readout: "2×22 WAVE · Strikes twice!" ('' when there's nothing to say). */
 function moveDetail(m) {
-  if (!m.power && !m.heal && !m.effect && !m.desc) return '';
+  if (!m.power && !m.heal && !m.healFull && !m.fixed && !m.powerRange && !m.effect && !m.regen && !m.inflict && !m.desc) return '';
   const bits = [];
-  if (m.power > 0) bits.push(`${m.hits > 1 ? `${m.hits}×` : ''}${m.power} ${m.type}`);
+  if (m.fixed > 0) bits.push(`${m.fixed} FIXED ${m.type}`);
+  else if (m.powerRange) bits.push(`${m.powerRange[0]}–${m.powerRange[1]} ${m.type}`);
+  else if (m.power > 0) bits.push(`${m.hits > 1 ? `${m.hits}×` : ''}${m.power} ${m.type}`);
   else bits.push(m.type);
-  if (m.heal > 0) bits.push(`+${m.heal} HP`);
-  const note = m.desc || EFFECT_NOTE[m.effect]
+  if (m.healFull) bits.push('FULL HP');
+  else if (m.heal > 0) bits.push(`+${m.heal} HP`);
+  if (m.priority) bits.push('FIRST');
+  const note = m.desc || EFFECT_NOTE[m.effect] || INFLICT_NOTE[m.inflict]
     || (m.hits > 1 ? (m.hits === 2 ? 'Strikes twice!' : `Strikes ${m.hits} times!`) : '')
     || (m.crit > 0 ? 'High critical-hit ratio!' : '')
+    || (m.regen ? `Heals ${m.regen.hp} a turn for ${m.regen.turns} turns.` : '')
     || (m.heal > 0 && !m.power ? 'Restores HP.' : '');
   if (note) bits.push(note);
   return bits.join(' · ');
@@ -417,33 +398,42 @@ export function createDuel(root, audio) {
 
   /**
    * @param {number[]|null} [ppLeft] uses left per move index (null / non-number = unlimited)
+   * @param {Array<{eff:'strong'|'weak'|'neutral',reason:string|null}>|null} [info]
+   *   battle.js availableMoves(): type effectiveness vs the foe + why a move is refused
    */
-  function pick(moves, prompt, cautious, start = 0, ppLeft = null) {
+  function pick(moves, prompt, cautious, start = 0, ppLeft = null, info = null, foeName = '') {
     return wait((done) => {
       clear(ui.moves);
       const ppOf = (m, i) => (m.pp && Array.isArray(ppLeft) && Number.isInteger(ppLeft[i]) ? `PP ${ppLeft[i]}/${m.pp}` : '');
+      const effOf = (i) => (info && info[i] ? info[i].eff : 'neutral');
+      const effText = (i) => (effOf(i) === 'strong' ? `Strong against ${foeName || 'the foe'}`
+        : effOf(i) === 'weak' ? `Weak against ${foeName || 'the foe'}` : '');
       const details = moves.map((m, i) => {
         const d = m.power !== undefined ? moveDetail(m) : '';
-        const pp = ppOf(m, i);
-        return pp ? (d ? `${pp} · ${d}` : pp) : d;
+        const bits = [ppOf(m, i), EFF_HINT[effOf(i)] || '', d].filter(Boolean);
+        return bits.join(' · ');
       });
       const hasDetail = details.some(Boolean);
       const btns = moves.map((m, i) => {
         const pp = ppOf(m, i);
-        const spent = !!pp && ppLeft[i] <= 0;
+        const reason = info && info[i] ? info[i].reason : null;
+        const spent = (!!pp && ppLeft[i] <= 0) || reason === 'redtape' || reason === 'pp';
+        const why = reason === 'redtape' ? '. Blocked by red tape this turn' : spent ? '. No uses left' : '';
+        const eff = effOf(i);
         const type = el('span', { class: 'duel-move-type px', 'aria-hidden': 'true', text: m.type });
+        const hint = EFF_HINT[eff] ? el('span', { class: `duel-move-eff px is-${eff}`, 'aria-hidden': 'true', text: EFF_HINT[eff] }) : null;
+        const meta = [type, hint, pp ? el('span', { class: 'duel-move-pp px', 'aria-hidden': 'true', text: pp }) : null].filter(Boolean);
         return el('button', {
-          type: 'button', class: `duel-move ${typeClass(m.type)}${spent ? ' is-spent' : ''}`,
-          'aria-label': `${m.label}, ${m.type} move${details[i] ? `. ${details[i]}` : ''}${spent ? '. No uses left' : ''}`,
+          type: 'button', class: `duel-move ${typeClass(m.type)}${spent ? ' is-spent' : ''}${reason === 'redtape' ? ' is-taped' : ''}`,
+          'aria-label': `${m.label}, ${m.type} move${effText(i) ? `. ${effText(i)}` : ''}${details[i] ? `. ${details[i]}` : ''}${why}`,
           'aria-disabled': spent ? 'true' : null,
-          dataset: { move: m.id },
+          dataset: { move: m.id, eff },
           onpointerenter: () => moveCursor(i, { focus: false }),
           onclick: (e) => { e.stopPropagation(); pickNow(i); },
         },
         el('span', { class: 'duel-caret', 'aria-hidden': 'true', text: '▶' }),
         el('span', { class: 'duel-move-lbl px', text: m.label }),
-        pp ? el('span', { class: 'duel-move-meta' }, type,
-          el('span', { class: 'duel-move-pp px', 'aria-hidden': 'true', text: pp })) : type);
+        meta.length > 1 ? el('span', { class: 'duel-move-meta' }, ...meta) : type);
       });
       ui.desc.hidden = !hasDetail;
       ui.moves.classList.toggle('has-desc', hasDetail);
@@ -501,7 +491,7 @@ export function createDuel(root, audio) {
   }
 
   // ── Build ──
-  function hudBox(side, name, level, sub, max, passive) {
+  function hudBox(side, name, level, sub, max, passive, type = null) {
     const fill = el('i', { class: 'duel-hp-fill' });
     const bar = el('span', {
       class: 'duel-hp-bar', role: 'meter', 'aria-valuemin': '0', 'aria-valuemax': String(max), 'aria-valuenow': String(max),
@@ -509,12 +499,14 @@ export function createDuel(root, audio) {
     }, fill);
     const numEl = side === 'player' ? el('span', { class: 'duel-hp-num px', text: `${max}/${max}` }) : null;
     const status = el('span', { class: 'duel-status px', hidden: true, text: side === 'player' ? 'INJURED' : '' });
+    const nameEl = el('span', { class: 'duel-hud-name px', text: name });
+    const typeEl = type ? el('span', { class: `duel-hud-type px ${typeClass(type)}`, 'aria-label': `${type} type`, text: type }) : null;
     const box = el('div', { class: `duel-hud ${side}` },
       el('div', { class: 'duel-hud-row' },
-        el('span', { class: 'duel-hud-name px', text: name }),
+        nameEl,
         status,
         el('span', { class: 'duel-hud-lv px', text: `LV ${level}` })),
-      sub ? el('div', { class: 'duel-hud-sub px', text: sub }) : null,
+      sub || typeEl ? el('div', { class: 'duel-hud-sub px' }, typeEl, sub ? el('span', { text: sub }) : null) : null,
       passive ? el('div', {
         class: 'duel-passive px', title: passive.desc || null,
         'aria-label': `Traveler style: ${passive.name}${passive.desc ? `. ${passive.desc}` : ''}`,
@@ -524,12 +516,12 @@ export function createDuel(root, audio) {
         el('span', { class: 'duel-hp-tag px', 'aria-hidden': 'true', text: 'HP' }),
         bar),
       numEl);
-    return { box, fill, bar, num: numEl, status, hp: max, max };
+    return { box, fill, bar, num: numEl, status, nameEl, typeEl, hp: max, max };
   }
 
   function build({ playerName, level, rivalCanvas, playerCanvas, foe, me, passive, title, foePx }) {
     clear(root);
-    const foeHud = hudBox('foe', foe.name, foe.level, foe.sub, foe.max, null);
+    const foeHud = hudBox('foe', foe.name, foe.level, foe.sub, foe.max, null, foe.type || null);
     const meHud = hudBox('player', playerName, level, null, me.max, passive);
     // rivalCanvas: one canvas, or [frame0, frame1] for a two-frame idle
     const frames = (Array.isArray(rivalCanvas) ? rivalCanvas : [rivalCanvas]).filter(Boolean);
@@ -543,6 +535,7 @@ export function createDuel(root, audio) {
       el('span', { class: 'duel-plat player', 'aria-hidden': 'true' }),
       foeMon, meMon, foeHud.box, meHud.box,
       el('span', { class: 'duel-redflash', 'aria-hidden': 'true' }),
+      el('span', { class: 'duel-banner px', 'aria-hidden': 'true', hidden: true }),
       el('span', { class: 'duel-blackout', 'aria-hidden': 'true' }));
 
     const text = el('p', { class: 'duel-text', 'aria-hidden': 'true' });
@@ -568,7 +561,10 @@ export function createDuel(root, audio) {
       Array.from({ length: 8 }, (_, i) => el('i', { style: { '--i': String(i) } })));
 
     root.append(screen, shutter);
-    ui = { screen, arena, cmd, box, text, next, moves, desc, shutter, foeMon, meMon, foe: foeHud, player: meHud };
+    ui = {
+      screen, arena, cmd, box, text, next, moves, desc, shutter, foeMon, meMon, foe: foeHud, player: meHud,
+      banner: arena.querySelector('.duel-banner'),
+    };
     paintHp('foe', foe.hp);
     paintHp('player', me.hp);
     animateFoe(foeSprite, frames, foePx);
@@ -714,22 +710,21 @@ export function createDuel(root, audio) {
   }
 
   // ── Playable battle script (battle) ──
-  async function battleScript(t, o, st) {
+  // game/battle.js resolves each round into events; this only animates and
+  // narrates them, in order. Statuses shown on the HUD follow the events.
+  async function battleScript(t, o, b) {
     const step = stepper(t);
     const P = o.playerName;
     const F = o.foe;
     const auto = () => (reducedMotion() ? 700 : 1100);
-    const nameOf = (who) => (who === 'player' ? P : F.name);
-    const other = (who) => (who === 'player' ? 'foe' : 'player');
+    const nameOf = (who) => (who === 'player' ? P : b.foe.name);
     const monOf = (who) => (who === 'player' ? ui.meMon : ui.foeMon);
+    const disp = { player: {}, foe: {} };
 
     function syncStatus() {
       for (const who of ['player', 'foe']) {
-        const s = st[who];
-        const tags = [];
-        if (s.boost) tags.push(['ATK+', 'buff']);
-        if (s.guard) tags.push(['GUARD', 'guard']);
-        if (s.dazed) tags.push(['DAZED', 'daze']);
+        const s = disp[who];
+        const tags = Object.keys(STATUS_TAG).filter((k) => s[k]).map((k) => STATUS_TAG[k]);
         const node = ui[who].status;
         node.textContent = tags.map((x) => x[0]).join(' ');
         node.dataset.kind = tags.length ? tags[0][1] : '';
@@ -737,215 +732,245 @@ export function createDuel(root, audio) {
       }
     }
     const lineOf = (m, who) => {
-      if (!m.line) return '';
+      if (!m || !m.line) return '';
       try {
-        return typeof m.line === 'function' ? String(m.line(nameOf(other(who)), nameOf(who)) || '') : String(m.line);
+        return typeof m.line === 'function'
+          ? String(m.line(nameOf(who === 'player' ? 'foe' : 'player'), nameOf(who)) || '') : String(m.line);
       } catch { return ''; }
     };
-    const roll = (power, lv, mul) =>
-      Math.round(power * (0.9 + Math.min(40, Math.max(1, lv)) * 0.015) * mul * (0.9 + Math.random() * 0.2));
     const sayAll = async (msgs) => { for (const msg of msgs) await step(say(msg)); };
 
-    /** One move by `who` ('player' | 'foe'), fully animated and narrated. */
-    async function act(who, m) {
-      const isMe = who === 'player';
-      const me = st[who];
-      const foeKey = other(who);
-      const them = st[foeKey];
-      const myName = nameOf(who);
-      const theirName = nameOf(foeKey);
-      const used = `${isMe ? '' : 'Foe '}${myName} used ${m.label}!`;
-
-      if (isMe && m.synergy) {
-        audio.play('buff');
-        pulse(ui.meMon, 'duel-buff', 900);
+    // The move being narrated: its flavour / crit / effectiveness lines are
+    // said once its hits have landed (before any secondary effect).
+    let cur = null;
+    async function flush() {
+      if (!cur) return;
+      const c = cur;
+      cur = null;
+      const msgs = [];
+      const flavour = lineOf(c.move, c.who);
+      if (flavour) msgs.push(flavour);
+      if (c.hits) {
+        if (c.crits) msgs.push(c.crits > 1 ? 'Critical hits!' : 'A critical hit!');
+        if (c.hits > 1) msgs.push(`Hit ${c.hits} times!`);
+        if (c.eff === 'strong') msgs.push("It's super effective!");
+        else if (c.eff === 'weak') msgs.push("It's not very effective…");
+        if (c.guardNote) msgs.push(c.guardNote);
       }
+      await sayAll(msgs);
+    }
 
-      if (m.power > 0) {
-        if (me.dazed) {
-          me.dazed = false;
-          syncStatus();
-          if (Math.random() < (isMe ? ME_DAZE_MISS : FOE_DAZE_MISS)) {
-            pulse(monOf(who), 'is-lunge', 320);
-            await step(say(used, { auto: auto() }));
-            await step(say(`${myName} is still dazzled… the attack missed!`));
-            return;
+    const STATUS_ON = {
+      delayed: (n) => `${n} is DELAYED! Every move lands a turn late.`,
+      jetlag: (n) => `${n} has JET-LAG! Attacks are 25% weaker for 2 turns.`,
+      redtape: (n) => `${n} is tangled in RED TAPE! No using the same move twice in a row.`,
+    };
+    const STATUS_OFF = {
+      delayed: (n) => `${n} is back on schedule!`,
+      jetlag: (n) => `${n} shook off the JET-LAG!`,
+      redtape: (n) => `${n} cut through the RED TAPE!`,
+    };
+
+    async function play(events) {
+      for (const e of events) {
+        const who = e.who;
+        const n = who ? nameOf(who) : '';
+        switch (e.kind) {
+          case 'use': {
+            await flush();
+            const m = e.move;
+            if (who === 'player' && m.synergy) {
+              audio.play('buff');
+              pulse(ui.meMon, 'duel-buff', 900);
+            }
+            cur = { who, move: m, hits: 0, crits: 0, eff: 'neutral', guardNote: '' };
+            if (m.power > 0 || m.fixed > 0 || m.powerRange) pulse(monOf(who), 'is-lunge', 320);
+            await step(say(`${who === 'player' ? '' : 'Foe '}${n} used ${m.label}!`, { auto: auto() }));
+            break;
           }
-        }
-        let mul = 1;
-        if (me.boost) { mul *= BOOST_MUL; me.boost = false; }
-        if (isMe && o.passive?.kind === 'wave_boost' && WAVE_TYPES.has(m.type)) mul *= PASSIVE_MUL;
-        const pierce = m.effect === 'pierce';
-        if (pierce) mul *= PIERCE_MUL;
-        let guardNote = '';
-        if (them.guard) {
-          them.guard = false;
-          if (pierce) guardNote = `${m.label} pierced right through ${theirName}'s guard!`;
-          else { mul *= GUARD_MUL; guardNote = `${theirName}'s guard softened the blow!`; }
-        }
-        const critP = BASE_CRIT + m.crit + (isMe && o.passive?.kind === 'crit_boost' ? PASSIVE_CRIT : 0);
-        const lv = isMe ? o.level : F.level;
-        const hits = [];
-        let hp = them.hp, total = 0, crits = 0;
-        for (let k = 0; k < m.hits && hp > 0; k++) {
-          const crit = Math.random() < critP;
-          const d = Math.max(isMe ? MIN_DMG_ME : MIN_DMG_FOE, roll(m.power, lv, mul * (crit ? CRIT_MUL : 1)));
-          hp = Math.max(0, hp - d);
-          total += d;
-          if (crit) crits++;
-          hits.push({ hp, crit });
-        }
-        them.hp = hp;
-        const heavy = total >= them.max * HEAVY_FRAC;
-        const anim = side(async () => {
-          pulse(monOf(who), 'is-lunge', 320);
-          await step(sleep(reducedMotion() ? 0 : 270));
-          for (let k = 0; k < hits.length; k++) {
-            const h = hits[k];
-            audio.play(h.crit ? 'critHit' : 'hit');
-            pulse(monOf(foeKey), 'is-flash', 520);
-            if (h.crit) pulse(ui.arena, 'is-crit', 640);
-            if (heavy && (h.crit || !isMe)) pulse(ui.arena, 'is-shake', 560);
-            await step(drainHp(foeKey, h.hp, 560));
-            if (k < hits.length - 1) await step(sleep(reducedMotion() ? 0 : 140));
+          case 'hit': {
+            if (e.counter) {
+              await flush();
+              audio.play('hit');
+              pulse(monOf(e.target), 'is-flash', 520);
+              await step(drainHp(e.target, e.hp, 560));
+              await step(say(`${n} struck back from behind the guard!`));
+              break;
+            }
+            if (!cur || cur.who !== who) cur = { who, move: e.move, hits: 0, crits: 0, eff: 'neutral', guardNote: '' };
+            if (cur.hits > 0) await step(sleep(reducedMotion() ? 0 : 140));
+            audio.play(e.crit ? 'critHit' : 'hit');
+            pulse(monOf(e.target), 'is-flash', 520);
+            if (e.crit) pulse(ui.arena, 'is-crit', 640);
+            if (e.damage * e.hits >= ui[e.target].max * HEAVY_FRAC && (e.crit || who === 'foe')) pulse(ui.arena, 'is-shake', 560);
+            await step(drainHp(e.target, e.hp, 560));
+            cur.hits++;
+            if (e.crit) cur.crits++;
+            cur.eff = e.eff;
+            break;
           }
-        });
-        await step(say(used, { auto: auto() }));
-        await anim;
-        syncStatus();
-        const msgs = [];
-        const flavour = lineOf(m, who);
-        if (flavour) msgs.push(flavour);
-        if (crits) msgs.push(crits > 1 ? 'Critical hits!' : 'A critical hit!');
-        if (hits.length > 1) msgs.push(`Hit ${hits.length} times!`);
-        if (guardNote) msgs.push(guardNote);
-        await sayAll(msgs);
-        if (them.hp <= 0) return; // fainted: no secondary effects
-      } else {
-        await step(say(used, { auto: auto() }));
-        const flavour = lineOf(m, who);
-        if (flavour) await step(say(flavour));
+          case 'miss':
+            cur = null;
+            await step(say(`${n} is still dazzled… the attack missed!`));
+            break;
+          case 'status': {
+            const s = e.status;
+            if (s === 'guard' && !e.on && cur) {
+              cur.guardNote = e.pierced
+                ? `${cur.move.label} pierced right through ${n}'s guard!`
+                : `${n}'s guard softened the blow!`;
+            }
+            disp[who][s] = !!e.on;
+            syncStatus();
+            if (STATUS_ON[s]) {
+              await flush();
+              if (e.on) {
+                audio.play('bump');
+                pulse(monOf(who), 'is-wobble', 700);
+                await step(say(STATUS_ON[s](n)));
+              } else {
+                await step(say(STATUS_OFF[s](n), { auto: auto() }));
+              }
+            } else if (s === 'regen' && e.on) {
+              await flush();
+              audio.play('heal');
+              await step(say(`${n} will recover HP for ${e.turns} turns!`));
+            }
+            break;
+          }
+          case 'effect': {
+            await flush();
+            if (e.effect === 'boost') {
+              disp[who].boost = true;
+              audio.play('buff');
+              pulse(monOf(who), 'duel-buff', 900);
+              syncStatus();
+              await step(say(`${n}'s next attack is powered up!`));
+            } else if (e.effect === 'guard') {
+              disp[who].guard = true;
+              audio.play('shield');
+              pulse(monOf(who), 'duel-shield', 900);
+              syncStatus();
+              await step(say(e.counter > 0
+                ? `${n} braced behind the walls! The next hit is halved — and half comes back.`
+                : `${n} braced for impact! The next hit will be halved.`));
+            } else if (e.effect === 'dazzle') {
+              disp[e.target].dazed = true;
+              audio.play('shutter');
+              pulse(monOf(e.target), 'is-flash', 520);
+              syncStatus();
+              await step(say(`${nameOf(e.target)} is dazzled! Its accuracy fell!`));
+            } else if (e.effect === 'cleanse') {
+              Object.assign(disp[who], { dazed: false, delayed: false, jetlag: false });
+              syncStatus();
+              audio.play('buff');
+              pulse(monOf(who), 'duel-buff', 900);
+              await step(say(e.had ? `${n} shook off every delay and daze!` : `${n} is calm and clear-headed.`));
+            }
+            break;
+          }
+          case 'heal': {
+            await flush();
+            const food = e.source === 'move' && /SNACK|FEAST|GRILL|WOOD|SUGAR|MIX|STROOPWAFEL/.test(e.move?.label || '');
+            audio.play(e.source === 'passive' ? 'select' : food ? 'eat' : 'heal');
+            pulse(monOf(who), 'duel-hit-heal', 800);
+            pulse(ui[who].box, 'duel-hit-heal', 800);
+            await step(drainHp(who, e.hp, e.source === 'passive' ? 500 : 700));
+            if (e.source === 'passive') {
+              await step(say(`${o.passive?.name || 'Your traveler style'} restored ${e.amount} HP!`, { auto: reducedMotion() ? 700 : 1200 }));
+            } else if (e.source === 'drain') {
+              await step(say(`${n} drained ${e.amount} HP!`));
+            } else if (e.source === 'regen') {
+              await step(say(`${n} recovered ${e.amount} HP.`, { auto: auto() }));
+            } else {
+              await step(say(e.amount > 0 ? `${n} restored ${e.amount} HP!` : `${n}'s HP is already full!`));
+            }
+            break;
+          }
+          case 'queued':
+            await flush();
+            await step(say(`${n} is DELAYED — ${e.move.label} is queued for next turn!`));
+            break;
+          case 'rest':
+            await flush();
+            pulse(monOf(who), 'is-wobble', 700);
+            await step(say(`${n} must recharge!`));
+            break;
+          case 'line':
+            await flush();
+            await step(say(String(e.text)));
+            break;
+          case 'phase': {
+            await flush();
+            audio.play('buff');
+            pulse(ui.foeMon, 'duel-buff', 900);
+            pulse(ui.arena, 'is-phase', 900);
+            ui.foe.nameEl.textContent = e.name;
+            if (ui.foe.typeEl && e.type) {
+              ui.foe.typeEl.textContent = e.type;
+              ui.foe.typeEl.className = `duel-hud-type px ${typeClass(e.type)}`;
+              ui.foe.typeEl.setAttribute('aria-label', `${e.type} type`);
+            }
+            ui.foe.bar.setAttribute('aria-label', `${e.name} HP`);
+            if (ui.banner) {
+              ui.banner.textContent = `PHASE ${e.index + 2} · ${e.name}`;
+              ui.banner.hidden = false;
+              pulse(ui.banner, 'is-on', reducedMotion() ? 1200 : 1800);
+              const banner = ui.banner;
+              later(() => { banner.hidden = true; }, reducedMotion() ? 1200 : 1800);
+            }
+            if (e.line) await step(say(e.line));
+            await step(say(`${e.name} is now ${e.type} type!`, { auto: auto() }));
+            break;
+          }
+          default:
+            break; // 'faint' is narrated once the round is over
+        }
       }
-
-      // ── Secondary effects ──
-      if (m.heal > 0) {
-        const to = Math.min(me.max, me.hp + m.heal);
-        const gained = to - me.hp;
-        me.hp = to;
-        audio.play(m.type === 'SNACK' ? 'eat' : 'heal');
-        pulse(monOf(who), 'duel-hit-heal', 800);
-        pulse(ui[who].box, 'duel-hit-heal', 800);
-        await step(drainHp(who, to, 700));
-        await step(say(gained > 0 ? `${myName} restored ${gained} HP!` : `${myName}'s HP is already full!`));
-      }
-      if (m.effect === 'boost') {
-        me.boost = true;
-        audio.play('buff');
-        pulse(monOf(who), 'duel-buff', 900);
-        syncStatus();
-        await step(say(`${myName}'s next attack is powered up!`));
-      } else if (m.effect === 'guard') {
-        me.guard = true;
-        audio.play('shield');
-        pulse(monOf(who), 'duel-shield', 900);
-        syncStatus();
-        await step(say(`${myName} braced for impact! The next hit will be halved.`));
-      } else if (m.effect === 'dazzle') {
-        them.dazed = true;
-        audio.play('shutter');
-        pulse(monOf(foeKey), 'is-flash', 520);
-        syncStatus();
-        await step(say(`${theirName} is dazzled! Its accuracy fell!`));
-      }
+      await flush();
     }
 
-    /**
-     * Foe AI: heal when low, finish a weak YOUSSEF, guard a boosted one, else cycle.
-     * EVERY heal it picks (emergency or rotation) counts toward FOE_MAX_HEALS.
-     */
-    function foeChoice() {
-      const m = foePlan();
-      if (m && m.heal > 0) st.foeHeals++;
-      return m;
-    }
-    function foePlan() {
-      const ms = F.moves;
-      const f = st.foe, p = st.player;
-      const healsLeft = st.foeHeals < FOE_MAX_HEALS;
-      const pureHeal = ms.find((m) => m.heal > 0 && !m.power);
-      if (pureHeal && f.hp < f.max * 0.35 && healsLeft) return pureHeal;
-      const dmg = ms.filter((m) => m.power > 0);
-      const est = (m) => m.power * m.hits * (0.9 + Math.min(40, Math.max(1, F.level)) * 0.015) * 0.9 * (p.guard && m.effect !== 'pierce' ? GUARD_MUL : 1);
-      const strongest = dmg.slice().sort((a, b) => est(b) - est(a))[0];
-      if (strongest && p.hp <= est(strongest) && !st.foe.dazed) return strongest;
-      const guard = ms.find((m) => m.effect === 'guard' && !m.power);
-      if (guard && p.boost && !f.guard && st.lastFoe !== guard) return guard;
-      const redundant = (m) => !m.power && (
-        m === st.lastFoe
-        || (m.effect === 'guard' && f.guard)
-        || (m.effect === 'boost' && f.boost)
-        || (m.effect === 'dazzle' && p.dazed)
-        || (m.heal > 0 && (f.hp >= f.max * 0.8 || !healsLeft)));
-      for (let k = 0; k < ms.length; k++) {
-        const m = ms[(st.foeIdx + k) % ms.length];
-        if (redundant(m)) continue;
-        st.foeIdx = (st.foeIdx + k + 1) % ms.length;
-        return m;
-      }
-      return strongest || ms.find((m) => !(m.heal > 0 && !m.power && !healsLeft)) || ms[0];
-    }
-
+    let lastPick = 0;
     try {
       await intro(step);
-      if (F.intro) await step(say(F.intro));
+      const opening = Array.isArray(F.introLines) && F.introLines.length ? F.introLines : F.intro ? [F.intro] : [];
+      await sayAll(opening.map(String));
       await step(say(F.title ? `${F.name} (${F.title}) challenges you!` : `${F.name} challenges you!`));
+      await play(startEvents(b));
 
-      const spent = (i) => Number.isInteger(st.pp[i]) && st.pp[i] <= 0;
-      for (;;) {
-        // Escape's cautious move falls back to the first usable one once its PP is gone
-        const cautious = spent(o.cautious) ? Math.max(0, o.moves.findIndex((_, k) => !spent(k))) : o.cautious;
-        const i = await step(pick(o.moves, `What will ${P} do?`, cautious, st.lastPick, st.pp));
-        st.lastPick = i;
-        if (spent(i)) {
+      const spent = (i) => !availableMoves(b)[i]?.usable;
+      while (!battleOver(b)) {
+        // RECHARGE / a DELAYED move landing: no pick this turn
+        if (playerLocked(b)) { await play(resolveTurn(b, -1)); continue; }
+        const av = availableMoves(b);
+        // Escape's cautious move falls back to the first usable one once it's spent / taped
+        const cautious = spent(o.cautious) ? Math.max(0, av.findIndex((a) => a.usable)) : o.cautious;
+        const i = await step(pick(o.moves, `What will ${P} do?`, cautious, lastPick, b.player.pp, av, b.foe.name));
+        lastPick = i;
+        const events = resolveTurn(b, i);
+        const refused = events.find((e) => e.kind === 'blocked');
+        if (refused) { // a refused pick is not a turn: nothing was spent
           audio.play('bump');
-          await step(say(NO_PP_LINE, { auto: auto() }));
+          await step(say(refused.reason === 'redtape' ? RED_TAPE_LINE : NO_PP_LINE, { auto: auto() }));
           continue;
         }
-        if (Number.isInteger(st.pp[i])) st.pp[i]--;
-        st.turns++;
-        await act('player', o.moves[i]);
-        if (st.foe.hp <= 0) break;
-
-        const fm = foeChoice();
-        st.lastFoe = fm;
-        await act('foe', fm);
-        if (st.player.hp <= 0) break;
-
-        if (o.passive?.kind === 'regen' && st.player.hp < st.player.max) {
-          const to = Math.min(st.player.max, st.player.hp + REGEN_HP);
-          const gained = to - st.player.hp;
-          st.player.hp = to;
-          audio.play('select');
-          pulse(ui.player.box, 'duel-hit-heal', 800);
-          await step(drainHp('player', to, 500));
-          await step(say(`${o.passive.name} restored ${gained} HP!`, { auto: reducedMotion() ? 700 : 1200 }));
-        }
+        await play(events);
       }
 
-      if (st.foe.hp <= 0) {
+      if (battleOver(b) === 'won') {
         ui.foeMon.classList.add('is-faint');
-        await step(say(`Foe ${F.name} fainted!`, { auto: reducedMotion() ? 700 : 1200 }));
+        await step(say(`Foe ${b.foe.name} fainted!`, { auto: reducedMotion() ? 700 : 1200 }));
         audio.play('victory');
         ui.arena.classList.add('is-victory');
         await step(say(F.victoryLine || `You defeated ${F.name}!`));
-        await close(step, { outcome: 'won', remainingHp: Math.max(1, Math.round(st.player.hp)), turns: st.turns });
+        if (F.afterDefeat && F.afterDefeat !== F.victoryLine) await step(say(F.afterDefeat));
       } else {
         ui.meMon.classList.add('is-faint');
         audio.play('faint');
         root.classList.add('is-blackout');
         await step(say(F.defeatLine || `${P} took a breather to regroup!`));
-        await close(step, { outcome: 'lost', remainingHp: 0, turns: st.turns });
       }
+      await close(step, battleResult(b));
     } catch (e) {
       if (e !== CANCEL) {
         if (t === token) finish();
@@ -1034,72 +1059,70 @@ export function createDuel(root, audio) {
   }
 
   /**
-   * A real, playable turn-based battle (Arc bosses, rivals).
+   * A real, playable turn-based battle (Arc bosses, rivals, wild foes).
+   * The rules live in game/battle.js; this animates its events.
    * @param {object} [opts]
    * @param {string} [opts.playerName]
    * @param {number} [opts.level]
    * @param {number} [opts.hp] starting HP (clamped to 1…maxHp)
    * @param {number} [opts.maxHp]
-   * @param {Array<{id:string,label:string,type:string,power?:number,heal?:number,hits?:number,crit?:boolean|number,
-   *   effect?:'dazzle'|'boost'|'pierce'|'guard',desc?:string,line?:string|function,synergy?:boolean}>} [opts.moves]
+   * @param {object[]} [opts.moves] up to 4 moves (battle.js move contract)
    * @param {{name:string,desc?:string,kind:'wave_boost'|'crit_boost'|'regen'}|null} [opts.passive]
-   * @param {{id?:string,name:string,title?:string,level?:number,maxHp?:number,intro?:string,
-   *   victoryLine?:string,defeatLine?:string,moves?:object[]}} [opts.foe]
+   * @param {object} [opts.foe] a battle spec (config.duelists / data/foes.js shape)
    * @param {HTMLCanvasElement|null} [opts.playerCanvas]
    * @param {HTMLCanvasElement|HTMLCanvasElement[]|null} [opts.foeCanvas] one frame, or [frame0, frame1]
-   * @returns {Promise<{outcome:'won'|'lost', remainingHp:number, turns:number, interrupted?:true}>}
+   * @param {() => number} [opts.rng] injected randomness (defaults to Math.random)
+   * @param {{opener?:string, openerLabel?:string}} [opts.memory] what the foe remembers (rememberOpener)
+   * @param {'2026'|'2027'} [opts.year] FATE resists everything in 2026
+   * @param {boolean} [opts.scale] apply foe.scale against `level` (default true)
+   * @returns {Promise<{outcome:'won'|'lost', remainingHp:number, turns:number, opener:string|null,
+   *   typeUsage:Object<string,number>, interrupted?:true}>}
    *   (an interrupted battle — re-entry or an internal error — settles as
    *   { outcome: 'lost', remainingHp: <current HP>, turns, interrupted: true })
    */
   function battle({
     playerName = 'YOUSSEF', level = 1, hp = 100, maxHp = 100, moves = [], passive = null,
     foe = {}, playerCanvas = null, foeCanvas = null,
+    rng = Math.random, memory = {}, year = '2026', scale = true,
   } = {}) {
     const max = Math.max(1, Math.round(num(maxHp, 100)));
-    const foeMax = Math.max(1, Math.round(num(foe?.maxHp, 100)));
-    const myMoves = (Array.isArray(moves) && moves.length ? moves : DEFAULT_BATTLE_MOVES)
-      .filter(Boolean).slice(0, 4).map(normMove);
-    const foeMoves = (Array.isArray(foe?.moves) && foe.moves.length ? foe.moves : DEFAULT_FOE_MOVES)
-      .filter(Boolean).map(normMove);
-    const pas = passive && passive.name
-      ? { name: upper(passive.name, 'TRAVELER'), desc: passive.desc ? String(passive.desc) : '', kind: passive.kind || null }
-      : null;
+    const lv = Math.max(1, Math.floor(Number(level)) || 1);
+    const spec = scale && foe?.scale ? scaleFoe(foe, lv) : (foe || {});
+    const list = (Array.isArray(moves) && moves.length ? moves : DEFAULT_BATTLE_MOVES).filter(Boolean).slice(0, 4);
+    const startHp = Math.max(1, Math.min(max, Math.round(num(hp, max))));
+    const b = createBattle({
+      player: { name: playerName, level: lv, hp: startHp, maxHp: max, moves: list.length ? list : DEFAULT_BATTLE_MOVES, passive },
+      foe: spec, rng, memory, year,
+    });
     const o = {
-      playerName: upper(playerName, 'YOUSSEF'),
-      level: Math.max(1, Math.floor(Number(level)) || 1),
-      moves: myMoves.length ? myMoves : DEFAULT_BATTLE_MOVES.map(normMove),
-      passive: pas,
+      playerName: b.player.name,
+      level: lv,
+      moves: b.player.moves,
+      passive: b.player.passive,
       foe: {
-        id: String(foe?.id ?? 'rival'),
-        name: upper(foe?.name, 'RIVAL'),
-        title: foe?.title ? upper(foe.title, '') : '',
-        level: Math.max(1, Math.floor(num(foe?.level, 1))),
-        maxHp: foeMax,
-        intro: foe?.intro ? String(foe.intro) : '',
-        victoryLine: foe?.victoryLine ? String(foe.victoryLine) : '',
-        defeatLine: foe?.defeatLine ? String(foe.defeatLine) : '',
-        moves: foeMoves.length ? foeMoves : DEFAULT_FOE_MOVES.map(normMove),
+        id: String(spec?.id ?? 'rival'),
+        name: b.foe.name,
+        title: b.foe.title,
+        type: b.foe.type,
+        level: b.foe.level,
+        intro: spec?.intro ? String(spec.intro) : '',
+        introLines: Array.isArray(spec?.introLines) ? spec.introLines.filter(Boolean).map(String) : null,
+        victoryLine: spec?.victoryLine ? String(spec.victoryLine) : '',
+        afterDefeat: spec?.afterDefeat ? String(spec.afterDefeat) : '',
+        defeatLine: spec?.defeatLine ? String(spec.defeatLine) : '',
       },
     };
     o.cautious = safestIndex(o.moves, o.moves.length - 1);
-    const startHp = Math.max(1, Math.min(max, Math.round(num(hp, max))));
-    const st = {
-      turns: 0, lastPick: 0, foeIdx: 0, foeHeals: 0, lastFoe: null,
-      // uses left per move index (null = unlimited) — heal moves carry pp: 2
-      pp: o.moves.map((m) => (m.pp ? m.pp : null)),
-      player: { hp: startHp, max, boost: false, guard: false, dazed: false },
-      foe: { hp: foeMax, max: foeMax, boost: false, guard: false, dazed: false },
-    };
     return open({
       playerName: o.playerName, level: o.level, playerCanvas, rivalCanvas: foeCanvas,
       title: 'Battle',
-      foe: { name: o.foe.name, level: o.foe.level, sub: o.foe.title, max: foeMax, hp: foeMax },
+      foe: { name: o.foe.name, level: o.foe.level, sub: o.foe.title, type: o.foe.type, max: b.foe.max, hp: b.foe.max },
       me: { max, hp: startHp },
-      passive: pas,
+      passive: o.passive,
       foePx: RIVAL_PX,
     }, () => ({
-      outcome: 'lost', remainingHp: Math.max(0, Math.round(st.player.hp)), turns: st.turns, interrupted: true,
-    }), (t) => battleScript(t, o, st));
+      ...battleResult(b), outcome: 'lost', remainingHp: Math.max(0, Math.round(b.player.hp)), interrupted: true,
+    }), (t) => battleScript(t, o, b));
   }
 
   // Tapping the dim backdrop doesn't steal focus or select text

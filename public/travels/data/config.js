@@ -1405,7 +1405,7 @@ const config = {
       line: 'A wall of ice-cold Cox Bay surf crashes down!',
     },
     fundy_tidebreak: {
-      id: 'fundy_tidebreak', label: 'FUNDY TIDEBREAK', type: 'TIDE', power: 18, hits: 2,
+      id: 'fundy_tidebreak', label: 'FUNDY TIDEBREAK', type: 'WAVE', power: 18, hits: 2,
       desc: 'The highest tides on Earth surge in and out — strikes twice!',
       line: 'The Bay of Fundy rushes in… and rushes in again!',
     },
@@ -1426,6 +1426,7 @@ const config = {
   duelists: {
     tide_warden: {
       id: 'tide_warden', name: 'TIDE WARDEN', title: 'COX BAY SWELL', arc: 'pacific', role: 'boss',
+      type: 'WAVE',
       level: 12, maxHp: 110, xp: 220, badge: '🌊 Pacific Badge', perk: 'Unlocks COX BAY SWELL',
       intro: 'The Tide Warden plants a longboard in the sand. "Nobody surfs Cox Bay without a wetsuit… and lives to brag about it."',
       victoryLine: 'The Tide Warden laughs and shakes off the spray. "Not bad, grom — you rode that swell like a local!"',
@@ -1440,20 +1441,22 @@ const config = {
     },
     gale_captain: {
       id: 'gale_captain', name: 'GALE CAPTAIN', title: 'FUNDY SQUALL', arc: 'atlantic', role: 'boss',
+      type: 'WAVE',
       level: 14, maxHp: 120, xp: 240, badge: '🧭 Atlantic Badge', perk: 'Unlocks FUNDY TIDEBREAK',
       intro: 'The Gale Captain turns up her storm-coat collar. "Fifteen-metre tides, fog thick as chowder. Think you can cross MY Atlantic?"',
       victoryLine: '"Ha! You\'ve got sea legs after all." The Gale Captain salutes. "Fair winds, sailor — you earned that one."',
       defeatLine: 'Blown back to the pier! Dry off at the Harbour Terminal and try again.',
       rematchLine: '"The noon gun\'s loaded and the fog\'s rolling in. Again?"',
       moves: [
-        { id: 'fundy_squall', label: 'FUNDY SQUALL', name: 'FUNDY SQUALL', type: 'WIND', power: 20, line: 'A howling squall sweeps in off the Bay of Fundy!' },
+        { id: 'fundy_squall', label: 'FUNDY SQUALL', name: 'FUNDY SQUALL', type: 'WAVE', power: 20, line: 'A howling squall sweeps in off the Bay of Fundy!' },
         { id: 'noon_gun', label: 'NOON GUN', name: 'NOON GUN', type: 'GRIT', power: 26, line: 'BOOM! The Citadel\'s noon gun rattles your bones!' },
-        { id: 'foghorn', label: 'FOGHORN', name: 'FOGHORN', type: 'SOUND', power: 10, effect: 'dazzle', line: 'A deafening foghorn — and a wall of fog rolls in!' },
-        { id: 'batten_down', label: 'BATTEN DOWN', name: 'BATTEN DOWN', type: 'WIND', power: 0, effect: 'guard', line: 'The Gale Captain battens down the hatches!' },
+        { id: 'foghorn', label: 'FOGHORN', name: 'FOGHORN', type: 'GEAR', power: 10, effect: 'dazzle', line: 'A deafening foghorn — and a wall of fog rolls in!' },
+        { id: 'batten_down', label: 'BATTEN DOWN', name: 'BATTEN DOWN', type: 'WAVE', power: 0, effect: 'guard', line: 'The Gale Captain battens down the hatches!' },
       ],
     },
     gorge_guardian: {
       id: 'gorge_guardian', name: 'GORGE GUARDIAN', title: 'CAMINITO DEL REY', arc: 'med', role: 'midboss',
+      type: 'GRIT',
       level: 13, maxHp: 100, xp: 180, perk: 'Opens the road to the Atlas Mirage',
       intro: 'The Gorge Guardian clips into the cliff cable. "One hundred metres of nothing below these planks. Still want to walk the King\'s Little Path?"',
       victoryLine: '"Not even a wobble." The Gorge Guardian unclips. "Go on — the Strait of Gibraltar is waiting."',
@@ -1461,27 +1464,29 @@ const config = {
       rematchLine: '"The gorge doesn\'t get any shallower. Ready?"',
       moves: [
         { id: 'plank_walk', label: 'PLANK WALK', name: 'PLANK WALK', type: 'GRIT', power: 16, line: 'The planks creak and sway under your feet!' },
-        { id: 'vertigo', label: 'VERTIGO', name: 'VERTIGO', type: 'HEIGHT', power: 8, effect: 'dazzle', line: 'You glance down. Big mistake. The world spins!' },
-        { id: 'canyon_echo', label: 'CANYON ECHO', name: 'CANYON ECHO', type: 'SOUND', power: 9, hits: 2, line: 'The shout bounces off both gorge walls!' },
-        { id: 'gorge_gust', label: 'GORGE GUST', name: 'GORGE GUST', type: 'WIND', power: 20, line: 'A gust funnels up the gorge at full force!' },
+        { id: 'vertigo', label: 'VERTIGO', name: 'VERTIGO', type: 'GRIT', power: 8, effect: 'dazzle', line: 'You glance down. Big mistake. The world spins!' },
+        { id: 'canyon_echo', label: 'CANYON ECHO', name: 'CANYON ECHO', type: 'GRIT', power: 9, hits: 2, line: 'The shout bounces off both gorge walls!' },
+        { id: 'gorge_gust', label: 'GORGE GUST', name: 'GORGE GUST', type: 'SPEED', power: 20, line: 'A gust funnels up the gorge at full force!' },
       ],
     },
     atlas_mirage: {
       id: 'atlas_mirage', name: 'ATLAS MIRAGE', title: 'STRAIT OF GIBRALTAR', arc: 'med', role: 'boss',
+      type: 'MIXED',
       level: 16, maxHp: 130, xp: 280, badge: '🌅 Med-Atlas Badge', perk: 'Unlocks CAMINITO STRIKE',
       intro: 'Heat shimmers off the medina walls and a figure in indigo and saffron steps out of it. "Two continents, fourteen kilometres of sea. Which shore is real, traveller?"',
       victoryLine: 'The mirage settles into an old friend\'s smile. "Marhba — you see clearly now. Both shores are real, traveller."',
       defeatLine: 'Lost in the shimmer! Sit down for a mint tea and let the heat pass.',
       rematchLine: '"The sun is lower now. The mirage is stronger. Shall we?"',
       moves: [
-        { id: 'sirocco', label: 'SIROCCO', name: 'SIROCCO', type: 'SAND', power: 20, line: 'A hot desert wind blasts sand everywhere!' },
-        { id: 'mirage_veil', label: 'MIRAGE VEIL', name: 'MIRAGE VEIL', type: 'SAND', power: 10, effect: 'dazzle', line: 'The air ripples — which one is the real Atlas Mirage?' },
+        { id: 'sirocco', label: 'SIROCCO', name: 'SIROCCO', type: 'GRIT', power: 20, line: 'A hot desert wind blasts sand everywhere!' },
+        { id: 'mirage_veil', label: 'MIRAGE VEIL', name: 'MIRAGE VEIL', type: 'DELAY', power: 10, effect: 'dazzle', line: 'The air ripples — which one is the real Atlas Mirage?' },
         { id: 'strait_current', label: 'STRAIT CURRENT', name: 'STRAIT CURRENT', type: 'WAVE', power: 24, line: 'Atlantic meets Mediterranean in one crushing current!' },
-        { id: 'atay_pour', label: 'ATAY POUR', name: 'ATAY POUR', type: 'ATAY', power: 0, heal: 18, line: 'The Atlas Mirage pours mint tea from a great height and sips. Refreshed!' },
+        { id: 'atay_pour', label: 'ATAY POUR', name: 'ATAY POUR', type: 'SOUL', power: 0, heal: 18, line: 'The Atlas Mirage pours mint tea from a great height and sips. Refreshed!' },
       ],
     },
     tower_ace: {
       id: 'tower_ace', name: 'TOWER ACE', title: 'SKYLINE RIVAL', arc: 'pacific', role: 'rival',
+      type: 'SPEED',
       level: 10, maxHp: 90, xp: 140,
       intro: 'Tower Ace flips up a crimson visor. "356 metres up, leaning back, hands-free. I did the EdgeWalk TWICE. Race you west?"',
       victoryLine: '"Okay, okay — you\'ve got a head for heights." Tower Ace grins. "See you at the top of the next skyline."',
@@ -1489,23 +1494,24 @@ const config = {
       rematchLine: '"Rematch? I\'ve been training on the stairs. All 1,776 of them."',
       moves: [
         { id: 'edgewalk', label: 'EDGEWALK', name: 'EDGEWALK', type: 'SPEED', power: 16, line: 'Tower Ace leans out over the edge and lunges!' },
-        { id: 'skyline_glare', label: 'SKYLINE GLARE', name: 'SKYLINE GLARE', type: 'GLASS', power: 8, effect: 'dazzle', line: 'Sunlight bounces off a hundred glass towers into your eyes!' },
+        { id: 'skyline_glare', label: 'SKYLINE GLARE', name: 'SKYLINE GLARE', type: 'GEAR', power: 8, effect: 'dazzle', line: 'Sunlight bounces off a hundred glass towers into your eyes!' },
         { id: 'window_seat', label: 'WINDOW SEAT', name: 'WINDOW SEAT', type: 'SPEED', power: 0, effect: 'boost', line: 'Tower Ace calls dibs on the window seat. Confidence: maximum!' },
         { id: 'drop_356', label: '356M DROP', name: '356M DROP', type: 'GRIT', power: 22, line: 'A 356-metre power dive!' },
       ],
     },
     canal_racer: {
       id: 'canal_racer', name: 'CANAL RACER', title: 'JORDAAN SPRINT', arc: 'med', role: 'rival',
+      type: 'SPEED',
       level: 11, maxHp: 95, xp: 150,
       intro: '*TRING TRING!* The Canal Racer skids to a stop on a cobbled bridge. "Red lane is MY lane. Three bridges, two canals, one winner. Go!"',
       victoryLine: '"Faster than a tram!" The Canal Racer tosses you a stroopwafel. "Respect, tourist. Real respect."',
       defeatLine: 'Out-pedalled on the Prinsengracht! Catch your breath by the windmill.',
       rematchLine: '"Fresh tyres, fresh legs. Once more round the canal ring?"',
       moves: [
-        { id: 'bell_ring', label: 'BELL RING', name: 'BELL RING', type: 'SOUND', power: 8, effect: 'dazzle', line: '*TRING TRING!* You flinch out of the bike lane!' },
+        { id: 'bell_ring', label: 'BELL RING', name: 'BELL RING', type: 'GEAR', power: 8, effect: 'dazzle', line: '*TRING TRING!* You flinch out of the bike lane!' },
         { id: 'tram_swerve', label: 'TRAM SWERVE', name: 'TRAM SWERVE', type: 'SPEED', power: 18, line: 'A hairpin swerve around a tram — straight at you!' },
         { id: 'canal_sprint', label: 'CANAL SPRINT', name: 'CANAL SPRINT', type: 'SPEED', power: 10, hits: 2, line: 'Two lightning laps of the canal ring!' },
-        { id: 'stroopwafel_break', label: 'STROOPWAFEL BREAK', name: 'STROOPWAFEL BREAK', type: 'SNACK', power: 0, heal: 15, line: 'The Canal Racer munches a warm stroopwafel. Caramel power!' },
+        { id: 'stroopwafel_break', label: 'STROOPWAFEL BREAK', name: 'STROOPWAFEL BREAK', type: 'SOUL', power: 0, heal: 15, line: 'The Canal Racer munches a warm stroopwafel. Caramel power!' },
       ],
     },
   },
@@ -1520,7 +1526,7 @@ const config = {
     },
     'pacific>med>atlantic': {
       style: 'Sun & Swell',
-      move: { id: 'solar_riptide', label: 'SOLAR RIPTIDE', type: 'SOLAR', power: 36, effect: 'dazzle', desc: 'Riviera sun meets Cox Bay surf — heavy hit + dazzles foe!', line: 'Blinding Mediterranean sun rides a Pacific riptide!' },
+      move: { id: 'solar_riptide', label: 'SOLAR RIPTIDE', type: 'WAVE', power: 36, effect: 'dazzle', desc: 'Riviera sun meets Cox Bay surf — heavy hit + dazzles foe!', line: 'Blinding Mediterranean sun rides a Pacific riptide!' },
     },
     'atlantic>pacific>med': {
       style: 'Trans-Canada Express',
@@ -1532,17 +1538,17 @@ const config = {
     },
     'med>pacific>atlantic': {
       style: 'Nomad Reversed',
-      move: { id: 'medina_tempest', label: 'MEDINA TEMPEST', type: 'ATAY', power: 26, heal: 12, desc: 'Larache clarity + Pacific wind — deals damage & heals 12 HP!', line: 'Warm mint-tea focus turns into a coastal tempest!' },
+      move: { id: 'medina_tempest', label: 'MEDINA TEMPEST', type: 'SOUL', power: 26, heal: 12, desc: 'Larache clarity + Pacific wind — deals damage & heals 12 HP!', line: 'Warm mint-tea focus turns into a coastal tempest!' },
     },
     'med>atlantic>pacific': {
       style: 'Sunset Chaser',
-      move: { id: 'horizon_gambit', label: 'HORIZON GAMBIT', type: 'CRIT', power: 34, crit: 0.65, desc: 'Chasing Atlantic sunsets west — huge critical chance!', line: 'Golden-hour precision from Larache to Tofino!' },
+      move: { id: 'horizon_gambit', label: 'HORIZON GAMBIT', type: 'SPEED', power: 34, crit: 0.65, desc: 'Chasing Atlantic sunsets west — huge critical chance!', line: 'Golden-hour precision from Larache to Tofino!' },
     },
   },
 
   // Passive trait from whichever arc you clear FIRST (duel.js passive kinds).
   firstArcPassives: {
-    pacific: { name: 'Saltwater Grit', desc: '+15% damage on coastal & wave attacks', kind: 'wave_boost' },
+    pacific: { name: 'Saltwater Grit', desc: '+15% damage on WAVE-type attacks', kind: 'wave_boost' },
     atlantic: { name: 'Open-Road Tempo', desc: '+15% critical hit chance on every attack', kind: 'crit_boost' },
     med: { name: 'Medina Calm', desc: 'Recovers +6 HP at the end of every battle turn', kind: 'regen' },
   },

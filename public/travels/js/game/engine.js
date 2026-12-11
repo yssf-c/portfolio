@@ -9,6 +9,7 @@
 
 import { G, O, TILE } from './tiles.js';
 import { findPath } from './pathfinding.js';
+import { isRoad } from './abilities.js';
 
 const DELTA = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 const WALK_MS = 150;
@@ -20,6 +21,7 @@ const TURN_MS = 90; // tap shorter than this only turns
 const RUN_STAMINA_COST = 0.6;  // per running step
 const WALK_RECOVERY = 1.5;     // stamina / second while walking
 const IDLE_RECOVERY = 3;       // stamina / second while standing still
+const CLICK_MAX_NODES = 24000;  // click-to-walk search budget (big map: stay snappy)
 
 export function dirTo(fx, fy, tx, ty) {
   if (tx > fx) return 'right';
@@ -30,7 +32,8 @@ export function dirTo(fx, fy, tx, ty) {
 
 /** True for things Youssef can talk to / read / board by pressing A. */
 export function isInteractive(e) {
-  return !!e && (e.type === 'npc' || e.type === 'duelist' || e.type === 'sign' || e.type === 'ferry' || (e.type === 'building' && !!e.ref.info));
+  return !!e && (e.type === 'npc' || e.type === 'duelist' || e.type === 'sign' || e.type === 'ferry' || e.type === 'rest'
+    || e.type === 'traveller' || e.type === 'prop' || (e.type === 'building' && (!!e.ref.info || !!e.ref.door)));
 }
 
 /**
@@ -38,28 +41,43 @@ export function isInteractive(e) {
  * @param {(now:number, time:number)=>void} [opts.onFrame] runs after every rendered
  *   frame on the engine's single rAF loop (stops while the tab is hidden).
  */
-export function createEngine({ world, state, renderer, particles, input, audio, hooks, blocked = () => false, onFrame }) {
+/**
+ * walkerFor(world) → { isSolid(x,y), why?(x,y) } decides walkability on a map
+ * (abilities + story seals, js/game/abilities.js). Defaults to the map grid.
+ */
+export function createEngine({ world, state, renderer, particles, input, audio, hooks, blocked = () => false, onFrame, walkerFor = (w) => w }) {
   const start = state.data.pos;
+  let walk = walkerFor(world);
   const player = {
     x: start.x, y: start.y, dir: start.dir || 'down',
     px: start.x * TILE, py: start.y * TILE,
     moving: false, fromX: 0, fromY: 0, toX: 0, toY: 0, t: 0, dur: WALK_MS,
     frame: 0, parity: false, running: false,
   };
-  const npcs = world.npcs.map((n) => ({ ...n, look: n.sprite, baseDir: n.dir, nextTurn: 2 + Math.random() * 4, bob: 0 }));
-  const npcAt = new Map(npcs.map((n) => [n.y * world.w + n.x, n]));
-  // Duel trainers stand their ground (no idle look-around); they turn to
-  // face Youssef when challenged and back to their post afterwards
-  const duelists = (world.duelists || []).map((d) => ({ ...d, look: d.sprite, baseDir: d.dir }));
-  const duelistAt = new Map(duelists.map((d) => [d.y * world.w + d.x, d]));
-
-  // Fixed ambient emitters, found once (never scanned per frame)
+  // Per-map actors + fixed ambient emitters, rebuilt by setMap (never per frame)
+  let npcs, npcAt, duelists, duelistAt, travellers, travellerAt;
   const bonfires = [];
   const falls = [];
-  for (let y = 0; y < world.h; y++) for (let x = 0; x < world.w; x++) {
-    if (world.objectAt(x, y) === O.BONFIRE) bonfires.push({ x, y });
-    if (world.groundAt(x, y) === G.WATERFALL && world.groundAt(x, y + 1) !== G.WATERFALL) falls.push({ x, y });
+  const whales = [];
+  function loadMap() {
+    npcs = world.npcs.map((n) => ({ ...n, look: n.sprite, baseDir: n.dir, nextTurn: 2 + Math.random() * 4, bob: 0 }));
+    npcAt = new Map(npcs.map((n) => [n.y * world.w + n.x, n]));
+    // Duel trainers stand their ground (no idle look-around); they turn to
+    // face Youssef when challenged and back to their post afterwards
+    duelists = (world.duelists || []).map((d) => ({ ...d, look: d.sprite, baseDir: d.dir }));
+    duelistAt = new Map(duelists.map((d) => [d.y * world.w + d.x, d]));
+    // Route travellers: drawn like duelists, watch the road ahead of them
+    travellers = (world.travellers || []).map((t) => ({ ...t, look: t.sprite, baseDir: t.dir, ox: 0, oy: 0 }));
+    travellerAt = new Map(travellers.map((t) => [t.y * world.w + t.x, t]));
+    bonfires.length = 0; falls.length = 0; whales.length = 0;
+    for (let y = 0; y < world.h; y++) for (let x = 0; x < world.w; x++) {
+      const o = world.objectAt(x, y);
+      if (o === O.BONFIRE) bonfires.push({ x, y });
+      else if (o === O.WHALE) whales.push({ x, y });
+      if (world.groundAt(x, y) === G.WATERFALL && world.groundAt(x, y + 1) !== G.WATERFALL) falls.push({ x, y });
+    }
   }
+  loadMap();
 
   let paused = 0;
   let path = null;           // [{x,y}] queued steps
@@ -80,6 +98,7 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
   let afterStep = null;  // queued action (camera / menu) for when the current step lands
   let lastBootHint = -Infinity; // throttles hooks.bootRun
   let bootAutoHinted = false;   // auto-run users hear it once per boot
+  let look = null;              // region look descriptor (renderer tint)
 
   const busy = () => paused > 0 || blocked();
 
@@ -106,10 +125,18 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
     player.dir = dir;
     const [dx, dy] = DELTA[dir];
     const nx = player.x + dx, ny = player.y + dy;
-    if (world.isSolid(nx, ny)) {
+    if (walk.isSolid(nx, ny)) {
       const now = performance.now();
-      if (now - lastBump > 320) { audio.play('bump'); lastBump = now; }
+      const fresh = now - lastBump > 320;
+      if (fresh) { audio.play('bump'); lastBump = now; }
       player.frame = 0;
+      // Walking into a door enters; a gate / seal explains itself
+      const e = world.entityAt(nx, ny);
+      if (e && e.type === 'building' && e.ref.door && !busy() && !path) { withPause(() => hooks.door?.(e.ref)); return false; }
+      if (fresh && !path) {
+        const why = walk.why?.(nx, ny);
+        if (why && why.kind !== 'solid') hooks.blocked?.(nx, ny, why);
+      }
       return false;
     }
     player.moving = true;
@@ -132,6 +159,8 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
     }
     const runSpeed = !booted && (player.running || (path && path.length > 5));
     let dur = booted ? BOOT_WALK_MS : runSpeed ? RUN_MS : WALK_MS;
+    // Bicycle: double speed on roads and paths
+    if (!booted && state.hasAbility?.('bicycle') && isRoad(world.groundAt(player.x, player.y)) && isRoad(world.groundAt(nx, ny))) dur = Math.round(dur / 2);
     // Only deliberate running (Shift / B / auto-run) costs stamina; long
     // click-to-walk routes still jog for free.
     if (!booted && player.running && state.drainStamina) {
@@ -153,9 +182,10 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
     lastArrive = time;
     player.x = player.toX; player.y = player.toY;
     player.px = player.x * TILE; player.py = player.y * TILE;
-    state.setPos(player.x, player.y, player.dir);
+    state.setPos(player.x, player.y, player.dir, world.id);
     state.step();
     audio.play('step');
+    player.surfing = world.groundAt(player.x, player.y) === G.WATER;
 
     // A queued camera / menu press halts the walk right here, so it fires
     // even while an arrow key is still held down
@@ -174,6 +204,12 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
       hooks.terrain?.(player.x, player.y, g);
     }
     checkZone();
+    // Doors (doormats), travellers' line of sight, hidden items, towns…
+    if (free) {
+      const door = world.doorAt?.(player.x, player.y);
+      if (door) { path = null; pathGoal = null; withPause(() => hooks.door?.(door)); return; }
+      if (hooks.arrived?.(player.x, player.y)) { path = null; pathGoal = null; return; }
+    }
     const s = busy() ? null : stickerAt(player.x, player.y);
     if (s) {
       path = null; pathGoal = null;
@@ -227,8 +263,21 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
         withPause(() => hooks.ferry?.(entity.ref));
         break;
       case 'building':
-        if (entity.ref.info) withPause(() => hooks.building?.(entity.ref));
+        if (entity.ref.door) withPause(() => hooks.door?.(entity.ref));
+        else if (entity.ref.info) withPause(() => hooks.building?.(entity.ref));
         break;
+      case 'rest':
+        withPause(() => hooks.rest?.(entity.ref));
+        break;
+      case 'prop':
+        withPause(() => hooks.prop?.(entity.ref));
+        break;
+      case 'traveller': {
+        const t = travellerAt.get(entity.ref.y * world.w + entity.ref.x);
+        if (t) t.dir = dirTo(t.x, t.y, player.x, player.y);
+        withPause(() => hooks.traveller?.(entity.ref, { talked: true })).finally(() => { if (t) t.dir = t.baseDir; });
+        break;
+      }
     }
   }
 
@@ -253,12 +302,12 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
     if (busy() || !world.inBounds(tx, ty)) return false;
     const e = world.entityAt(tx, ty);
     const interactive = isInteractive(e);
-    const solid = world.isSolid(tx, ty);
+    const solid = walk.isSolid(tx, ty);
     const startX = player.moving ? player.toX : player.x;
     const startY = player.moving ? player.toY : player.y;
     let steps;
-    if (!solid) steps = findPath(world, startX, startY, tx, ty);
-    else steps = findPath(world, startX, startY, tx, ty, { adjacent: true });
+    if (!solid) steps = findPath(walk, startX, startY, tx, ty, { maxNodes: CLICK_MAX_NODES });
+    else steps = findPath(walk, startX, startY, tx, ty, { adjacent: true, maxNodes: CLICK_MAX_NODES });
     marker = { x: tx, y: ty, age: 0, life: 1.2 };
     if (!steps) {
       emote = { kind: '?', until: time + 0.9 };
@@ -278,9 +327,23 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
     player.moving = false;
     path = null; pathGoal = null;
     afterStep = null;
-    state.setPos(x, y, dir);
+    player.surfing = world.groundAt(x, y) === G.WATER;
+    state.setPos(x, y, dir, world.id);
     renderer.follow(player.px, player.py, 0, true);
     checkZone(true);
+  }
+
+  /** Switch maps (doors, respawns, warps): new actors, caches and camera. */
+  function setMap(next, x, y, dir = 'down') {
+    if (next !== world) {
+      world = next;
+      walk = walkerFor(world);
+      loadMap();
+      currentZone = null;
+      renderer.setWorld?.(world);
+      hooks.mapChanged?.(world);
+    }
+    teleport(x, y, dir);
   }
 
   function update(dt) {
@@ -330,7 +393,7 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
           }
         } else if (path && path.length) {
           const next = path[0];
-          if (world.isSolid(next.x, next.y)) { path = null; pathGoal = null; }
+          if (walk.isSolid(next.x, next.y)) { path = null; pathGoal = null; }
           else {
             path.shift();
             tryStep(dirTo(player.x, player.y, next.x, next.y));
@@ -354,7 +417,7 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
           particles.sparkle(st.x * TILE + 8, st.y * TILE + 4, st.status === 'planned' ? '#9cf0fa' : '#ffe48a');
         }
       }
-      if (vis(15, 46) && Math.random() < 0.05) particles.spout(15 * TILE + 13, 46 * TILE + 6);
+      for (const wh of whales) if (vis(wh.x, wh.y) && Math.random() < 0.05) particles.spout(wh.x * TILE + 13, wh.y * TILE + 6);
       // Biome life: bonfire embers, waterfall mist (fixed emitters)…
       for (const b of bonfires) if (vis(b.x, b.y) && Math.random() < 0.6) particles.ember(b.x * TILE + 8, b.y * TILE + 6);
       for (const f of falls) if (vis(f.x, f.y) && Math.random() < 0.55) particles.mist(f.x * TILE + 8, (f.y + 1) * TILE - 2);
@@ -378,6 +441,8 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
     }
 
     renderer.follow(player.px, player.py, dt);
+    // Idle frames build the next ground chunk ahead of the camera
+    if (!player.moving) renderer.prewarm?.(player.px, player.py);
   }
 
   // "Press A" bubble over whatever interactive thing Youssef is idly facing,
@@ -401,7 +466,7 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
     try {
       update(dt);
       renderer.render({
-        t: time, dt, player, npcs, duelists,
+        t: time, dt, player, npcs, duelists, travellers, look, flash: !!state.hasAbility?.('flash'),
         defeatedDuelists: state.defeatedDuelistsSet, // cached; the renderer falls back to its shared empty Set
         collected: state.collectedSet,
         snappedPhotos: state.snappedPhotosSet,
@@ -434,8 +499,14 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
 
   return {
     player,
-    npcs,
-    duelists,
+    get npcs() { return npcs; },
+    get duelists() { return duelists; },
+    get travellers() { return travellers; },
+    get world() { return world; },
+    get walker() { return walk; },
+    /** Re-read abilities / seals (after a stamp, ability or chapter change). */
+    refreshWalker() { walk = walkerFor(world); },
+    setMap,
     start() {
       renderer.follow(player.px, player.py, 0, true);
       checkZone(true);
@@ -456,11 +527,12 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
       afterStep = fn;
     },
     showEmote(kind, secs = 1) { emote = { kind, until: time + secs }; },
+    setLook(l) { look = l || null; },
     /** Render one spotless frame (no bubbles, emotes or marker) for renderer.capturePostcard(). */
     renderCleanFrame() {
       renderer.follow(player.px, player.py, 0, true);
       renderer.render({
-        t: time, dt: 0, player, npcs, duelists,
+        t: time, dt: 0, player, npcs, duelists, travellers, look, flash: !!state.hasAbility?.('flash'),
         defeatedDuelists: state.defeatedDuelistsSet, // cached; the renderer falls back to its shared empty Set
         collected: state.collectedSet,
         snappedPhotos: state.snappedPhotosSet,

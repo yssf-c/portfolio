@@ -1014,6 +1014,27 @@ body[data-mode]:not([data-mode="play"]) .quest-tracker { opacity: 0; pointer-eve
 .t-sand { --type: #b07a2a; }
 .t-height { --type: #3a6a8a; }
 .t-glass { --type: #3a8aa8; }
+/* battle.js canonical types (WAVE GRIT GEAR SPEED GRAPH above) */
+.t-delay { --type: #5a6a8a; }
+.t-soul { --type: #2f8a4a; }
+.t-fate { --type: #5a3a8a; }
+.t-mixed { --type: #7a6a5a; }
+
+/* Type effectiveness vs the current foe: ▲ STRONG / ▼ WEAK beside the type pill */
+.duel-move-eff {
+  font-size: 6px; line-height: 1; padding: 3px 4px 2px; border-radius: 2px; white-space: nowrap;
+}
+.duel-move-eff.is-strong { background: #2f8a4a; color: #fff; }
+.duel-move-eff.is-weak { background: rgba(44, 58, 106, 0.16); color: var(--duel-menu-fg); }
+.duel-move.is-taped { opacity: 0.5; }
+.duel-move.is-taped .duel-move-lbl { text-decoration: line-through; text-decoration-color: #c8483c; }
+
+/* Foe HUD type pill (sits on the sub line beside the title) */
+.duel-hud-sub { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.duel-hud-type {
+  flex: none; font-size: 6px; line-height: 1; padding: 2px 4px 1px; border-radius: 2px;
+  background: var(--type, #2c3a6a); color: #fff; letter-spacing: 0.04em;
+}
 
 /* Limited-use (PP) moves: a tiny counter pill beside the type, greyed out once spent */
 .duel-move-meta { display: flex; align-items: center; gap: 4px; min-width: 0; }
@@ -1052,6 +1073,21 @@ body[data-mode]:not([data-mode="play"]) .quest-tracker { opacity: 0; pointer-eve
 .duel-status[data-kind="buff"] { background: #d08a1c; color: #fff8e0; }
 .duel-status[data-kind="guard"] { background: #1f8fa0; color: #fff; }
 .duel-status[data-kind="daze"] { background: #7a5ab8; color: #fff; }
+.duel-status[data-kind="delayed"] { background: #5a6a8a; color: #fff; }
+.duel-status[data-kind="jetlag"] { background: #2a3a7a; color: #fff; }
+.duel-status[data-kind="redtape"] { background: #c8483c; color: #fff; }
+.duel-status[data-kind="regen"] { background: #2f8a4a; color: #fff; }
+
+/* Phase change: a gold banner across the arena */
+.duel-banner {
+  position: absolute; left: 0; right: 0; top: 42%; z-index: 4; pointer-events: none;
+  padding: 6px 8px 5px; text-align: center; font-size: 9px; letter-spacing: 0.08em;
+  background: linear-gradient(90deg, transparent, #1a1408 12%, #1a1408 88%, transparent);
+  color: #f2c23e; border-top: 2px solid #c8aa76; border-bottom: 2px solid #c8aa76;
+}
+.duel-banner.is-on { animation: duelBanner 1.8s steps(9) both; }
+.duel-arena.is-phase { animation: duelShake 0.56s steps(8); }
+@keyframes duelBanner { 0% { transform: scaleX(0); } 15%, 85% { transform: scaleX(1); opacity: 1; } 100% { transform: scaleX(1); opacity: 0; } }
 
 /* Heal (green), buff (gold) and guard (cyan) shimmers — one-shot, replayed from JS */
 .duel-arena .duel-mon.duel-hit-heal { animation: duelHealGlow 0.8s steps(4); }
@@ -1207,6 +1243,7 @@ body[data-mode]:not([data-mode="play"]) .quest-tracker { opacity: 0; pointer-eve
   .duel-arena.is-crit .duel-redflash { animation: none; opacity: 0.18; }
   .duel-mon.is-flash .duel-sprite { animation: none; opacity: 0.6; }
   .duel-blackout { transition: none; }
+  .duel-banner.is-on, .duel-arena.is-phase { animation: none; }
   /* Heal / buff / guard: a calm static glow instead of a flicker */
   .duel-arena .duel-mon.duel-hit-heal, .duel-arena .duel-mon.duel-buff, .duel-arena .duel-mon.duel-shield,
   .duel-arena .duel-hud.duel-hit-heal { animation: none; }

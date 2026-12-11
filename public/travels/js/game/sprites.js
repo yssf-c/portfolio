@@ -218,6 +218,42 @@ export function drawGround(ctx, g, px, py, seed, frame = 0) {
       p.R(0, 0, 16, 2, PAL.wall[1]);
       break;
     }
+    case G.FLOOR: {
+      p.R(0, 0, 16, 16, '#c89a64');
+      for (let y = 0; y < 16; y += 4) {
+        p.R(0, y + 3, 16, 1, '#a87a48');
+        const off = Math.floor(tileHash(seed, y, 81) * 12);
+        p.R(off, y, 1, 3, '#a87a48'); p.R((off + 3) % 14, y + 1, 2, 1, '#d8ae78');
+      }
+      break;
+    }
+    case G.RUG: {
+      p.R(0, 0, 16, 16, '#3a5a9a');
+      p.R(1, 1, 14, 14, '#c84a4a'); p.R(3, 3, 10, 10, '#e8c060'); p.R(5, 5, 6, 6, '#c84a4a');
+      p.P(7, 7, '#f8f0d8'); p.P(8, 8, '#f8f0d8');
+      break;
+    }
+    case G.DOORMAT: {
+      p.R(0, 0, 16, 16, '#c89a64');
+      p.R(2, 4, 12, 9, '#6a8a3a'); p.R(3, 5, 10, 7, '#86a84a');
+      for (let x = 4; x < 12; x += 2) p.R(x, 6, 1, 5, '#6a8a3a');
+      break;
+    }
+    case G.INWALL: {
+      p.R(0, 0, 16, 16, '#e8dcc4');
+      p.R(0, 12, 16, 4, '#9a7048'); p.R(0, 12, 16, 1, '#b88a58');
+      p.R(0, 0, 16, 1, '#c8bca4');
+      if (tileHash(seed, 2, 82) > 0.8) { p.R(5, 3, 6, 5, '#7a5a3a'); p.R(6, 4, 4, 3, '#8ac8e8'); }
+      break;
+    }
+    case G.LADDER: {
+      p.R(0, 0, 16, 16, '#a88464');
+      for (let x = 1; x < 16; x += 4) p.R(x, 0, 1, 16, '#86664a');
+      p.R(4, 0, 1, 16, '#5a5e6a'); p.R(11, 0, 1, 16, '#5a5e6a');
+      for (let y = 2; y < 16; y += 4) { p.R(4, y, 8, 1, '#c8ccd4'); p.R(4, y + 1, 8, 1, '#6a6e7a'); }
+      p.R(7, 0, 2, 16, 'rgba(240,200,60,0.55)');
+      break;
+    }
     case G.WATERFALL: {
       p.R(0, 0, 16, 16, '#9ad6ff');
       for (let x = 0; x < 16; x += 3) {
@@ -435,6 +471,61 @@ export function makeObjectSprites() {
     p.R(9, 5, 1, 2, '#1a1a24'); p.P(9, 4, '#1a1a24');   // black queen
     p.R(12, 6, 2, 2, '#ffffff'); p.P(14, 6, '#ffffff'); p.P(12, 6, '#5a3418'); // espresso
     p.R(2, 7, 3, 1, '#e0a040'); p.P(3, 6, '#f0c060');    // croissant
+  });
+  // Red-tape cordon: two posts and a striped ribbon (Min-Cut)
+  s[O.REDTAPE] = sprite(16, 16, (p) => {
+    p.R(1, 4, 2, 11, '#3a3a48'); p.R(13, 4, 2, 11, '#3a3a48');
+    p.R(0, 14, 4, 1, '#3a3a48'); p.R(12, 14, 4, 1, '#3a3a48');
+    for (let x = 3; x < 13; x++) p.R(x, 6, 1, 3, x % 4 < 2 ? '#e83c3c' : '#f8f0e0');
+    p.R(5, 9, 6, 3, '#f8f0e0'); p.R(6, 10, 4, 1, '#c43a3a'); // "DENIED" tag
+  });
+  // Driveway basketball hoop
+  s[O.HOOP] = sprite(16, 30, (p) => {
+    p.R(7, 10, 2, 18, '#5a5e6a'); p.R(4, 27, 8, 2, '#3a3a48');
+    p.R(2, 1, 12, 8, '#f8f8f8'); p.R(5, 3, 6, 4, '#e84a3a'); p.R(6, 4, 4, 2, '#f8f8f8');
+    p.R(4, 9, 8, 1, '#f07828'); p.R(5, 10, 1, 3, '#f0f0f0'); p.R(10, 10, 1, 3, '#f0f0f0'); p.R(7, 11, 2, 2, '#f0f0f0');
+  });
+  s[O.FRIDGE] = sprite(16, 26, (p) => {
+    p.R(2, 1, 12, 24, '#eef2f6'); p.R(2, 1, 12, 1, '#ffffff'); p.R(2, 10, 12, 1, '#a8b0bc');
+    p.R(12, 4, 1, 4, '#8a929e'); p.R(12, 13, 1, 6, '#8a929e');
+    const mags = ['#e83c48', '#f8c838', '#3c8ce8', '#3fa848', '#f070b0', '#f88830'];
+    for (let i = 0; i < 6; i++) p.R(4 + (i % 3) * 3, 13 + Math.floor(i / 3) * 4, 2, 2, mags[i]);
+    p.R(4, 3, 3, 3, '#f8e8a0'); p.R(8, 4, 2, 2, '#e83c48');
+  });
+  s[O.BED] = sprite(16, 16, (p) => {
+    p.R(1, 2, 14, 12, '#7a4a24'); p.R(2, 3, 12, 10, '#f4f0e8');
+    p.R(2, 3, 12, 3, '#ffffff'); p.R(2, 7, 12, 6, '#3c6cc0'); p.R(2, 7, 12, 1, '#5a8ad8');
+    p.R(1, 13, 2, 2, '#5a3418'); p.R(13, 13, 2, 2, '#5a3418');
+  });
+  s[O.DESK] = sprite(16, 18, (p) => {
+    p.R(1, 8, 14, 3, '#a87038'); p.R(2, 11, 2, 6, '#7a4a24'); p.R(12, 11, 2, 6, '#7a4a24');
+    p.R(4, 2, 8, 6, '#2a2a34'); p.R(5, 3, 6, 4, '#4cd2e4'); p.R(3, 7, 10, 1, '#8a8e98');
+    p.R(12, 6, 2, 2, '#f8f0e0');
+  });
+  s[O.SHELF] = sprite(16, 26, (p) => {
+    p.R(1, 1, 14, 24, '#8a5a2c'); p.R(2, 2, 12, 22, '#5a3418');
+    const books = ['#c84a4a', '#3c6cc0', '#e8c060', '#4c9a54', '#f070b0'];
+    for (let r = 0; r < 4; r++) {
+      p.R(2, 7 + r * 5, 12, 1, '#a87038');
+      for (let b = 0; b < 5; b++) p.R(3 + b * 2, 3 + r * 5, 1 + (b % 2), 4, books[(b + r) % 5]);
+    }
+  });
+  s[O.COUNTER] = sprite(16, 16, (p) => {
+    p.R(0, 4, 16, 11, '#d8c8a8'); p.R(0, 4, 16, 2, '#f4f0e8'); p.R(0, 14, 16, 1, '#a89878');
+    p.R(3, 8, 4, 5, '#c8b898'); p.R(9, 8, 4, 5, '#c8b898'); p.P(6, 10, '#6a6e7a'); p.P(9, 10, '#6a6e7a');
+  });
+  s[O.TURNSTILE] = sprite(16, 18, (p) => {
+    p.R(3, 4, 10, 12, '#5a5e6a'); p.R(4, 5, 8, 4, '#2a2a34'); p.R(5, 6, 6, 2, '#4cd2e4');
+    p.R(0, 10, 16, 2, '#c8ccd4'); p.R(7, 12, 2, 4, '#3a3a48'); p.R(2, 16, 12, 1, '#3a3a48');
+    p.P(11, 6, '#e83c3c');
+  });
+  s[O.TABLE] = sprite(16, 16, (p) => {
+    p.R(1, 4, 14, 7, '#a87038'); p.R(1, 4, 14, 1, '#c88c48'); p.R(2, 11, 2, 4, '#7a4a24'); p.R(12, 11, 2, 4, '#7a4a24');
+    p.R(4, 5, 3, 2, '#f4f0e8'); p.R(9, 6, 3, 2, '#f4f0e8'); p.P(10, 6, '#e8a040');
+  });
+  s[O.COUCH] = sprite(16, 16, (p) => {
+    p.R(0, 3, 16, 6, '#3c8a7a'); p.R(0, 8, 16, 5, '#4ca890'); p.R(0, 5, 2, 9, '#2c6a5a'); p.R(14, 5, 2, 9, '#2c6a5a');
+    p.R(4, 5, 3, 3, '#e8c060'); p.R(1, 13, 2, 2, '#5a3418'); p.R(13, 13, 2, 2, '#5a3418');
   });
   return s;
 }
@@ -889,6 +980,12 @@ export const LOOKS = {
   // Canal Racer: orange Dutch cycling jersey (blue stripes), aero helmet, shades
   duelist_racer: { skin: '#f0c8a0', skinDark: '#c89c74', hair: '#e8c860', hat: 'helmet', cap: '#f07818', capDark: '#b05010', capLight: '#ffffff', shirt: '#ffffff', vest: '#f07818', vestDark: '#c05a10', pants: '#1a1a24', shoe: '#f4f4f4', belt: '#1a1a24',
     stripes: '#1e3a8a', glasses: '#1a1a24' },
+  // ── Route travellers (world.travellers[].sprite) ──
+  // Backpacker: sun-faded bucket hat, flannel, a pack taller than his head
+  backpacker: { skin: '#e8b890', skinDark: '#c09068', hair: '#8a5a2a', hat: 'bucket', cap: '#c8b078', capDark: '#a08850', capLight: '#e0cc98', shirt: '#c84a3a', vest: '#5a7a9a', vestDark: '#3e5a78', pants: '#7a6a4a', shoe: '#5a3a1a', belt: '#3a2a1a', pack: '#3a8a5a' },
+  // Team Layover: navy airline blazer, orange scarf, gate-agent cap
+  grunt: { skin: '#d8a878', skinDark: '#b0845a', hair: '#1a1410', hat: 'captain', cap: '#1e2a5a', capDark: '#121a3a', capLight: '#f07828', badge: '#f07828', shirt: '#f4f4f4', vest: '#1e2a5a', vestDark: '#121a3a', pants: '#1e2a5a', shoe: '#1a1a1a', belt: '#f07828',
+    scarf: '#f07828', scarfLight: '#ffa050' },
 };
 
 function drawHat(p, L, dir, b) {
@@ -1385,6 +1482,20 @@ const DUELIST_DRAW = {
     p.R(6, 5, 6, 1, '#ffffff'); p.R(12, 6, 4, 1, orangeL);
   },
 };
+
+/**
+ * Battle sprite for any overworld look (route travellers): the walking
+ * sheet's front frame at 2×, cropped to a 32×32 waist-up portrait.
+ * frame 1 is the mid-step frame for the two-frame idle.
+ */
+export function makeTrainerBattleSprite(look, frame = 0) {
+  const sheetCanvas = makeCharacterSheet(look);
+  const [c, ctx] = makeCanvas(32, 32);
+  ctx.imageSmoothingEnabled = false;
+  const row = DIRS.indexOf('down');
+  ctx.drawImage(sheetCanvas, (frame ? 1 : 0) * CHAR_W, row * CHAR_H, CHAR_W, CHAR_H, 0, 0, CHAR_W * 2, CHAR_H * 2);
+  return c;
+}
 
 /**
  * Battle sprite for one of the 6 duel trainers (32×32, frame 0 / 1).

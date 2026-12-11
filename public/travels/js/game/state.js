@@ -12,7 +12,12 @@ export const STORAGE_KEY = 'travels-overworld-v1';
 // Postcards (base64 thumbnails) live under their own key so the frequent
 // progress autosave never re-serializes pictures.
 export const PHOTOS_STORAGE_KEY = 'travels-overworld-v1-photos';
-export const SAVE_VERSION = 1;
+// v2 (Phase 1 foundations): story engine, abilities, stamps, carry-on,
+// respawn point, multi-map position. v1 saves migrate (see migrateV1).
+export const SAVE_VERSION = 2;
+export const MAP_IDS = ['world', 'house'];
+const ID_RE = /^[a-z0-9_:-]{1,48}$/;
+const idList = (a, max = 256) => (Array.isArray(a) ? [...new Set(a.filter((v) => typeof v === 'string' && ID_RE.test(v)))].slice(0, max) : []);
 
 export const XP_REWARD = {
   visited: 60,   // gold capsule
@@ -146,10 +151,26 @@ export function createGameState({
       activeArc: mainArcs[0]?.id ?? null,
       arcOrder: [],
       defeatedDuelists: [],
+      // ── v2 ──
+      // story: the chapter engine's own record (js/game/story.js owns the shape)
+      story: { chapter: 'prologue', done: {}, flags: {}, completed: [] },
+      abilities: [],          // granted abilities (story / stamps add more on top)
+      stamps: [],             // passport stamps earned (data/stamps.js ids)
+      carryOn: { auto: true, slots: [] },
+      learnedMoves: [],       // quest / moment moves learned outside magnets
+      respawn: null,          // { map, x, y, dir, town } — last rest stop
+      visitedTowns: [],       // towns walked into (Fly targets)
+      defeatedTravellers: [],
+      lossCounts: {},         // foe id → losses (an easier attempt after 3)
+      foundItems: [],         // hidden route items picked up
+      battleMemory: {},       // foe id → { opener, openerLabel }
+      typeUsage: {},          // move type → times used (story reads it later)
+      minigames: {},          // minigame id → { plays, wins, best }
     };
   }
 
   let data = freshData();
+  let abilityProvider = null;
   // Cached Set views — rebuilt only when the underlying list changes,
   // so the render loop never allocates a Set per frame.
   let collectedSet = new Set();
@@ -218,7 +239,10 @@ export function createGameState({
   /** @param {object} raw main save · @param {Array} [rawPhotos] the separate photo album (else legacy raw.photos) */
   function sanitize(raw, rawPhotos) {
     const base = freshData();
-    if (!raw || typeof raw !== 'object') return base;
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return base;
+    // Unknown / future / corrupt versions → a fresh game (never a crash)
+    if ('version' in raw && raw.version !== 1 && raw.version !== SAVE_VERSION) return base;
+    if (raw.version === 1) return migrateV1(raw, rawPhotos);
     const out = { ...base };
     out.collected = Array.isArray(raw.collected) ? [...new Set(raw.collected.filter((id) => byId.has(id)))] : [];
     out.collectedAt = raw.collectedAt && typeof raw.collectedAt === 'object' ? { ...raw.collectedAt } : {};
@@ -231,7 +255,7 @@ export function createGameState({
     out.settings = { ...base.settings, ...(raw.settings && typeof raw.settings === 'object' ? raw.settings : {}) };
     for (const k of ['muted', 'music', 'autoRun', 'hudQuest']) out.settings[k] = !!out.settings[k];
     const p = raw.pos;
-    if (p && Number.isInteger(p.x) && Number.isInteger(p.y) && (!isWalkable || isWalkable(p.x, p.y))) {
+    if (p && Number.isInteger(p.x) && Number.isInteger(p.y) && (!p.map || p.map === 'world') && (!isWalkable || isWalkable(p.x, p.y, 'world'))) {
       out.pos = { x: p.x, y: p.y, dir: ['up', 'down', 'left', 'right'].includes(p.dir) ? p.dir : 'down' };
     }
 
@@ -308,6 +332,93 @@ export function createGameState({
       && !questHidden(questById.get(raw.activeQuestId), out.injuryStage)
       ? raw.activeQuestId : null;
     out.activeQuestId = active;
+    sanitizeV2(raw, out);
+    return out;
+  }
+
+  // v2 fields (absent → defaults)
+  function sanitizeV2(raw, out) {
+    const st = raw.story && typeof raw.story === 'object' ? raw.story : {};
+    const done = {};
+    if (st.done && typeof st.done === 'object') for (const [k, v] of Object.entries(st.done)) if (ID_RE.test(k)) done[k] = idList(v, 64);
+    const flags = {};
+    if (st.flags && typeof st.flags === 'object') {
+      for (const [k, v] of Object.entries(st.flags).slice(0, 256)) {
+        if (!ID_RE.test(k)) continue;
+        if (typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v))) flags[k] = v;
+        else if (typeof v === 'string') flags[k] = v.slice(0, 80);
+      }
+    }
+    out.story = { chapter: typeof st.chapter === 'string' && ID_RE.test(st.chapter) ? st.chapter : 'prologue', done, flags, completed: idList(st.completed, 32) };
+    out.abilities = idList(raw.abilities, 32);
+    out.stamps = idList(raw.stamps, 16);
+    const co = raw.carryOn && typeof raw.carryOn === 'object' ? raw.carryOn : {};
+    out.carryOn = { auto: co.auto !== false, slots: idList(co.slots, 4) };
+    out.learnedMoves = idList(raw.learnedMoves, 64);
+    const r = raw.respawn;
+    out.respawn = r && typeof r === 'object' && MAP_IDS.includes(r.map) && Number.isInteger(r.x) && Number.isInteger(r.y)
+      ? { map: r.map, x: r.x, y: r.y, dir: ['up', 'down', 'left', 'right'].includes(r.dir) ? r.dir : 'down', town: typeof r.town === 'string' && ID_RE.test(r.town) ? r.town : null }
+      : null;
+    out.visitedTowns = idList(raw.visitedTowns, 64);
+    out.defeatedTravellers = idList(raw.defeatedTravellers, 128);
+    out.foundItems = idList(raw.foundItems, 256);
+    out.lossCounts = {};
+    if (raw.lossCounts && typeof raw.lossCounts === 'object') {
+      for (const [k, v] of Object.entries(raw.lossCounts).slice(0, 128)) if (ID_RE.test(k) && Number.isFinite(v) && v > 0) out.lossCounts[k] = Math.min(99, Math.floor(v));
+    }
+    out.battleMemory = {};
+    if (raw.battleMemory && typeof raw.battleMemory === 'object') {
+      for (const [k, v] of Object.entries(raw.battleMemory).slice(0, 128)) {
+        if (ID_RE.test(k) && v && typeof v === 'object') out.battleMemory[k] = { opener: str(v.opener, 48) || null, openerLabel: str(v.openerLabel, 48) || null };
+      }
+    }
+    out.typeUsage = {};
+    if (raw.typeUsage && typeof raw.typeUsage === 'object') {
+      for (const [k, v] of Object.entries(raw.typeUsage).slice(0, 16)) if (/^[A-Z]{2,8}$/.test(k) && Number.isFinite(v) && v > 0) out.typeUsage[k] = Math.floor(v);
+    }
+    out.minigames = {};
+    if (raw.minigames && typeof raw.minigames === 'object') {
+      for (const [k, v] of Object.entries(raw.minigames).slice(0, 64)) {
+        if (!ID_RE.test(k) || !v || typeof v !== 'object') continue;
+        const n = (x) => (Number.isFinite(x) && x > 0 ? Math.floor(x) : 0);
+        out.minigames[k] = { plays: n(v.plays), wins: n(v.wins), best: n(v.best) };
+      }
+    }
+    const p = raw.pos;
+    if (p && MAP_IDS.includes(p.map) && p.map !== 'world' && Number.isInteger(p.x) && Number.isInteger(p.y)
+      && (!isWalkable || isWalkable(p.x, p.y, p.map))) {
+      out.pos = { x: p.x, y: p.y, dir: ['up', 'down', 'left', 'right'].includes(p.dir) ? p.dir : 'down', map: p.map };
+    }
+    return out;
+  }
+
+  /**
+   * v1 → v2. The world and the story were rebuilt, so a v1 save keeps what
+   * the player made rather than where they stood: postcards (spot and
+   * candid photos + their XP bookkeeping), field-guide sightings, settings
+   * and titles. Everything else starts fresh at the Prologue.
+   */
+  function migrateV1(raw, rawPhotos) {
+    const out = freshData();
+    out.settings = { ...out.settings, ...(raw.settings && typeof raw.settings === 'object' ? raw.settings : {}) };
+    for (const k of ['muted', 'music', 'autoRun', 'hudQuest']) out.settings[k] = !!out.settings[k];
+    out.photos = sanitizePhotos(Array.isArray(rawPhotos) ? rawPhotos : raw.photos);
+    out.spotsSnapped = uniqStrings(raw.spotsSnapped);
+    out.candidZones = uniqStrings(raw.candidZones).map(candidZoneKey);
+    for (const ph of out.photos) if (!ph.spotId) out.candidZones.push(candidZoneKey(ph.zone));
+    out.candidZones = [...new Set(out.candidZones)];
+    if (raw.sightings && typeof raw.sightings === 'object') {
+      for (const [id, s] of Object.entries(raw.sightings)) {
+        if (wildById.size && !wildById.has(id)) continue;
+        if (!s || typeof s !== 'object') continue;
+        out.sightings[id] = { seen: true, photographed: !!s.photographed, befriended: !!s.befriended };
+      }
+    }
+    out.titles = uniqStrings(raw.titles);
+    if (!out.titles.includes(DEFAULT_TITLE)) out.titles.unshift(DEFAULT_TITLE);
+    out.equippedTitle = typeof raw.equippedTitle === 'string' && out.titles.includes(raw.equippedTitle) ? raw.equippedTitle : DEFAULT_TITLE;
+    out.introSeen = !!raw.introSeen;
+    out.migratedFrom = 1;
     return out;
   }
 
@@ -529,12 +640,15 @@ export function createGameState({
     },
 
     /** Marks the save dirty only when the position or facing really changed. */
-    setPos(x, y, dir) {
+    setPos(x, y, dir, map) {
       const p = data.pos;
-      if (p && p.x === x && p.y === y && p.dir === dir) return;
-      data.pos = { x, y, dir };
+      const m = map || p?.map || 'world';
+      if (p && p.x === x && p.y === y && p.dir === dir && (p.map || 'world') === m) return;
+      data.pos = m === 'world' ? { x, y, dir } : { x, y, dir, map: m };
       dirty = true;
     },
+    /** Current map id of the saved position. */
+    get map() { return data.pos?.map || 'world'; },
 
     step() { data.steps++; dirty = true; },
 
@@ -901,6 +1015,109 @@ export function createGameState({
         cleared: arc?.lockedUntilAllThree ? list.length > 0 && list.every((id) => collectedSet.has(id)) : orderIndex >= 0,
         orderIndex,
       };
+    },
+
+    // ── v2: story record (js/game/story.js reads/writes it) ──
+    get story() { return data.story; },
+    /** Mark the save changed after an in-place edit; `now` writes immediately. */
+    touch({ now = false } = {}) { dirty = true; if (now) api.save(); emit(); },
+
+    // ── Abilities (stored grants; story + stamps add a provider) ──
+    get abilities() { return data.abilities; },
+    setAbilityProvider(fn) { abilityProvider = typeof fn === 'function' ? fn : null; },
+    hasAbility(id) { return data.abilities.includes(id) || !!abilityProvider?.(id); },
+    grantAbility(id) {
+      if (typeof id !== 'string' || !ID_RE.test(id) || data.abilities.includes(id)) return false;
+      data.abilities.push(id); persist(); emit(); return true;
+    },
+
+    // ── Passport stamps ──
+    get stamps() { return data.stamps; },
+    hasStamp(id) { return data.stamps.includes(id); },
+    addStamp(id) {
+      if (typeof id !== 'string' || !ID_RE.test(id) || data.stamps.includes(id)) return false;
+      data.stamps.push(id); persist(); emit(); return true;
+    },
+
+    // ── Carry-on & learned moves ──
+    get carryOn() { return data.carryOn; },
+    setCarryOn({ auto = true, slots = [] } = {}) {
+      data.carryOn = { auto: auto !== false, slots: idList(slots, 4) };
+      persist(); emit();
+      return data.carryOn;
+    },
+    get learnedMoveIds() { return data.learnedMoves; },
+    learnMove(id) {
+      if (typeof id !== 'string' || !ID_RE.test(id) || data.learnedMoves.includes(id)) return false;
+      data.learnedMoves.push(id); persist(); emit(); return true;
+    },
+
+    // ── Rest stops & respawn ──
+    get respawn() { return data.respawn; },
+    setRespawn(r) {
+      if (!r || !MAP_IDS.includes(r.map || 'world') || !Number.isInteger(r.x) || !Number.isInteger(r.y)) return false;
+      data.respawn = { map: r.map || 'world', x: r.x, y: r.y, dir: r.dir || 'down', town: r.town || null };
+      persist();
+      return true;
+    },
+
+    // ── Towns walked into (Fly targets) ──
+    get visitedTowns() { return data.visitedTowns; },
+    hasVisitedTown(id) { return data.visitedTowns.includes(id); },
+    visitTown(id) {
+      if (typeof id !== 'string' || !ID_RE.test(id) || data.visitedTowns.includes(id)) return false;
+      data.visitedTowns.push(id); persist(); emit(); return true;
+    },
+
+    // ── Travellers, losses, battle memory ──
+    hasDefeatedTraveller(id) { return data.defeatedTravellers.includes(id); },
+    defeatTraveller(id, xp = 0) {
+      if (typeof id !== 'string' || !ID_RE.test(id) || data.defeatedTravellers.includes(id)) return { isNew: false, xp: 0 };
+      data.defeatedTravellers.push(id);
+      delete data.lossCounts[id];
+      const r = grant(xp);
+      persist(); emit();
+      return { isNew: true, xp: Math.max(0, Math.floor(xp)), ...r };
+    },
+    lossCount(id) { return data.lossCounts[id] || 0; },
+    recordLoss(id) {
+      if (typeof id !== 'string' || !ID_RE.test(id)) return 0;
+      data.lossCounts[id] = Math.min(99, (data.lossCounts[id] || 0) + 1);
+      persist();
+      return data.lossCounts[id];
+    },
+    clearLosses(id) { if (data.lossCounts[id]) { delete data.lossCounts[id]; dirty = true; } },
+    battleMemory(id) { return data.battleMemory[id] || null; },
+    rememberBattle(id, { opener = null, openerLabel = null, typeUsage = null } = {}) {
+      if (typeof id !== 'string' || !ID_RE.test(id)) return;
+      if (opener) data.battleMemory[id] = { opener: str(opener, 48), openerLabel: str(openerLabel || opener, 48) };
+      if (typeUsage && typeof typeUsage === 'object') {
+        for (const [t, n] of Object.entries(typeUsage)) if (/^[A-Z]{2,8}$/.test(t) && Number.isFinite(n) && n > 0) data.typeUsage[t] = (data.typeUsage[t] || 0) + Math.floor(n);
+      }
+      dirty = true;
+    },
+    get typeUsage() { return data.typeUsage; },
+
+    // ── Hidden route items ──
+    hasFoundItem(id) { return data.foundItems.includes(id); },
+    findItem(id, itemId, n = 1) {
+      if (typeof id !== 'string' || !ID_RE.test(id) || data.foundItems.includes(id)) return false;
+      data.foundItems.push(id);
+      if (itemId && itemById.has(itemId)) data.bag[itemId] = Math.max(0, Math.min(MAX_ITEM, (data.bag[itemId] || 0) + Math.floor(n)));
+      persist(); emit();
+      return true;
+    },
+
+    // ── Minigames ──
+    minigameRecord(id) { return data.minigames[id] || { plays: 0, wins: 0, best: 0 }; },
+    recordMinigame(id, { won = false, score = 0 } = {}) {
+      if (typeof id !== 'string' || !ID_RE.test(id)) return null;
+      const m = data.minigames[id] || { plays: 0, wins: 0, best: 0 };
+      m.plays++; if (won) m.wins++;
+      if (Number.isFinite(score) && score > m.best) m.best = Math.floor(score);
+      data.minigames[id] = m;
+      persist();
+      return m;
     },
 
     /** Live game feats for the Trainer Card. */

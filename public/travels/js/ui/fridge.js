@@ -1,0 +1,373 @@
+// ═══════════════════════════════════════════════
+// THE FRIDGE — the Stickerdex. Three tabs:
+//   MAGNETS   24 slots: the 22 sticker magnets,
+//             New York, and an unlabelled Ottawa
+//             outline. Pick one to read its memory
+//             and the move it teaches.
+//   CARRY-ON  the four moves taken into battle;
+//             AUTO-PACK (default) or packed by hand
+//   PASSPORT  the eight Keeper stamps and the ten
+//             field abilities
+// Overlay protocol (main.js): open / onKey / confirm
+// / back. All text lives in data/story/systems.js.
+// ═══════════════════════════════════════════════
+
+import { el, clear } from './dom.js';
+import { FRIDGE_TEXT as T } from '../../data/story/systems.js';
+import { MAGNET_TABLE, MAGNET_MOVES } from '../../data/magnets.js';
+import { STAMPS } from '../../data/stamps.js';
+import { ABILITIES } from '../../data/abilities.js';
+import { stickerMemory } from '../game/stickers.js';
+import { CARRY_SLOTS, carryOnOf, learnedMoves, resolveCarryOn, packSlot } from '../game/carryon.js';
+
+export const FRIDGE_TABS = ['magnets', 'carryon', 'passport'];
+
+const fmt = (s, vars = {}) => String(s ?? '').replace(/\{(\w+)\}/g, (_, k) => (k in vars ? String(vars[k]) : `{${k}}`));
+const typePill = (type) => el('span', { class: `ov-type t-${String(type || 'mixed').toLowerCase()}`, text: type || '—' });
+
+/**
+ * @param {HTMLElement} root  the #fridge.fridge overlay root
+ * @param {{config:object, stickers:object[], state:object, audio?:object,
+ *          onChangeCarryOn?:Function, onPreview?:Function}} deps
+ *   onChangeCarryOn() — called after the carry-on is saved (state.setCarryOn)
+ *   onPreview({kind:'magnet', id, sticker}) — optional, a collected magnet was opened
+ */
+export function createFridge(root, { config, stickers = [], state, audio = { play() {} }, onChangeCarryOn, onPreview } = {}) {
+  root.hidden = true;
+  let isOpen = false;
+  let tab = 'magnets';
+  let editable = true;
+  let resolveShow = null;
+  let lastFocus = null;
+  let selMagnet = null;   // magnet id shown in the detail card
+  let selSlot = null;     // 0-based carry-on slot being repacked
+  let statusMsg = '';
+
+  const stickerById = () => new Map((stickers || []).map((s) => [s.id, s]));
+  const collected = (id) => (typeof state?.has === 'function' ? !!state.has(id) : !!state?.collectedSet?.has?.(id));
+  const hasStamp = (id) => (typeof state?.hasStamp === 'function' ? !!state.hasStamp(id) : (state?.stamps || []).includes(id));
+  const hasAbility = (id) => (typeof state?.hasAbility === 'function' ? !!state.hasAbility(id) : (state?.abilities || []).includes(id));
+
+  // ── skeleton ──
+  const titleId = 'fridge-title';
+  const status = el('p', { class: 'fr-status', 'aria-live': 'polite' });
+  const body = el('div', { class: 'fr-body', role: 'tabpanel', tabindex: '-1' });
+  const tabBtns = FRIDGE_TABS.map((id, i) => el('button', {
+    type: 'button', class: 'fr-tab px', role: 'tab', id: `fridge-tab-${id}`, 'aria-controls': 'fridge-panel',
+    dataset: { tab: id, nav: 'tab' }, onclick: () => setTab(id, true),
+  }, el('span', { class: 'fr-tab-long', text: T.tabs[id] }), el('span', { class: 'fr-tab-short', 'aria-hidden': 'true', text: T.tabsShort[id] }),
+  el('span', { class: 'fr-tab-key', 'aria-hidden': 'true', text: String(i + 1) })));
+  body.id = 'fridge-panel';
+  const subtitle = el('p', { class: 'fr-subtitle' });
+  const closeBtn = el('button', { type: 'button', class: 'fr-close px', 'aria-label': T.close, text: '✕', onclick: () => close() });
+  const panel = el('div', { class: 'fr-panel', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': titleId },
+    el('div', { class: 'fr-head' },
+      el('div', { class: 'fr-head-text' }, el('h2', { class: 'fr-title px', id: titleId, text: T.title }), subtitle),
+      closeBtn),
+    el('div', { class: 'fr-tabs', role: 'tablist', 'aria-label': T.title }, tabBtns),
+    body,
+    status,
+    el('p', { class: 'fr-keys', 'aria-hidden': 'true', text: T.keysHelp }));
+  root.append(el('div', { class: 'fr-backdrop', onclick: () => close() }), panel);
+
+  // ── rendering ──
+  function render() {
+    const keep = document.activeElement?.dataset?.key;
+    subtitle.textContent = editable ? T.subtitle : T.subtitleReadOnly;
+    for (const b of tabBtns) {
+      const on = b.dataset.tab === tab;
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+      b.tabIndex = on ? 0 : -1;
+      b.classList.toggle('is-on', on);
+    }
+    body.setAttribute('aria-labelledby', `fridge-tab-${tab}`);
+    body.dataset.tab = tab;
+    clear(body);
+    if (tab === 'magnets') renderMagnets();
+    else if (tab === 'carryon') renderCarryOn();
+    else renderPassport();
+    status.textContent = statusMsg;
+    if (keep && isOpen) {
+      const again = panel.querySelector(`[data-key="${CSS.escape(keep)}"]`);
+      if (again) again.focus({ preventScroll: true });
+    }
+  }
+
+  function magnetInfo(row, byId) {
+    const sticker = byId.get(row.id) || null;
+    const extra = T.extraMagnets[row.id] || null;
+    return {
+      row, sticker,
+      city: sticker?.city || extra?.city || row.id,
+      country: sticker?.country || extra?.country || '',
+      planned: sticker?.status === 'planned',
+      have: collected(row.id),
+    };
+  }
+
+  function renderMagnets() {
+    const byId = stickerById();
+    const infos = MAGNET_TABLE.map((r) => magnetInfo(r, byId));
+    const have = infos.filter((m) => m.have).length;
+    const grid = el('div', { class: 'fr-magnets', role: 'list' });
+    for (const m of infos) {
+      const id = m.row.id;
+      const ottawaHidden = id === 'ottawa' && !m.have;
+      const label = ottawaHidden ? T.ottawaOutline : m.have ? m.city : `${m.city} · ${m.planned ? T.magnetMissingPlanned : T.notYet}`;
+      const cls = ['fr-magnet', m.have ? 'is-have' : 'is-empty', !m.have && m.planned ? 'is-planned' : '', id === 'ottawa' ? 'is-ottawa' : '', selMagnet === id ? 'is-sel' : ''].filter(Boolean).join(' ');
+      const face = m.have
+        ? el('img', { src: `assets/${m.sticker?.image || `${id}.webp`}`, alt: '', loading: 'lazy', decoding: 'async', onerror: (e) => { e.target.replaceWith(el('span', { class: 'fr-magnet-fallback px', text: m.city.slice(0, 3).toUpperCase() })); } })
+        : el('span', { class: 'fr-outline', 'aria-hidden': 'true', text: T.outlineLabel });
+      grid.append(el('div', { role: 'listitem', class: 'fr-magnet-cell' },
+        el('button', {
+          type: 'button', class: cls, 'aria-label': label, 'aria-pressed': selMagnet === id ? 'true' : 'false',
+          dataset: { key: `mag:${id}`, nav: 'item' },
+          onclick: () => { selMagnet = id; audio.play?.('select'); if (m.have) onPreview?.({ kind: 'magnet', id, sticker: m.sticker }); render(); },
+        }, face, el('span', { class: 'fr-magnet-name', text: ottawaHidden ? '' : m.city }),
+        m.row.isNew && m.have ? el('span', { class: 'fr-new px', text: T.newMagnet }) : null)));
+    }
+    body.append(
+      el('p', { class: 'fr-count px', text: fmt(T.magnetsCount, { have, total: MAGNET_TABLE.length }) }),
+      el('div', { class: 'fr-split' }, grid, magnetDetail(infos.find((m) => m.row.id === selMagnet))));
+  }
+
+  function magnetDetail(m) {
+    const card = el('div', { class: 'fr-detail', 'aria-live': 'polite' });
+    if (!m) { card.append(el('p', { class: 'fr-dim', text: T.selectHint })); return card; }
+    const id = m.row.id;
+    if (id === 'ottawa' && !m.have) {
+      card.append(el('p', { class: 'fr-detail-text', text: T.ottawaOutlineDetail }));
+      return card;
+    }
+    const extra = T.extraMagnets[id];
+    const rebooked = !!state?.isStepDone?.('the_comeback', 'rebook_2027');
+    const memory = m.sticker ? stickerMemory(m.sticker, { tripYear: String(state?.tripYear || '2026'), rebooked }) : extra?.memory || '';
+    card.append(el('h3', { class: 'fr-detail-city px', text: m.city }), m.country ? el('p', { class: 'fr-dim', text: m.country }) : null);
+    if (m.have) card.append(el('p', { class: 'fr-detail-text', text: memory }));
+    else card.append(el('p', { class: 'fr-detail-text fr-dim', text: m.planned ? T.magnetMissingPlanned : T.magnetMissing }));
+    card.append(el('p', { class: 'fr-earned', text: fmt(T.earnedBy, { how: m.row.earnedBy }) }));
+    const mv = MAGNET_MOVES[m.row.move];
+    if (mv && m.have) {
+      card.append(el('div', { class: 'fr-move' },
+        el('p', { class: 'fr-dim px fr-small', text: T.teaches }),
+        el('p', { class: 'fr-move-name' }, el('span', { class: 'px', text: mv.label }), ' ', typePill(mv.type)),
+        el('p', { class: 'fr-move-desc', text: mv.desc || '' })));
+    }
+    return card;
+  }
+
+  function renderCarryOn() {
+    const choice = carryOnOf(state);
+    const res = resolveCarryOn({ state, config });
+    const learned = learnedMoves({ state, config });
+    const packedIds = res.moves.map((m) => m.id);
+    const ro = !editable;
+    body.append(el('p', { class: 'fr-count', text: T.carryTitle }));
+    body.append(el('div', { class: 'fr-auto' },
+      el('button', {
+        type: 'button', class: `fr-toggle px ${choice.auto ? 'is-on' : ''}`, role: 'switch', 'aria-checked': choice.auto ? 'true' : 'false',
+        'aria-disabled': ro ? 'true' : null, dataset: { key: 'auto', nav: 'item' },
+        onclick: () => { if (!ro) toggleAuto(choice, res); },
+      }, `${T.autoLabel} `, el('span', { class: 'fr-toggle-val', text: choice.auto ? T.autoOn : T.autoOff })),
+      el('p', { class: 'fr-dim fr-small', text: ro ? T.readOnlyNote : choice.auto ? T.autoOnNote : T.autoOffNote })));
+
+    const slots = el('div', { class: 'fr-slots', role: 'list' });
+    for (let i = 0; i < CARRY_SLOTS; i++) {
+      const mv = res.moves[i];
+      slots.append(el('div', { role: 'listitem' }, el('button', {
+        type: 'button', class: `fr-slot ${selSlot === i ? 'is-sel' : ''}`, 'aria-pressed': selSlot === i ? 'true' : 'false',
+        'aria-disabled': ro ? 'true' : null, dataset: { key: `slot:${i}`, nav: 'item' },
+        onclick: () => { if (ro) return; selSlot = selSlot === i ? null : i; statusMsg = selSlot === null ? T.pickSlot : fmt(T.pickMove, { n: i + 1 }); audio.play?.('select'); render(); },
+      },
+      el('span', { class: 'fr-slot-n px', text: fmt(T.slot, { n: i + 1 }) }),
+      mv ? el('span', { class: 'fr-slot-move' }, el('span', { class: 'px', text: mv.label }), ' ', typePill(mv.type)) : el('span', { class: 'fr-dim', text: T.emptySlot }),
+      mv?.desc ? el('span', { class: 'fr-slot-desc', text: mv.desc }) : null)));
+    }
+    body.append(slots);
+
+    body.append(el('h3', { class: 'fr-sub px', text: T.learnedTitle }));
+    if (!learned.length) { body.append(el('p', { class: 'fr-dim', text: T.noLearned })); return; }
+    const list = el('div', { class: 'fr-learned', role: 'list' });
+    for (const mv of learned) {
+      const packed = packedIds.includes(mv.id);
+      list.append(el('div', { role: 'listitem' }, el('button', {
+        type: 'button', class: `fr-learn ${packed ? 'is-packed' : ''}`,
+        'aria-disabled': ro || selSlot === null ? 'true' : null, dataset: { key: `move:${mv.id}`, nav: 'item' },
+        onclick: () => pickMove(mv, res),
+      },
+      el('span', { class: 'fr-learn-top' }, el('span', { class: 'px', text: mv.label }), ' ', typePill(mv.type), packed ? el('span', { class: 'fr-packed px', text: T.inSlot }) : null),
+      el('span', { class: 'fr-slot-desc', text: mv.desc || '' }),
+      mv.source ? el('span', { class: 'fr-dim fr-small', text: mv.source }) : null)));
+    }
+    body.append(list);
+  }
+
+  function save(next) {
+    state?.setCarryOn?.(next);
+    onChangeCarryOn?.();
+  }
+
+  function toggleAuto(choice, res) {
+    if (choice.auto) {
+      save({ auto: false, slots: res.moves.map((m) => m.id) });
+      statusMsg = T.autoToggledOff;
+    } else {
+      save({ auto: true, slots: choice.slots });
+      selSlot = null;
+      statusMsg = T.autoToggledOn;
+    }
+    audio.play?.('select');
+    render();
+  }
+
+  function pickMove(mv, res) {
+    if (!editable) return;
+    if (selSlot === null) { statusMsg = T.pickSlot; audio.play?.('back'); render(); return; }
+    const n = selSlot + 1;
+    save({ auto: false, slots: packSlot(res.moves.map((m) => m.id), selSlot, mv.id) });
+    statusMsg = fmt(T.packed, { move: mv.label, n });
+    const key = `slot:${selSlot}`;
+    selSlot = null;
+    audio.play?.('confirm');
+    render();
+    panel.querySelector(`[data-key="${key}"]`)?.focus({ preventScroll: true });
+  }
+
+  function renderPassport() {
+    const have = STAMPS.filter((s) => hasStamp(s.id)).length;
+    body.append(el('p', { class: 'fr-count px', text: fmt(T.stampsCount, { have }) }), el('p', { class: 'fr-dim fr-small', text: T.passportTitle }));
+    const grid = el('div', { class: 'fr-stamps', role: 'list' });
+    for (const s of STAMPS) {
+      const got = hasStamp(s.id);
+      grid.append(el('div', {
+        role: 'listitem', tabindex: '-1', class: `fr-stamp ${got ? 'is-have' : 'is-empty'}`, dataset: { key: `stamp:${s.id}`, nav: 'item' },
+        style: got ? `--stamp: ${s.color}` : null, // a string, so the custom property is set
+        'aria-label': got ? `${s.name}. ${fmt(T.stampEarned, { keeper: s.keeper, town: s.town })}` : fmt(T.stampEmpty, { town: s.town }),
+      },
+      el('span', { class: 'fr-stamp-n px', 'aria-hidden': 'true', text: String(s.n) }),
+      got ? el('span', { class: 'fr-stamp-name px', text: s.name }) : null,
+      el('span', { class: 'fr-stamp-sub', text: got ? fmt(T.stampEarned, { keeper: s.keeper, town: s.town }) : fmt(T.stampEmpty, { town: s.town }) })));
+    }
+    body.append(grid, el('h3', { class: 'fr-sub px', text: T.abilitiesTitle }));
+    const ab = el('div', { class: 'fr-abilities', role: 'list' });
+    for (const a of ABILITIES) {
+      const held = hasAbility(a.id);
+      ab.append(el('div', {
+        role: 'listitem', tabindex: '-1', class: `fr-ability ${held ? 'is-have' : 'is-empty'}`, dataset: { key: `ab:${a.id}`, nav: 'item' },
+        'aria-label': `${a.name}: ${held ? T.abilityHeld : T.abilityNotHeld}. ${held ? a.desc : a.source}`,
+      },
+      el('span', { class: 'fr-ability-ico', 'aria-hidden': 'true', text: a.icon || '•' }),
+      el('span', { class: 'fr-ability-text' },
+        el('span', { class: 'fr-ability-name px', text: a.name }),
+        el('span', { class: 'fr-small', text: held ? a.desc : a.source })),
+      el('span', { class: `fr-ability-state px ${held ? 'is-on' : ''}`, text: held ? T.abilityHeld : T.abilityNotHeld })));
+    }
+    body.append(ab);
+  }
+
+  // ── navigation ──
+  function setTab(id, focusTab = false) {
+    if (!FRIDGE_TABS.includes(id)) return;
+    if (id !== tab) { audio.play?.('select'); selSlot = null; statusMsg = ''; }
+    tab = id;
+    render();
+    if (focusTab) tabBtns[FRIDGE_TABS.indexOf(id)].focus({ preventScroll: true });
+  }
+  const cycleTab = (d) => setTab(FRIDGE_TABS[(FRIDGE_TABS.indexOf(tab) + d + FRIDGE_TABS.length) % FRIDGE_TABS.length], true);
+
+  const navItems = () => [...panel.querySelectorAll('[data-nav], .fr-close')].filter((n) => n.offsetParent !== null || n === document.activeElement);
+
+  /** Move focus to the nearest item in an arrow direction (works for any grid / layout). */
+  function moveFocus(dx, dy) {
+    const items = navItems();
+    const cur = document.activeElement;
+    if (!items.includes(cur)) { (items.find((n) => n.dataset.nav === 'item') || items[0])?.focus(); return; }
+    const r = cur.getBoundingClientRect();
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    let best = null, bestScore = Infinity;
+    for (const n of items) {
+      if (n === cur) continue;
+      const q = n.getBoundingClientRect();
+      const nx = q.left + q.width / 2, ny = q.top + q.height / 2;
+      const along = (nx - cx) * dx + (ny - cy) * dy;
+      if (along <= 2) continue;
+      const across = Math.abs((nx - cx) * dy) + Math.abs((ny - cy) * dx);
+      const score = along + across * 2.5;
+      if (score < bestScore) { bestScore = score; best = n; }
+    }
+    if (best) { best.focus(); best.scrollIntoView?.({ block: 'nearest' }); if (best.dataset.nav === 'tab') setTab(best.dataset.tab, true); }
+  }
+
+  // ── open / close ──
+  function show(which = 'magnets', { editable: ed = true } = {}) {
+    if (isOpen) close();
+    tab = FRIDGE_TABS.includes(which) ? which : 'magnets';
+    editable = ed !== false;
+    selSlot = null;
+    statusMsg = '';
+    lastFocus = document.activeElement;
+    isOpen = true;
+    root.hidden = false;
+    void root.offsetWidth;
+    root.classList.add('is-open');
+    render();
+    const first = body.querySelector('[data-nav="item"]') || tabBtns[0];
+    first.focus({ preventScroll: true });
+    audio.play?.('open');
+    return new Promise((res) => { resolveShow = res; });
+  }
+
+  function close() {
+    if (!isOpen) return;
+    isOpen = false;
+    root.classList.remove('is-open');
+    root.hidden = true;
+    audio.play?.('back');
+    if (lastFocus?.focus && lastFocus.isConnected) lastFocus.focus({ preventScroll: true });
+    const r = resolveShow; resolveShow = null;
+    r?.();
+  }
+
+  function back() {
+    if (!isOpen) return;
+    if (tab === 'carryon' && selSlot !== null) { selSlot = null; statusMsg = T.pickSlot; audio.play?.('back'); render(); return; }
+    close();
+  }
+
+  function confirm() {
+    if (!isOpen) return;
+    const a = document.activeElement;
+    if (a && panel.contains(a) && a.tagName === 'BUTTON') a.click();
+    else moveFocus(0, 1);
+  }
+
+  // Keep focus inside the dialog
+  panel.addEventListener('focusout', (e) => {
+    if (isOpen && e.relatedTarget && !root.contains(e.relatedTarget)) queueMicrotask(() => tabBtns[FRIDGE_TABS.indexOf(tab)].focus());
+  });
+
+  return {
+    get open() { return isOpen; },
+    get tab() { return tab; },
+    show,
+    close,
+    refresh() { if (isOpen) render(); },
+    confirm,
+    back,
+    onKey(e) {
+      if (!isOpen) return false;
+      const k = e.key, c = e.code;
+      if (c === 'Tab') { e.preventDefault(); cycleTab(e.shiftKey ? -1 : 1); return true; }
+      if (c === 'KeyQ') { e.preventDefault(); cycleTab(-1); return true; }
+      if (c === 'KeyE') { e.preventDefault(); cycleTab(1); return true; }
+      if (k === '1' || k === '2' || k === '3') { e.preventDefault(); setTab(FRIDGE_TABS[Number(k) - 1], true); return true; }
+      if (c === 'Escape' || c === 'KeyX') { e.preventDefault(); back(); return true; }
+      if (c === 'ArrowLeft' || c === 'KeyA') { e.preventDefault(); moveFocus(-1, 0); return true; }
+      if (c === 'ArrowRight' || c === 'KeyD') { e.preventDefault(); moveFocus(1, 0); return true; }
+      if (c === 'ArrowUp' || c === 'KeyW') { e.preventDefault(); moveFocus(0, -1); return true; }
+      if (c === 'ArrowDown' || c === 'KeyS') { e.preventDefault(); moveFocus(0, 1); return true; }
+      if (c === 'Enter' || c === 'NumpadEnter' || c === 'Space' || c === 'KeyZ') { e.preventDefault(); if (!e.repeat) confirm(); return true; }
+      return true; // swallow everything else while open
+    },
+  };
+}
