@@ -29,8 +29,13 @@ export const region = {
         groundRect(24, 14, 27, 14, G.COBBLE);
         lamps([27, 19], [33, 19], [27, 27]);
         obj(30, 28, O.BENCH);
+        // YVR Carousel 2, set up on the plaza for the Chapter 1 arrival
+        for (let x = 28; x <= 30; x++) obj(x, 20, O.CAROUSEL ?? O.CRATE);
       },
-      signs: [{ x: 35, y: 27, title: 'VANCOUVER', text: 'VANCOUVER, B.C.\nStanley Park seawall ◀ · Gastown · Granville Island ▼' }],
+      signs: [
+        { x: 35, y: 27, title: 'VANCOUVER', text: 'VANCOUVER, B.C.\nStanley Park seawall ◀ · Gastown · Granville Island ▼' },
+        { x: 25, y: 21, title: 'STANLEY PARK SEAWALL', text: 'STANLEY PARK SEAWALL - Lap the loop before sunset!' },
+      ],
       npcs: [
         { id: 'cyclist', x: 26, y: 22, dir: 'right', sprite: 'cyclist', name: 'CYCLIST', lines: [
           'Just finished the Stanley Park seawall loop!',
@@ -66,7 +71,7 @@ export const region = {
     {
       id: 'tofino', rect: [1, 31, 12, 48], T: [3, 40],
       build(h) {
-        const { clearArea, plaza, building, obj, groundRect } = h;
+        const { clearArea, plaza, building, obj, groundRect, setG } = h;
         // — TOFINO (surf beach) — the wide sands of Cox Bay
         clearArea(3, 33, 10, 47);
         groundRect(3, 34, 7, 46, G.SAND);
@@ -76,8 +81,14 @@ export const region = {
         // Cox Bay bonfire on the beach, just south of the surfer
         obj(5, 45, O.BONFIRE);
         obj(9, 38, O.BENCH);
+        // Dry driftwood stacked for the bonfire, and the sandbar off Cox Bay
+        obj(3, 47, O.DRIFTWOOD ?? O.CRATE);
+        for (let y = 39; y <= 41; y++) { setG(0, y, G.SAND); setG(1, y, G.SAND); setG(2, y, G.WATER); }
       },
-      signs: [{ x: 9, y: 37, title: 'TOFINO', text: 'TOFINO — COX BAY.\nSurf\'s up. The Pacific is FREEZING.' }],
+      signs: [
+        { x: 9, y: 37, title: 'TOFINO', text: 'TOFINO — COX BAY.\nSurf\'s up. The Pacific is FREEZING.' },
+        { x: 4, y: 39, title: 'LOCALS ONLY', text: 'LOCALS ONLY. (Hand-painted on driftwood.)' },
+      ],
       npcs: [
         { id: 'surfer', x: 5, y: 42, dir: 'down', sprite: 'surfer', name: 'SURFER', questId: 'pacific_crew', flag: 'tofino_plunge', lines: [
           'Dude! Cox Bay is pumping today.',
@@ -123,7 +134,15 @@ export const region = {
   routes: [
     { id: 'route_2', num: 2, name: 'ISLAND HIGHWAY', from: 'nanaimo', to: 'victoria', points: [[31, 48], [30, 80], [31, 119]],
       signs: [{ x: 32, y: 78, title: 'ISLAND HWY', text: 'ISLAND HIGHWAY — ▲ NANAIMO · VICTORIA ▼\nTofino & Cox Bay ◀' }] },
-    { id: 'route_3', num: 3, name: 'PACIFIC RIM HWY', from: 'tofino', to: 'route_2', points: [[13, 80], [29, 80]] },
+    { id: 'route_3', num: 3, name: 'PACIFIC RIM HWY', from: 'tofino', to: 'route_2', points: [[13, 80], [29, 80]],
+      signs: [{ x: 17, y: 79, title: 'CATHEDRAL GROVE', text: 'CATHEDRAL GROVE - Old-growth cedars. Mind the fog and your zippers.' }],
+      // Cathedral Grove: old-growth cedars crowd both shoulders of the road
+      extras(c) {
+        const OPEN_G = new Set([G.GRASS, G.GRASS_DARK, G.FLOWERS, G.TALL]);
+        for (let x = 15; x <= 27; x++) for (const y of [77, 78, 82, 83]) {
+          if (c.inB(x, y) && OPEN_G.has(c.getG(x, y)) && !c.getO(x, y) && (x + y) % 2 === 0) c.setO(x, y, O.CEDAR ?? O.PINE);
+        }
+      } },
     { id: 'route_4', num: 4, name: 'GEORGIA STRAIT BRIDGE', from: 'nanaimo', to: 'vancouver', points: [[36, 45], [51, 46]] },
   ],
 };

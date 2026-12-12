@@ -81,7 +81,20 @@ export function sanitizeSlots(slots, learned) {
  * The live carry-on.
  * @returns {{auto:boolean, moves:object[], passive:object|null, synergy:object|null}}
  */
+// Food moves Second Stomach (the Bar Judge's stamp) makes heal 25% more
+export const SNACK_MOVES = new Set(['cafe_snack', 'mint_tea_sip', 'paella_feast', 'espeto_grill', 'larache_atay', 'sugar_rush']);
+export const SECOND_STOMACH_BATTLE = 1.25;
+function withStomach(state, out) {
+  if (!(fn(state?.hasAbility) && state.hasAbility('second_stomach'))) return out;
+  out.moves = out.moves.map((m) => (m && SNACK_MOVES.has(m.id) && m.heal > 0 ? { ...m, heal: Math.round(m.heal * SECOND_STOMACH_BATTLE), stomach: true } : m));
+  return out;
+}
+
 export function resolveCarryOn({ state, config } = {}) {
+  return withStomach(state, resolveCarryOnRaw({ state, config }));
+}
+
+function resolveCarryOnRaw({ state, config } = {}) {
   const lo = buildLoadout({ state, config });
   const choice = carryOnOf(state);
   if (choice.auto) return { auto: true, moves: lo.moves, passive: lo.passive, synergy: lo.synergy };

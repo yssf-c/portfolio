@@ -37,6 +37,7 @@ export const region = {
         building(76, 44, 3, 3, 'na', { variant: 3, name: 'Ottawa Air Terminal', action: 'terminal', questId: 'the_comeback', flag: 'rebook_2027', comeback: 'rebook_2027',
           info: 'Departures board: AMSTERDAM · NICE · PARIS (2026). The HM02 FLY map takes you back to any town you\'ve walked into — press M.',
           info2027: 'Departures board: PARIS · MILAN · LAKE COMO · LA SPEZIA · INTERLAKEN · LUCERNE · RABAT — SUMMER 2027. The Grand Continental is back on the board. The HM02 FLY map takes you back to any town you\'ve walked into — press M.' });
+        obj(75, 44, O.SCREEN ?? O.LAMP); // the big departures screen (Lt. Final Call)
         building(73, 48, 2, 2, 'stone', { variant: 0, name: 'ByWard Market', info: 'ByWard Market: maple taffy on snow, BeaverTails, and the best people-watching in the capital.' });
         lamps([66, 38], [73, 38], [66, 46], [74, 46], [62, 47]);
         obj(68, 46, O.BENCH); obj(72, 38, O.BENCH); obj(65, 39, O.FLOWERPOT); obj(74, 39, O.FLOWERPOT); obj(75, 46, O.FLOWERPOT);
@@ -103,7 +104,7 @@ export const region = {
         // — TORONTO (no sticker) — CN Tower, Kensington Market, Lake Ontario waterfront
         clearArea(50, 56, 64, 71, G.GRASS);
         plaza(51, 61, 63, 67);
-        building(57, 57, 1, 4, 'cntower', { name: 'CN Tower', info: 'The CN Tower. The squad did the EdgeWalk — 356 m up, hands-free.' });
+        building(57, 57, 1, 4, 'cntower', { name: 'CN Tower', door: 'cn_tower', info: 'The CN Tower. The squad did the EdgeWalk — 356 m up, hands-free.' });
         building(50, 61, 2, 3, 'brick', { variant: 1, name: 'Kensington Market', info: 'Kensington Market: street food, vintage stalls and too many snacks.' });
         building(53, 57, 2, 3, 'glass', { variant: 1 });
         building(59, 57, 2, 3, 'glass', { variant: 2 });

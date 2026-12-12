@@ -47,7 +47,7 @@
 //   queued {who, move}            DELAYED: the pick lands next turn
 //   blocked {who, move, reason: 'pp'|'redtape'}   refused pick (not a turn)
 //   rest {who}                    recharge turn
-//   line {who?, text}             hook / phase / countdown narration
+//   line {who?, text}             hook / phase / countdown narration / spec.barks
 //   phase {index, name, type, line, hp, max}
 //   faint {who}
 // ═══════════════════════════════════════════════
@@ -641,11 +641,33 @@ export function resolveTurn(b, moveIndex) {
     checkFaint(b, events);
   };
   if (foeFirst) { foeAct(); playerAct(); } else { playerAct(); foeAct(); }
+  if (!b.over) barks(b, events);
   if (!b.over) {
     endOfRound(b, events);
     checkFaint(b, events);
   }
   return events;
+}
+
+// Data-driven mid-battle lines (spec.barks), each said once:
+//   { turn: n, text }      after round n
+//   { hp: 0.5, text }      once the foe is at or below that share of HP
+//   { strong: true, text } the first time Youssef lands a super-effective hit
+//   { who: 'foe' | 'player' } optional speaker side (default foe)
+function barks(b, events) {
+  const list = Array.isArray(b.spec.barks) ? b.spec.barks : null;
+  if (!list) return;
+  b.barked = b.barked || new Set();
+  const strongHit = events.some((e) => e.kind === 'hit' && e.who === 'player' && e.eff === 'strong');
+  list.forEach((k, i) => {
+    if (!k || b.barked.has(i)) return;
+    const due = (k.turn && b.round >= k.turn)
+      || (k.hp && b.foe.hp <= b.foe.max * k.hp)
+      || (k.strong && strongHit);
+    if (!due) return;
+    b.barked.add(i);
+    events.push({ kind: 'line', who: k.who || 'foe', text: String(k.text) });
+  });
 }
 
 export function battleResult(b) {

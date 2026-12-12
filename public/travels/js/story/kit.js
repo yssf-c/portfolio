@@ -1,0 +1,49 @@
+// ═══════════════════════════════════════════════
+// STORY KIT — small helpers every chapter module uses.
+//
+//   play(ctx, fn)  run a scene: fn(ui, ctx) is async; afterwards the story
+//                  re-checks steps and the map re-reads its actors. If a
+//                  step completion ends the chapter, the next chapter's
+//                  onStart scene is awaited too (so the engine stays paused
+//                  through the hand-off). Hooks return play(...) — a
+//                  Promise, which tells main.js "handled, wait for me".
+//   at(x, y, map?) a step / actor target
+//   near(ref, x, y) is this world entity standing at (x, y)
+//
+// ctx.ui (the RUNTIME) — main.js in the browser, a mock in the Node tests:
+//   say(lines)                 'SPEAKER: text' strings (no speaker = narrator)
+//   ask(line, choices) → i     one question, returns the choice index
+//   banner(chapterId)          the two-line chapter card
+//   toast(icon, text)
+//   fight(foeId, { id?, soft?, town? }) → 'won' | 'lost'
+//        soft: a loss doesn't send Youssef to his rest stop (the scene goes on)
+//        town: rest stop to wake at if it goes badly (set before the fight)
+//   minigame(id, opts) → { won, skipped }
+//   magnet(momentId)           earn a magnet through story.moment + teach its move
+//   stamp(keeperId)            passport stamp (+ its ability)
+//   grant(abilityId) · learn(moveId) · heal() · hurt(n) · xp(n)
+//   items(list)                [[itemId, n], …] refill the bag up to n each
+//   goto(map, x, y, dir)       fade + teleport
+//   flight(toTown, { map, x, y, dir }?)   the plane, then land there
+//   walk(actorId, steps, { hide }) · face(id, dir) · emote(kind) · wait(ms)
+//   atmosphere(preset | null, scope?)     weather / time override (scope: rect)
+//   screen(lines)              Lt. Final Call on the big departures screen
+//   fridge() · photo(spotId) · respawn(townOrRest) · refresh()
+// ═══════════════════════════════════════════════
+
+export function play(ctx, fn) {
+  return (async () => {
+    try {
+      await fn(ctx.ui, ctx);
+    } finally {
+      const r = ctx.story.poll();
+      ctx.ui?.refresh?.();
+      if (r?.started) await r.started;
+    }
+  })();
+}
+
+export const at = (x, y, map = 'world') => ({ map, x, y });
+
+/** Count flags with a prefix list: count(ctx, ['a','b']) → how many are set. */
+export const count = (ctx, flags) => flags.filter((f) => ctx.flag(f)).length;

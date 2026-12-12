@@ -458,7 +458,7 @@ describe("page shell", () => {
     }
     const engine = read("js", "game", "engine.js");
     assert.match(engine, /snappedPhotos: state\.snappedPhotosSet/);
-    assert.match(engine, /collected: state\.collectedSet/);
+    assert.match(engine, /collected: stickersOn\(\) \? state\.collectedSet : ALL_COLLECTED/);
   });
   test("one render loop: no per-frame Set allocations or a second rAF loop", () => {
     const main = readFileSync(join(ROOT, "js", "main.js"), "utf8");
@@ -2968,7 +2968,7 @@ describe("cross-module wiring: arcs, duels, renderer, minimap", () => {
   test("engine → renderer: duelists + the cached defeated Set; engine routes A to hooks.duelist", () => {
     assert.equal((ENGINE.match(/defeatedDuelists: state\.defeatedDuelistsSet/g) || []).length, 2, "render + renderCleanFrame");
     assert.match(ENGINE, /case 'duelist': \{[\s\S]*?hooks\.duelist\?\.\(entity\.ref\)/);
-    assert.match(MAIN_SRC, /async duelist\(d\) \{\s*await duelistEncounter\(d\);/);
+    assert.match(MAIN_SRC, /async duelist\(d\) \{\s*if \(await storyHandles\('duelist', d\)\) return;\s*await duelistEncounter\(d\);/);
     assert.match(RENDERER, /const defeated = s\.defeatedDuelists \|\| EMPTY_SET;/);
     assert.match(RENDERER, /drawDuelBadge\(d, t, defeated\.has\(d\.id\)\)/);
     assert.match(RENDERER, /flip = f\.dest === 'HALIFAX'/);
@@ -3239,7 +3239,7 @@ describe("Wave 4B: Prof. Atlas & legacy saves", () => {
     assert.match(brief, /state\.injuryStage === 'none' \|\| openArcs\(\)\.length > 0/, "the picker survives the Achilles story while arcs remain");
     assert.match(brief, /if \(!atlasHasCampaignTalk\(\)\) return;/);
     assert.match(brief, /dialogue\.ask\('Which arc will you follow\?'/);
-    assert.match(MAIN, /const atlasCheckIn = npc\.id === 'prof' && atlasBriefed\(\) && atlasHasCampaignTalk\(\);\s*if \(!atlasCheckIn\) await dialogue\.say\(npcLines\(npc\), npc\.name\);/);
+    assert.match(MAIN, /const atlasCheckIn = story\.legacy && npc\.id === 'prof' && atlasBriefed\(\) && atlasHasCampaignTalk\(\);\s*if \(!atlasCheckIn\) await dialogue\.say\(npcLines\(npc\), npc\.name\);/);
   });
 });
 

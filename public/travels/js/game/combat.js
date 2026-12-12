@@ -94,6 +94,8 @@ const STARTER_MOVES = {
 const fixed = (key, slot) => ({ ...STARTER_MOVES[key], slot });
 
 const fn = (v) => typeof v === 'function';
+/** Prologue Travel Style → the firstArcPassives key it grants. */
+export const TRAVEL_STYLES = { water: 'pacific', road: 'atlantic', table: 'med' };
 const has = (state, id) => (fn(state?.hasDefeated) ? !!state.hasDefeated(id) : false);
 const arcOrderOf = (state) => (Array.isArray(state?.arcOrder) ? state.arcOrder.filter((id) => typeof id === 'string') : []);
 const bag = (state, id) => (fn(state?.bagCount) ? Math.max(0, Number(state.bagCount(id)) || 0) : 0);
@@ -174,7 +176,11 @@ export function buildLoadout({ state, config } = {}) {
   else if (bag(state, 'croissant') > 0 || bag(state, 'stroopwafel') > 0) s4 = fixed('cafe_snack', 4);
   else s4 = fixed('second_wind', 4);
 
-  const passiveSrc = order.length ? config?.firstArcPassives?.[order[0]] : null;
+  // The Travel Style chosen with Prof. Atlas in the Prologue picks the
+  // passive (water / road / table → the three first-arc passives); saves
+  // without one fall back to the first arc cleared.
+  const style = TRAVEL_STYLES[state?.story?.flags?.travel_style];
+  const passiveSrc = style ? config?.firstArcPassives?.[style] : order.length ? config?.firstArcPassives?.[order[0]] : null;
   const passive = passiveSrc ? { ...passiveSrc } : null;
 
   const grand = grandArc(config);

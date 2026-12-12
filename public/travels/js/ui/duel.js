@@ -754,7 +754,7 @@ export function createDuel(root, audio) {
         if (c.crits) msgs.push(c.crits > 1 ? 'Critical hits!' : 'A critical hit!');
         if (c.hits > 1) msgs.push(`Hit ${c.hits} times!`);
         if (c.eff === 'strong') msgs.push("It's super effective!");
-        else if (c.eff === 'weak') msgs.push("It's not very effective…");
+        else if (c.eff === 'weak') msgs.push('It barely lands… wrong side of the triangle.');
         if (c.guardNote) msgs.push(c.guardNote);
       }
       await sayAll(msgs);

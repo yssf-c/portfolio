@@ -17,8 +17,27 @@
 //
 // ctx = { story, state, flag, setFlag, complete(stepId), moment(id), emit(type, payload) }
 //
-// LEGACY MODE — while the current chapter has no module (all of them in
-// Phase 1) the game runs the pre-story campaign: the HUD follows the old
+// Modules may also declare (all optional, all evaluated against ctx):
+//   actors:   [{ id, map, x, y, dir, look, name, when?(ctx) }]  story people
+//             placed on a map while when(ctx) is true (any registered module)
+//   triggers: [{ id, map, x0, y0, x1, y1, when?(ctx), once?, run(ctx) }]
+//             fired when Youssef lands on a tile inside the rect (active modules)
+//   hides(ctx) → ids of world npcs / duelists / travellers to hide right now
+//   tracker(ctx) → override the HUD line ({ text, target })
+//
+// ctx.ui is the RUNTIME (main.js in the browser, a mock in the Node
+// campaign test): async say / ask / fight / minigame / banner / magnet …
+// so chapter scripts run unchanged in both.
+//
+// FRONTIER — once the Prologue module is registered the story is always
+// on: when the story reaches a chapter that isn't built yet (Chapter 2
+// in Phase 2) the game shows the FRONTIER module (js/story/frontier.js):
+// an in-fiction stopping point, the world explorable, no legacy kit and
+// the unbuilt chapter's regions still sealed. Registering that chapter's
+// module replaces it with no other change.
+//
+// LEGACY MODE — while the first chapter has no module (Phase 1) the game
+// runs the pre-story campaign: the HUD follows the old
 // arc tracker, every region is open except those marked
 // `legacyOpen: false` (New York), and Youssef holds the LEGACY KIT
 // (flash, fly, ferry_pass). Stamps are earned by beating their keeper
@@ -36,7 +55,7 @@ export const REGION_STATES = ['sealed', 'open', 'cleared', 'mastered'];
 // Regions that stay sealed even in legacy mode (content not built yet)
 export const LEGACY_SEALED = ['newyork'];
 
-export function createStory({ state, chapters = CHAPTERS, modules = {}, legacyTracker = null, regions = null } = {}) {
+export function createStory({ state, chapters = CHAPTERS, modules = {}, legacyTracker = null, regions = null, frontier = null } = {}) {
   const byId = new Map(chapters.map((c) => [c.id, c]));
   const mainLine = chapters.filter((c) => c.kind !== 'side').map((c) => c.id);
   const listeners = new Set();
@@ -51,6 +70,20 @@ export function createStory({ state, chapters = CHAPTERS, modules = {}, legacyTr
   const emit = (type, payload) => listeners.forEach((fn) => fn(type, payload));
   const moduleFor = (id) => modules[id] || null;
   const isBuilt = (id) => !!moduleFor(id);
+  let runtime = null;
+  const sideIds = chapters.filter((c) => c.kind === 'side').map((c) => c.id);
+  /** Modules whose hooks / triggers / steps are live right now. */
+  function activeModules() {
+    if (api.legacy) return [];
+    const s = rec();
+    const out = [];
+    const cur = moduleFor(s.chapter) || frontier;
+    if (cur) out.push(cur);
+    for (const id of sideIds) if (api.sideActive(id)) out.push(moduleFor(id));
+    return out;
+  }
+  const allModules = () => [...Object.values(modules), ...(frontier ? [frontier] : [])];
+  const inRect = (t, x, y) => x >= t.x0 && x <= t.x1 && y >= t.y0 && y <= t.y1;
 
   const api = {
     chapters,
@@ -59,8 +92,27 @@ export function createStory({ state, chapters = CHAPTERS, modules = {}, legacyTr
     get currentId() { return rec().chapter; },
     get current() { return byId.get(rec().chapter); },
     isBuilt,
-    /** Legacy mode: the current chapter has no module yet. */
-    get legacy() { return !isBuilt(rec().chapter); },
+    /** Legacy mode: the story itself isn't built yet (no Prologue module). */
+    get legacy() { return !isBuilt(mainLine[0]); },
+    /** Frontier: the story has reached a chapter that isn't built yet. */
+    get frontier() { return !api.legacy && !isBuilt(rec().chapter); },
+    /** A side quest is available (its `after` chapter is done) and not finished. */
+    sideActive(id) {
+      const ch = byId.get(id);
+      if (!ch || ch.kind !== 'side' || !isBuilt(id) || api.legacy) return false;
+      const s = rec();
+      return !s.completed.includes(id) && (!ch.after || s.completed.includes(ch.after));
+    },
+    /** The runtime chapter scripts talk through (ctx.ui). */
+    setRuntime(rt) { runtime = rt; },
+    get runtime() { return runtime; },
+    /** Start the story on a fresh save: runs the first chapter's onStart once. */
+    begin() {
+      if (api.legacy || rec().flags['story:begun']) return null;
+      rec().flags['story:begun'] = true;
+      state.touch?.({ now: true });
+      return (moduleFor(rec().chapter) || frontier)?.onStart?.(ctx()) || null;
+    },
     isComplete: (id) => rec().completed.includes(id),
     onEvent(fn) { listeners.add(fn); return () => listeners.delete(fn); },
 
@@ -70,6 +122,7 @@ export function createStory({ state, chapters = CHAPTERS, modules = {}, legacyTr
 
     // ── steps ──
     steps(id = rec().chapter) { return moduleFor(id)?.steps || []; },
+    stepsDone(id = rec().chapter) { return [...(rec().done[id] || [])]; },
     isStepDone(stepId, id = rec().chapter) { return !!rec().done[id]?.includes(stepId); },
     currentStep(id = rec().chapter) {
       return api.steps(id).find((s) => !api.isStepDone(s.id, id)) || null;
@@ -88,10 +141,14 @@ export function createStory({ state, chapters = CHAPTERS, modules = {}, legacyTr
     /** Check every step's done(ctx) predicate (cheap; call after events). */
     poll() {
       if (api.legacy) return null;
-      for (const st of api.steps()) {
-        if (!api.isStepDone(st.id) && typeof st.done === 'function' && st.done(ctx())) return api.completeStep(st.id);
+      let out = null;
+      const ids = [rec().chapter, ...sideIds.filter((id) => api.sideActive(id))];
+      for (const id of ids) {
+        for (const st of api.steps(id)) {
+          if (!api.isStepDone(st.id, id) && typeof st.done === 'function' && st.done(ctx())) out = api.completeStep(st.id, id) || out;
+        }
       }
-      return null;
+      return out;
     },
     completeChapter(id = rec().chapter) {
       const s = rec();
@@ -100,14 +157,15 @@ export function createStory({ state, chapters = CHAPTERS, modules = {}, legacyTr
       moduleFor(id)?.onComplete?.(ctx());
       for (const a of ch?.grants || []) state.grantAbility?.(a);
       let next = null;
+      let started = null;
       if (s.chapter === id) {
         const k = mainLine.indexOf(id);
         next = k >= 0 && k + 1 < mainLine.length ? mainLine[k + 1] : null;
-        if (next) { s.chapter = next; moduleFor(next)?.onStart?.(ctx()); }
+        if (next) { s.chapter = next; started = (moduleFor(next) || frontier)?.onStart?.(ctx()) || null; }
       }
       state.touch?.({ now: true });
       emit('chapter', { completed: id, next });
-      return { chapterDone: true, completed: id, next, banner: next ? byId.get(next)?.banner : null };
+      return { chapterDone: true, completed: id, next, banner: next ? byId.get(next)?.banner : null, started };
     },
     /** Jump the story to a chapter (warps): earlier main-line chapters count as complete. */
     jumpTo(id) {
@@ -128,13 +186,15 @@ export function createStory({ state, chapters = CHAPTERS, modules = {}, legacyTr
       const owners = chapters.filter((c) => c.region === regionId && c.kind !== 'side');
       if (owners.length && owners.every((c) => s.completed.includes(c.id))) return 'cleared';
       if (api.legacy) return LEGACY_SEALED.includes(regionId) && !api.opened().has(regionId) ? 'sealed' : 'open';
+      if (s.flags[`open:${regionId}`]) return 'open';
       return api.opened().has(regionId) ? 'open' : 'sealed';
     },
     /** Regions opened by completed chapters and the current one. */
     opened() {
       const s = rec();
       const out = new Set();
-      for (const id of [...s.completed, s.chapter]) {
+      // an unbuilt chapter (the frontier) opens nothing until its module lands
+      for (const id of [...s.completed, ...(isBuilt(s.chapter) ? [s.chapter] : [])]) {
         const ch = byId.get(id);
         for (const r of moduleFor(id)?.opens || ch?.opens || []) out.add(r);
       }
@@ -172,10 +232,63 @@ export function createStory({ state, chapters = CHAPTERS, modules = {}, legacyTr
 
     // ── hooks ──
     /** Offer an event to the current chapter module. true = it handled it. */
+    // Each active module (current chapter or the frontier, then live side
+    // quests) may claim it. Returns the handler's result: a Promise when the
+    // handler runs a script (main.js awaits it), else true / false.
     dispatch(event, ...args) {
-      if (api.legacy) return false;
-      const h = moduleFor(rec().chapter)?.hooks?.[event];
-      return h ? !!h(ctx(), ...args) : false;
+      for (const m of activeModules()) {
+        const h = m?.hooks?.[event];
+        if (!h) continue;
+        const r = h(ctx(), ...args);
+        if (r) return r;
+      }
+      return false;
+    },
+
+    // ── story actors, triggers and hidden world entities ──
+    /** Story people standing on `mapId` right now. */
+    actors(mapId) {
+      if (api.legacy) return [];
+      const c = ctx();
+      const out = [];
+      for (const m of allModules()) for (const a of m.actors || []) {
+        if (a.map === mapId && (!a.when || a.when(c))) out.push(a);
+      }
+      return out;
+    },
+    /** The first live trigger covering (x, y) on `mapId`, or null. */
+    triggerAt(mapId, x, y) {
+      if (api.legacy) return null;
+      const c = ctx();
+      const s = rec();
+      for (const m of activeModules()) for (const t of m.triggers || []) {
+        if (t.map !== mapId || !inRect(t, x, y)) continue;
+        if (t.once && s.flags[`trigger:${t.id}`]) continue;
+        if (t.when && !t.when(c)) continue;
+        return { ...t, run: () => { if (t.once) api.setFlag(`trigger:${t.id}`); return t.run(ctx()); } };
+      }
+      return null;
+    },
+    /** createWalker() options for a map: abilities, seals, actors, hidden entities. */
+    walkerOptions(map) {
+      const w = map.w;
+      const actorTiles = new Set(api.actors(map.id).map((a) => a.y * w + a.x));
+      const hid = api.hidden();
+      const hiddenTiles = new Set();
+      if (hid.size) for (const list of [map.npcs, map.duelists, map.travellers]) for (const e of list || []) if (hid.has(e.id)) hiddenTiles.add(e.y * w + e.x);
+      return {
+        has: api.hasAbility, canEnter: api.canEnter,
+        extraSolid: actorTiles.size ? (x, y) => actorTiles.has(y * w + x) : null,
+        ignore: hiddenTiles.size ? (x, y) => hiddenTiles.has(y * w + x) : null,
+      };
+    },
+    /** Ids of world npcs / duelists / travellers the story hides right now. */
+    hidden() {
+      const out = new Set();
+      if (api.legacy) return out;
+      const c = ctx();
+      for (const m of allModules()) for (const id of m.hides?.(c) || []) out.add(id);
+      return out;
     },
 
     // ── HUD ──
@@ -185,18 +298,35 @@ export function createStory({ state, chapters = CHAPTERS, modules = {}, legacyTr
         const t = legacyTracker?.() || null;
         return t ? { kind: 'legacy', chapter: null, ...t } : null;
       }
+      const c = ctx();
+      // a live side quest the player is in the middle of takes the HUD
+      for (const id of sideIds) {
+        const m = moduleFor(id);
+        if (!api.sideActive(id) || !m.focus?.(c)) continue;
+        const st = api.currentStep(id);
+        if (!st) continue;
+        const ch = byId.get(id);
+        const target = typeof st.target === 'function' ? st.target(c) : st.target || null;
+        return { kind: 'side', chapter: id, title: ch.hud || ch.banner?.name || ch.title, text: typeof st.label === 'function' ? st.label(c) : st.label, target };
+      }
       const ch = api.current;
+      if (api.frontier) {
+        const t = frontier?.tracker?.(c) || {};
+        return { kind: 'frontier', chapter: ch.id, title: t.title || ch.hud || ch.banner?.name || ch.title, text: t.text || '', target: t.target || null };
+      }
+      const over = moduleFor(ch.id)?.tracker?.(c);
       const st = api.currentStep();
-      if (!st) return { kind: 'chapter', chapter: ch.id, title: ch.banner?.name || ch.title, text: '', target: null };
-      const target = typeof st.target === 'function' ? st.target(ctx()) : st.target || null;
-      return { kind: 'chapter', chapter: ch.id, title: ch.banner?.name || ch.title, text: st.label, target };
+      if (!st) return { kind: 'chapter', chapter: ch.id, title: ch.hud || ch.banner?.name || ch.title, text: over?.text || '', target: over?.target || null };
+      const target = typeof st.target === 'function' ? st.target(c) : st.target || null;
+      const text = typeof st.label === 'function' ? st.label(c) : st.label;
+      return { kind: 'chapter', chapter: ch.id, title: ch.hud || ch.banner?.name || ch.title, text: over?.text || text, target: over?.target || target };
     },
     banner: (id = rec().chapter) => byId.get(id)?.banner || null,
     /** Chapter list for menus: { id, title, num, kind, built, state: done|current|locked } */
     outline() {
       const s = rec();
       return chapters.map((c) => ({
-        id: c.id, title: c.title, num: c.num, kind: c.kind, built: isBuilt(c.id), banner: c.banner,
+        id: c.id, title: c.title, num: c.num, kind: c.kind, built: isBuilt(c.id), banner: c.banner, optional: !!c.optional,
         state: s.completed.includes(c.id) ? 'done' : c.id === s.chapter ? 'current' : 'locked',
       }));
     },
@@ -204,9 +334,11 @@ export function createStory({ state, chapters = CHAPTERS, modules = {}, legacyTr
 
   function ctx() {
     return {
-      story: api, state,
+      story: api, state, ui: runtime,
       flag: api.flag, setFlag: api.setFlag,
-      complete: (stepId) => api.completeStep(stepId),
+      /** Mark a step done in the current chapter (or `chapterId`). */
+      complete: (stepId, chapterId) => api.completeStep(stepId, chapterId),
+      done: (stepId, chapterId) => api.isStepDone(stepId, chapterId),
       moment: api.moment,
       emit,
     };

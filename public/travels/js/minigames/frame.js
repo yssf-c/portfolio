@@ -22,6 +22,13 @@
 //                     unified "A" input: Space / Enter / Z, a pointer on the
 //                     play area, and the touch A button (frame.confirm()).
 //                     Each returns an unsubscribe function.
+//   ctx.onDir(fn) / ctx.onDirRelease(fn)
+//                     directional input: fn(dir), dir in 'up' | 'down' |
+//                     'left' | 'right', from the arrow keys / WASD and from
+//                     the on-screen d-pad the frame draws under the play area
+//                     when the module sets meta.dpad = true (meta.dpadDirs
+//                     limits it, e.g. ['left', 'right']). No key repeat: one
+//                     call per press. Each returns an unsubscribe function.
 //   ctx.onHint(fn)    called when the player asks for the hint (the frame
 //                     already shows text.hint; use it to highlight things)
 //   ctx.onTick(fn)    fn(now) every animation frame, driven by the game's
@@ -62,6 +69,13 @@ export const fmt = (s, vars = {}) => String(s ?? '').replace(/\{(\w+)\}/g, (_, k
 
 const CONFIRM_KEYS = ['Space', 'Enter', 'NumpadEnter', 'KeyZ', 'KeyE'];
 const BACK_KEYS = ['Escape', 'KeyX'];
+export const DIRS = ['up', 'down', 'left', 'right'];
+export const DIR_KEYS = {
+  ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down',
+  ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
+};
+const DPAD_GLYPH = { up: '\u25B2', down: '\u25BC', left: '\u25C0', right: '\u25B6' };
+const DPAD_LABEL = { up: 'Up', down: 'Down', left: 'Left', right: 'Right' };
 const reducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 export function createMinigameFrame(root, audio = { play() {} }) {
@@ -94,6 +108,50 @@ export function createMinigameFrame(root, audio = { play() {} }) {
     for (const f of [...s.releaseFns]) f();
   }
 
+  function dir(d) {
+    const s = session;
+    if (!s || !DIRS.includes(d)) return;
+    s.dirsHeld.add(d);
+    for (const f of [...s.dirFns]) f(d);
+  }
+  function dirRelease(d) {
+    const s = session;
+    if (!s || !s.dirsHeld.has(d)) return;
+    s.dirsHeld.delete(d);
+    for (const f of [...s.dirReleaseFns]) f(d);
+  }
+  function releaseAllDirs() {
+    const s = session;
+    if (!s) return;
+    for (const d of [...s.dirsHeld]) dirRelease(d);
+  }
+
+  /** On-screen d-pad (big pointer targets; mouse works too). Lives outside .mg-body so it never fires A. */
+  function buildDpad(dirs) {
+    const pad = el('div', { class: `mg-dpad${dirs.length === 2 && !dirs.includes('up') ? ' is-lr' : ''}`, role: 'group', 'aria-label': 'Direction pad' });
+    for (const d of DIRS) {
+      if (!dirs.includes(d)) continue;
+      const btn = el('button', { type: 'button', class: `mg-pad mg-pad-${d}`, tabindex: '-1', 'aria-label': DPAD_LABEL[d], dataset: { dir: d } },
+        el('span', { 'aria-hidden': 'true', text: DPAD_GLYPH[d] }));
+      const down = (e) => {
+        if (e.button > 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        btn.setPointerCapture?.(e.pointerId);
+        btn.classList.add('is-down');
+        dir(d);
+      };
+      const up = () => { if (!btn.classList.contains('is-down')) return; btn.classList.remove('is-down'); dirRelease(d); };
+      btn.addEventListener('pointerdown', down);
+      btn.addEventListener('pointerup', up);
+      btn.addEventListener('pointercancel', up);
+      btn.addEventListener('lostpointercapture', up);
+      btn.addEventListener('contextmenu', (e) => e.preventDefault());
+      pad.append(btn);
+    }
+    return pad;
+  }
+
   function paintButtons() {
     const s = session;
     if (!s) return;
@@ -124,7 +182,7 @@ export function createMinigameFrame(root, audio = { play() {} }) {
     const ctrl = new AbortController();
     const lastFocus = typeof document !== 'undefined' ? document.activeElement : null;
     return new Promise((resolve) => {
-      const s = { resolve, ctrl, pressFns: new Set(), releaseFns: new Set(), hintFns: new Set(), tickFns: new Set(), pressed: false, text, lastFocus };
+      const s = { resolve, ctrl, pressFns: new Set(), releaseFns: new Set(), hintFns: new Set(), tickFns: new Set(), dirFns: new Set(), dirReleaseFns: new Set(), dirsHeld: new Set(), pressed: false, text, lastFocus };
       session = s;
       s.attempts = createAttempts({ hintAfter: opts.hintAfter, skipAfter: opts.skipAfter, onChange: paintButtons });
 
@@ -147,6 +205,9 @@ export function createMinigameFrame(root, audio = { play() {} }) {
       }, el('span', { class: 'px', text: MINIGAME_TEXT.skip }), text.skip ? el('span', { class: 'mg-skip-line', text: text.skip }) : null);
       const quit = el('button', { type: 'button', class: 'mg-btn mg-quit', text: MINIGAME_TEXT.quit, onclick: (e) => { e.stopPropagation(); audio.play?.('back'); settle({ won: false }); } });
       const tries = el('span', { class: 'mg-tries px', 'aria-hidden': 'true' });
+      const wantPad = opts.dpad ?? mod.meta?.dpad;
+      const padDirs = Array.isArray(mod.meta?.dpadDirs) ? mod.meta.dpadDirs.filter((d) => DIRS.includes(d)) : DIRS;
+      const dpad = wantPad ? buildDpad(padDirs.length ? padDirs : DIRS) : null;
       const titleId = `mg-title-${mod.meta?.id || 'game'}`;
       const panel = el('div', { class: 'mg-panel', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': titleId, tabindex: '-1' },
         el('div', { class: 'mg-head' },
@@ -154,6 +215,7 @@ export function createMinigameFrame(root, audio = { play() {} }) {
           tries),
         text.instructions ? el('p', { class: 'mg-instructions', text: text.instructions }) : null,
         body,
+        dpad,
         status,
         hintText,
         el('div', { class: 'mg-actions' }, hint, skip, quit));
@@ -182,6 +244,7 @@ export function createMinigameFrame(root, audio = { play() {} }) {
       const ctx = {
         body, text, opts, attempts: s.attempts, setStatus,
         onPress: sub(s.pressFns), onRelease: sub(s.releaseFns), onHint: sub(s.hintFns), onTick: sub(s.tickFns),
+        onDir: sub(s.dirFns), onDirRelease: sub(s.dirReleaseFns),
         signal: ctrl.signal, sleep, audio, reducedMotion: reducedMotion(),
       };
       paintButtons();
@@ -200,6 +263,8 @@ export function createMinigameFrame(root, audio = { play() {} }) {
     // A held A that is let go anywhere still counts as a release
     window.addEventListener('keyup', (e) => { if (session && CONFIRM_KEYS.includes(e.code)) release(); });
     window.addEventListener('pointerup', () => { if (session) release(); });
+    window.addEventListener('keyup', (e) => { if (session && DIR_KEYS[e.code]) dirRelease(DIR_KEYS[e.code]); });
+    window.addEventListener('blur', () => { if (session) { release(); releaseAllDirs(); } });
   }
 
   return {
@@ -220,6 +285,12 @@ export function createMinigameFrame(root, audio = { play() {} }) {
       press();
       setTimeout(release, 0);
     },
+    /** Directional tap (tests / automation / external pads): press + release on the next frame. */
+    dir(d) {
+      if (!session || !DIRS.includes(d)) return;
+      dir(d);
+      setTimeout(() => dirRelease(d), 0);
+    },
     back() { if (session) { audio.play?.('back'); settle({ won: false }); } },
     onKey(e) {
       if (!session) return false;
@@ -237,6 +308,8 @@ export function createMinigameFrame(root, audio = { play() {} }) {
       }
       // A focused HINT / SKIP / QUIT button answers Enter / Space itself
       const onBtn = document.activeElement?.classList?.contains('mg-btn');
+      const d = DIR_KEYS[c];
+      if (d) { e.preventDefault(); if (!e.repeat) dir(d); return true; }
       if (CONFIRM_KEYS.includes(c) && !onBtn) { e.preventDefault(); if (!e.repeat) press(); return true; }
       if (BACK_KEYS.includes(c)) { e.preventDefault(); if (!e.repeat) this.back(); return true; }
       if (c === 'KeyH') { e.preventDefault(); showHint(); return true; }

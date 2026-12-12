@@ -39,6 +39,7 @@ export function buildHouse({ exit }) {
     { id: 'shelf', x: 4, y: 2, kind: 'shelf', action: 'text', name: HOUSE_TEXT.shelf, text: HOUSE_TEXT.shelfText },
     { id: 'couch', x: 8, y: 5, kind: 'couch', action: 'text', name: HOUSE_TEXT.couch, text: HOUSE_TEXT.couchText },
     { id: 'counter', x: 9, y: 2, kind: 'counter', action: 'text', name: HOUSE_TEXT.counter, text: HOUSE_TEXT.counterText },
+    { id: 'table', x: 2, y: 5, kind: 'table', action: 'text', name: HOUSE_TEXT.table, text: HOUSE_TEXT.tableText },
   ];
   const doors = [
     { x: 5, y: 7, to: { map: 'world', ...exit } },

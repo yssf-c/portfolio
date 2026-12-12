@@ -21,7 +21,8 @@ import { TILE, G, O } from './game/tiles.js';
 import { buildMaps } from './game/maps/index.js';
 import { createWalker, gateAbility } from './game/abilities.js';
 import { createStory, REGION_STATES } from './game/story.js';
-import { CHAPTER_MODULES } from './story/index.js';
+import { CHAPTER_MODULES, FRONTIER } from './story/index.js';
+import * as Sprites from './game/sprites.js';
 import { createLegacyTracker } from './story/legacy.js';
 import { findSpotter, approachPath, opposite, DIRS as SIGHT_DIRS } from './game/travellers.js';
 import { buildWarpSave, warpById, warpIds, registerWarp } from './game/warps.js';
@@ -30,10 +31,11 @@ import { resolveCarryOn } from './game/carryon.js';
 import { createMinigameFrame } from './minigames/frame.js';
 import * as hoopGame from './minigames/hoop.js';
 import { createFridge } from './ui/fridge.js';
-import { foeSpec } from '../data/foes.js';
+import { foeSpec, FOES } from '../data/foes.js';
+import { magnetByMoment, MAGNET_MOVES } from '../data/magnets.js';
 import { stampByKeeper } from '../data/stamps.js';
 import { abilityById } from '../data/abilities.js';
-import { HOUSE_TEXT, REST_TEXT, LOSS_TEXT, GATE_TEXT, FLY_TEXT, TRAVELLER_TEXT, ITEM_TEXT, STAMP_TEXT, TOWN_TEXT, LEGACY_TEXT, WARP_TEXT } from '../data/story/world.js';
+import { HOUSE_TEXT, REST_TEXT, LOSS_TEXT, GATE_TEXT, FLY_TEXT, TRAVELLER_TEXT, ITEM_TEXT, STAMP_TEXT, TOWN_TEXT, LEGACY_TEXT, WARP_TEXT, STORY_RUNTIME_TEXT } from '../data/story/world.js';
 import { $ } from './ui/dom.js';
 import { initTheme, toggleTheme, getTheme, onThemeChange } from './ui/theme.js';
 import { initToast, showToast } from './ui/toast.js';
@@ -104,11 +106,21 @@ state.load();
 const story = createStory({
   state,
   modules: CHAPTER_MODULES,
+  frontier: FRONTIER,
   legacyTracker: createLegacyTracker({ state, config, world }),
   regions: Object.keys(world.looks || {}),
 });
 state.setAbilityProvider?.(story.hasAbility);
-const walkerFor = (w) => createWalker(w, { has: story.hasAbility, canEnter: story.canEnter });
+// A save made while Phase 1 ran the pre-story campaign (legacy mode) meets
+// the story: it starts the Prologue in Youssef's house, keeping settings,
+// postcards, wildlife and titles (state.adoptLegacy). Warp saves are canned.
+let adoptedLegacy = false;
+if (!story.legacy && !warp && state.data.introSeen && !story.flag('story:begun')) {
+  state.adoptLegacy({ pos: { x: 2, y: 3, dir: 'down', map: 'house' } });
+  adoptedLegacy = true;
+}
+// Abilities, region seals, story actors (solid) and hidden world people
+const walkerFor = (w) => createWalker(w, story.walkerOptions(w));
 audio.setMuted(!!state.setting('muted'));
 audio.setMusicEnabled(state.setting('music') !== false);
 
@@ -331,6 +343,25 @@ function updateQuestTracker() {
   const nameEl = tracker.querySelector('.qt-name');
   const stepEl = tracker.querySelector('.qt-step');
   if (state.setting('hudQuest') === false || !sideQuests.length) { tracker.hidden = true; return; }
+  const kicker = tracker.querySelector(':scope > .qt-kicker');
+  tracker.classList.toggle('is-story', !story.legacy); // phones keep a compact NEXT line in story mode
+  if (!story.legacy) {
+    // The story owns the tracker: the chapter on the red row, what's next as the
+    // headline. Phase 1 side quests stay in the Quests tab, out of the HUD.
+    const t = story.tracker();
+    const next = t?.text || '';
+    if (kicker && kicker.textContent !== STORY_RUNTIME_TEXT.trackerKicker) kicker.textContent = STORY_RUNTIME_TEXT.trackerKicker;
+    if (nameEl && nameEl.textContent !== next) nameEl.textContent = next;
+    if (stepEl) { if (stepEl.textContent) stepEl.textContent = ''; stepEl.hidden = true; }
+    const label = STORY_RUNTIME_TEXT.trackerAria(t?.title || '', next);
+    tracker.setAttribute('aria-label', label);
+    tracker.title = label;
+    tracker.classList.remove('is-done');
+    tracker.hidden = !next && !t?.title;
+    return;
+  }
+  if (kicker && kicker.textContent !== 'QUEST') kicker.textContent = 'QUEST';
+  if (stepEl) stepEl.hidden = false;
   const id = state.activeQuestId;
   const quest = id ? questById.get(id) : null;
   let name, step, label;
@@ -702,6 +733,7 @@ async function snapPhoto(forcedSpot = null) {
     levelUp(res);
   }
   menu.refresh();
+  if (!story.legacy) afterStory(); // a postcard can finish a story step (Parliament Hill)
 }
 
 // ── 11. Story, buildings, NPCs & encounters ──
@@ -1490,6 +1522,203 @@ function nearestWhale(x, y) {
   return best;
 }
 
+// ── The story runtime (ctx.ui for js/story/*.js; see js/story/kit.js) ──
+/** Offer an interaction to the story first. true = a chapter handled it. */
+async function storyHandles(event, ...args) {
+  const r = story.dispatch(event, ...args);
+  if (!r) return false;
+  if (typeof r.then === 'function') await r;
+  afterStory();
+  return true;
+}
+/** After any story beat: steps, actors, walker, HUD. */
+function afterStory() {
+  story.poll();
+  engine.refreshActors();
+  updateQuestTracker();
+  menu.refresh();
+}
+async function storyTrigger(map, x, y) {
+  const t = story.triggerAt(map.id, x, y);
+  if (t) { await t.run(); afterStory(); }
+}
+
+// Story weather / time overrides (renderer atmosphere presets), optionally
+// scoped to a rect: walking out of it lifts the override (hooks.arrived)
+let atmoScope = null;
+function setAtmosphere(preset, scope = null) {
+  atmoScope = preset ? scope : null;
+  renderer.setAtmosphere?.(preset || null);
+}
+
+const MINIGAMES = { hoop: hoopGame };
+async function loadMinigame(id) {
+  if (MINIGAMES[id]) return MINIGAMES[id];
+  try { MINIGAMES[id] = await import(`./minigames/${id}.js`); } catch (err) { console.warn('[travels] minigame', id, err); return null; }
+  return MINIGAMES[id];
+}
+
+/** Lt. Final Call on the big departures screen: a canvas card over the scene. */
+async function finalCallScreen(lines) {
+  const make = Sprites.makeFinalCallScreen;
+  let card = null;
+  if (typeof make === 'function') {
+    const frames = [make(0), make(1)];
+    card = document.createElement('div');
+    card.className = 'final-call';
+    card.setAttribute('aria-hidden', 'true');
+    const c = frames[0];
+    c.className = 'final-call__screen';
+    card.appendChild(c);
+    document.body.appendChild(card);
+    let k = 0;
+    const id = setInterval(() => { k ^= 1; const ctx2 = c.getContext('2d'); ctx2.clearRect(0, 0, c.width, c.height); ctx2.drawImage(frames[k === 0 ? 0 : 1], 0, 0); }, 320);
+    card._stop = () => clearInterval(id);
+  }
+  try { await sayLines(lines); } finally { card?._stop?.(); card?.remove(); }
+}
+
+/** 'SPEAKER: text' lines → dialogue pages grouped by speaker. */
+const SPEAKER_RE = /^([A-Z][A-Z0-9 .'&()\-]{1,28}): (.+)$/;
+async function sayLines(lines) {
+  const list = (Array.isArray(lines) ? lines : [lines]).filter(Boolean).map(String);
+  let who = undefined, pages = [];
+  const flush = async () => { if (pages.length) await dialogue.say(pages, who || undefined); pages = []; };
+  for (const line of list) {
+    const m = line.match(SPEAKER_RE);
+    const sp = m && m[1] !== 'NARRATOR' ? m[1] : null;
+    const text = m ? m[2] : line;
+    if (sp !== who) { await flush(); who = sp; }
+    pages.push(text);
+  }
+  await flush();
+}
+
+function townRest(townId) {
+  return world.restStops.find((r) => r.town === townId) || null;
+}
+
+function createRuntime() {
+  const ui = {
+    say: (lines) => sayLines(lines),
+    async ask(line, choices) {
+      const m = String(line).match(SPEAKER_RE);
+      return dialogue.ask([m ? m[2] : line], choices, m && m[1] !== 'NARRATOR' ? m[1] : undefined);
+    },
+    async banner(id) { showChapterBanner(id); await wait(900); },
+    toast(icon, text) { showToast(icon, text, 2400, 'good'); },
+    passiveName: () => resolveCarryOn({ state, config }).passive?.name || '',
+
+    /** A story battle. Lost → wake at the town's rest stop (unless soft). */
+    async fight(foeId, { id = foeId, soft = false, town = null } = {}) {
+      const spec = foeSpec(foeId) || duelSpecs[foeId];
+      if (!spec) return 'won';
+      // a loss wakes Youssef at this town's rest stop, never back in Ottawa
+      if (town && !soft && state.respawn?.town !== town) ui.respawn(town);
+      engine.showEmote('!', 0.6);
+      await wait(300);
+      const look = spec.sprite || id;
+      let canvases;
+      try { canvases = [makeDuelistSprite(look, 0), makeDuelistSprite(look, 1)]; } catch { canvases = [makeTrainerBattleSprite('grunt', 0), makeTrainerBattleSprite('grunt', 1)]; }
+      const res = await fightFoe(id, spec, canvases);
+      if (!res || res.interrupted) return 'lost';
+      if (res.outcome === 'won') {
+        syncBattleHp(res.remainingHp);
+        const r = state.addXp?.(spec.xp || 0);
+        const p = playerTop();
+        particles.confetti(p.x, p.y);
+        levelUp(r);
+        return 'won';
+      }
+      if (soft) { state.restoreAll(); return 'lost'; }
+      await battleLost(id, spec.name, null, null); // narrator: the duel already showed the foe's defeat line
+      return 'lost';
+    },
+
+    async minigame(id, opts = {}) {
+      const mod = await loadMinigame(id);
+      if (!mod) { await dialogue.say(STORY_RUNTIME_TEXT.minigameMissing); return { won: true, skipped: true, score: 0 }; }
+      const res = await minigame.run(mod, opts);
+      state.recordMinigame?.(id, res);
+      return res || { won: false };
+    },
+
+    async magnet(momentId) {
+      const m = story.moment(momentId);
+      const row = m || magnetByMoment(momentId);
+      if (!row) return null;
+      const res = state.collect(row.id);
+      if (!res.isNew) return row;
+      const sticker = world.stickers.find((x) => x.id === row.id) || stickers.find?.((x) => x.id === row.id);
+      audio.play('itemGet');
+      const p = playerTop();
+      particles.burst(p.x, p.y, '#ffe48a');
+      if (res.leveledUp) setTimeout(() => audio.play('levelUp'), 1300);
+      if (sticker) { menu.selectSticker(row.id); await stickerModal.show(sticker, { ...res, tripYear: state.tripYear }); }
+      const mv = MAGNET_MOVES[row.move];
+      if (mv) showToast('🧲', STORY_RUNTIME_TEXT.magnet(sticker?.name || row.id.toUpperCase(), mv.label), 3200, 'good');
+      return row;
+    },
+    async stamp(keeperId) {
+      await earnStamp(keeperId);
+      state.defeatDuelist?.(keeperId, 0); // Keepers that are also duel trainers count as beaten
+    },
+    grant(id) { state.grantAbility(id); engine.refreshWalker(); },
+    learn(moveId) {
+      if (moveId === 'skyline_focus') state.defeatDuelist?.('tower_ace', 0);
+      else state.learnMove(moveId);
+      engine.refreshWalker();
+    },
+    heal() { state.restoreAll(); audio.play('heal'); const t = playerTop(); particles.hearts(t.x, t.y); },
+    hurt(n) {
+      audio.play('splash');
+      const p = playerTop();
+      particles.splash?.(p.x, p.y + 12);
+      engine.showEmote('shiver', 1.6);
+      return state.damageHp(n);
+    },
+    xp(n) { levelUp(state.addXp?.(n)); },
+    items(list) { for (const [id, n] of list) { const have = state.bagCount(id); if (have < n) state.addItem(id, n - have); } },
+    respawn(town) {
+      if (town === 'ottawa') { const r = maps.house.restStops[0]; state.setRespawn({ map: 'house', x: r.x, y: r.y + 1, dir: 'down', town: 'ottawa' }); return; }
+      const r = townRest(town);
+      if (r) state.setRespawn({ map: 'world', x: r.x, y: r.y + 1, dir: 'up', town });
+    },
+
+    async goto(mapId, x, y, dir = 'down') {
+      const m = mapOf(mapId) || world;
+      camera.flash?.();
+      engine.setMap(m, x, y, dir);
+      engine.refreshActors();
+      await wait(200);
+    },
+    async flight(townId, at = null) {
+      const fp = world.flyPointById(townId);
+      const label = STORY_RUNTIME_TEXT.flight((fp?.name || townId).toUpperCase());
+      await fly.run(label, () => {
+        if (at?.map && at.map !== 'world') engine.setMap(mapOf(at.map), at.x, at.y, at.dir || 'down');
+        else engine.setMap(world, at?.x ?? fp.x, at?.y ?? fp.y, at?.dir || 'down');
+        engine.refreshActors();
+      });
+      if (fp) state.visitTown?.(townId);
+      state.save();
+    },
+    walk: (id, steps, opts) => engine.walkActor(id, steps, opts),
+    face(id, dir) { engine.face(id, dir); },
+    async emote(kind) { engine.showEmote(kind, 1); await wait(500); },
+    wait,
+    atmosphere: (preset, scope) => setAtmosphere(preset, scope),
+    screen: (lines) => finalCallScreen(lines),
+    fridge: () => fridge.show('magnets'),
+    async photo(spotId) {
+      const spot = world.photoSpots.find((p) => p.id === spotId);
+      if (spot) { engine.teleport(spot.x, spot.y, spot.dir); await snapPhoto(spot); }
+    },
+    refresh() { engine.refreshActors(); updateQuestTracker(); },
+  };
+  return ui;
+}
+
 const hooks = {
   async collect(sticker) {
     if (sticker.status === 'planned' && !state.has(sticker.id)) {
@@ -1535,22 +1764,33 @@ const hooks = {
   },
 
   async duelist(d) {
+    if (await storyHandles('duelist', d)) return;
     await duelistEncounter(d);
   },
 
   async traveller(ref, opts) {
+    if (await storyHandles('traveller', ref, opts)) return;
     await travellerEncounter(ref, opts);
+  },
+
+  // A story person (js/story/*.js `actors`)
+  async actor(a) {
+    if (await storyHandles('actor', a)) return;
+    await dialogue.say(a.lines || ['…'], a.name);
   },
 
   // Doors: a building with door → its interior; a doormat → back outside
   async door(ref) {
+    if (await storyHandles('door', ref)) return;
     const to = ref.doorTo || ref.to;
     const target = to && mapOf(to.map);
     if (!target) return;
     audio.play('land');
     engine.setMap(target, to.x, to.y, to.dir || 'down');
-    if (target.interior) showToast('🏠', HOUSE_TEXT.enter, 1400);
+    if (target.interior) showToast('🏠', target.id === 'house' ? HOUSE_TEXT.enter : target.name, 1400);
     await wait(120);
+    story.poll();
+    await storyTrigger(target, to.x, to.y);
   },
 
   mapChanged(next) {
@@ -1583,7 +1823,12 @@ const hooks = {
     lastGateTile = g ? k : -1;
     if (w === world) {
       const town = world.townAt(x, y);
-      if (town && town.id !== lastTown) { lastTown = town.id; if (story.dispatch('enterTown', town)) story.poll(); }
+      if (town && town.id !== lastTown) {
+        lastTown = town.id;
+        const r = story.dispatch('enterTown', town);
+        if (r && typeof r.then === 'function') { engine.withPause(() => r).then(afterStory); return true; }
+        if (r) story.poll();
+      }
       else if (!town) lastTown = null;
       if (town && state.visitTown?.(town.id)) {
         const fp = world.flyPointById(town.id);
@@ -1601,6 +1846,12 @@ const hooks = {
       showToast(it?.emoji || '🎁', ITEM_TEXT.found(`${it?.name || e.ref.item}${(e.ref.count || 1) > 1 ? ` ×${e.ref.count}` : ''}`), 2200, 'good');
     }
     if (story.hasAbility('dowse')) dowse(w, x, y);
+    // Story atmosphere scoped to an area (Cathedral Grove fog, the bonfire
+    // night) lifts once Youssef walks out of it
+    if (atmoScope && (w.id !== atmoScope.map || x < atmoScope.x0 || x > atmoScope.x1 || y < atmoScope.y0 || y > atmoScope.y1)) setAtmosphere(null);
+    // Story triggers: walking into a scene
+    const trig = story.triggerAt(w.id, x, y);
+    if (trig) { engine.withPause(() => trig.run()).then(afterStory); return true; }
     const sp = w.travellers?.length
       ? findSpotter(engine.travellers, x, y, (tx, ty) => engine.walker.isSolid(tx, ty), (id) => state.hasDefeatedTraveller(id))
       : null;
@@ -1610,6 +1861,7 @@ const hooks = {
 
   // Rest stops: full heal + the respawn point (+ pack the carry-on)
   async rest(ref) {
+    if (await storyHandles('rest', ref)) return;
     const name = ref.name || 'REST STOP';
     if (ref.kind === 'bed') await dialogue.say(REST_TEXT.bed, name);
     const c = await dialogue.ask([REST_TEXT.prompt(name)], [REST_TEXT.confirm, REST_TEXT.carryOn, REST_TEXT.cancel], name);
@@ -1626,6 +1878,7 @@ const hooks = {
 
   // Things in a room / on the driveway: the fridge, the desk, the hoop…
   async prop(ref) {
+    if (await storyHandles('prop', ref)) return;
     switch (ref.action) {
       case 'fridge':
         await fridge.show('magnets');
@@ -1646,7 +1899,7 @@ const hooks = {
   },
 
   async npc(npc) {
-    if (story.dispatch('npc', npc)) { story.poll(); return; } // a built chapter owns this NPC's beat
+    if (await storyHandles('npc', npc)) return; // a built chapter owns this NPC's beat
     const boat = Number.isInteger(npc.ferryIndex) ? world.ferries[npc.ferryIndex] : null;
     if (boat) return hooks.ferry(boat, npc);
 
@@ -1660,11 +1913,11 @@ const hooks = {
 
     // Prof. Atlas: after his first briefing, a one-line check-in + arc picker
     // (campaignBriefing below) instead of repeating his whole speech
-    const atlasCheckIn = npc.id === 'prof' && atlasBriefed() && atlasHasCampaignTalk();
+    const atlasCheckIn = story.legacy && npc.id === 'prof' && atlasBriefed() && atlasHasCampaignTalk();
     if (!atlasCheckIn) await dialogue.say(npcLines(npc), npc.name);
 
     if (npc.id === 'captain_v') { const wh = nearestWhale(npc.x, npc.y); if (wh) particles.spout(wh.x * TILE + 13, wh.y * TILE + 6); }
-    if (npc.id === 'surfer' && !state.isStepDone('pacific_crew', 'tofino_plunge')) {
+    if (npc.id === 'surfer' && story.legacy && !state.isStepDone('pacific_crew', 'tofino_plunge')) {
       await pacificPlunge('Dare you: one more plunge, no wetsuit. Right now?', npc.name);
     } else if (npc.flag && npc.questId) {
       advanceQuest(npc.questId, npc.flag);
@@ -1679,15 +1932,16 @@ const hooks = {
     }
 
     // Prof. Atlas runs the campaign: the 3 arcs, any order, the arc picker
-    if (npc.id === 'prof') await campaignBriefing();
+    if (npc.id === 'prof' && story.legacy) await campaignBriefing();
   },
 
   async sign(sign) {
+    if (await storyHandles('sign', sign)) return;
     await dialogue.say(sign.text);
   },
 
   async building(raw) {
-    if (story.dispatch('building', raw)) { story.poll(); return; }
+    if (await storyHandles('building', raw)) return;
     // Landmarks (Eiffel Tower, Boulangerie, Duomo, Hassan Tower…) follow the trip to 2027
     const b = state.tripYear === '2027' && /2026/.test(raw.info || '') ? { ...raw, info: redate2027(raw.info) } : raw;
     const name = b.name ? b.name.toUpperCase() : undefined;
@@ -1841,7 +2095,11 @@ function onFrame(now) {
 }
 
 let booted = false;
-const engine = createEngine({ world: startMap, state, renderer, particles, input, audio, hooks, blocked: () => mode() !== 'play', onFrame, walkerFor });
+const engine = createEngine({
+  world: startMap, state, renderer, particles, input, audio, hooks, blocked: () => mode() !== 'play', onFrame, walkerFor,
+  story: { actors: (mapId) => story.actors(mapId), hidden: () => story.hidden(), stickers: () => story.legacy },
+});
+story.setRuntime(createRuntime());
 engineReady = true;
 hooks.mapChanged(startMap);
 { // the town Youssef starts in counts as walked into (Fly target)
@@ -1882,7 +2140,14 @@ const introCampaign = campaignArcs.length ? [
   'One more thing: your journey is a CAMPAIGN of three playable arcs — the Pacific, the Atlantic, and the Mediterranean & Morocco — guarded by DUEL TRAINERS wearing ⚔ badges.',
 ] : [];
 
-if (!state.data.introSeen) {
+if (!story.legacy) {
+  // The story: a fresh save (or an adopted Phase 1 save) starts the Prologue
+  setTimeout(() => {
+    if (adoptedLegacy) showToast('📖', LEGACY_TEXT.adopted, 3400);
+    if (!story.flag('story:begun')) engine.withPause(() => story.begin()).then(() => { state.setIntroSeen(); afterStory(); state.save(); });
+    else if (!warpId) showToast('📍', config.site.welcomeMessage, 1800);
+  }, warpId ? 1600 : 700);
+} else if (!state.data.introSeen) {
   setTimeout(() => {
     engine.withPause(() => dialogue.say(touchFirst ? [
       'Welcome to the TRAVEL JOURNAL overworld! I\'m PROF. ATLAS.',
@@ -1940,7 +2205,7 @@ if (warpId) {
 if (params.has('debug') || warpId) {
   Object.defineProperty(window, '__travels', {
     value: {
-      world, maps, state, story, engine, renderer, menu, encounter, camera, duel, fridge, minigame, takePhoto, advanceQuest,
+      world, maps, state, story, engine, renderer, menu, encounter, camera, duel, fridge, minigame, dialogue, fly, mode, takePhoto, advanceQuest,
       buildLoadout: () => buildLoadout({ state, config }),
       carryOn: () => resolveCarryOn({ state, config }),
       campaignStep: () => getNextCampaignStep({ state, world, config }),

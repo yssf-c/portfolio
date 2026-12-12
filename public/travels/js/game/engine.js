@@ -33,7 +33,7 @@ export function dirTo(fx, fy, tx, ty) {
 /** True for things Youssef can talk to / read / board by pressing A. */
 export function isInteractive(e) {
   return !!e && (e.type === 'npc' || e.type === 'duelist' || e.type === 'sign' || e.type === 'ferry' || e.type === 'rest'
-    || e.type === 'traveller' || e.type === 'prop' || (e.type === 'building' && (!!e.ref.info || !!e.ref.door)));
+    || e.type === 'traveller' || e.type === 'prop' || e.type === 'actor' || (e.type === 'building' && (!!e.ref.info || !!e.ref.door)));
 }
 
 /**
@@ -45,7 +45,14 @@ export function isInteractive(e) {
  * walkerFor(world) → { isSolid(x,y), why?(x,y) } decides walkability on a map
  * (abilities + story seals, js/game/abilities.js). Defaults to the map grid.
  */
-export function createEngine({ world, state, renderer, particles, input, audio, hooks, blocked = () => false, onFrame, walkerFor = (w) => w }) {
+const ALL_COLLECTED = { has: () => true }; // story mode: no sticker capsules on the map
+const NO_IDS = { has: () => false, size: 0 };
+
+/**
+ * story (optional): { actors(mapId) → [{ id, x, y, dir, look, name }],
+ *   hidden() → Set of world entity ids to hide, stickers() → bool (capsules live) }
+ */
+export function createEngine({ world, state, renderer, particles, input, audio, hooks, blocked = () => false, onFrame, walkerFor = (w) => w, story = null }) {
   const start = state.data.pos;
   let walk = walkerFor(world);
   const player = {
@@ -55,20 +62,46 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
     frame: 0, parity: false, running: false,
   };
   // Per-map actors + fixed ambient emitters, rebuilt by setMap (never per frame)
-  let npcs, npcAt, duelists, duelistAt, travellers, travellerAt;
+  let npcs, npcAt, duelists, duelistAt, travellers, travellerAt, actors, actorAt, drawTravellers, hiddenIds;
+  const stickersOn = () => !story || story.stickers();
   const bonfires = [];
   const falls = [];
   const whales = [];
-  function loadMap() {
-    npcs = world.npcs.map((n) => ({ ...n, look: n.sprite, baseDir: n.dir, nextTurn: 2 + Math.random() * 4, bob: 0 }));
+  // People on the map: world npcs / trainers / travellers the story isn't
+  // hiding, plus the story's own actors. Rebuilt on map change and by
+  // refreshActors() after story beats (never per frame).
+  function loadActors() {
+    hiddenIds = story ? story.hidden() : NO_IDS;
+    const shown = (e) => !hiddenIds.has(e.id);
+    npcs = world.npcs.filter(shown).map((n) => ({ ...n, look: n.sprite, baseDir: n.dir, nextTurn: 2 + Math.random() * 4, bob: 0 }));
     npcAt = new Map(npcs.map((n) => [n.y * world.w + n.x, n]));
     // Duel trainers stand their ground (no idle look-around); they turn to
     // face Youssef when challenged and back to their post afterwards
-    duelists = (world.duelists || []).map((d) => ({ ...d, look: d.sprite, baseDir: d.dir }));
+    duelists = (world.duelists || []).filter(shown).map((d) => ({ ...d, look: d.sprite, baseDir: d.dir }));
     duelistAt = new Map(duelists.map((d) => [d.y * world.w + d.x, d]));
     // Route travellers: drawn like duelists, watch the road ahead of them
-    travellers = (world.travellers || []).map((t) => ({ ...t, look: t.sprite, baseDir: t.dir, ox: 0, oy: 0 }));
+    travellers = (world.travellers || []).filter(shown).map((t) => ({ ...t, look: t.sprite, baseDir: t.dir, ox: 0, oy: 0 }));
     travellerAt = new Map(travellers.map((t) => [t.y * world.w + t.x, t]));
+    // Story actors keep their own facing and can be walked by scripts (ox/oy)
+    const prev = new Map((actors || []).map((a) => [a.id, a]));
+    actors = (story ? story.actors(world.id) : []).map((a) => {
+      const old = prev.get(a.id);
+      return { ...a, look: a.look, dir: old && old.x === a.x && old.y === a.y ? old.dir : a.dir || 'down', baseDir: a.dir || 'down', ox: 0, oy: 0, actor: true };
+    });
+    actorAt = new Map(actors.map((a) => [a.y * world.w + a.x, a]));
+    drawTravellers = actors.length ? [...travellers, ...actors] : travellers;
+  }
+  /** What stands on (x, y): a story actor first, then the map (minus hidden people). */
+  function entityAt(x, y) {
+    const a = actorAt.get(y * world.w + x);
+    if (a) return { type: 'actor', ref: a };
+    const e = world.entityAt(x, y);
+    if (e && (e.type === 'npc' || e.type === 'duelist' || e.type === 'traveller') && hiddenIds.has(e.ref.id)) return null;
+    if (e && e.type === 'sticker' && !stickersOn()) return null;
+    return e;
+  }
+  function loadMap() {
+    loadActors();
     bonfires.length = 0; falls.length = 0; whales.length = 0;
     for (let y = 0; y < world.h; y++) for (let x = 0; x < world.w; x++) {
       const o = world.objectAt(x, y);
@@ -99,6 +132,8 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
   let lastBootHint = -Infinity; // throttles hooks.bootRun
   let bootAutoHinted = false;   // auto-run users hear it once per boot
   let look = null;              // region look descriptor (renderer tint)
+  let region = null;            // current region id (renderer atmosphere)
+  const walks = [];             // scripted actor walks in progress
 
   const busy = () => paused > 0 || blocked();
 
@@ -117,6 +152,7 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
   }
 
   function stickerAt(x, y) {
+    if (!stickersOn()) return null;
     const e = world.entityAt(x, y);
     return e && e.type === 'sticker' && !state.has(e.ref.id) ? e.ref : null;
   }
@@ -131,7 +167,7 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
       if (fresh) { audio.play('bump'); lastBump = now; }
       player.frame = 0;
       // Walking into a door enters; a gate / seal explains itself
-      const e = world.entityAt(nx, ny);
+      const e = entityAt(nx, ny);
       if (e && e.type === 'building' && e.ref.door && !busy() && !path) { withPause(() => hooks.door?.(e.ref)); return false; }
       if (fresh && !path) {
         const why = walk.why?.(nx, ny);
@@ -221,6 +257,7 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
   }
 
   function checkZone(force = false) {
+    region = world.regionAt ? world.regionAt(player.x, player.y) : (world.region || null);
     const z = world.cityZoneAt(player.x, player.y) || world.regionZoneAt(player.x, player.y);
     const name = z ? z.name : null;
     if (name !== currentZone || force) {
@@ -278,6 +315,12 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
         withPause(() => hooks.traveller?.(entity.ref, { talked: true })).finally(() => { if (t) t.dir = t.baseDir; });
         break;
       }
+      case 'actor': {
+        const a = entity.ref;
+        if (!a.still) a.dir = dirTo(a.x, a.y, player.x, player.y);
+        withPause(() => hooks.actor?.(a));
+        break;
+      }
     }
   }
 
@@ -288,7 +331,7 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
     const spot = world.photoSpotAt?.(player.x, player.y);
     if (spot && !facing && !state.snappedPhotosSet?.has(spot.id)) { withPause(() => hooks.photoSpot?.(spot)); return; }
     const f = facingTile();
-    const e = world.entityAt(f.x, f.y);
+    const e = entityAt(f.x, f.y);
     if (e && (e.type !== 'sticker' || !state.has(e.ref.id))) { interactWith(e); return; }
     // Standing on an uncollected capsule (e.g. after loading a save)
     const here = stickerAt(player.x, player.y);
@@ -300,7 +343,7 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
   /** Click/tap-to-walk. Returns true if a route was found. */
   function walkTo(tx, ty) {
     if (busy() || !world.inBounds(tx, ty)) return false;
-    const e = world.entityAt(tx, ty);
+    const e = entityAt(tx, ty);
     const interactive = isInteractive(e);
     const solid = walk.isSolid(tx, ty);
     const startX = player.moving ? player.toX : player.x;
@@ -351,6 +394,21 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
     particles.update(dt);
     if (marker) { marker.age += dt; if (marker.age > marker.life) marker = null; }
     if (emote && time > emote.until) emote = null;
+
+    // Scripted actor walks (story cutscenes): glide tile to tile
+    for (let i = walks.length - 1; i >= 0; i--) {
+      const wk = walks[i];
+      wk.t += dt * 1000;
+      const k = Math.min(1, wk.t / wk.ms);
+      const [dx, dy] = DELTA[wk.steps[0]];
+      wk.a.dir = wk.steps[0];
+      wk.a.ox = wk.bx + dx * k; wk.a.oy = wk.by + dy * k;
+      if (k >= 1) {
+        wk.bx += dx; wk.by += dy; wk.t = 0;
+        wk.steps.shift();
+        if (!wk.steps.length) { walks.splice(i, 1); wk.done(); }
+      }
+    }
 
     // NPC idle look-around
     for (const n of npcs) {
@@ -412,7 +470,7 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
       ambientTimer = 0;
       const v = renderer.view();
       const vis = (x, y) => x * TILE > v.x - 16 && y * TILE > v.y - 16 && x * TILE < v.x + v.w && y * TILE < v.y + v.h;
-      for (const st of world.stickers) {
+      if (stickersOn()) for (const st of world.stickers) {
         if (!state.has(st.id) && vis(st.x, st.y) && Math.random() < 0.35) {
           particles.sparkle(st.x * TILE + 8, st.y * TILE + 4, st.status === 'planned' ? '#9cf0fa' : '#ffe48a');
         }
@@ -452,8 +510,8 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
     const spot = world.photoSpotAt?.(player.x, player.y);
     if (spot && !state.snappedPhotosSet?.has(spot.id)) return { x: player.x, y: player.y, kind: 'photo' };
     const f = facingTile();
-    const e = world.entityAt(f.x, f.y);
-    return isInteractive(e) ? { x: f.x, y: f.y, kind: e.type } : null;
+    const e = entityAt(f.x, f.y);
+    return isInteractive(e) ? { x: f.x, y: f.y, kind: e.type === 'actor' ? 'npc' : e.type } : null;
   }
 
   function frame(now) {
@@ -466,9 +524,9 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
     try {
       update(dt);
       renderer.render({
-        t: time, dt, player, npcs, duelists, travellers, look, flash: !!state.hasAbility?.('flash'),
+        t: time, dt, player, npcs, duelists, travellers: drawTravellers, look, region, flash: !!state.hasAbility?.('flash'),
         defeatedDuelists: state.defeatedDuelistsSet, // cached; the renderer falls back to its shared empty Set
-        collected: state.collectedSet,
+        collected: stickersOn() ? state.collectedSet : ALL_COLLECTED,
         snappedPhotos: state.snappedPhotosSet,
         particles, marker,
         injured: !!state.isInjured,
@@ -506,6 +564,31 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
     get walker() { return walk; },
     /** Re-read abilities / seals (after a stamp, ability or chapter change). */
     refreshWalker() { walk = walkerFor(world); },
+    /** Re-read story actors / hidden people (after a story beat), then the walker. */
+    refreshActors() { loadActors(); walk = walkerFor(world); },
+    get actors() { return actors; },
+    entityAt,
+    /**
+     * Cutscene: walk a story actor along `steps` (['left','left','up'…]).
+     * Visual only (its story position comes from the module); resolves
+     * when it arrives. `hide` keeps it invisible afterwards until refreshActors().
+     */
+    walkActor(id, steps, { ms = WALK_MS * 1.4, hide = false } = {}) {
+      const a = actors.find((x) => x.id === id);
+      if (!a || !steps.length) return Promise.resolve();
+      return new Promise((resolve) => {
+        walks.push({ a, steps: [...steps], ms, t: 0, bx: a.ox || 0, by: a.oy || 0, done: () => {
+          if (hide) { a.ox = -9999; a.oy = -9999; }
+          resolve();
+        } });
+      });
+    },
+    /** Turn a story actor (or Youssef with id 'player') to face a direction. */
+    face(id, dir) {
+      if (id === 'player') { player.dir = dir; return; }
+      const a = actors.find((x) => x.id === id);
+      if (a) a.dir = dir;
+    },
     setMap,
     start() {
       renderer.follow(player.px, player.py, 0, true);
@@ -532,9 +615,9 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
     renderCleanFrame() {
       renderer.follow(player.px, player.py, 0, true);
       renderer.render({
-        t: time, dt: 0, player, npcs, duelists, travellers, look, flash: !!state.hasAbility?.('flash'),
+        t: time, dt: 0, player, npcs, duelists, travellers: drawTravellers, look, region, flash: !!state.hasAbility?.('flash'),
         defeatedDuelists: state.defeatedDuelistsSet, // cached; the renderer falls back to its shared empty Set
-        collected: state.collectedSet,
+        collected: stickersOn() ? state.collectedSet : ALL_COLLECTED,
         snappedPhotos: state.snappedPhotosSet,
         particles, marker: null, emote: null, prompt: null,
         injured: !!state.isInjured,

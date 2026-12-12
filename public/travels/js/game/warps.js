@@ -77,7 +77,7 @@ const flyAt = (world, town) => {
 
 // ── Built-in warps (Phase 1) ──
 registerWarp('start', {
-  label: 'Fresh game (Prologue, legacy mode)',
+  label: 'Fresh game (the Prologue starts in the house)',
   build: ({ world }) => ({ pos: { ...world.spawn, dir: 'down' } }),
 });
 registerWarp('house', {
@@ -115,18 +115,26 @@ registerWarp('hoop', {
     return { pos: { ...nearestWalkable(world, h.x, h.y + 1, 2), dir: 'up' } };
   },
 });
+// Story flags a player holds on reaching a chapter (filled in by js/story/warps.js)
+export const WARP_FLAGS = {};
+export const VISITED = {};
+
 // One warp per chapter: the chapter's own region, with everything before it
 for (const ch of CHAPTERS) {
   registerWarp(`ch-${ch.id}`, {
     label: `${ch.banner?.name || ch.title} (start)`,
-    notes: ch.built ? '' : 'chapter not built: lands in legacy mode with prior rewards',
+    notes: ch.built ? '' : 'chapter not built: lands on the frontier (the story waits there) with prior rewards',
     build: ({ world }) => {
-      const p = prior(ch.id);
-      const town = { ontario: 'ottawa', pacific: 'vancouver', maritimes: 'montreal', france: 'paris', benelux: 'amsterdam', iberia: 'port', morocco: 'tangier', alps: 'lucerne', newyork: 'ottawa', atlantic: 'halifax' }[ch.region] || 'ottawa';
+      // a side quest is played from the chapter after the one it follows
+      const at = ch.kind === 'side' ? MAIN_LINE[MAIN_LINE.indexOf(ch.after || 'prologue') + 1] : ch.id;
+      const p = prior(at);
+      // an unbuilt chapter's region is still sealed: land at the frontier crew in Ottawa
+      const town = ch.id === 'side_toronto' ? 'toronto' : !ch.built ? 'ottawa'
+        : { ontario: 'ottawa', pacific: 'vancouver', maritimes: 'montreal', france: 'paris', benelux: 'amsterdam', iberia: 'port', morocco: 'tangier', alps: 'lucerne', newyork: 'ottawa', atlantic: 'halifax' }[ch.region] || 'ottawa';
       return {
         pos: { ...flyAt(world, town), dir: 'down' },
-        story: { chapter: ch.kind === 'side' ? 'prologue' : ch.id, done: {}, flags: {}, completed: p.completed },
-        stamps: p.stamps, collected: p.magnets, abilities: p.abilities, visitedTowns: [town],
+        story: { chapter: at, done: {}, flags: { 'story:begun': true, travel_style: 'water', ...(WARP_FLAGS[at] || {}) }, completed: p.completed },
+        stamps: p.stamps, collected: p.magnets, abilities: p.abilities, visitedTowns: [...new Set(['ottawa', town, ...(VISITED[at] || [])])],
       };
     },
   });

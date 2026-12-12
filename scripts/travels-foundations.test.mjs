@@ -302,7 +302,9 @@ describe("story engine", () => {
       for (const r of [c.region, ...(c.opens || [])].filter(Boolean)) assert.ok(REGION_IDS.includes(r), `${c.id} region ${r}`);
       for (const s of c.stamps || []) assert.ok(STAMPS.some((x) => x.id === s), `${c.id} stamp ${s}`);
     }
-    assert.deepEqual(Object.keys(CHAPTER_MODULES), [], "Phase 1 builds no chapter");
+    // Phase 2 builds the Prologue, Chapter 1, the Delayed interlude and the Toronto side quest
+    assert.deepEqual(Object.keys(CHAPTER_MODULES), ["prologue", "ch1", "int1", "side_toronto"]);
+    for (const id of Object.keys(CHAPTER_MODULES)) assert.equal(CHAPTERS.find((c) => c.id === id).built, true, id);
   });
 
   test("legacy mode: unbuilt chapter → all regions open except New York, legacy kit on", () => {
@@ -347,7 +349,7 @@ describe("story engine", () => {
     assert.equal(story.regionState("pacific"), "sealed");
     assert.equal(story.hasAbility("fly"), false, "no legacy kit once the story is real");
     assert.equal(story.tracker().text, "Get out of bed");
-    assert.equal(story.tracker().title, "PROLOGUE");
+    assert.equal(story.tracker().title, "PROLOGUE · 47 ITEMS");
     assert.equal(story.dispatch("npc", { id: "prof" }), true);
     assert.equal(story.flag("met_prof"), true);
     assert.equal(story.dispatch("npc", { id: "aya" }), false);

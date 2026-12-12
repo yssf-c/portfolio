@@ -15,6 +15,7 @@ import {
   PASSIVE_CRIT, FOE_DAZE_MISS, ME_DAZE_MISS, STRUGGLE_INDEX,
 } from "../public/travels/js/game/battle.js";
 import config from "../public/travels/data/config.js";
+import { STORY_FOES } from "../public/travels/data/story/foes.js";
 import { FOES } from "../public/travels/data/foes.js";
 import { MAGNET_MOVES, QUEST_MOVES } from "../public/travels/data/magnets.js";
 import { buildLoadout } from "../public/travels/js/game/combat.js";
@@ -478,8 +479,10 @@ describe("multi-phase foes & hooks", () => {
     const spec = FOES.layover_grunts;
     assert.ok(spec.moves.some((m) => m.label === "HOLD MUSIC" && m.inflict === "delayed"));
     assert.ok(spec.moves.some((m) => m.label === "RED TAPE" && m.inflict === "redtape"));
-    assert.deepEqual(spec.introLines, ["DEE: Please prepare for trouble.", "LAY: And make it a double-booking."]);
-    assert.equal(spec.afterDefeat, "Team Layover has been rebooked agaaain!");
+    // ruling 6: the original "Now boarding" motto, never the borrowed one
+    assert.deepEqual(spec.introLines, ["DEE: Now boarding: none of your luggage.", "LAY: Please proceed to Carousel Zero. Indefinitely."]);
+    assert.equal(spec.afterDefeat, "LAY: We don't even HAVE a Terminal B!");
+    assert.ok(!JSON.stringify(spec).match(/prepare for trouble|double-booking|agaaain/i));
     for (const k of ["id", "name", "title", "type", "level", "maxHp", "xp", "intro", "victoryLine", "defeatLine", "rematchLine", "moves"]) {
       assert.ok(spec[k] !== undefined && FOES.route_backpacker[k] !== undefined, k);
     }
@@ -577,7 +580,9 @@ describe("scaling", () => {
 describe("simulated battles", () => {
   const lo = buildLoadout({ state: {}, config });
   const player = { name: "YOUSSEF", level: 12, hp: 100, maxHp: 100, moves: lo.moves, passive: lo.passive };
-  const specs = { ...config.duelists, ...FOES };
+  // story foes are balanced for the level Youssef meets them at
+  // (scripts/travels-story.test.mjs), not for a generic level 12
+  const specs = { ...config.duelists, ...Object.fromEntries(Object.entries(FOES).filter(([id]) => !STORY_FOES[id])) };
 
   for (const [id, spec] of Object.entries(specs)) {
     test(`a level-12 YOUSSEF can beat ${id} within 15 turns`, () => {

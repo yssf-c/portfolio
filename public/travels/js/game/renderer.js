@@ -5,11 +5,12 @@
 //  2. animated tiles (water glints, tall grass, falls)
 //  3. y-sorted objects, buildings, characters
 //  4. particles
-//  5. day/night lighting
+//  5. atmosphere (mist, fog, colour grade) + day/night lighting + rain
 // ═══════════════════════════════════════════════
 
 import { G, O, TILE, TALL_OBJECTS } from './tiles.js';
 import { tileHash } from './world.js';
+import { resolveAtmosphere } from './atmosphere.js';
 import * as Sprites from './sprites.js';
 import {
   makeCanvas, drawGround, drawEdges, makeWaterGlints, makeObjectSprites, makeCapsule,
@@ -33,6 +34,15 @@ const CLOUDS = [
   { x: 0.86, y: 0.66, s: 0.9, v: 5.4 },
 ];
 const CLOUD_ALPHA = 0.085;
+// Atmosphere
+const RAIN_MAX = 280;        // preallocated rain pool (scaled by density + view size)
+const RAIN_REF_AREA = 400 * 230; // world px² of a desktop view at full density
+const RAIN_LENS = [5, 7, 10];
+const MIST_RGB = 'rgb(214,230,234)';
+const FOG_RGB = [176, 194, 190];
+const FOG_CSS = 'rgb(176,194,190)';
+const MIST_SPACING = 38;     // world px between mist bands
+const STAR_N = 64;
 const CHUNK = 32;            // tiles per ground chunk side
 const MAX_CHUNKS = 28;       // ~28 MB of 512×512 chunks at most
 
@@ -114,6 +124,32 @@ export function createRenderer(canvas, initialWorld) {
     } catch { bonfireFrames = null; }
   }
   const clouds = CLOUDS.map(makeCloudShadow);
+
+  // ── Atmosphere: region weather, colour grade, forced time of day ──
+  // Resolved only when its inputs change (region, look, override, map);
+  // per frame only plain numbers are eased and preallocated pools drawn.
+  const mq = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+  let reducedMotion = !!(mq && mq.matches);
+  if (mq) {
+    const onMq = (e) => { reducedMotion = !!e.matches; };
+    if (mq.addEventListener) mq.addEventListener('change', onMq);
+    else if (mq.addListener) mq.addListener(onMq);
+  }
+  let atmoOverride = null, atmoDirty = true, atmoInstant = true;
+  let atmoRegion = null, atmoLook = null, atmoInterior = false;
+  let atmo = resolveAtmosphere({});
+  let prevGrade = null, prevWash = null, prevTint = null, gradeMix = 1;
+  const lv = { rain: 0, mist: 0, fog: 0, sightK: 0, sightR: 0, wind: 0, clouds: 1, stars: 0, depth: 0.66 };
+  let flash = 0, flashCool = 3, lastOx = NaN, lastOy = NaN;
+  const rainX = new Float32Array(RAIN_MAX), rainY = new Float32Array(RAIN_MAX), rainV = new Float32Array(RAIN_MAX);
+  const rainLand = new Float32Array(RAIN_MAX), rainS = new Float32Array(RAIN_MAX), rainK = new Uint8Array(RAIN_MAX);
+  let rainSprites = makeRainSprites(0);
+  const splashSprite = makeSplash();
+  const mistBands = [0, 1, 2].map(makeMistBand);
+  let fogHole = null;
+  const starU = new Float32Array(STAR_N), starV = new Float32Array(STAR_N), starP = new Float32Array(STAR_N);
+  for (let i = 0; i < STAR_N; i++) { starU[i] = tileHash(i, 7, 91) * 4096; starV[i] = tileHash(i, 11, 92) * 4096; starP[i] = 0.6 + tileHash(i, 3, 93) * 2.4; }
 
   // ── Per-map indexes (rebuilt by setWorld, cached per map id) ──
   let photoSpots, byRow, npcRows, npcDirty, duelRows, duelDirty, lamps, bonfires, windows;
@@ -230,7 +266,9 @@ export function createRenderer(canvas, initialWorld) {
    */
   function render(s) {
     const t = s.t;
-    const targetNight = document.documentElement.getAttribute('data-theme') !== 'day' ? 1 : 0;
+    updateAtmosphere(s);
+    const themeNight = document.documentElement.getAttribute('data-theme') !== 'day' ? 1 : 0;
+    const targetNight = atmo.night != null ? atmo.night : themeNight;
     night += (targetNight - night) * Math.min(1, s.dt * 3);
     if (Math.abs(targetNight - night) < 0.01) night = targetNight;
 
@@ -395,15 +433,25 @@ export function createRenderer(canvas, initialWorld) {
     }
 
     // 3b. soft cloud shadows drifting over the daytime world
-    if (night < 0.65) drawClouds(ox, oy, t);
+    if (night < 0.65 && lv.clouds > 0.02) drawClouds(ox, oy, t);
 
     // 4. particles
     s.particles.draw(ctx, { x: ox, y: oy, w: cam.vw, h: cam.vh });
 
-    // 5. lighting (+ the region's tint: palette / time-of-day mood)
-    const look = s.look || null;
-    if (look && look.tint) { ctx.fillStyle = look.tint; ctx.fillRect(ox, oy, cam.vw, cam.vh); }
+    // 5. atmosphere + lighting: mist & fog, colour grade (region tint folded
+    //    in), night, then rain / lightning / stars on top
+    if (!world.interior) {
+      if (lv.mist > 0.01) drawMist(ox, oy, t);
+      if (lv.fog > 0.01) { ctx.globalAlpha = lv.fog * 0.45; ctx.fillStyle = FOG_CSS; ctx.fillRect(ox, oy, cam.vw, cam.vh); ctx.globalAlpha = 1; }
+      if (lv.sightK > 0.01 && fogHole) drawSightFog(ox, oy, s.player);
+    }
+    drawGrade(ox, oy);
     if (night > 0.01 && !world.interior) drawNight(ox, oy, t, s);
+    if (!world.interior) {
+      if (lv.stars > 0.01 && night > 0.3) drawStars(ox, oy, t);
+      drawRain(ox, oy, s.dt);
+      if (atmo.lightning && !reducedMotion) drawLightning(ox, oy, s.dt);
+    }
     if (world.dark) drawDark(ox, oy, s);
 
     // 6. duel badges + interact prompt (above the lighting so they read at night too)
@@ -493,7 +541,7 @@ export function createRenderer(canvas, initialWorld) {
 
   function drawClouds(ox, oy, t) {
     // fade out smoothly as dusk falls instead of popping off at the threshold
-    const a = CLOUD_ALPHA * (1 - night) * Math.min(1, (0.65 - night) / 0.15);
+    const a = CLOUD_ALPHA * lv.clouds * (1 - night) * Math.min(1, (0.65 - night) / 0.15);
     if (a <= 0.002) return;
     ctx.globalAlpha = a;
     for (let i = 0; i < clouds.length; i++) {
@@ -702,12 +750,257 @@ export function createRenderer(canvas, initialWorld) {
     }
   }
 
+  // ═══ ATMOSPHERE ═══
+
+  function updateAtmosphere(s) {
+    const interior = !!world.interior;
+    const look = s.look || null;
+    let region = typeof s.region === 'string' ? s.region : null;
+    if (!region && !interior && world.regionAt && s.player) region = world.regionAt(s.player.x, s.player.y);
+    if (atmoDirty || region !== atmoRegion || look !== atmoLook || interior !== atmoInterior) {
+      const instant = atmoInstant || interior !== atmoInterior;
+      atmoRegion = region; atmoLook = look; atmoInterior = interior; atmoDirty = false; atmoInstant = false;
+      const next = resolveAtmosphere({ regionId: region, look, override: atmoOverride, interior });
+      const changed = next.gradeCss !== atmo.gradeCss || next.overlayCss !== atmo.overlayCss || next.tintCss !== atmo.tintCss;
+      if (changed && !instant) {
+        prevGrade = atmo.gradeCss; prevWash = atmo.overlayCss; prevTint = atmo.tintCss; gradeMix = 0;
+      } else if (instant) { prevGrade = prevWash = prevTint = null; gradeMix = 1; }
+      if (next.wind !== atmo.wind || !rainSprites) rainSprites = makeRainSprites(next.wind);
+      if (next.sight > 0) {
+        fogHole = makeFogHole(next.sight * TILE);
+        if (lv.sightR <= 0) lv.sightR = next.sight * TILE;
+      }
+      atmo = next;
+      if (instant) {
+        lv.rain = atmo.rain; lv.mist = atmo.mist; lv.fog = atmo.fog; lv.wind = atmo.wind; lv.clouds = atmo.clouds;
+        lv.stars = atmo.stars ? 1 : 0; lv.depth = atmo.nightDepth;
+        lv.sightK = atmo.sight > 0 ? 1 : 0;
+        if (atmo.sight > 0) lv.sightR = atmo.sight * TILE;
+      }
+    }
+    // ease the weather levels (plain numbers: no allocation)
+    const dt = s.dt || 0;
+    const k = Math.min(1, dt * 0.9);
+    lv.rain += (atmo.rain - lv.rain) * k;
+    lv.mist += (atmo.mist - lv.mist) * k;
+    lv.fog += (atmo.fog - lv.fog) * k;
+    lv.wind += (atmo.wind - lv.wind) * k;
+    lv.clouds += (atmo.clouds - lv.clouds) * k;
+    lv.stars += ((atmo.stars ? 1 : 0) - lv.stars) * k;
+    lv.depth += (atmo.nightDepth - lv.depth) * k;
+    lv.sightK += ((atmo.sight > 0 ? 1 : 0) - lv.sightK) * Math.min(1, dt * 1.5);
+    if (atmo.sight > 0) lv.sightR += (atmo.sight * TILE - lv.sightR) * k;
+    if (gradeMix < 1) {
+      gradeMix = Math.min(1, gradeMix + dt * 0.8);
+      if (gradeMix >= 1) prevGrade = prevWash = prevTint = null;
+    }
+  }
+
+  // Colour grade: a multiply pass (cool / warm / dusk) then flat washes,
+  // cross-faded from the previous region's grade on a change
+  function drawGrade(ox, oy) {
+    const w = cam.vw, h = cam.vh;
+    if (atmo.gradeCss || prevGrade) {
+      ctx.globalCompositeOperation = 'multiply';
+      if (prevGrade) { ctx.globalAlpha = 1 - gradeMix; ctx.fillStyle = prevGrade; ctx.fillRect(ox, oy, w, h); }
+      if (atmo.gradeCss) { ctx.globalAlpha = gradeMix; ctx.fillStyle = atmo.gradeCss; ctx.fillRect(ox, oy, w, h); }
+      ctx.globalCompositeOperation = 'source-over';
+    }
+    // wash + look.tint, pre-folded into a single flat overlay by resolveAtmosphere
+    if (prevWash) { ctx.globalAlpha = 1 - gradeMix; ctx.fillStyle = prevWash; ctx.fillRect(ox, oy, w, h); }
+    if (atmo.overlayCss) { ctx.globalAlpha = gradeMix; ctx.fillStyle = atmo.overlayCss; ctx.fillRect(ox, oy, w, h); }
+    if (prevTint) { ctx.globalAlpha = 1 - gradeMix; ctx.fillStyle = prevTint; ctx.fillRect(ox, oy, w, h); }
+    if (atmo.tintCss) { ctx.globalAlpha = gradeMix; ctx.fillStyle = atmo.tintCss; ctx.fillRect(ox, oy, w, h); }
+    ctx.globalAlpha = 1;
+  }
+
+  // Slanted 1px streaks (3 lengths) for the current wind, alpha rising to the tip
+  function makeRainSprites(wind) {
+    const slope = wind * 0.55;
+    const out = [];
+    let anchor = 0;
+    for (const L of RAIN_LENS) {
+      const w = Math.ceil(Math.abs(slope) * L) + 1;
+      const [c, cc] = makeCanvas(w, L);
+      const x0 = slope < 0 ? w - 1 : 0;
+      for (let i = 0; i < L; i++) {
+        cc.fillStyle = `rgba(214,234,246,${(0.35 + 0.6 * (i / (L - 1))).toFixed(2)})`;
+        cc.fillRect(x0 + Math.round(slope * i), i, 1, 1);
+      }
+      anchor = x0;
+      out.push(c);
+    }
+    return { canvases: out, anchor };
+  }
+
+  function makeSplash() {
+    const [c, cc] = makeCanvas(5, 2);
+    cc.fillStyle = 'rgba(214,236,248,0.75)';
+    cc.fillRect(0, 1, 1, 1); cc.fillRect(4, 1, 1, 1); cc.fillRect(2, 0, 1, 1);
+    cc.fillStyle = 'rgba(214,236,248,0.35)';
+    cc.fillRect(1, 1, 3, 1);
+    return c;
+  }
+
+  function spawnDrop(i, anywhere) {
+    const vw = cam.vw, vh = cam.vh;
+    rainX[i] = Math.random() * (vw + 48) - 24;
+    rainY[i] = anywhere ? Math.random() * vh : -12 - Math.random() * 40;
+    rainV[i] = 170 + Math.random() * 110;
+    rainLand[i] = Math.max(rainY[i] + 16, Math.random() * (vh + 8));
+    rainS[i] = 0;
+    rainK[i] = (Math.random() * 3) | 0;
+  }
+
+  // Rain: a fixed pool of drops anchored to the world (they shift with the
+  // camera), slanted by the wind, each ending in a tiny splash
+  function drawRain(ox, oy, dt) {
+    const vw = cam.vw, vh = cam.vh;
+    const scale = Math.min(1.25, (vw * vh) / RAIN_REF_AREA);
+    const n = Math.min(RAIN_MAX, Math.round(RAIN_MAX * lv.rain * scale * (reducedMotion ? 0.35 : 1)));
+    let dx = ox - lastOx, dy = oy - lastOy;
+    lastOx = ox; lastOy = oy;
+    if (!(Math.abs(dx) < vw && Math.abs(dy) < vh)) { dx = 0; dy = 0; for (let i = 0; i < RAIN_MAX; i++) rainV[i] = 0; }
+    if (n <= 0) return;
+    const drift = lv.wind * 0.55;
+    const span = vw + 48;
+    const sprites = rainSprites.canvases, anchor = rainSprites.anchor;
+    ctx.globalAlpha = night > 0.5 ? 0.7 : 0.85;
+    for (let i = 0; i < n; i++) {
+      if (rainV[i] === 0) spawnDrop(i, true);
+      rainX[i] -= dx; rainY[i] -= dy; rainLand[i] -= dy;
+      if (rainS[i] > 0) {
+        rainS[i] -= dt;
+        ctx.drawImage(splashSprite, Math.round(ox + rainX[i]) - 2, Math.round(oy + rainLand[i]));
+        if (rainS[i] <= 0) spawnDrop(i, false);
+        continue;
+      }
+      const v = rainV[i] * dt;
+      rainY[i] += v;
+      rainX[i] += v * drift;
+      if (rainX[i] < -24) rainX[i] += span; else if (rainX[i] > vw + 24) rainX[i] -= span;
+      if (rainY[i] >= rainLand[i]) { rainS[i] = 0.12; continue; }
+      if (rainY[i] > vh + 12 || rainY[i] < -80) { spawnDrop(i, false); continue; }
+      const spr = sprites[rainK[i]];
+      ctx.drawImage(spr, Math.round(ox + rainX[i]) - anchor, Math.round(oy + rainY[i]));
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // A soft, pixel-stepped band of low mist (painted once)
+  function makeMistBand(k) {
+    const w = 176, h = 18;
+    const paint = (grow) => {
+      const [cv, cc] = makeCanvas(w, h);
+      cc.fillStyle = MIST_RGB;
+      for (let i = 0; i < 7; i++) {
+        const cx = Math.round(tileHash(k, i, 41) * w), rx = 14 + tileHash(k, i, 42) * 22 + grow;
+        const ry = 3 + tileHash(k, i, 43) * 3 + grow * 0.4, cy = h / 2 + (tileHash(k, i, 44) - 0.5) * 4;
+        for (let yy = -Math.floor(ry); yy <= ry; yy++) {
+          const hw = Math.round(rx * Math.sqrt(Math.max(0, 1 - (yy / ry) * (yy / ry))) / 2) * 2;
+          if (hw <= 0) continue;
+          // wrap horizontally so the band tiles seamlessly
+          for (const ox of [-w, 0, w]) cc.fillRect(cx - hw + ox, Math.round(cy + yy), hw * 2, 1);
+        }
+      }
+      return cv;
+    };
+    const [c, cc] = makeCanvas(w, h);
+    cc.globalAlpha = 0.45; cc.drawImage(paint(4), 0, 0);
+    cc.globalAlpha = 1; cc.drawImage(paint(0), 0, 0);
+    return c;
+  }
+
+  // Mist: world-anchored bands drifting with the wind, breathing slowly
+  function drawMist(ox, oy, t) {
+    const r0 = Math.floor(oy / MIST_SPACING) - 1, r1 = Math.ceil((oy + cam.vh) / MIST_SPACING);
+    const dir = lv.wind < 0 ? -1 : 1;
+    const speed = reducedMotion ? 2 : 4 + Math.abs(lv.wind) * 10;
+    for (let r = r0; r <= r1; r++) {
+      const band = mistBands[((r % 3) + 3) % 3];
+      const bw = band.width;
+      const a = lv.mist * (0.3 + 0.16 * Math.sin(t * 0.25 + r * 1.9));
+      if (a <= 0.01) continue;
+      ctx.globalAlpha = a;
+      const y = r * MIST_SPACING + Math.round(Math.sin(t * 0.18 + r) * 4);
+      const shift = (t * speed * (1 + (((r % 2) + 2) % 2) * 0.6) * dir + r * 61) % bw;
+      let x = Math.floor((ox - shift) / bw) * bw + shift;
+      for (; x < ox + cam.vw; x += bw) ctx.drawImage(band, Math.round(x), y);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // Heavy fog hole: dithered ring at 2 world px per pixel, transparent inside
+  function makeFogHole(radiusPx) {
+    const n = Math.max(8, Math.ceil(radiusPx)); // n×n pixels → 2n world px
+    const [c, cc] = makeCanvas(n, n);
+    const img = cc.createImageData(n, n), d = img.data;
+    const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const dx = (x + 0.5) / n * 2 - 1, dy = (y + 0.5) / n * 2 - 1;
+      const r = Math.sqrt(dx * dx + dy * dy);
+      let a = Math.min(1, Math.max(0, (r - 0.5) / 0.5));
+      a = a * a * (3 - 2 * a);
+      const q = Math.floor(a * 4 + BAYER[(y & 3) * 4 + (x & 3)] / 16) / 4; // 4 dithered steps
+      const i = (y * n + x) * 4;
+      d[i] = FOG_RGB[0]; d[i + 1] = FOG_RGB[1]; d[i + 2] = FOG_RGB[2]; d[i + 3] = Math.round(Math.min(1, q) * 255);
+    }
+    cc.putImageData(img, 0, 0);
+    return c;
+  }
+
+  function drawSightFog(ox, oy, player) {
+    const R = Math.round(lv.sightR + (1 - lv.sightK) * 200); // opens up as it fades
+    const cx = Math.round(player.px + 8), cy = Math.round(player.py + 6);
+    const x0 = cx - R, y0 = cy - R, d = R * 2;
+    ctx.globalAlpha = Math.min(1, lv.sightK);
+    ctx.drawImage(fogHole, x0, y0, d, d);
+    ctx.fillStyle = FOG_CSS;
+    const vx1 = ox + cam.vw + 1, vy1 = oy + cam.vh + 1;
+    if (y0 > oy) ctx.fillRect(ox - 1, oy - 1, cam.vw + 2, y0 - oy + 1);
+    if (y0 + d < vy1) ctx.fillRect(ox - 1, y0 + d, cam.vw + 2, vy1 - y0 - d);
+    if (x0 > ox) ctx.fillRect(ox - 1, y0, x0 - ox + 1, d);
+    if (x0 + d < vx1) ctx.fillRect(x0 + d, y0, vx1 - x0 - d, d);
+    ctx.globalAlpha = 1;
+  }
+
+  // Stars reflected on the water (parallax, twinkling), forced-night scenes
+  function drawStars(ox, oy, t) {
+    const vw = cam.vw, vh = cam.vh;
+    ctx.fillStyle = '#f4f2ff';
+    for (let i = 0; i < STAR_N; i++) {
+      const sx = ox + ((((starU[i] - ox * 0.4) % vw) + vw) % vw);
+      const sy = oy + ((((starV[i] - oy * 0.4) % vh) + vh) % vh);
+      const g = world.groundAt(Math.floor(sx / TILE), Math.floor(sy / TILE));
+      if (g !== G.WATER && g !== G.DEEP) continue;
+      const tw = 0.5 + 0.5 * Math.sin(t * starP[i] * 2 + i * 1.7);
+      ctx.globalAlpha = Math.min(1, night) * lv.stars * (0.25 + 0.75 * tw);
+      const x = Math.round(sx), y = Math.round(sy);
+      ctx.fillRect(x, y, 1, 1);
+      if (i % 6 === 0 && tw > 0.7) { ctx.fillRect(x - 1, y, 3, 1); ctx.fillRect(x, y - 1, 1, 3); }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // Sheet lightning: a rare double flash (never with reduced motion)
+  function drawLightning(ox, oy, dt) {
+    flashCool -= dt;
+    if (flashCool <= 0) { flash = 1; flashCool = 5 + Math.random() * 9; }
+    if (flash <= 0.01) return;
+    const pulse = flash > 0.7 || (flash > 0.35 && flash < 0.5) ? 1 : 0.4;
+    ctx.globalAlpha = 0.28 * flash * pulse;
+    ctx.fillStyle = '#eef4ff';
+    ctx.fillRect(ox, oy, cam.vw, cam.vh);
+    ctx.globalAlpha = 1;
+    flash -= dt * 2.2;
+  }
+
   function drawNight(ox, oy, t, s) {
     const lw = light.width, lh = light.height;
     const lx = Math.floor(ox), ly = Math.floor(oy);
     lctx.globalCompositeOperation = 'source-over';
     lctx.clearRect(0, 0, lw, lh);
-    lctx.fillStyle = `rgba(12,16,56,${0.66 * night})`;
+    lctx.fillStyle = `rgba(12,16,56,${lv.depth * night})`;
     lctx.fillRect(0, 0, lw, lh);
     lctx.globalCompositeOperation = 'destination-out';
     const hole = (x, y, r, a = 1) => {
@@ -817,7 +1110,17 @@ export function createRenderer(canvas, initialWorld) {
     follow,
     render,
     /** Switch the map being drawn (doors, warps). Caches are kept per map. */
-    setWorld(next) { if (next !== world) loadWorld(next); },
+    setWorld(next) { if (next !== world) { loadWorld(next); atmoInstant = true; } },
+    /**
+     * Story override for the weather / grade / time of day, on top of the
+     * region's atmosphere. A preset id ('bonfire_night', 'grove_fog',
+     * 'storm', 'clear_dusk', 'clear_day', 'drizzle'), a partial atmosphere
+     * object (merged over the region; { preset, ...fields } tweaks a preset),
+     * or null to go back to the region. Fades in over ~1s.
+     */
+    setAtmosphere(override = null) { atmoOverride = override || null; atmoDirty = true; },
+    /** The atmosphere currently drawn (resolved descriptor; read-only). */
+    get atmosphere() { return atmo; },
     get world() { return world; },
     invalidate,
     /** Picked-up item ids (a Set the renderer only reads). */

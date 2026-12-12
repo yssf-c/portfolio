@@ -17,8 +17,15 @@ export const HOUSE_TEXT = {
   couchText: 'The couch where every trip gets planned. There is a dent exactly Youssef-shaped.',
   counter: 'KITCHEN COUNTER',
   counterText: 'A jar of maple taffy and a kettle that has seen things.',
+  table: 'TABLE',
+  tableText: 'The kitchen table. The travel chess set lives here between trips.',
   enter: "Youssef's House",
   leave: 'Back out to the driveway.',
+};
+
+export const CNTOWER_TEXT = {
+  name: 'CN TOWER · EDGEWALK',
+  zone: 'CN TOWER · 356 M',
 };
 
 export const REST_TEXT = {
@@ -42,6 +49,7 @@ export const LOSS_TEXT = {
 export const GATE_TEXT = {
   sealed: {
     newyork: 'NEW YORK — The road south is closed for now. (Opens in Chapter 5.)',
+    maritimes: 'The road east is still closed. The crew is loading the car — it opens with Chapter 2.',
     default: 'This region is not open yet. The story will get you there.',
   },
   // ability gates use data/abilities.js `blocked` lines; these are the "used" lines
@@ -72,7 +80,7 @@ export const ITEM_TEXT = {
 };
 
 export const STAMP_TEXT = {
-  earned: (name, ability) => `PASSPORT STAMP: ${name}!${ability ? ` New ability: ${ability}.` : ''}`,
+  earned: (name, ability) => `Stamped: ${name}!${ability ? ` New ability: ${ability}.` : ''}`,
 };
 
 export const TOWN_TEXT = {
@@ -81,6 +89,18 @@ export const TOWN_TEXT = {
 
 export const LEGACY_TEXT = {
   banner: 'The story chapters are still being written. Explore freely!',
+  adopted: 'The story begins! Your postcards, wildlife and titles came along. The rest starts fresh.',
+};
+
+// The story runtime (main.js createRuntime): magnets, stamps, moves
+export const STORY_RUNTIME_TEXT = {
+  trackerKicker: 'NEXT',
+  trackerAria: (chapter, next) => `${chapter}. Next: ${next}. Open Quests`,
+  magnet: (city, move) => `The ${city} magnet! It teaches ${move}. Pack it from the fridge.`,
+  learned: (move) => `New move learned: ${move}!`,
+  flight: (town) => `FLYING TO ${town}…`,
+  minigameMissing: 'That one isn\'t ready yet — waved through for now.',
+  respawnSet: 'Rest stop updated.',
 };
 
 export const WARP_TEXT = {

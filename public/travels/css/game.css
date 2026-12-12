@@ -728,6 +728,23 @@ body[data-mode]:not([data-mode="play"]) .quest-tracker { opacity: 0; pointer-eve
   .pill-status { position: absolute; top: -6px; right: 6px; margin: 0; z-index: 1; }
   /* Quests stay 1 tap away in MENU; the 3-band layout stays overlap-free */
   .quest-tracker { display: none !important; }
+  /* …except the story's NEXT line: one compact row under the trainer pill,
+     so phones always know what's next (the chapter name lives in Quests) */
+  .quest-tracker.is-story:not([hidden]) {
+    display: grid !important;
+    margin-top: 6px; min-width: 0; gap: 3px 6px; padding: 5px 8px 6px 7px;
+    max-width: calc(100vw - 136px - 16px - var(--gut-l) - var(--gut-r) - 12px);
+    border-left-width: 4px;
+  }
+  .quest-tracker.is-story .qt-arc { display: none; }
+  /* the NEXT line reaches a little below the radar: banner + toasts step down */
+  .hud-tl:has(> .quest-tracker.is-story:not([hidden])) .zone-banner { top: calc(var(--row3) - var(--row2) + 24px); }
+  .stage:has(.quest-tracker.is-story:not([hidden])) .toast { top: calc(var(--row3) + 88px); }
+  .quest-tracker.is-story .qt-name {
+    font-size: 11px; line-height: 1.3; white-space: normal;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  }
+  .quest-tracker.is-story .qt-dir { font-size: 8.5px; padding: 2px 5px 1px; }
   .trainer-pill { padding: 5px 10px 5px 6px; max-width: calc(100vw - 136px - 16px - var(--gut-l) - var(--gut-r) - 12px); }
 
   /* Banner leaves the pill's column: centred under row 2, never on top of it */
@@ -1250,4 +1267,18 @@ body[data-mode]:not([data-mode="play"]) .quest-tracker { opacity: 0; pointer-eve
   .duel-arena .duel-mon.duel-hit-heal { filter: drop-shadow(0 0 4px #5fe07a); }
   .duel-arena .duel-mon.duel-buff { filter: drop-shadow(0 0 4px #f2c23e); }
   .duel-arena .duel-mon.duel-shield { filter: drop-shadow(0 0 4px #4cd2e4); }
+}
+
+/* Interlude: Lt. Final Call on the departures screen — sits above the
+   world, under the dialogue box (71), centred in the upper half. */
+.final-call {
+  position: fixed; z-index: 70; pointer-events: none;
+  left: 50%; top: 18%;
+  transform: translateX(-50%);
+  padding: 8px; background: #111522;
+  border: 3px solid #2a3148; box-shadow: 0 0 0 3px #0a0c14, 0 10px 30px rgba(0, 0, 0, 0.55);
+}
+.final-call__screen {
+  display: block; width: min(384px, 72vw); height: auto;
+  image-rendering: pixelated;
 }

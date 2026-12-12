@@ -2,7 +2,7 @@
 // STORY CHAPTERS — the fixed order of the
 // campaign (build spec "Decisions that are final").
 // This file is the chapter REGISTRY as data: titles,
-// banners, regions, rewards. Each chapter's steps,
+// banners (+ `hud`, the short HUD title), regions, rewards. Each chapter's steps,
 // dialogue and logic live in its own pair of files:
 //   data/story/<id>.js  — every line of text
 //   js/story/<id>.js    — the chapter module
@@ -23,36 +23,36 @@
 
 export const CHAPTERS = [
   {
-    id: 'prologue', kind: 'prologue', num: 0, title: '47 items', phase: 2, built: false,
-    banner: { name: 'PROLOGUE', sub: '47 ITEMS · OTTAWA · A BRIGHT MORNING' },
+    id: 'prologue', kind: 'prologue', num: 0, title: '47 items', phase: 2, built: true,
+    banner: { name: 'PROLOGUE: 47 ITEMS', sub: 'OTTAWA - HOME TOWN' }, hud: 'PROLOGUE · 47 ITEMS',
     region: 'ontario', mood: 'Cozy', minutes: 8,
     opens: ['ontario'], grants: ['flash'], stamps: [], magnets: [],
     outline: 'Wake at home, the fridge Stickerdex, three tutorial items, the passport and Travel Style, the lab battle, Tower Ace on the plaza, the DELAYED board.',
   },
   {
-    id: 'ch1', kind: 'chapter', num: 1, title: 'The Pacific Crossing', phase: 2, built: false,
-    banner: { name: 'CHAPTER 1 · THE PACIFIC CROSSING', sub: 'YOW → YVR' },
+    id: 'ch1', kind: 'chapter', num: 1, title: 'The Pacific Crossing', phase: 2, built: true,
+    banner: { name: 'CHAPTER 1: THE PACIFIC CROSSING (SUMMER 2024)', sub: 'VANCOUVER - BRITISH COLUMBIA' }, hud: 'CH 1 · THE PACIFIC CROSSING',
     region: 'pacific', mood: 'Mellow surf story', antagonist: 'The Locals', minutes: 15,
     opens: ['pacific', 'rockies'], grants: [], stamps: ['bar_judge', 'tide_warden'], magnets: ['vancouver', 'nanaimo', 'tofino'],
     outline: 'Lost surfboards, the seawall, the Bar Judge, Cathedral Grove, LOCALS ONLY, Tide Warden, the bonfire, Route 1 home.',
   },
   {
-    id: 'int1', kind: 'interlude', num: null, title: 'Delayed', phase: 2, built: false,
-    banner: { name: 'INTERLUDE · DELAYED', sub: 'OTTAWA' },
+    id: 'int1', kind: 'interlude', num: null, title: 'Delayed', phase: 2, built: true,
+    banner: { name: 'INTERLUDE: DELAYED', sub: 'OTTAWA - HOME TOWN' }, hud: 'INTERLUDE · DELAYED',
     region: 'ontario', mood: 'Uneasy', antagonist: 'Team Layover, on a screen', minutes: 5,
     opens: [], grants: ['min_cut', 'fly'], stamps: [], magnets: [],
     outline: 'The first magnets on the fridge, every flight DELAYED, red tape and Min-Cut, Fly from Atlas.',
   },
   {
-    id: 'side_toronto', kind: 'side', num: null, title: 'The EdgeWalk dare', phase: 2, built: false, optional: true,
-    banner: { name: 'SIDE QUEST · THE EDGEWALK DARE', sub: 'TORONTO' },
+    id: 'side_toronto', kind: 'side', num: null, title: 'The EdgeWalk dare', phase: 2, built: true, optional: true,
+    banner: { name: 'SIDE QUEST: THE EDGEWALK DARE', sub: 'TORONTO - ONTARIO' }, hud: 'SIDE · THE EDGEWALK DARE',
     region: 'ontario', mood: 'Bravado', minutes: 6,
     opens: [], grants: [], stamps: [], magnets: [], after: 'prologue',
     outline: 'Kensington Market food crawl, the CN Tower ring against the wind, SKYLINE FOCUS.',
   },
   {
     id: 'ch2', kind: 'chapter', num: 2, title: 'The Atlantic Road', phase: 3, built: false,
-    banner: { name: 'CHAPTER 2 · THE ATLANTIC ROAD', sub: 'ONE CAR, FIVE FRIENDS' },
+    banner: { name: 'CHAPTER 2 · THE ATLANTIC ROAD', sub: 'ONE CAR, FIVE FRIENDS' }, hud: 'CH 2 · THE ATLANTIC ROAD',
     region: 'maritimes', mood: 'Road-trip comedy into mystery', antagonist: 'The Wreckers', minutes: 18,
     opens: ['maritimes'], grants: [], stamps: ['magnetist', 'gale_captain'], magnets: ['montreal', 'quebec_city', 'moncton', 'halifax'],
     outline: 'Bagels over three bridges, the rampart gate, lying detour signs, Magnetic Hill, Hopewell tide cave, the false light, Gale Captain.',

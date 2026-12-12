@@ -8,11 +8,20 @@
 //   import prologue from './prologue.js';
 //   export const CHAPTER_MODULES = { prologue };
 //
-// Phase 1 ships the engine with no chapter built yet, so the registry is
-// empty and the game runs in legacy mode (see js/game/story.js).
+// Phase 2 registers the Prologue, Chapter 1, the Delayed interlude and
+// the Toronto side quest. FRONTIER stands in for the first unbuilt
+// chapter (Chapter 2) until its module is registered here.
 // ═══════════════════════════════════════════════
 
-export const CHAPTER_MODULES = {};
+import prologue from './prologue.js';
+import ch1 from './ch1.js';
+import int1 from './int1.js';
+import sideToronto from './side_toronto.js';
+import frontier from './frontier.js';
+import './warps.js'; // the story's set-piece warps (?warp=c1-judge …)
+
+export const CHAPTER_MODULES = { prologue, ch1, int1, side_toronto: sideToronto };
+export const FRONTIER = frontier;
 
 /** Register a chapter module at runtime (tests, debug warps). */
 export function registerChapter(mod) {

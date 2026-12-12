@@ -24,7 +24,7 @@ const GROUND_COLORS = {
   [G.COBBLE]: '#c4bcb2', [G.PLAZA]: '#e6a26c', [G.BRIDGE_H]: '#b87c3c', [G.BRIDGE_V]: '#b87c3c',
   [G.MOUNTAIN]: '#8a7058', [G.PEAK]: '#f4f6ff', [G.CLIFF]: '#a08060', [G.REDROCK]: '#c45c3a',
   [G.WALL]: '#d6a86a', [G.CARPET]: '#c42838', [G.WATERFALL]: '#9ad6ff', [G.PIER]: '#c08848',
-  [G.FLOOR]: '#c89a64', [G.INWALL]: '#e8dcc4', [G.LADDER]: '#f2a020', [G.RUG]: '#c84a4a', [G.DOORMAT]: '#6a8a3a',
+  [G.FLOOR]: '#c89a64', [G.INWALL]: '#e8dcc4', [G.LADDER]: '#f2a020', [G.RUG]: '#c84a4a', [G.DOORMAT]: '#6a8a3a', [G.GLASS]: '#3a4660',
 };
 const rgb = (hex) => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
 const RGB = Object.fromEntries(Object.entries(GROUND_COLORS).map(([k, v]) => [k, rgb(v)]));
@@ -39,7 +39,7 @@ export function renderTerrain(world, scale = MINI_SCALE) {
   for (let y = 0; y < world.h; y++) for (let x = 0; x < world.w; x++) {
     const o = world.objectAt(x, y), g = world.groundAt(x, y);
     let col = RGB[g] || [0, 0, 0];
-    if (o === O.PINE || o === O.OAK || o === O.SNOWPINE) col = g === G.SNOW ? SNOWTREE : TREE;
+    if (o === O.PINE || o === O.OAK || o === O.SNOWPINE || o === O.CEDAR) col = g === G.SNOW ? SNOWTREE : TREE;
     else if (o === O.PALM || o === O.OLIVE) col = PALM;
     else if (o === O.REDTAPE || o === O.TURNSTILE) col = GATE;
     for (let sy = 0; sy < scale; sy++) for (let sx = 0; sx < scale; sx++) {

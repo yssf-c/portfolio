@@ -37,9 +37,10 @@ export const G = {
   LADDER: 26,    // via-ferrata rungs on a cliff (Clip-In)
   RUG: 27,       // interior rug
   DOORMAT: 28,   // interior exit mat
+  GLASS: 29,     // CN Tower glass floor (walkable; the city far below)
 };
 
-export const G_COUNT = 29;
+export const G_COUNT = 30;
 
 // LADDER is solid on the base grid; the walker opens it with Clip-In.
 const SOLID_GROUND = new Set([
@@ -91,6 +92,11 @@ export const O = {
   TURNSTILE: 31,  // ferry-pass turnstile
   TABLE: 32,      // dining table
   COUCH: 33,      // couch
+  CEDAR: 34,      // giant old-growth cedar (Pacific grove)
+  CAROUSEL: 35,   // airport baggage carousel belt segment
+  DRIFTWOOD: 36,  // pile of dry driftwood / firewood
+  SCREEN: 37,     // standing departures board on legs
+  RAILING: 38,    // CN Tower glass safety railing / window
 };
 
 // Every object blocks movement (gate objects are opened by the walker
@@ -104,6 +110,6 @@ export const GATE_OBJECTS = { [O.REDTAPE]: 'min_cut', [O.TURNSTILE]: 'ferry_pass
 export const GATE_GROUND = { [G.LADDER]: 'clip_in', [G.WATER]: 'surf' };
 
 // Tall objects are drawn y-sorted with characters
-export const TALL_OBJECTS = new Set([O.PINE, O.OAK, O.PALM, O.SNOWPINE, O.LAMP, O.SURFBOARD, O.UMBRELLA, O.OLIVE, O.HOOP, O.SHELF, O.FRIDGE]);
+export const TALL_OBJECTS = new Set([O.PINE, O.OAK, O.PALM, O.SNOWPINE, O.LAMP, O.SURFBOARD, O.UMBRELLA, O.OLIVE, O.HOOP, O.SHELF, O.FRIDGE, O.CEDAR, O.SCREEN]);
 
 export const LIGHT_OBJECTS = new Set([O.LAMP, O.BONFIRE]);

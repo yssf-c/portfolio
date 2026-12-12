@@ -76,7 +76,7 @@ export const MINIGAME_TEXT = {
 export const HOOP_TEXT = {
   id: 'hoop',
   title: 'THE DRIVEWAY HOOP',
-  instructions: 'Hold A / Space, release at the top of the arc.',
+  instructions: 'Hold the A button, release at the top of the arc.',
   ready: 'Square up to the hoop.',
   charging: 'Rising…',
   hint: 'Let go when the meter touches the gold band at the top.',

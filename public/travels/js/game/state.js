@@ -15,7 +15,8 @@ export const PHOTOS_STORAGE_KEY = 'travels-overworld-v1-photos';
 // v2 (Phase 1 foundations): story engine, abilities, stamps, carry-on,
 // respawn point, multi-map position. v1 saves migrate (see migrateV1).
 export const SAVE_VERSION = 2;
-export const MAP_IDS = ['world', 'house'];
+export const SECOND_STOMACH = 1.25;
+export const MAP_IDS = ['world', 'house', 'cn_tower'];
 const ID_RE = /^[a-z0-9_:-]{1,48}$/;
 const idList = (a, max = 256) => (Array.isArray(a) ? [...new Set(a.filter((v) => typeof v === 'string' && ID_RE.test(v)))].slice(0, max) : []);
 
@@ -537,6 +538,33 @@ export function createGameState({
       return true;
     },
 
+    /**
+     * A save made while the game ran the pre-story (legacy) campaign meets the
+     * story for the first time: start the Prologue fresh in Youssef's house,
+     * keeping what is the player's own — settings, the A7III album, wildlife
+     * sightings and titles (the same rules as the v1 migration).
+     */
+    adoptLegacy({ pos } = {}) {
+      const keep = data;
+      const out = freshData();
+      out.settings = { ...out.settings, ...keep.settings };
+      out.photos = keep.photos;
+      out.spotsSnapped = keep.spotsSnapped;
+      out.candidZones = keep.candidZones;
+      out.sightings = keep.sightings;
+      out.titles = keep.titles;
+      out.equippedTitle = keep.equippedTitle;
+      out.introSeen = true;
+      out.migratedFrom = 'legacy';
+      if (pos) out.pos = { ...pos };
+      data = out;
+      if (!data.activeQuestId) data.activeQuestId = firstOpenQuest();
+      syncAll();
+      persist({ photos: true });
+      emit();
+      return true;
+    },
+
     /** True while changes are waiting to be written. */
     get dirty() { return dirty || photosDirty; },
 
@@ -738,7 +766,9 @@ export function createGameState({
       const item = itemById.get(id);
       if (!item || !(Number.isFinite(item.hp) || Number.isFinite(item.stamina))) return { ok: false, item: item || null, hpDelta: 0, staminaDelta: 0, reason: 'unknown' };
       if (api.bagCount(id) <= 0) return { ok: false, item, hpDelta: 0, staminaDelta: 0, reason: 'empty' };
-      const hpGain = Math.max(0, item.hp || 0), staGain = Math.max(0, item.stamina || 0);
+      // Second Stomach (the Bar Judge's stamp): snacks heal 25% more
+      const stomach = item.hp > 0 && api.hasAbility('second_stomach') ? SECOND_STOMACH : 1;
+      const hpGain = Math.max(0, Math.round((item.hp || 0) * stomach)), staGain = Math.max(0, item.stamina || 0);
       const hpDelta = Math.min(MAX_STAT - data.hp, hpGain);
       const staminaDelta = Math.max(0, Math.min(staCap() - data.stamina, staGain));
       if (hpDelta <= 0 && staminaDelta <= 0) return { ok: false, item, hpDelta: 0, staminaDelta: 0, reason: 'full' };

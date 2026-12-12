@@ -12,6 +12,8 @@
 // Types: WAVE GRIT GEAR SPEED GRAPH DELAY SOUL FATE MIXED.
 // ═══════════════════════════════════════════════
 
+import { STORY_FOES } from './story/foes.js';
+
 export const FOES = {
   // Wild encounter on the roads between cities. Never too hard, never trivial.
   route_backpacker: {
@@ -34,10 +36,10 @@ export const FOES = {
     id: 'layover_grunts', name: 'DEE & LAY', title: 'TEAM LAYOVER', type: 'DELAY', role: 'rival',
     level: 10, maxHp: 130, xp: 180,
     scale: { min: 8, max: 22, offset: 0 },
-    intro: 'DEE: Please prepare for trouble.',
-    introLines: ['DEE: Please prepare for trouble.', 'LAY: And make it a double-booking.'],
-    victoryLine: 'Team Layover has been rebooked agaaain!',
-    afterDefeat: 'Team Layover has been rebooked agaaain!',
+    intro: 'DEE: Now boarding: none of your luggage.',
+    introLines: ['DEE: Now boarding: none of your luggage.', 'LAY: Please proceed to Carousel Zero. Indefinitely.'],
+    victoryLine: 'DEE: Gate change! Run for Terminal B!',
+    afterDefeat: 'LAY: We don\'t even HAVE a Terminal B!',
     defeatLine: 'Stuck at the gate with Team Layover. Grab a coffee and re-check in.',
     rematchLine: 'LAY: Your connection has been… cancelled.',
     moves: [
@@ -59,5 +61,7 @@ export const FOES = {
     phaseLines: [['DEE: Goose, NOW!', 'LAY: He has priority boarding.']],
   },
 };
+
+Object.assign(FOES, STORY_FOES);
 
 export const foeSpec = (id) => FOES[id] || null;

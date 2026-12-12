@@ -10,7 +10,7 @@
 
 export const STAMPS = [
   { n: 1, id: 'bar_judge', name: 'CUSTARD STAMP', keeper: 'The Bar Judge', keeperId: 'bar_judge', town: 'Nanaimo', type: 'SOUL',
-    puzzle: 'Rank three bakeries from clue cards', ability: 'second_stomach', chapter: 'ch1', built: false, color: '#e8c070' },
+    puzzle: 'Rank three bakeries from clue cards', ability: 'second_stomach', chapter: 'ch1', built: true, color: '#e8c070' },
   { n: 2, id: 'tide_warden', name: 'SWELL STAMP', keeper: 'Tide Warden', keeperId: 'tide_warden', town: 'Tofino', type: 'WAVE',
     puzzle: "The Locals' three tests", ability: 'surf', chapter: 'ch1', built: true, color: '#4cb8e4' },
   { n: 3, id: 'magnetist', name: 'POLARITY STAMP', keeper: 'The Magnetist', keeperId: 'magnetist', town: 'Moncton', type: 'GEAR',
