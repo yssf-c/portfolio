@@ -539,6 +539,8 @@ export function createDuel(root, audio) {
       foeMon, meMon, foeHud.box, meHud.box,
       el('span', { class: 'duel-redflash', 'aria-hidden': 'true' }),
       el('span', { class: 'duel-banner px', 'aria-hidden': 'true', hidden: true }),
+      el('span', { class: 'duel-clock px', 'aria-hidden': 'true', hidden: true },
+        el('b', { class: 'duel-clock-n' }), el('small', { class: 'duel-clock-l' })),
       el('span', { class: 'duel-blackout', 'aria-hidden': 'true' }));
 
     const text = el('p', { class: 'duel-text', 'aria-hidden': 'true' });
@@ -567,6 +569,7 @@ export function createDuel(root, audio) {
     ui = {
       screen, arena, cmd, box, text, next, moves, desc, shutter, foeMon, meMon, foe: foeHud, player: meHud,
       banner: arena.querySelector('.duel-banner'),
+      clock: arena.querySelector('.duel-clock'),
     };
     paintHp('foe', foe.hp);
     paintHp('player', me.hp);
@@ -632,7 +635,8 @@ export function createDuel(root, audio) {
     try {
       await intro(step);
 
-      await step(say(`The road to ${city} shimmers… something is blocking the way!`));
+      // Chapter 5 re-sets only this opening line (the dark court); the rest is unchanged
+      await step(say(opts.opening || `The road to ${city} shimmers… something is blocking the way!`));
       await step(say(`SUMMER '26 GUARDIAN ${FOE.name} wants to battle!`));
 
       // ── Turn 1: the 4 earned Arc moves when given, else the classic set ──
@@ -640,6 +644,8 @@ export function createDuel(root, audio) {
       const cautious1 = opts.moves ? safestIndex(opts.moves, CAUTIOUS_T1) : CAUTIOUS_T1;
       const i1 = await step(pick(moves1, `What will ${name} do?`, cautious1));
       const m1 = moves1[i1];
+      // Fate remembers the opener (Chapter 7 quotes it back)
+      try { opts.onOpener?.({ id: m1.id, label: m1.label, type: m1.type }); } catch { /* a reporter never breaks the duel */ }
       if (m1.synergy) {
         audio.play('buff');
         pulse(ui.meMon, 'duel-buff', 900);
@@ -831,6 +837,13 @@ export function createDuel(root, audio) {
             }
             disp[who][s] = !!e.on;
             syncStatus();
+            if (s === 'boost' && e.stripped) {
+              await flush();
+              audio.play('bump');
+              pulse(monOf(who), 'is-wobble', 700);
+              await step(say(`${n}'s power-up was cancelled!`));
+              break;
+            }
             if (s === 'veil') {
               monOf(who).classList.remove('is-veiled');
               await flush();
@@ -905,6 +918,20 @@ export function createDuel(root, audio) {
               await step(say(`${n} recovered ${e.amount} HP.`, { auto: auto() }));
             } else {
               await step(say(e.amount > 0 ? `${n} restored ${e.amount} HP!` : `${n}'s HP is already full!`));
+            }
+            break;
+          }
+          case 'clock': {
+            // A countdown on a visible clock: foe turns until its move fires
+            const c = ui.clock;
+            if (!c) break;
+            c.hidden = !(e.left > 0);
+            if (e.left > 0) {
+              c.querySelector('.duel-clock-n').textContent = String(e.left).padStart(2, '0');
+              c.querySelector('.duel-clock-l').textContent = e.label || e.move;
+              c.classList.toggle('is-last', e.left === 1);
+              pulse(c, 'is-tick', 500);
+              if (live) live.textContent = `${e.label || e.move}: ${e.left} turn${e.left === 1 ? '' : 's'} left.`;
             }
             break;
           }
@@ -1059,10 +1086,14 @@ export function createDuel(root, audio) {
    * @param {HTMLCanvasElement|HTMLCanvasElement[]|null} [opts.rivalCanvas] one frame, or [frame0, frame1]
    * @param {Array<{id:string,label:string,type:string,line?:string|function,synergy?:boolean}>} [opts.moves]
    *   the player's 4 earned Arc moves for Turn 1 (defaults to the classic set)
+   * @param {string} [opts.opening] replaces only the first narration line
+   * @param {(m:{id:string,label:string,type:string}) => void} [opts.onOpener] told the Turn-1 pick
    * @returns {Promise<'injured'>}
    */
-  function run({ playerName = 'YOUSSEF', level = 1, city = 'PARIS', playerCanvas = null, rivalCanvas = null, moves = null } = {}) {
+  function run({ playerName = 'YOUSSEF', level = 1, city = 'PARIS', playerCanvas = null, rivalCanvas = null, moves = null, opening = '', onOpener = null } = {}) {
     const opts = {
+      opening: typeof opening === 'string' ? opening : '',
+      onOpener: typeof onOpener === 'function' ? onOpener : null,
       playerName: upper(playerName, 'YOUSSEF'),
       level: Math.max(1, Math.floor(Number(level)) || 1),
       city: upper(city, 'PARIS'),

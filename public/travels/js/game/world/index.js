@@ -238,6 +238,7 @@ function collectEntities() {
       if (t.rest) out.restStops.push(t.rest.map ? { id: t.id, town: t.id, region: r.id, ...t.rest } : { id: t.id, town: t.id, region: r.id, ...tr(t, t.rest), dir: t.rest.dir || 'down' });
     }
     for (const s of r.signs || []) out.signs.push(s);
+    for (const p of r.props || []) out.props.push({ region: r.id, ...p });
     for (const n of r.npcs || []) out.npcs.push(n);
     for (const f of r.ferries || []) out.ferries.push(f);
     for (const tv of r.travellers || []) out.travellers.push({ region: r.id, ...tv });

@@ -350,6 +350,55 @@ export function drawGround(ctx, g, px, py, seed, frame = 0) {
       if (tileHash(seed, 2, 102) > 0.85) p.P((k * 7) % 16, (k * 3) % 16, '#5a6a8a'); // a bird far below
       break;
     }
+    case G.HARDWOOD: {
+      // the Arena's maple court: long pale boards, a varnish sheen
+      p.R(0, 0, 16, 16, '#d8a868');
+      for (let y = 0; y < 16; y += 4) {
+        p.R(0, y + 3, 16, 1, '#c08c4e');
+        const off = Math.floor(tileHash(seed, y, 110) * 12);
+        p.R(off, y, 1, 3, '#c08c4e'); p.R((off + 5) % 15, y + 1, 3, 1, '#e8bc80');
+      }
+      if (tileHash(seed, 1, 111) > 0.7) p.R(2, 1, 6, 1, 'rgba(255,255,255,0.25)');
+      break;
+    }
+    case G.PAINT: {
+      // the painted key: deep blue over the boards
+      p.R(0, 0, 16, 16, '#2a4a9a');
+      for (let y = 0; y < 16; y += 4) p.R(0, y + 3, 16, 1, '#22408a');
+      p.R((Math.floor(tileHash(seed, 2, 112) * 12)), 1, 4, 1, '#3a5aaa');
+      break;
+    }
+    case G.CONCRETE: {
+      // service concrete: grey, stained, a painted guide line now and then
+      p.R(0, 0, 16, 16, '#6a6e76');
+      speckle(p, 0, 0, ['', '#5a5e66', '#7a7e86'], seed, 8);
+      if (tileHash(seed, 3, 113) > 0.92) { p.R(3, 9, 5, 3, '#5a5e66'); p.R(4, 10, 3, 1, '#50545c'); } // a stain
+      p.R(0, 15, 16, 1, '#5e626a'); p.R(15, 0, 1, 16, '#5e626a');
+      break;
+    }
+    case G.GRATE: {
+      // catwalk grating: a steel lattice, the dark showing through
+      p.R(0, 0, 16, 16, '#14161c');
+      for (let i = 0; i < 16; i += 4) { p.R(i, 0, 1, 16, '#5a606c'); p.R(0, i, 16, 1, '#5a606c'); }
+      p.R(0, 0, 16, 1, '#8a909c'); p.R(0, 0, 1, 16, '#8a909c');
+      break;
+    }
+    case G.VOID: {
+      // forty metres of air, the court a warm smear far below
+      p.R(0, 0, 16, 16, '#0a0a10');
+      const k = tileHash(seed, 1, 114);
+      if (k > 0.6) p.R(Math.floor(k * 12), Math.floor(tileHash(seed, 2, 114) * 12), 3, 2, '#3a2a1a');
+      if (k > 0.9) p.P(Math.floor(k * 15), 3, '#c8a060');
+      break;
+    }
+    case G.STANDS: {
+      // the bowl's concrete steps: a lip every half tile
+      p.R(0, 0, 16, 16, '#3a3a46');
+      p.R(0, 0, 16, 1, '#5a5a66'); p.R(0, 8, 16, 1, '#5a5a66');
+      p.R(0, 7, 16, 1, '#2a2a34'); p.R(0, 15, 16, 1, '#2a2a34');
+      if (tileHash(seed, 1, 115) > 0.85) p.R(6, 3, 3, 2, '#f2c23e'); // a dropped ticket stub
+      break;
+    }
     case G.WHITEWASH: {
       // A whitewashed lane: lime-white cobbles, grey seams, now and then a blue-painted step
       p.R(0, 0, 16, 16, '#f4f0e6');
@@ -442,6 +491,16 @@ export function drawEdges(ctx, world, x, y) {
       for (let i = 1; i < 16; i += 3) p.R(i, 12, 1, 4, '#544030');
       p.R(0, 11, 16, 1, '#866a4e');
     }
+  } else if (g === G.HARDWOOD || g === G.PAINT) {
+    // court lines: white wherever the court meets the stands or the paint
+    const court = (gg) => gg === G.HARDWOOD || gg === G.PAINT;
+    const line = '#f4f0e8';
+    const edge = (gg) => (g === G.PAINT ? gg === G.HARDWOOD : !court(gg));
+    if (edge(world.groundAt(x, y - 1))) p.R(0, 0, 16, 2, line);
+    if (edge(world.groundAt(x, y + 1))) p.R(0, 14, 16, 2, line);
+    if (edge(world.groundAt(x - 1, y))) p.R(0, 0, 2, 16, line);
+    if (edge(world.groundAt(x + 1, y))) p.R(14, 0, 2, 16, line);
+    if (world.midcourt && x === world.midcourt) p.R(7, 0, 2, 16, line); // the half-court line
   } else if (g === G.SAND) {
     // wet sand next to the sea
     if (isW(world.groundAt(x, y + 1))) p.R(0, 13, 16, 3, '#e2c88c');
@@ -821,6 +880,76 @@ export function makeObjectSprites() {
     p.R(1, 3, 4, 2, ant); p.P(0, 2, ant); p.P(2, 2, ant); p.P(4, 2, ant); p.R(4, 5, 1, 1, antD);
     p.R(5, 3, 5, 2, ant); p.P(6, 2, ant); p.P(8, 2, ant); p.P(10, 2, ant); p.P(10, 4, antD); p.R(5, 4, 1, 2, antD);
     p.P(1, 4, antD); p.P(7, 4, antD);
+  });
+  // ── Chapter 5: the Arena and New York ──
+  // An Arena seat: a fold-down plastic seat on a concrete step
+  s[O.SEAT] = sprite(16, 14, (p) => {
+    p.R(2, 2, 12, 7, '#a82838'); p.R(2, 2, 12, 1, '#d04858'); p.R(3, 8, 10, 1, '#78182a'); // back
+    p.R(2, 9, 12, 3, '#8a1e2e'); p.R(2, 9, 12, 1, '#c03848');                           // seat
+    p.R(1, 3, 1, 9, '#3a3a46'); p.R(14, 3, 1, 9, '#3a3a46');                             // arms
+    p.R(7, 4, 2, 1, '#f2c23e');                                                          // seat number
+  }, false);
+  // The centre-hung scoreboard: four faces, red digits, a ring of lights
+  s[O.SCOREBOARD] = sprite(48, 44, (p) => {
+    p.R(23, 0, 2, 6, '#5a5e6a');                                                         // the cable
+    p.R(4, 6, 40, 4, '#2a2a34'); p.R(4, 6, 40, 1, '#f2c23e');                            // light ring
+    for (let x = 6; x < 44; x += 4) p.P(x, 8, '#fff6c8');
+    p.R(6, 10, 36, 22, '#16161e'); p.R(6, 10, 36, 1, '#3a3a48');
+    p.R(8, 12, 32, 12, '#0a0a12');                                                       // the big screen
+    p.R(10, 14, 28, 8, '#1a2448'); p.R(12, 16, 6, 4, '#3a5aaa'); p.R(20, 15, 16, 2, '#5a7ad0');
+    p.R(9, 25, 12, 5, '#0a0a12'); p.R(27, 25, 12, 5, '#0a0a12');                         // score panels
+    p.R(11, 26, 3, 3, '#ff5a3c'); p.R(15, 26, 3, 3, '#ff5a3c'); p.R(29, 26, 3, 3, '#ff5a3c'); p.R(33, 26, 3, 3, '#ff5a3c');
+    p.R(22, 25, 4, 5, '#0a0a12'); p.R(23, 26, 2, 3, '#f2c23e');                          // the shot clock
+    p.R(8, 32, 32, 4, '#2a2a34'); p.R(8, 35, 32, 1, '#c8283c');                          // skirt
+    p.R(14, 36, 20, 2, '#1a1a22');
+  });
+  // A basket stanchion: padded base, arm, glass board, orange rim
+  s[O.STANCHION] = sprite(16, 34, (p) => {
+    p.R(3, 24, 10, 9, '#1e2a5a'); p.R(3, 24, 10, 1, '#3a4a8a'); p.R(4, 31, 8, 2, '#121a3a'); // padded base
+    p.R(7, 8, 2, 16, '#5a5e6a'); p.R(7, 8, 1, 16, '#7a7e8a');                              // arm
+    p.R(1, 1, 14, 9, 'rgba(200,230,250,0.75)'); p.R(1, 1, 14, 1, '#f4f4f4'); p.R(5, 4, 6, 4, 'rgba(255,255,255,0.0)');
+    p.R(5, 4, 6, 1, '#f4f4f4'); p.R(5, 4, 1, 4, '#f4f4f4'); p.R(10, 4, 1, 4, '#f4f4f4');   // the box on the glass
+    p.R(4, 10, 8, 1, '#e8742a'); p.R(5, 11, 6, 3, 'rgba(244,240,232,0.8)');                // rim + net
+  });
+  // The booth console: a desk of faders, three monitors
+  s[O.CONSOLE] = sprite(16, 18, (p) => {
+    p.R(0, 10, 16, 7, '#2a2a34'); p.R(0, 10, 16, 1, '#4a4a58');
+    for (let x = 2; x < 15; x += 3) { p.R(x, 12, 1, 4, '#16161e'); p.R(x, 13 + (x % 2), 1, 1, '#c8ccd4'); }
+    p.R(1, 2, 6, 6, '#1a1a22'); p.R(2, 3, 4, 4, '#3a5aaa'); p.R(9, 2, 6, 6, '#1a1a22'); p.R(10, 3, 4, 4, '#c8283c');
+    p.R(3, 8, 2, 2, '#3a3a48'); p.R(11, 8, 2, 2, '#3a3a48');
+    p.P(14, 11, '#5fe07a'); p.P(1, 11, '#ff5a3c');
+  });
+  // A souvenir cart: striped umbrella, a board of magnets, two wheels
+  s[O.CART] = sprite(16, 28, (p) => {
+    for (let x = 0; x < 16; x += 4) { p.R(x, 2, 2, 5, '#f4f4f4'); p.R(x + 2, 2, 2, 5, '#2a6ab8'); }
+    p.R(1, 1, 14, 1, '#2a6ab8'); p.R(7, 7, 2, 7, '#8a8e9a');                              // umbrella + pole
+    p.R(1, 13, 14, 10, '#c8ccd4'); p.R(1, 13, 14, 1, '#f4f4f4'); p.R(1, 22, 14, 1, '#8a8e9a');
+    p.R(2, 14, 12, 7, '#1e2a5a');
+    const cols = ['#e85a5a', '#f2c23e', '#5ab0e8', '#5ad06a', '#f4f4f4', '#e88a3a'];
+    for (let i = 0; i < 6; i++) p.R(3 + (i % 3) * 4, 15 + Math.floor(i / 3) * 3, 2, 2, cols[i]);
+    p.R(2, 23, 3, 3, '#2a2a34'); p.R(11, 23, 3, 3, '#2a2a34'); p.P(3, 24, '#8a8e9a'); p.P(12, 24, '#8a8e9a');
+  });
+  // A subway entrance: railings round the stairs, two green globe lamps
+  s[O.SUBWAY] = sprite(16, 26, (p) => {
+    p.R(1, 4, 2, 18, '#2a5a3a'); p.R(13, 4, 2, 18, '#2a5a3a');                            // lamp posts
+    p.R(0, 0, 4, 4, '#5ad06a'); p.R(1, 0, 2, 1, '#c8f8c8'); p.R(12, 0, 4, 4, '#5ad06a'); p.R(13, 0, 2, 1, '#c8f8c8');
+    p.R(1, 14, 14, 1, '#2a5a3a'); p.R(1, 18, 14, 1, '#2a5a3a');                           // railings
+    for (let x = 3; x < 13; x += 3) p.R(x, 14, 1, 8, '#2a5a3a');
+    p.R(3, 20, 10, 5, '#1a1a22'); p.R(3, 21, 10, 1, '#5a5e6a'); p.R(3, 23, 10, 1, '#5a5e6a'); // the stairs going down
+  });
+  // A slice counter: a glass case of pies, a paper-plate stack
+  s[O.PIZZA] = sprite(16, 16, (p) => {
+    p.R(0, 6, 16, 9, '#c8283c'); p.R(0, 6, 16, 1, '#e85060'); p.R(0, 14, 16, 1, '#8c1828');
+    p.R(1, 2, 14, 5, 'rgba(200,230,250,0.7)'); p.R(1, 2, 14, 1, '#f4f4f4');               // the glass
+    p.R(2, 4, 5, 3, '#e8b040'); p.P(3, 4, '#c8283c'); p.P(5, 5, '#c8283c');               // a pie
+    p.R(9, 4, 5, 3, '#e8b040'); p.P(10, 5, '#c8283c'); p.P(12, 4, '#c8283c');
+    p.R(3, 9, 10, 1, '#f4f0e8'); p.R(4, 10, 8, 1, '#f4f0e8');                             // ONE-DOLLAR sign stripe
+  });
+  // The master switch: a big lever in a steel box, a key slot
+  s[O.SWITCH] = sprite(16, 20, (p) => {
+    p.R(2, 2, 12, 16, '#8a8e9a'); p.R(2, 2, 12, 1, '#c8ccd4'); p.R(3, 3, 10, 14, '#5a5e6a');
+    p.R(7, 5, 2, 8, '#2a2a34'); p.R(5, 4, 6, 3, '#c8283c'); p.R(5, 4, 6, 1, '#e85060');    // the lever, up
+    p.R(6, 14, 4, 2, '#f2c23e'); p.P(7, 14, '#1a1a22');                                    // key slot
   });
   return s;
 }
@@ -1245,6 +1374,18 @@ function landmark(p, wins, style, W, H) {
       p.R(cx - 7, H - 9, 14, 1, woodD); p.R(cx - 7, H - 9, 14, 1, woodL);                    // gate rail
       break;
     }
+    case 'arena': {
+      // the Arena: a curved dark drum, a ring of light, a neon marquee over the doors
+      p.R(1, 8, W - 2, H - 9, '#2a2a3a');
+      p.R(0, 5, W, 4, '#3a3a4e'); p.R(2, 3, W - 4, 3, '#3a3a4e'); p.R(6, 1, W - 12, 2, '#3a3a4e');
+      for (let x = 3; x < W - 3; x += 4) p.P(x, 6, '#fff0b0');                              // the light ring
+      for (let y = 12; y < H - 14; y += 6) for (let x = 4; x < W - 4; x += 6) win(p, wins, x, y, 3, 3, '#1a1a28', '#5a7ad0');
+      p.R(6, H - 16, W - 12, 6, '#0e0e16'); p.R(7, H - 15, W - 14, 4, '#c8283c');            // marquee
+      for (let x = 8; x < W - 8; x += 3) p.P(x, H - 14, '#ffe08a');
+      p.R(Math.floor(W / 2) - 8, H - 9, 16, 8, '#0e1018'); p.R(Math.floor(W / 2) - 8, H - 9, 16, 1, '#5a5e6a');
+      p.R(Math.floor(W / 2) - 1, H - 9, 1, 8, '#5a5e6a');                                     // glass doors
+      break;
+    }
     case 'hassan': {
       p.R(4, 4, W - 8, H - 5, '#c8945a');
       for (let y = 10; y < H - 4; y += 10) { p.R(8, y, W - 16, 6, '#a87440'); p.R(10, y + 1, W - 20, 4, '#8a5a30'); }
@@ -1363,6 +1504,16 @@ export const LOOKS = {
     scarf: '#c83a2a', scarfLight: '#e8c040', camera: '#2a2a34' },
   // ── Chapter 3: the Riviera ──
   // The Collector: cream linen suit, panama hat, pale-blue shirt, loupe
+  // Chapter 5: Director Standby (gate agent's navy, silver hair, a red scarf) and
+  // Lt. Final Call in person (airport police navy, peaked cap, headset)
+  standby: { skin: '#e8c0a0', skinDark: '#c09878', hair: '#c8ccd8', hat: 'long', shirt: '#f4f4f4', vest: '#1a2448', vestDark: '#0e1630', pants: '#1a2448', shoe: '#1a1a1a', belt: '#c8a040',
+    scarf: '#c8283c', scarfLight: '#e85060' },
+  // RIVAL FATE at half court (Chapter 5's game point): a hood the colour of
+  // the dark, a crimson-gold sash, no face to speak of
+  fate: { skin: '#0c0812', skinDark: '#0c0812', hair: '#18121f', hat: 'beanie', cap: '#2a2236', capDark: '#18121f', capLight: '#43385a', shirt: '#2a2236', vest: '#2a2236', vestDark: '#18121f', pants: '#18121f', shoe: '#0c0812', belt: '#f2c23e',
+    scarf: '#c8283c', scarfLight: '#f2c23e' },
+  final_call: { skin: '#d8a878', skinDark: '#b0845a', hair: '#3a2418', hat: 'captain', cap: '#1c2440', capDark: '#0e1428', capLight: '#2e3a62', badge: '#f2c23e', shirt: '#d8dce6', vest: '#1c2440', vestDark: '#101830', pants: '#1c2440', shoe: '#0e0e12', belt: '#f2c23e',
+    headset: '#3a3a48' },
   collector: { skin: '#f0c8a0', skinDark: '#c89c74', hair: '#c8c0b0', hat: 'flat', cap: '#e8dcc0', capDark: '#2a2a34', capLight: '#f8f0dc', shirt: '#9ad0e8', vest: '#e8dcc0', vestDark: '#bfae8a', pants: '#e8dcc0', shoe: '#6a3a1a', belt: '#6a1e3a',
     glasses: '#2a2a34' },
   // CONCIERGE-9: a chrome booking bot in a bow tie, cyan visor
@@ -2473,6 +2624,51 @@ const DUELIST_DRAW = {
 
   // THE COLLECTOR — cream linen suit, panama hat, a jeweller's loupe in one
   // eye, a velvet tray of other people's magnets held out like a menu
+  // DIRECTOR STANDBY — a gate agent at the counter: navy jacket, silver hair
+  // pinned up, red scarf, a boarding pass held between two fingers; the
+  // shot clock glowing over her shoulder
+  standby(p, f) {
+    const navy = '#1a2448', navyL = '#2a3a6a', navyD = '#0e1630', skin = '#e8c0a0', skinD = '#c09878';
+    const hair = '#c8ccd8', hairD = '#9aa0b0', scarf = '#c8283c', scarfL = '#e85060', gold = '#c8a040';
+    p.R(23, 1, 8, 6, '#0a0a12'); p.R(24, 2, 2, 4, f ? '#ff3a2a' : '#ff5a3c'); p.R(27, 2, 2, 4, f ? '#ff3a2a' : '#ff5a3c'); // the clock
+    for (let y = 15; y <= 31; y++) {
+      const half = Math.min(10, 6 + Math.floor((y - 15) * 0.3));
+      p.R(15 - half, y, half * 2, 1, navy);
+      p.R(15 - half, y, 2, 1, navyL); p.R(15 + half - 2, y, 2, 1, navyD);
+    }
+    p.R(13, 15, 4, 8, '#f4f4f4'); p.R(12, 15, 1, 7, navyD); p.R(17, 15, 1, 7, navyD);
+    p.R(10, 14, 10, 3, scarf); p.R(10, 14, 10, 1, scarfL); p.R(16, 17, 3, 5, scarf);       // scarf, knotted to one side
+    p.R(19, 24, 3, 1, gold); p.R(8, 18, 2, 2, gold);                                        // wings pin
+    // head: calm, eyes half-lidded
+    p.R(11, 5, 8, 8, skin); p.R(11, 12, 8, 1, skinD);
+    p.R(12, 8, 2, 1, '#2a2a34'); p.R(16, 8, 2, 1, '#2a2a34'); p.R(12, 7, 2, 1, skinD); p.R(16, 7, 2, 1, skinD);
+    p.R(14, 11, 2, 1, '#a85a5a');
+    p.R(10, 2, 10, 4, hair); p.R(10, 5, 2, 4, hair); p.R(18, 5, 2, 3, hair); p.R(13, 0, 5, 3, hair); p.R(14, 0, 3, 1, hairD); // the bun
+    p.R(11, 3, 8, 1, hairD);
+    // right hand up with a boarding pass (it tilts on frame 1)
+    p.R(22, 18, 4, 4, navy); p.R(24, 15, 3, 3, skin);
+    p.R(24, 10 + f, 7, 5, '#f4f0e8'); p.R(24, 10 + f, 7, 1, '#c8283c'); p.R(25, 12 + f, 3, 1, '#2a2a34'); p.R(29, 12 + f, 1, 2, '#2a2a34');
+  },
+  // LT. FINAL CALL — in person at last: peaked cap, moustache, headset mic,
+  // a handheld radio up to his mouth
+  final_call(p, f) {
+    const navy = '#1c2440', navyL = '#2e3a62', skin = '#d8a878', skinD = '#b0845a', stache = '#3a2418', gold = '#f2c23e';
+    for (let y = 16; y <= 31; y++) {
+      const half = Math.min(11, 7 + Math.floor((y - 16) * 0.3));
+      p.R(15 - half, y, half * 2, 1, navy); p.R(15 - half, y, 2, 1, navyL);
+    }
+    p.R(4, 16, 5, 2, gold); p.R(21, 16, 5, 2, gold);                                        // epaulettes
+    p.R(12, 16, 6, 8, '#d8dce6'); p.R(14, 17, 2, 7, '#1a1a24');                             // shirt + tie
+    p.R(6, 21, 3, 3, '#c8ccd4'); p.P(7, 22, gold);                                          // badge
+    duelHead(p, 11, 7, skin, skinD);
+    p.R(11, 7, 8, 1, '#1a1a24');                                                            // brow
+    p.R(12, 11, 6, 2, stache); p.P(11, 12, stache); p.P(18, 12, stache);
+    p.R(10, 2, 10, 5, navy); p.R(12, 1, 6, 1, navy); p.R(10, 2, 10, 1, navyL); p.R(10, 6, 10, 1, '#e8e8ee');
+    p.R(10, 7, 10, 1, '#0e0e14'); p.R(14, 3, 3, 2, gold);                                   // cap, visor, badge
+    p.R(19, 8, 1, 5, '#3a3a48'); p.R(17, 12, 3, 1, '#3a3a48');                              // headset mic
+    p.R(22, 12 - f, 4, 7, '#2a2a34'); p.R(23, 10 - f, 1, 2, '#2a2a34'); p.P(24, 13 - f, f ? '#5fe07a' : '#ff5a3c'); // radio
+    p.R(21, 18, 4, 3, skin);
+  },
   collector(p, f) {
     const linen = '#e8dcc0', linenL = '#f8f0dc', linenD = '#bfae8a', band = '#2a2a34', shirt = '#9ad0e8';
     const skin = '#f0c8a0', skinD = '#c89c74', hair = '#c8c0b0', gold = '#f2c23e', velvet = '#6a1e3a', velvetD = '#46122a';
@@ -2704,6 +2900,41 @@ export function makeTrainerBattleSprite(look, frame = 0) {
  * Battle sprite for one of the 6 duel trainers (32×32, frame 0 / 1).
  * Falls back to RIVAL FATE for 'rival_fate' or any unknown id.
  */
+/**
+ * Director Standby on every screen in the Arena (Chapter 5): the same bezel
+ * as Lt. Final Call's card, her portrait, a GROUND STOP ticker.
+ */
+export function makeStandbyScreen(frame = 0) {
+  const W = 64, H = 48;
+  const fr = Math.max(0, Math.floor(frame)) | 0;
+  const [c, ctx] = makeCanvas(W, H);
+  const p = painter(ctx);
+  p.R(0, 0, W, H, '#1a1a22'); p.R(0, 0, W, 1, '#3a3a48'); p.R(0, H - 1, W, 1, '#0e0e14');
+  p.R(2, 2, W - 4, H - 4, '#100a12');
+  ctx.fillStyle = 'rgba(160,40,60,0.18)'; ctx.fillRect(2, 10, W - 4, 28);
+  p.R(2, 2, W - 4, 7, '#2a0a10');
+  text3(ctx, 'DIRECTOR STANDBY', 4, 3, '#e8dce0');
+  // her portrait, still (she barely moves)
+  const face = makeDuelistSprite('standby', 0);
+  ctx.drawImage(face, 4, 8, 32, 32);
+  // the boards behind her: every row red
+  const rx = 38;
+  for (let r = 0; r < 5; r++) {
+    const y = 12 + r * 5;
+    p.R(rx, y, 4, 2, '#8a8e9a'); p.R(rx + 6, y, 10 - (r % 3) * 2, 2, '#c8ccd4');
+    p.R(rx + 18, y, 4, 2, (fr >> 1) % 2 ? '#ff5050' : '#a82020');
+  }
+  p.R(2, 39, W - 4, 7, '#3a0a0e'); p.R(2, 39, W - 4, 1, '#c8283c');
+  const msg = 'GROUND STOP · GROUND STOP · ';
+  const span = msg.length * 4;
+  const off = (fr * 2) % span;
+  for (let k = -1; k < 3; k++) text3(ctx, msg, 4 - off + k * span, 40, '#ff4848', 3, W - 4);
+  ctx.fillStyle = 'rgba(0,0,0,0.2)';
+  for (let y = 3; y < H - 2; y += 2) ctx.fillRect(2, y, W - 4, 1);
+  ctx.fillStyle = 'rgba(255,255,255,0.05)'; ctx.fillRect(2, 2 + ((fr * 3) % (H - 6)), W - 4, 2);
+  return c;
+}
+
 export function makeDuelistSprite(id, frame = 0) {
   const draw = DUELIST_DRAW[id];
   if (!draw) return makeRivalSprite(frame);

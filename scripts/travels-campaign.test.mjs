@@ -40,7 +40,7 @@ import { createWalker, flyTargets } from "../public/travels/js/game/abilities.js
 import { findPath } from "../public/travels/js/game/pathfinding.js";
 import { findSpotter } from "../public/travels/js/game/travellers.js";
 import { simulateBattle, seededRng, scaleFoe, easierFoe } from "../public/travels/js/game/battle.js";
-import { resolveCarryOn } from "../public/travels/js/game/carryon.js";
+import { resolveCarryOn, learnedMoves } from "../public/travels/js/game/carryon.js";
 import { buildWarpSave } from "../public/travels/js/game/warps.js";
 import { CHAPTER_MODULES, FRONTIER } from "../public/travels/js/story/index.js";
 import { magnetByMoment } from "../public/travels/data/magnets.js";
@@ -65,6 +65,12 @@ import { GORGE_RUN, CAVE_RUN, CH4_SPOTS } from "../public/travels/js/story/ch4.j
 import { forgeSynergy } from "../public/travels/js/story/int3.js";
 import { KASBAH } from "../public/travels/js/game/kasbah.js";
 import { rankCoasts } from "../public/travels/js/game/synergy.js";
+import { CH5_TEXT as T5, FRONTIER6_TEXT } from "../public/travels/data/story/ch5.js";
+import { STORY_FOES } from "../public/travels/data/story/foes.js";
+import { CH5_SPOTS, TUNNEL_RUN, tunnelRun, arenaMood } from "../public/travels/js/story/ch5.js";
+import { NY_SPOTS } from "../public/travels/js/game/world/regions/newyork.js";
+import { SEAT_AISLE, TUNNEL_ROOMS } from "../public/travels/js/game/maps/arena.js";
+import { SHOT_CLOCK_MS } from "../public/travels/js/game/shotclock.js";
 
 const world = buildWorld();
 const maps = buildMaps(world);
@@ -277,6 +283,7 @@ function createDriver({ modules = {}, frontier = null, save = null, seed = 7 } =
     xp(n) { state.addXp(n); },
     items(list) { for (const [id, n] of list) { const have = state.bagCount(id); if (have < n) state.addItem(id, n - have); } },
     respawn(town) {
+      if (town && typeof town === "object") { state.setRespawn({ ...town }); return; } // a story rest stop (the Arena concourse)
       if (town === "ottawa") { const r = maps.house.restStops[0]; state.setRespawn({ map: "house", x: r.x, y: r.y + 1, dir: "down", town }); return; }
       const r = world.restStops.find((x) => x.town === town);
       if (r) state.setRespawn({ map: "world", x: r.x, y: r.y + 1, dir: "up", town });
@@ -311,6 +318,36 @@ function createDriver({ modules = {}, frontier = null, save = null, seed = 7 } =
         const end = route[r.step];
         d.setMap(m, end.x, end.y, "right");
         (d.stealthRoutes ||= {})[spec.id] = route;
+        return { won: true, fails: 0 };
+      }
+      if (spec.rooms) {
+        // shot-clock rooms: in each room walk to its switches in order, then out of
+        // its door; every door that is still shut is a wall (shotclock.js scClosed)
+        const pace = d.runPace || 150;
+        const from = spec.fromRoom || 0;
+        let path = [{ x: spec.start.x, y: spec.start.y }];
+        const perRoom = [];
+        for (let i = from; i < spec.rooms.length; i++) {
+          const room = spec.rooms[i];
+          const startLen = path.length;
+          const shut = (open) => (x, y) => spec.rooms.some((r, k) => k >= i && !(k === i && open) && r.door.some((t) => t.x === x && t.y === y));
+          const legs = [...room.switches.map((t) => ({ to: t, open: false })), { to: { x: room.exit.x0, y: room.exit.y0 }, open: true }];
+          for (const leg of legs) {
+            const ww = { ...w, isSolid: (x, y) => w.isSolid(x, y) || !!spec.closed?.(x, y, w) || shut(leg.open)(x, y) };
+            const cur = path[path.length - 1];
+            const p = findPath(ww, cur.x, cur.y, leg.to.x, leg.to.y, { maxNodes: 200000 });
+            assert.ok(p, `${spec.id}: room ${i + 1} has a path to ${leg.to.x},${leg.to.y}`);
+            path.push(...p);
+          }
+          perRoom.push(path.length - startLen);
+        }
+        d.roomSteps = perRoom;
+        const r = planRun(spec, path, pace);
+        log.push(`run:${spec.id}:${r.won ? "won" : r.reason}`);
+        d.said.push(text.title);
+        assert.ok(r.won, `${spec.id}: every room inside its shot clock at walking pace (${r.reason} at step ${r.step})`);
+        const end = path[r.step];
+        d.setMap(m, end.x, end.y, "right");
         return { won: true, fails: 0 };
       }
       const pts = [spec.start, ...(spec.checkpoints || [])];
@@ -433,6 +470,20 @@ function createDriver({ modules = {}, frontier = null, save = null, seed = 7 } =
     steal(ids) { const t = state.steal(ids); log.push(`steal:${t.length}`); return t; },
     restore(ids) { const t = state.restoreStolen(ids); log.push(`restore:${t.length}`); return t; },
     visibility() {}, sound() {}, camera() {},
+    // Chapter 5: the Arena's mood (logged so the tests can read it) and RIVAL FATE
+    follower(look) { d.follower = look || null; }, crowd(n) { d.crowd = n; }, board(b) { d.board = b || null; },
+    music(k) { d.music = k || null; }, quiet(on) { d.quiet = !!on; },
+    async fate({ opening = "" } = {}) {
+      if (state.injuryStage !== "none") { log.push("fate:refused"); return null; }
+      d.said.push(opening);
+      const opener = { id: "flight", label: "BOOK FLIGHT", type: "AIR" }; // the classic Turn 1 (duel.js MOVES_T1)
+      state.rememberBattle("rival_fate", { opener: opener.id, openerLabel: opener.label });
+      state.setInjuryStage("boot");
+      const sp = world.clinicSpawn;
+      d.setMap(world, sp.x, sp.y, sp.dir);
+      log.push("fate");
+      return { opener };
+    },
     async drive(label, mapId, x, y, dir, { vehicle = "car", town = null } = {}) {
       d.setMap(maps[mapId] || world, x, y, dir);
       if (town) state.visitTown(town);
@@ -1082,6 +1133,12 @@ async function back(d, town) {
   await go(d, f.x, f.y);
 }
 const actorAt = (d, id) => d.story.actors(d.map.id).find((a) => a.id === id);
+/** Like untilFlag, but returns how many fights it took. */
+async function fightUntil2(d, flag, again) {
+  const before = d.log.filter((l) => l.startsWith("fight:")).length;
+  await untilFlag(d, flag, again);
+  return d.log.filter((l) => l.startsWith("fight:")).length - before;
+}
 /** Talk to a story actor until `flag` is set; lost fights wake at a rest stop, so walk back first. */
 async function untilFlag(d, flag, again, tries = 10) {
   for (let k = 0; k < tries && !d.story.flag(flag); k++) { d.answers.push(0, 0, 0); await again(k); d.answers.length = 0; }
@@ -1437,12 +1494,13 @@ describe("Phase 3c: Chapter 4 — Iberia and the Strait, then the Night Before",
     assert.deepEqual(TI3.aceChoices, ["I'M IN", "PACKING MY BAG"], "protected choice");
     assert.ok(d.story.isComplete("int3"));
 
-    // ── the Chapter 5 frontier ──
+    // ── Chapter 5 (Phase 4a): straight out of the Night Before, Ace asks and the plane leaves ──
     assert.equal(d.story.currentId, "ch5");
-    assert.equal(d.story.frontier, true);
-    await d.talk("f5_ace");
-    assert.ok(has(d, FRONTIER5_TEXT.ace));
-    // the sandstorm still holds from the frontier
+    assert.equal(d.story.frontier, false, "Chapter 5 is built: no frontier");
+    assert.ok(!has(d, FRONTIER5_TEXT.ace), "the stand-in never speaks");
+    assert.ok(has(d, T5.aceGo) && d.said.includes(T5.goAsk));
+    assert.ok(d.story.flag("c5:fly") && d.log.includes("drive:plane"), "off to New York");
+    // the sandstorm still holds in Chapter 5
     assert.ok(d.story.triggerAt("world", SAND.edge.x, SAND.band.y0), "Rabat stays behind the sand");
   });
 
@@ -1511,5 +1569,232 @@ describe("Phase 3c: Chapter 4 — Iberia and the Strait, then the Night Before",
         assert.ok(d.canWalkTo(t.target.x, t.target.y, { adjacent: true }) || d.canWalkTo(t.target.x, t.target.y), `${id}: ${t.text} is reachable`);
       }
     }
+  });
+});
+
+// ─────────────────────────────────────────────────────────────
+// PHASE 4a — Chapter 5 (New York), played step by step
+const doorOf = (m, gate) => m.doors.find((x) => x.gate === gate);
+async function goDoor(d, gate) { const t = doorOf(d.map, gate); assert.ok(t, `${d.map.id} has ${gate}`); await go(d, t.x, t.y); }
+/** From wherever a loss woke Youssef (the concourse stand) back up to the booth. */
+async function toBooth(d) {
+  if (d.map.id === "concourse") await goDoor(d, "c5_staff");
+  if (d.map.id === "tunnels") await goDoor(d, "c5_up");
+  assert.equal(d.map.id, "catwalk");
+}
+/** From the concourse stand back down to centre court (through the bowl). */
+async function toCourt(d) {
+  if (d.map.id === "concourse") await goDoor(d, "c5_bowl");
+  assert.equal(d.map.id, "arena");
+}
+
+describe("Phase 4a: Chapter 5 — New York, at the buzzer", () => {
+  test("an end-of-Phase-3c save continues into Chapter 5 and plays it to the clinic: the injury happens exactly once", { timeout: 300000 }, async () => {
+    const d = story2(buildWarpSave("ch-ch5", { world, maps }));
+    assert.equal(d.story.currentId, "ch5");
+    assert.equal(d.story.frontier, false, "Chapter 5 is built: the Phase 3c stand-in is gone");
+    assert.equal(d.story.currentStep().id, "fly");
+    const ace = actorAt(d, "c5_ace");
+    assert.ok(ace && ace.x === CH5_SPOTS.ace.x && ace.y === CH5_SPOTS.ace.y, "Tower Ace waits where the Night Before left him");
+    assert.equal(d.state.injuryStage, "none");
+    assert.equal(d.state.tripYear, "2026");
+    const fights = {};
+
+    // ── Ottawa → New York ──
+    d.answers.push(1); // ONE MINUTE: the actor stays
+    await d.talk("c5_ace");
+    assert.ok(has(d, T5.goLater) && !d.story.flag("c5:fly"));
+    await d.talk("c5_ace");
+    assert.ok(d.story.flag("c5:fly") && d.log.includes("drive:plane") && d.log.includes("banner:ch5"));
+    assert.equal(d.story.regionState("newyork"), "open");
+    assert.ok(has(d, T5.arrive) && has(d, T5.ace40) && has(d, T5.lab), "protected lines");
+    assert.equal(d.state.respawn?.town, "newyork", "the slice is the rest stop");
+    assert.equal(d.music, null, "tourist hour plays the map's own (arena) music");
+
+    // ── tourist hour ──
+    await d.talk("c5_slice");
+    assert.ok(has(d, T5.sliceSign));
+    await d.talk("c5_vendor");
+    assert.ok(has(d, T5.cartEarly), "the cart waits for the train");
+    const arena = world.buildings.find((b) => b.door === "arena");
+    d.door(arena); await d.settle();
+    assert.equal(d.map, world, "no magnet, no tip-off");
+    assert.ok(has(d, T5.arenaEarly));
+    await d.talk("c5_subway");
+    assert.ok(d.log.includes("minigame:subway"));
+    assert.ok(has(d, T5.vendor) && has(d, T5.magnet), "protected lines");
+    assert.ok(d.state.has("new_york") && d.state.knows("new_york"), "the NEW YORK magnet is on the fridge");
+    assert.ok(d.log.includes("magnet:new_york"));
+    assert.equal(d.state.collectedCount, 15, "the 22-sticker count is untouched (an extra magnet)");
+    assert.ok(learnedMoves({ state: d.state, config }).some((m) => m.id === "buzzer_beater"), "the magnet teaches BUZZER BEATER");
+    assert.equal(d.pos.x, NY_SPOTS.back.x);
+
+    // ── the Arena, tip-off, the first quarter ──
+    d.door(arena); await d.settle();
+    assert.equal(d.map.id, "concourse");
+    assert.ok(has(d, T5.aceDoors));
+    assert.equal(d.follower, "duelist_ace", "Ace walks in with you");
+    await goDoor(d, "c5_bowl");
+    assert.equal(d.map.id, "arena");
+    assert.equal(d.crowd, 1);
+    await go(d, SEAT_AISLE.x, SEAT_AISLE.y);
+    for (const k of ["tipoff", "possession", "firstQuarter", "standbyScreen", "collectorSpot", "collector", "aceGo2"]) assert.ok(has(d, T5[k]), `protected: ${k}`);
+    assert.ok(d.story.flag("c5:lockdown"));
+    assert.equal(d.story.currentStep().id, "ushers");
+    assert.equal(d.board?.mode, "standby", "every screen is hers");
+    assert.equal(d.music, null, "the chase is loud again");
+
+    // ── the concourse: no way out, the ushers ──
+    await goDoor(d, "c5_aisle");
+    assert.equal(d.map.id, "concourse");
+    await goDoor(d, "c5_street");
+    assert.ok(has(d, T5.streetLocked) && d.map.id === "concourse", "the street doors are chained");
+    fights.ushers = await fightUntil2(d, "c5:ushers", async () => { await d.talk("c5_dee"); });
+    assert.ok(has(d, T5.ushers), "protected motto lines");
+    assert.ok(has(d, T5.ushersDown.slice(1)) && has(d, T5.lanyard));
+
+    // ── the service tunnels: three shot-clock rooms ──
+    await goDoor(d, "c5_staff");
+    assert.ok(has(d, T5.tunnelLab) && has(d, T5.tunnelAce), "protected lines");
+    assert.ok(d.log.includes("run:tunnels:won"));
+    for (const n of d.roomSteps) assert.ok(n * 150 < SHOT_CLOCK_MS, `each room fits its 24 s at a walk (${n} steps)`);
+    assert.equal(d.map.id, "catwalk");
+    assert.ok(d.story.flag("c5:tunnels"));
+
+    // ── the catwalk, the booth ──
+    fights.finalCall = await fightUntil2(d, "c5:booth", async (k) => { if (k) await toBooth(d); await d.talk("c5_final_call"); });
+    assert.ok(has(d, T5.booth), "protected line");
+    assert.equal(STORY_FOES.final_call.victoryLine, T5.boothDown[0], "the battle closes on the protected defeat line");
+
+    // ── centre court: Director Standby ──
+    const ladder = doorOf(maps.catwalk, "c5_court");
+    await go(d, ladder.x, ladder.y);
+    assert.equal(d.map.id, "arena");
+    assert.ok(has(d, T5.court));
+    fights.standby = await fightUntil2(d, "c5:standby", async (k) => { if (k) await toCourt(d); await d.talk("c5_standby"); });
+    assert.ok(has(d, T5.standby) && has(d, T5.defeat), "protected lines, the admission verbatim");
+    assert.ok(d.said.indexOf(T5.defeat[2]) > -1 && d.said.indexOf(T5.defeat[3]) > d.said.indexOf(T5.defeat[2]));
+    // the quiet: no music, no toasts, the crowd gone, 00:00
+    assert.ok(has(d, T5.quiet), "protected lines");
+    // the game to eleven (stops at ten all), game point, the duel, the clinic
+    assert.ok(d.log.includes("minigame:shootaround"));
+    assert.ok(has(d, T5.tenAll) && has(d, T5.gamePoint), "protected lines");
+    assert.ok(d.said.includes(T5.duelOpening), "the re-set opening");
+    assert.equal(d.log.filter((l) => l === "fate").length, 1, "the injury happens exactly once");
+    assert.ok(!d.log.includes("fate:refused"));
+    assert.ok(has(d, T5.wake), "the clinic: short and plain");
+
+    // ── the state it leaves ──
+    assert.equal(d.state.injuryStage, "boot");
+    assert.equal(d.state.hp, 15, "HP floor");
+    assert.ok(d.state.maxStamina <= 40, "the boot caps stamina");
+    assert.equal(d.state.tripYear, "2026", "2027 waits for the Chapter 6 rebooking");
+    assert.equal(d.story.flag("c5:opener"), "flight");
+    assert.equal(d.state.battleMemory("rival_fate")?.opener, "flight", "Fate remembers the opener (Chapter 7)");
+    assert.equal(d.map, world);
+    assert.deepEqual([d.pos.x, d.pos.y], [world.clinicSpawn.x, world.clinicSpawn.y]);
+    assert.ok(d.story.isComplete("ch5"));
+    assert.equal(d.story.currentId, "ch6");
+    assert.equal(d.story.frontier, true, "the Chapter 6 stand-in");
+    assert.deepEqual([d.follower, d.crowd, d.board, d.music, d.quiet], [null, 0, null, null, false], "the Arena's mood is gone");
+    assert.ok(d.state.has("new_york"));
+    // nothing can fire it a second time
+    assert.equal(await d.ui.fate({}), null);
+    assert.equal(d.log.filter((l) => l === "fate").length, 1);
+    assert.ok(fights.standby >= 1 && fights.ushers >= 1 && fights.finalCall >= 1, JSON.stringify(fights));
+  });
+
+  test("the Chapter 6 stand-in: the boot rules, Dr. Sami, the terminal, and an open world", async () => {
+    const d = story2(buildWarpSave("ch-ch6", { world, maps }));
+    assert.equal(d.story.currentId, "ch6");
+    assert.equal(d.story.frontier, true);
+    assert.equal(d.state.injuryStage, "boot");
+    assert.ok(d.state.maxStamina <= 40);
+    assert.equal(d.state.tripYear, "2026");
+    await d.talk("physio");
+    assert.ok(has(d, FRONTIER6_TEXT.sami));
+    assert.equal(d.state.injuryStage, "boot", "no legacy physio clearance");
+    await d.talk("terminal");
+    assert.ok(has(d, FRONTIER6_TEXT.terminal));
+    assert.equal(d.state.injuryStage, "boot");
+    const t = d.story.tracker();
+    assert.ok(t && t.text === FRONTIER6_TEXT.tracker.text);
+    assert.ok(d.canWalkTo(t.target.x, t.target.y, { adjacent: true }), "home is a walk away");
+    for (const town of ["toronto", "montreal"]) { const f = world.flyPointById(town); assert.ok(d.canWalkTo(f.x, f.y), `the world stays walkable: ${town}`); }
+    assert.ok(d.story.triggerAt("world", SAND.edge.x, SAND.band.y0), "Rabat stays behind the sand");
+    assert.equal(d.story.resume(), null);
+  });
+
+  test("a reload in a shot-clock room starts that room again; the rooms before stay cleared", async () => {
+    const d = story2(buildWarpSave("c5-tunnels3", { world, maps }));
+    assert.equal(d.map.id, "tunnels");
+    const r = d.story.resume();
+    assert.ok(r);
+    await r; await d.settle();
+    assert.ok(d.log.includes("run:tunnels:won"));
+    assert.equal(d.roomSteps.length, 1, "only the third room is replayed");
+    assert.ok(d.story.flag("c5:tunnels"));
+    assert.equal(d.map.id, "catwalk");
+  });
+
+  test("the shot clock is real: dawdling into a side room runs it out, and the buzzer restarts the room", () => {
+    const room = TUNNEL_ROOMS[0];
+    const w = createWalker(maps.tunnels, {});
+    const path = [{ ...room.entry }];
+    // stand still on the entry tile for 25 s, then walk on
+    const idle = Array.from({ length: Math.ceil(25000 / 150) }, () => ({ ...room.entry }));
+    const r = planRun(tunnelRun(0), [...path, ...idle], 150);
+    assert.equal(r.won, false);
+    assert.equal(r.reason, "buzzer");
+    assert.ok(findPath(w, room.entry.x, room.entry.y, room.switches[0].x, room.switches[0].y));
+    assert.ok(TUNNEL_RUN.closed(0, 17), "the way back is sealed during the run");
+  });
+
+  test("a reload mid-game picks the score up; a reload at game point replays it; a reload after the blackout only wakes", async () => {
+    // mid-game: the score is a flag, the game resumes from it
+    const g = story2(buildWarpSave("c5-eleven", { world, maps }));
+    g.story.setFlag("c5:score", "6-5");
+    const r1 = g.story.resume(); await r1; await g.settle();
+    assert.ok(g.said.includes(T5.aceResume(6, 5)[0]), "Ace calls the score");
+    assert.ok(g.story.flag("c5:eleven") && g.story.flag("c5:fate"));
+    assert.equal(g.log.filter((l) => l === "fate").length, 1);
+    // game point
+    const p = story2(buildWarpSave("c5-gamepoint", { world, maps }));
+    const r2 = p.story.resume(); await r2; await p.settle();
+    assert.ok(has(p, T5.gamePoint));
+    assert.equal(p.log.filter((l) => l === "fate").length, 1);
+    assert.equal(p.state.injuryStage, "boot");
+    // right after the blackout (the injury saved, the wake-up not yet)
+    const c = story2(buildWarpSave("c5-clinic", { world, maps }));
+    assert.equal(c.state.injuryStage, "boot");
+    const r3 = c.story.resume(); await r3; await c.settle();
+    assert.ok(has(c, T5.wake));
+    assert.ok(!c.log.includes("fate"), "no second duel, no second injury");
+    assert.equal(c.story.currentId, "ch6");
+  });
+
+  test("every Chapter 5 warp lands on a walkable tile with a reachable next target", () => {
+    for (const id of ["ch-ch5", "c5-subway", "c5-tipoff", "c5-concourse", "c5-tunnels", "c5-tunnels3", "c5-catwalk", "c5-finalcall", "c5-standby", "c5-eleven", "c5-gamepoint", "c5-clinic", "ch-ch6"]) {
+      const d = story2(buildWarpSave(id, { world, maps }));
+      assert.ok(!d.walker.isSolid(d.pos.x, d.pos.y), `${id}: stands on a walkable tile`);
+      const t = d.story.tracker();
+      assert.ok(t, `${id}: the HUD says what's next`);
+      if (t.target && (t.target.map || "world") === d.map.id) {
+        assert.ok(d.canWalkTo(t.target.x, t.target.y, { adjacent: true }) || d.canWalkTo(t.target.x, t.target.y), `${id}: ${t.text} is reachable`);
+      }
+    }
+  });
+
+  test("the Arena's mood follows the flags: loud, then silence from Standby's fall to the clinic", () => {
+    const c = (flags) => ({ story: { currentId: "ch5" }, flag: (k) => flags[k] });
+    const on = (list) => Object.fromEntries(list.map((k) => [k, true]));
+    assert.equal(arenaMood(c(on(["c5:fly", "c5:doors"]))).follower, "duelist_ace");
+    assert.equal(arenaMood(c(on(["c5:fly", "c5:doors", "c5:tipoff"]))).crowd, 2);
+    assert.equal(arenaMood(c(on(["c5:fly", "c5:doors", "c5:tipoff", "c5:quarter"]))).music, "SILENT");
+    assert.equal(arenaMood(c(on(["c5:fly", "c5:doors", "c5:tipoff", "c5:quarter", "c5:lockdown"]))).music, null);
+    const fall = arenaMood(c(on(["c5:fly", "c5:doors", "c5:tipoff", "c5:quarter", "c5:lockdown", "c5:standby"])));
+    assert.deepEqual([fall.follower, fall.crowd, fall.music, fall.quiet], [null, 0, "SILENT", true]);
+    assert.equal(arenaMood(c({ ...on(["c5:doors", "c5:tipoff", "c5:quarter", "c5:lockdown", "c5:standby", "c5:quiet", "c5:eleven", "c5:gamepoint"]) })).board.mode, "hourglass");
+    assert.deepEqual(arenaMood({ story: { currentId: "ch6" }, flag: () => true }), { follower: null, crowd: 0, board: null, music: null, quiet: false });
   });
 });

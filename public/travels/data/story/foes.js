@@ -305,4 +305,88 @@ export const STORY_FOES = {
       return { ...m, power: Math.round((m.power || 0) * 1.3) };
     }),
   },
+
+  // ── Chapter 5 · New York ──
+  // The concourse: Dee, Lay and Carry-On in usher blazers. The goose takes
+  // over at 40%. DELAY again: SPEED is weak into it, GRAPH cuts through.
+  ushers_ny: {
+    id: 'ushers_ny', name: 'DEE & LAY', title: 'USHERS ON DUTY', type: 'DELAY', role: 'rival',
+    level: 19, maxHp: 205, xp: 360, sprite: 'dee_lay',
+    intro: 'DEE: Ushers on duty! Tickets, please! Actually, no tickets allowed!',
+    victoryLine: 'DEE: Gate change! All staff to Terminal B!',
+    defeatLine: 'Escorted back to the concession stand. Grab a pretzel and try the staff door again.', // new
+    rematchLine: 'LAY: Please return to section 112. Or don\'t. Honestly, we\'re not sure.', // new
+    barks: [{ turn: 2, text: 'LAY: Wait, is that the kid from Vancouver AND Monaco? Small world!' }],
+    moves: [
+      { id: 'hold_seat', label: 'REMAIN SEATED', type: 'DELAY', power: 16, inflict: 'delayed', line: 'DEE: Please remain seated until the next announcement. There is no next announcement.' }, // new
+      { id: 'no_ticket', label: 'NO-TICKET', type: 'GRAPH', power: 14, inflict: 'redtape', line: 'LAY: That ticket is valid. That is the problem.' }, // new
+      { id: 'flashlight', label: 'USHER TORCH', type: 'GEAR', power: 12, effect: 'dazzle', chance: 0.35, line: 'A torch beam right in the eyes. Aisle etiquette!' }, // new
+      { id: 'gate_change', label: 'GATE CHANGE', type: 'DELAY', power: 26, line: 'DEE: Gate change! Section 112 is now section 3,000!' }, // new
+    ],
+    phases: [
+      {
+        at: 0.4, name: 'CARRY-ON', type: 'SPEED', line: 'CARRY-ON: HONK.',
+        moves: [
+          { id: 'honk', label: 'HONK', type: 'SPEED', power: 26, line: 'CARRY-ON: HONK!' },
+          { id: 'lanyard_whip', label: 'LANYARD WHIP', type: 'SPEED', power: 13, hits: 2, line: 'The goose swings a staff lanyard like a lasso.' }, // new
+          { id: 'red_tape', label: 'RED TAPE', type: 'GRAPH', power: 12, inflict: 'redtape', line: 'DEE: The goose has filed a complaint with the arena.' }, // new
+        ],
+      },
+    ],
+    phaseLines: [['LAY: Carry-On, not on the hardwood! They just waxed it!']], // new
+  },
+
+  // The control room: Lt. Final Call. Delays, a cancelled boost, a long
+  // announcement every third turn (the clock shows it coming).
+  final_call: {
+    id: 'final_call', name: 'LT. FINAL CALL', title: 'BROADCAST BOOTH', type: 'DELAY', role: 'boss',
+    level: 20, maxHp: 210, xp: 420, sprite: 'final_call',
+    intro: 'LT. FINAL CALL: Final call for YOUSSEF. Proceeding to involuntary cancellation.',
+    victoryLine: 'LT. FINAL CALL: ...announcement cancelled. Gate override is... on centre court.',
+    defeatLine: 'Escorted down from the booth. Grab a pretzel at the concession stand and climb back up.', // new
+    rematchLine: 'LT. FINAL CALL: This is a repeat announcement.', // new
+    countdown: { move: 'last_call', turns: 3, repeat: true, label: 'LAST CALL', only: true },
+    barks: [{ turn: 2, text: 'LT. FINAL CALL: Your turn has been delayed due to operational congestion.' }],
+    moves: [
+      { id: 'congestion', label: 'CONGESTION', type: 'DELAY', power: 14, inflict: 'delayed', line: 'Feedback screeches out of every speaker in the bowl.' }, // new
+      { id: 'involuntary', label: 'INVOLUNTARY CANCELLATION', type: 'DELAY', power: 12, strip: 'boost', line: 'A red stamp comes down: CANCELLED.' }, // new
+      { id: 'pa_blast', label: 'PA BLAST', type: 'GEAR', power: 22, line: 'LT. FINAL CALL leans into the microphone. Every speaker in the bowl goes off.' }, // new
+      { id: 'last_call', label: 'LAST CALL', type: 'DELAY', power: 30, line: 'LT. FINAL CALL: This is the last and final call.' }, // new
+    ],
+  },
+
+  // Centre court: Director Standby — the hardest fight so far. Phase 1: the
+  // FINAL BOARDING CALL clock (a visible countdown; it fires on zero, so
+  // guard or heal on the last tick). Phase 2 (half HP): CANCELLATION strips
+  // a boost (boost on a turn she can't answer), STANDBY delays your pick a
+  // turn, and the clock comes back faster. GRAPH beats DELAY.
+  director_standby: {
+    id: 'director_standby', name: 'DIRECTOR STANDBY', title: 'GROUND STOP', type: 'DELAY', role: 'boss',
+    level: 20, maxHp: 250, xp: 600, sprite: 'standby',
+    intro: 'DIRECTOR STANDBY: Please stow your expectations. This flight will not depart.',
+    victoryLine: 'The shot clock stops. The scoreboard flickers.', // new (her admission plays after the battle)
+    defeatLine: 'Held at the gate. The concession stand is still open. Catch your breath and walk back down.', // new
+    rematchLine: 'DIRECTOR STANDBY: Again. If you must.', // new
+    countdown: { move: 'final_boarding', turns: 3, repeat: true, label: 'FINAL BOARDING CALL', only: true },
+    barks: [{ turn: 1, text: 'DIRECTOR STANDBY: Twenty-four seconds on the clock. Every plan expires.' }],
+    moves: [
+      { id: 'ground_stop', label: 'GROUND STOP', type: 'DELAY', power: 18, line: 'Every board in the bowl flips red at once.' }, // new
+      { id: 'holding', label: 'HOLDING PATTERN', type: 'DELAY', power: 0, effect: 'guard', line: 'DIRECTOR STANDBY circles. Nothing lands.' }, // new
+      { id: 'red_eye', label: 'RED-EYE', type: 'GEAR', power: 14, effect: 'dazzle', chance: 0.35, line: 'The scoreboard flares white, then red.' }, // new
+      { id: 'final_boarding', label: 'FINAL BOARDING CALL', type: 'DELAY', power: 34, line: 'The shot clock hits zero. The gate closes.' }, // new
+    ],
+    phases: [
+      {
+        at: 0.5, name: 'DIRECTOR STANDBY', type: 'DELAY',
+        line: 'DIRECTOR STANDBY: Delayed. Rescheduled. Wouldn\'t it hurt less to stop waiting?',
+        countdown: { move: 'final_boarding', turns: 3, repeat: true, label: 'FINAL BOARDING CALL', only: true },
+        moves: [
+          { id: 'cancellation', label: 'CANCELLATION', type: 'DELAY', power: 12, strip: 'boost', line: 'A red line through your name.' }, // new
+          { id: 'standby', label: 'STANDBY', type: 'DELAY', power: 8, inflict: 'delayed', line: 'Please wait to be called.' }, // new
+          { id: 'ground_stop', label: 'GROUND STOP', type: 'DELAY', power: 20, line: 'Every board on Earth flips red at once.' }, // new
+          { id: 'final_boarding', label: 'FINAL BOARDING CALL', type: 'DELAY', power: 36, line: 'The shot clock hits zero. The gate closes.' }, // new
+        ],
+      },
+    ],
+  },
 };

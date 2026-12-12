@@ -71,7 +71,9 @@ export function createRenderer(canvas, initialWorld) {
   let chunks = new Map(); // key → { canvas, used }
   let chunkClock = 0;
   let terrainOverlay = null;   // set piece: { covers(x, y), color? }
-  let spOverlay = null;        // set piece drawing: { ground(ctx, view, t), figures(t), top(ctx, view, t) }
+  let spOverlay = null;
+  let board = null;            // the Arena scoreboard face (setBoard), null = the sprite's own
+  let crowd = 0;               // the Arena crowd on the seats: 0 empty · 1 seated · 2 on its feet        // set piece drawing: { ground(ctx, view, t), figures(t), top(ctx, view, t) }
   let vis = null;              // set piece: visibility spec (fog / dark + lights)
   function buildChunk(cx, cy) {
     const tw = Math.min(CHUNK, world.w - cx * CHUNK), th = Math.min(CHUNK, world.h - cy * CHUNK);
@@ -404,6 +406,8 @@ export function createRenderer(canvas, initialWorld) {
         if (WATER_OBJECTS.has(o)) dy = Math.round(Math.sin(t * 2 + x) * 1);
         const dx = x * TILE + Math.floor((16 - spr.width) / 2);
         ctx.drawImage(spr, dx, y * TILE + 16 - spr.height + dy + (TALL_OBJECTS.has(o) ? 0 : 0));
+        if (o === O.SEAT && crowd > 0) drawFan(x, y, t);
+        else if (o === O.SCOREBOARD && board) drawBoard(dx, y * TILE + 16 - spr.height, t);
       }
       for (const e of byRow[y]) {
         if (e.kind === 'building') {
@@ -432,7 +436,7 @@ export function createRenderer(canvas, initialWorld) {
       const ns = npcRows[y];
       if (ns.length) for (const n of ns) drawChar(n.look, n.dir, 0, n.x * TILE, n.y * TILE, n.bob || 0);
       const ds = duelRows[y];
-      if (ds.length) for (let i = 0; i < ds.length; i++) { const d = ds[i]; drawChar(d.look, d.dir, 0, Math.round((d.x + (d.ox || 0)) * TILE), Math.round((d.y + (d.oy || 0)) * TILE)); }
+      if (ds.length) for (let i = 0; i < ds.length; i++) { const d = ds[i]; drawChar(d.look, d.dir, d.frame || 0, Math.round((d.x + (d.ox || 0)) * TILE), Math.round((d.y + (d.oy || 0)) * TILE)); }
       if (y === playerRow) {
         // Surf: a board under Youssef on shallow water
         if (player.surfing && world.kayak) {
@@ -498,6 +502,81 @@ export function createRenderer(canvas, initialWorld) {
     if (p) drawPrompt(p, t);
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
+  }
+
+  // A fan in an Arena seat (Chapter 5): home-team colours, arms up on the loud beats
+  const FAN_SHIRTS = ['#c8283c', '#f4f4f4', '#1e2a5a', '#c8283c', '#f2c23e', '#3a3a46'];
+  const FAN_SKIN = ['#d9a070', '#a87048', '#f0c8a0', '#6a4a30', '#c88a5c'];
+  function drawFan(x, y, t) {
+    const h = tileHash(x, y, 120);
+    if (h > 0.9 || world.crowdGap?.has(y * world.w + x)) return; // the odd empty seat (and ours)
+    const px = x * TILE, py = y * TILE;
+    const loud = crowd > 1 && !reducedMotion;
+    const up = loud && Math.sin(t * 7 + h * 20) > 0.2;
+    const bob = loud ? Math.round(Math.abs(Math.sin(t * 5 + h * 9))) : 0;
+    ctx.fillStyle = FAN_SHIRTS[Math.floor(h * 60) % FAN_SHIRTS.length];
+    ctx.fillRect(px + 4, py + 2 - bob, 8, 7);
+    ctx.fillStyle = FAN_SKIN[Math.floor(h * 97) % FAN_SKIN.length];
+    ctx.fillRect(px + 5, py - 3 - bob, 6, 5);
+    if (up) { ctx.fillRect(px + 2, py - 5 - bob, 2, 6); ctx.fillRect(px + 12, py - 5 - bob, 2, 6); }
+    ctx.fillStyle = '#1a1410'; ctx.fillRect(px + 5, py - 3 - bob, 6, 1);
+  }
+
+  // The Arena scoreboard's face (Chapter 5). Sprite-relative: the big screen
+  // is (8,12) 32×12, the score panels (9,25) and (27,25) 12×5, the shot clock (22,25).
+  const GLYPHS = {
+    0: '111101101101111', 1: '010110010010111', 2: '111001111100111', 3: '111001111001111', 4: '101101111001001',
+    5: '111100111001111', 6: '111100111101111', 7: '111001001010010', 8: '111101111101111', 9: '111101111001111',
+    ':': '000010000010000', ' ': '000000000000000', A: '010101111101101', B: '110101110101110', C: '011100100100011',
+    D: '110101101101110', E: '111100110100111', G: '011100101101011', I: '111010010010111', L: '100100100100111',
+    M: '101111111101101', N: '110101101101101', O: '010101101101010', P: '110101110100100', R: '110101110101101',
+    S: '011100010001110', T: '111010010010010', U: '101101101101111', Y: '101101010010010', W: '101101111111101',
+  };
+  function boardText(str, x, y, color) {
+    ctx.fillStyle = color;
+    let cx = x;
+    for (const ch of String(str)) {
+      const g = GLYPHS[ch] || GLYPHS[' '];
+      const w = ch === ':' ? 1 : 3;
+      for (let i = 0; i < 15; i++) if (g[i] === '1') ctx.fillRect(cx + (ch === ':' ? 0 : i % 3), y + Math.floor(i / 3), 1, 1);
+      cx += w + 1;
+    }
+  }
+  const textW = (str) => [...String(str)].reduce((n, ch) => n + (ch === ':' ? 2 : 4), 0) - 1;
+  function drawBoard(bx, by, t) {
+    const b = board;
+    const scr = (fill) => { ctx.fillStyle = fill; ctx.fillRect(bx + 8, by + 12, 32, 12); };
+    const centre = (str, row, color) => boardText(str, bx + 8 + Math.floor((32 - textW(str)) / 2), by + 12 + row, color);
+    if (b.mode === 'dark') {
+      ctx.fillStyle = '#06060a';
+      ctx.fillRect(bx + 6, by + 6, 36, 30);
+      return;
+    }
+    if (b.mode === 'standby') { scr('#3a0a10'); centre('STANDBY', 4, (reducedMotion || Math.sin(t * 6) > -0.4) ? '#ff5a3c' : '#7a1a1a'); }
+    else if (b.mode === 'ground') { scr('#3a0a10'); centre('GROUND', 1, '#ff5a3c'); centre('STOP', 7, '#ff5a3c'); }
+    else if (b.mode === 'green') { scr('#0a2a14'); centre('ON', 1, '#5fe07a'); centre('TIME', 7, '#5fe07a'); }
+    else if (b.mode === 'hourglass') {
+      scr('#0a0a12');
+      // an hourglass that turns over, slowly
+      const turn = reducedMotion ? 0 : Math.floor(t / 2.4) % 2;
+      const cx = bx + 24, cy = by + 13;
+      ctx.fillStyle = '#c8ccd4';
+      ctx.fillRect(cx - 4, cy, 9, 1); ctx.fillRect(cx - 4, cy + 9, 9, 1);
+      for (let i = 0; i < 4; i++) { ctx.fillRect(cx - 3 + i, cy + 1 + i, 1, 1); ctx.fillRect(cx + 3 - i, cy + 1 + i, 1, 1); ctx.fillRect(cx - 3 + i, cy + 8 - i, 1, 1); ctx.fillRect(cx + 3 - i, cy + 8 - i, 1, 1); }
+      ctx.fillStyle = '#f2c23e';
+      const top = turn ? 6 : 2, bot = turn ? 2 : 6; // sand rows: top bulb vs bottom bulb
+      for (let i = 0; i < 3; i++) if (i < top / 2) ctx.fillRect(cx - 2 + i, cy + 1 + (2 - i) + 0, 5 - i * 2, 1);
+      for (let i = 0; i < 3; i++) if (i < bot / 2) ctx.fillRect(cx - 2 + i, cy + 8 - (2 - i), 5 - i * 2, 1);
+      ctx.fillRect(cx, cy + 4, 1, 2);
+    } else if (b.mode === 'clock') { scr('#0a0a12'); centre(b.text || '00:00', 4, '#ff5a3c'); }
+    else if (b.mode === 'score') { scr('#0a0a12'); centre(b.text || '', 4, '#f2c23e'); }
+    if (b.me != null || b.ace != null) {
+      const two = (n) => String(Math.max(0, Math.min(99, n | 0))).padStart(2, '0');
+      ctx.fillStyle = '#0a0a12'; ctx.fillRect(bx + 9, by + 25, 12, 5); ctx.fillRect(bx + 27, by + 25, 12, 5);
+      boardText(two(b.me ?? 0), bx + 10, by + 25, '#ff5a3c');
+      boardText(two(b.ace ?? 0), bx + 28, by + 25, '#ff5a3c');
+    }
+    if (b.shot != null) { ctx.fillStyle = '#0a0a12'; ctx.fillRect(bx + 22, by + 25, 4, 5); boardText(String(b.shot).slice(-1), bx + 22, by + 25, '#f2c23e'); }
   }
 
   // Visible route item: a little travel-pouch on the ground
@@ -1246,6 +1325,11 @@ export function createRenderer(canvas, initialWorld) {
      * ctx is in world pixels; view = { x0, y0, x1, y1 (tiles), ox, oy, w, h, tile }.
      */
     setSetPieceOverlay(o = null) { spOverlay = o || null; },
+    /** The Arena crowd on every SEAT tile: 0 empty, 1 seated, 2 on its feet. */
+    setBoard(b = null) { board = b && typeof b === 'object' ? { ...b } : null; },
+    get board() { return board; },
+    setCrowd(level = 0) { crowd = Math.max(0, Math.min(2, Number(level) || 0)); },
+    get crowd() { return crowd; },
     /** Reduced visibility (js/game/visibility.js spec), or null. Times follow the engine clock. */
     setVisibility(spec = null) { vis = spec || null; },
     get visibility() { return vis; },

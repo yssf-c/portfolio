@@ -115,7 +115,8 @@ describe("world map", () => {
 
   test("BFS: every NPC, sign and ferry can be faced from a reachable tile", () => {
     for (const n of world.npcs) assert.ok(canFace(n.x, n.y), `NPC ${n.id} unreachable`);
-    for (const s of world.signs) assert.ok(canFace(s.x, s.y), `sign ${s.title} unreachable`);
+    // Phase 4a: New York's own signs stand inside the region, sealed in legacy mode
+    for (const s of world.signs.filter((x) => world.regionAt(x.x, x.y) !== "newyork")) assert.ok(canFace(s.x, s.y), `sign ${s.title} unreachable`);
     for (const f of world.ferries) assert.ok(canFace(f.x, f.y), "ferry unreachable");
     assert.equal(world.npcs.length, 19, `expected 19 NPCs, got ${world.npcs.length}`);
     assert.equal(new Set(world.npcs.map((n) => n.id)).size, 19, "NPC ids are unique");
@@ -2116,7 +2117,7 @@ describe("achilles arc: review fixes", () => {
     assert.ok(planned.every((s) => st.has(s.id)));
 
     const SRC = slice("async function terminalVisit", "/** Act 1");
-    const run = async (state, answer) => {
+    const run = async (state, answer, story = { legacy: true }) => {
       const log = { duel: [], asked: [], said: [] };
       const dialogue = {
         say: async (m) => { log.said.push(m); },
@@ -2124,8 +2125,8 @@ describe("achilles arc: review fixes", () => {
       };
       const achillesDuel = async (s) => { log.duel.push(s.city); };
       const noop = () => {};
-      const terminalVisit = new Function("state", "stickers", "dialogue", "achillesDuel", "audio", "playerTop", "particles", "advanceQuest", "menu",
-        `${SRC}\nreturn terminalVisit;`)(state, stickers, dialogue, achillesDuel, { play: noop }, () => ({ x: 0, y: 0 }), { confetti: noop }, noop, { refresh: noop });
+      const terminalVisit = new Function("state", "stickers", "dialogue", "achillesDuel", "audio", "playerTop", "particles", "advanceQuest", "menu", "story",
+        `${SRC}\nreturn terminalVisit;`)(state, stickers, dialogue, achillesDuel, { play: noop }, () => ({ x: 0, y: 0 }), { confetti: noop }, noop, { refresh: noop }, story);
       await terminalVisit({ info: "Departures board", info2027: "2027 board" }, "OTTAWA AIR TERMINAL");
       return log;
     };
@@ -2134,6 +2135,9 @@ describe("achilles arc: review fixes", () => {
     assert.deepEqual(yes.duel, ["Paris"], "RIVAL FATE ambushes the Paris departure");
     const no = await run(st, 1);
     assert.deepEqual(no.duel, [], "NOT YET keeps the save untouched");
+    // Phase 4a: in story mode RIVAL FATE waits for Chapter 5's dark court, never the terminal
+    const storyMode = await run(st, 0, { legacy: false });
+    assert.deepEqual([storyMode.asked.length, storyMode.duel.length], [0, 0], "the story never boards into the old duel");
 
     // A normal pre-duel save (cyan stickers still out there) just reads the board
     const fresh = rpgState();
@@ -2299,6 +2303,7 @@ describe("realistic 384×208 world & the 6 duelists", () => {
       const k = `${e.x},${e.y}`;
       assert.ok(!at.has(k), `${name} overlaps ${at.get(k)} at ${k}`);
       at.set(k, name);
+      if (world.regionAt(e.x, e.y) === "newyork") continue; // sealed in legacy mode (Phase 4a's signs)
       assert.ok(canFace(e.x, e.y), `${name} can't be reached or faced from spawn`);
     }
     // Fly points are landing tiles: walkable, reachable, never on a blocking entity
@@ -2954,7 +2959,7 @@ describe("cross-module wiring: arcs, duels, renderer, minimap", () => {
     assert.match(enc, /if \(!res \|\| res\.interrupted\) return;/);
     assert.match(enc, /state\.defeatDuelist\(d\.id, spec\.xp \|\| 0\)/);
     assert.match(DUEL, /function battle\(\{\s*playerName = 'YOUSSEF', level = 1, hp = 100, maxHp = 100, moves = \[\], passive = null,\s*foe = \{\}, playerCanvas = null, foeCanvas = null,/);
-    assert.match(DUEL, /function run\(\{ playerName = 'YOUSSEF', level = 1, city = 'PARIS', playerCanvas = null, rivalCanvas = null, moves = null \} = \{\}\)/);
+    assert.match(DUEL, /function run\(\{ playerName = 'YOUSSEF', level = 1, city = 'PARIS', playerCanvas = null, rivalCanvas = null, moves = null, opening = '', onOpener = null \} = \{\}\)/);
   });
 
   test("the Act IV gate runs before RIVAL FATE on a cyan sticker", () => {

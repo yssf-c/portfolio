@@ -45,14 +45,20 @@ export const G = {
   POOL: 34,      // a black tide pool on a cave floor (walkable — the Caves of Hercules' hazard)
   GORGE: 35,     // the drop below the Caminito planks: a hundred metres of air (solid)
   WHITEWASH: 36, // a whitewashed lane (Frigiliana, the Tangier Kasbah)
+  HARDWOOD: 37,  // the Arena's maple court (lines drawn where it meets other ground)
+  PAINT: 38,     // the painted key / centre circle on the court
+  CONCRETE: 39,  // service tunnels, the concourse floor
+  GRATE: 40,     // the catwalk's steel grating
+  VOID: 41,      // the drop below the catwalk: the court far below (solid)
+  STANDS: 42,    // the bowl's concrete steps and aisles
 };
 
-export const G_COUNT = 37;
+export const G_COUNT = 43;
 
 // LADDER is solid on the base grid; the walker opens it with Clip-In.
 const SOLID_GROUND = new Set([
   G.DEEP, G.WATER, G.MOUNTAIN, G.PEAK, G.CLIFF, G.REDROCK, G.WALL, G.WATERFALL,
-  G.INWALL, G.LADDER, G.GORGE,
+  G.INWALL, G.LADDER, G.GORGE, G.VOID,
 ]);
 
 export function groundSolid(g) {
@@ -113,6 +119,14 @@ export const O = {
   FELT: 45,       // Monaco casino card table (green felt)
   SLOT: 46,       // Monaco casino slot machine
   VAULT: 47,      // the Collector's glass vault case, full of magnets
+  SEAT: 48,       // an Arena seat (the crowd sits on these while the game is on)
+  SCOREBOARD: 49, // the centre-hung scoreboard (drawn wide, over the court)
+  STANCHION: 50,  // a basket stanchion on the baseline
+  CONSOLE: 51,    // the broadcast booth's desk of monitors
+  CART: 52,       // a souvenir cart (New York)
+  SUBWAY: 53,     // a subway entrance: railings and two green globe lamps
+  PIZZA: 54,      // a pizza-by-the-slice counter (New York rest stop)
+  SWITCH: 55,     // the master switch on the booth wall
 };
 
 // Every object blocks movement (gate objects are opened by the walker
@@ -126,6 +140,6 @@ export const GATE_OBJECTS = { [O.REDTAPE]: 'min_cut', [O.TURNSTILE]: 'ferry_pass
 export const GATE_GROUND = { [G.LADDER]: 'clip_in', [G.WATER]: 'surf' };
 
 // Tall objects are drawn y-sorted with characters
-export const TALL_OBJECTS = new Set([O.PINE, O.OAK, O.PALM, O.SNOWPINE, O.LAMP, O.SURFBOARD, O.UMBRELLA, O.OLIVE, O.HOOP, O.SHELF, O.FRIDGE, O.CEDAR, O.SCREEN, O.MAPLE, O.LANTERN, O.MOOSE]);
+export const TALL_OBJECTS = new Set([O.PINE, O.OAK, O.PALM, O.SNOWPINE, O.LAMP, O.SURFBOARD, O.UMBRELLA, O.OLIVE, O.HOOP, O.SHELF, O.FRIDGE, O.CEDAR, O.SCREEN, O.MAPLE, O.LANTERN, O.MOOSE, O.SCOREBOARD, O.STANCHION, O.CART, O.SUBWAY]);
 
-export const LIGHT_OBJECTS = new Set([O.LAMP, O.BONFIRE, O.LANTERN]);
+export const LIGHT_OBJECTS = new Set([O.LAMP, O.BONFIRE, O.LANTERN, O.SUBWAY]);

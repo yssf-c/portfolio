@@ -10,6 +10,7 @@
 import { G, O, TILE } from './tiles.js';
 import { findPath } from './pathfinding.js';
 import { isRoad } from './abilities.js';
+import { createFollower, placeFollower, followStep, followTick } from './follower.js';
 
 const DELTA = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 const AUTUMN = ['#d8572a', '#e8a33a', '#b8402a', '#f0c05a'];
@@ -63,6 +64,9 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
     moving: false, fromX: 0, fromY: 0, toX: 0, toY: 0, t: 0, dur: WALK_MS,
     frame: 0, parity: false, running: false,
   };
+  // A following partner (js/game/follower.js): walks the tile Youssef just left
+  let follower = null;
+  let followerFig = null;
   // Per-map actors + fixed ambient emitters, rebuilt by setMap (never per frame)
   let npcs, npcAt, duelists, duelistAt, travellers, travellerAt, actors, actorAt, drawTravellers, hiddenIds;
   const stickersOn = () => !story || story.stickers();
@@ -92,6 +96,7 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
     });
     actorAt = new Map(actors.map((a) => [a.y * world.w + a.x, a]));
     drawTravellers = actors.length ? [...travellers, ...actors] : travellers;
+    if (followerFig) drawTravellers = [...drawTravellers, followerFig];
   }
   /** What stands on (x, y): a story actor first, then the map (minus hidden people). */
   function entityAt(x, y) {
@@ -213,6 +218,7 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
     }
     runStep = !booted && !!player.running;
     player.dur = dur;
+    if (follower) followStep(follower, player.x, player.y, dur);
     player.parity = !player.parity;
     if (runSpeed) particles.dust(player.px + 8, player.py + 15);
     return true;
@@ -383,6 +389,12 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
     state.setPos(x, y, dir, world.id);
     renderer.follow(player.px, player.py, 0, true);
     checkZone(true);
+    if (follower) { placeFollower(follower, x, y, dir, (a, b) => walk.isSolid(a, b)); syncFollower(); }
+  }
+  function syncFollower() {
+    if (!follower || !followerFig) return;
+    followerFig.x = follower.fx; followerFig.y = follower.fy;
+    followerFig.dir = follower.dir; followerFig.frame = follower.frame;
   }
 
   /** Switch maps (doors, respawns, warps): new actors, caches and camera. */
@@ -429,6 +441,7 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
     }
 
     player.running = input.running !== !!state.setting('autoRun');
+    if (follower) { followTick(follower, dt * 1000); syncFollower(); }
 
     // Stamina comes back whenever Youssef isn't sprinting
     if (state.recoverStamina && !(player.moving && runStep)) {
@@ -608,6 +621,19 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
       const a = actors.find((x) => x.id === id);
       if (a) a.dir = dir;
     },
+    setMap,
+    /**
+     * A partner who follows one tile behind (look id), or null to drop them.
+     * Never solid; reappears behind Youssef after doors / teleports.
+     */
+    setFollower(look) {
+      if (!look) { follower = null; followerFig = null; loadActors(); return; }
+      follower = createFollower({ look, x: player.x, y: player.y, dir: player.dir });
+      placeFollower(follower, player.x, player.y, player.dir, (a, b) => walk.isSolid(a, b));
+      followerFig = { id: 'follower', look, dir: follower.dir, x: follower.x, y: follower.y, ox: 0, oy: 0, frame: 0, follower: true };
+      loadActors();
+    },
+    get follower() { return follower; },
     setMap,
     start() {
       renderer.follow(player.px, player.py, 0, true);

@@ -8,6 +8,7 @@
 //   casino · staff_corridor · yacht   the Monaco job, Chapter 3 (./monaco.js)
 //   caminito · maro · frigiliana      Chapter 4, Iberia (./iberia.js)
 //   hercules · kasbah                 Chapter 4, Tangier (./morocco.js)
+//   concourse · arena · tunnels · catwalk   Chapter 5, the Arena, New York (./arena.js)
 // Add an interior: write maps/<id>.js returning finalizeWorld({...}) with
 // `doors` back out, give the overworld building `door: '<id>'`, and
 // register it below. Map ids are saved in state.pos.map / respawn.map
@@ -22,6 +23,7 @@ import { buildTideCave } from './tide_cave.js';
 import { buildCasino, buildCorridor, buildYacht } from './monaco.js';
 import { buildCaminito, buildMaro, buildFrigiliana } from './iberia.js';
 import { buildHercules, buildKasbah } from './morocco.js';
+import { buildConcourse, buildArena, buildTunnels, buildCatwalk } from './arena.js';
 
 /** Overworld tile in front of a building's door (centre bottom). */
 export function doorstep(b) {
@@ -71,5 +73,13 @@ export function buildMaps(world = buildWorld()) {
   maps.hercules = buildHercules({ exit: cave ? doorstep(cave) : { x: 250, y: 162, dir: 'down' } });
   const kasbah = world.buildings.find((x) => x.name === 'Tangier Kasbah');
   maps.kasbah = buildKasbah({ exit: kasbah ? doorstep(kasbah) : { x: 259, y: 160, dir: 'down' } });
+  // Chapter 5: the Arena's doors open on the concourse; the bowl, the tunnels
+  // and the catwalk are reached from inside
+  const arena = world.buildings.find((x) => x.door === 'arena');
+  maps.concourse = buildConcourse({ exit: arena ? doorstep(arena) : { x: 188, y: 129, dir: 'down' } });
+  if (arena) arena.doorTo = { map: 'concourse', ...maps.concourse.entry };
+  maps.arena = buildArena();
+  maps.tunnels = buildTunnels();
+  maps.catwalk = buildCatwalk();
   return maps;
 }

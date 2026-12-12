@@ -86,8 +86,8 @@ export const CHAPTERS = [
     outline: 'Fifteen magnets, a full passport, the synergy move forged, two tickets to New York.',
   },
   {
-    id: 'ch5', kind: 'chapter', num: 5, title: 'New York', phase: 4, built: false,
-    banner: { name: 'CHAPTER 5 · AT THE BUZZER', sub: 'TWO SEATS, SECTION 112' },
+    id: 'ch5', kind: 'chapter', num: 5, title: 'New York', phase: 4, built: true,
+    banner: { name: 'CHAPTER 5: AT THE BUZZER (SUMMER 2026)', sub: 'NEW YORK - NIGHT' }, hud: 'CH 5 · AT THE BUZZER',
     region: 'newyork', mood: 'Sports thriller, then silence', antagonist: 'Director Standby, then Fate', minutes: 16,
     opens: ['newyork'], grants: [], stamps: [], magnets: ['new_york'],
     outline: 'Tourist hour, the subway graph, GROUND STOP, the arena, Lt. Final Call, the Director, the game to eleven, RIVAL FATE.',

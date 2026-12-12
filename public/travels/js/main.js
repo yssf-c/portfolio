@@ -37,10 +37,11 @@ import { foeSpec, FOES } from '../data/foes.js';
 import { magnetByMoment, MAGNET_MOVES, magnetTally } from '../data/magnets.js';
 import { stampByKeeper } from '../data/stamps.js';
 import { abilityById } from '../data/abilities.js';
+import { FRIDGE_TEXT } from '../data/story/systems.js';
 import { HOUSE_TEXT, REST_TEXT, LOSS_TEXT, GATE_TEXT, FLY_TEXT, TRAVELLER_TEXT, ITEM_TEXT, STAMP_TEXT, TOWN_TEXT, LEGACY_TEXT, WARP_TEXT, STORY_RUNTIME_TEXT } from '../data/story/world.js';
 import { $ } from './ui/dom.js';
 import { initTheme, toggleTheme, getTheme, onThemeChange } from './ui/theme.js';
-import { initToast, showToast } from './ui/toast.js';
+import { initToast, showToast, setToastQuiet } from './ui/toast.js';
 import { createDialogue } from './ui/dialogue.js';
 import { createStickerModal } from './ui/stickerModal.js';
 import { createMenu } from './ui/menu.js';
@@ -152,7 +153,11 @@ const minigame = createMinigameFrame($('#minigame'), audio);
 const fridge = createFridge($('#fridge'), {
   config, stickers, state, audio,
   onChangeCarryOn: () => menu.refresh(),
-  onPreview: (s) => stickerModal.show(s, { preview: true, tripYear: state.tripYear, rebooked: state.isStepDone('the_comeback', 'rebook_2027') }),
+  // the fridge hands over { kind, id, sticker }; story-only magnets have no config sticker
+  onPreview: (p) => {
+    const s = p?.sticker || extraSticker(p?.id) || (p?.city ? p : null);
+    if (s) stickerModal.show(s, { preview: true, tripYear: state.tripYear, rebooked: state.isStepDone('the_comeback', 'rebook_2027') });
+  },
 });
 initToast($('#toast'));
 
@@ -570,7 +575,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const playerTop = () => ({ x: engine.player.px + 8, y: engine.player.py });
 
 function levelUp(r) {
-  if (!r?.leveledUp) return;
+  if (!r?.leveledUp || storyQuiet) return;
   audio.play('levelUp');
   showToast('⬆', `LEVEL UP! YOUSSEF is now LV ${r.level}!`, 2200, 'good');
 }
@@ -640,8 +645,11 @@ const CITY_MUSIC = {
   INTERLAKEN: 'ALPS', LUCERNE: 'ALPS', 'LAKE COMO': 'EUROPE', MILANO: 'EUROPE',
   TANGIER: 'MOROCCO', LARACHE: 'MOROCCO', RABAT: 'MOROCCO',
 };
-const REGION_MUSIC = { 'SWISS ALPS': 'ALPS', MOROCCO: 'MOROCCO', 'WESTERN EUROPE': 'EUROPE', MEDITERRANEAN: 'EUROPE' };
+const REGION_MUSIC = { 'SWISS ALPS': 'ALPS', MOROCCO: 'MOROCCO', 'WESTERN EUROPE': 'EUROPE', MEDITERRANEAN: 'EUROPE', 'NEW YORK': 'ARENA' };
 function musicRegionAt(x, y) {
+  // the Arena's interiors (Chapter 5) play the arena riff (the story silences it with audio.hold)
+  const inner = engineReady ? engine.world : null;
+  if (inner && inner !== world && inner.region === 'newyork') return 'ARENA';
   const city = world.cityZoneAt(x, y)?.name;
   if (city && CITY_MUSIC[city]) return CITY_MUSIC[city];
   const region = world.regionZoneAt(x, y)?.name;
@@ -873,7 +881,8 @@ async function terminalVisit(b, name) {
     // Legacy pre-arc saves already hold every cyan sticker, so the first-
     // sticker ambush can never fire: let them board and meet RIVAL FATE here.
     const planned = stickers.filter((s) => s.status === 'planned');
-    if (planned.length && planned.every((s) => state.has(s.id))) {
+    // Legacy campaign only — in the story RIVAL FATE waits on Chapter 5's court
+    if (story.legacy && planned.length && planned.every((s) => state.has(s.id))) {
       const choice = await dialogue.ask('Board the Summer 2026 Grand Continental departure?', ['BOARD FLIGHT', 'NOT YET'], 'OTTAWA AIR TERMINAL');
       if (choice === 0) await achillesDuel(stickers.find((s) => s.id === 'paris') || { city: 'PARIS' });
     }
@@ -1109,7 +1118,9 @@ function respawnPoint() {
   if (bed) return { map: 'house', x: bed.x, y: bed.y + 1, dir: 'up', town: 'ottawa' };
   return { map: 'world', ...world.spawn, dir: 'down', town: 'ottawa' };
 }
-const placeName = (r) => (r.map === 'house' ? HOUSE_TEXT.name : (world.flyPointById?.(r.town)?.name || world.townAt?.(r.x, r.y)?.id || 'the rest stop'));
+const placeName = (r) => (r.map === 'house' ? HOUSE_TEXT.name
+  : r.map && r.map !== 'world' && mapOf(r.map)?.name ? mapOf(r.map).name // an interior rest stop (the Arena concourse)
+    : (world.flyPointById?.(r.town)?.name || world.townAt?.(r.x, r.y)?.id || 'the rest stop'));
 
 /**
  * The one way every battle runs: the packed carry-on, the foe's memory of
@@ -1607,8 +1618,8 @@ async function loadMinigame(id) {
 }
 
 /** Lt. Final Call on the big departures screen: a canvas card over the scene. */
-async function finalCallScreen(lines) {
-  const make = Sprites.makeFinalCallScreen;
+async function finalCallScreen(lines, who = 'final_call') {
+  const make = who === 'standby' ? Sprites.makeStandbyScreen : Sprites.makeFinalCallScreen;
   let card = null;
   if (typeof make === 'function') {
     const frames = [make(0), make(1)];
@@ -1642,6 +1653,14 @@ async function sayLines(lines) {
   await flush();
 }
 
+/** A sticker card for a story-only magnet (New York, Ottawa): data/story/systems.js FRIDGE_TEXT.extraMagnets. */
+function extraSticker(id) {
+  const x = FRIDGE_TEXT.extraMagnets?.[id];
+  return x ? { id, city: x.city, country: x.country, region: x.region || '', area: x.area || '', image: `${id}.webp`, status: 'visited', memory: x.memory } : null;
+}
+
+let storyQuiet = false; // Chapter 5's last act: no toasts, no level-up fanfare
+
 function townRest(townId) {
   return world.restStops.find((r) => r.town === townId) || null;
 }
@@ -1658,7 +1677,7 @@ function createRuntime() {
     passiveName: () => resolveCarryOn({ state, config }).passive?.name || '',
 
     /** A story battle. Lost → wake at the town's rest stop (unless soft). */
-    async fight(foeId, { id = foeId, soft = false, town = null } = {}) {
+    async fight(foeId, { id = foeId, soft = false, town = null, calm = false } = {}) {
       const spec = foeSpec(foeId) || duelSpecs[foeId];
       if (!spec) return 'won';
       // a loss wakes Youssef at this town's rest stop, never back in Ottawa
@@ -1676,8 +1695,9 @@ function createRuntime() {
         syncBattleHp(res.remainingHp);
         const r = state.addXp?.(spec.xp || 0);
         const p = playerTop();
-        particles.confetti(p.x, p.y);
-        levelUp(r);
+        // calm: no party after a sad win (Director Standby) — no confetti, no
+        // level-up fanfare (the XP and the new level still land, quietly)
+        if (!calm) { particles.confetti(p.x, p.y); levelUp(r); }
         return 'won';
       }
       if (soft) { state.restoreAll(); return 'lost'; }
@@ -1699,14 +1719,14 @@ function createRuntime() {
       if (!row) return null;
       const res = state.collect(row.id);
       if (!res.isNew) return row;
-      const sticker = world.stickers.find((x) => x.id === row.id) || stickers.find?.((x) => x.id === row.id);
+      const sticker = world.stickers.find((x) => x.id === row.id) || stickers.find?.((x) => x.id === row.id) || extraSticker(row.id);
       audio.play('itemGet');
       const p = playerTop();
       particles.burst(p.x, p.y, '#ffe48a');
       if (res.leveledUp) setTimeout(() => audio.play('levelUp'), 1300);
       if (sticker) { menu.selectSticker(row.id); await stickerModal.show(sticker, { ...res, tripYear: state.tripYear }); }
       const mv = MAGNET_MOVES[row.move];
-      if (mv) showToast('🧲', STORY_RUNTIME_TEXT.magnet(sticker?.name || row.id.toUpperCase(), mv.label), 3200, 'good');
+      if (mv) showToast('🧲', STORY_RUNTIME_TEXT.magnet(sticker?.name || sticker?.city?.toUpperCase() || row.id.toUpperCase(), mv.label), 3200, 'good');
       return row;
     },
     async stamp(keeperId) {
@@ -1730,6 +1750,11 @@ function createRuntime() {
     xp(n) { levelUp(state.addXp?.(n)); },
     items(list) { for (const [id, n] of list) { const have = state.bagCount(id); if (have < n) state.addItem(id, n - have); } },
     respawn(town) {
+      // A story rest stop that isn't a world rest stop (Chapter 5's pizza slice)
+      if (town && typeof town === 'object') {
+        if (mapOf(town.map) && Number.isInteger(town.x) && Number.isInteger(town.y)) state.setRespawn({ map: town.map, x: town.x, y: town.y, dir: town.dir || 'down', town: town.town || null });
+        return;
+      }
       if (town === 'ottawa') { const r = maps.house.restStops[0]; state.setRespawn({ map: 'house', x: r.x, y: r.y + 1, dir: 'down', town: 'ottawa' }); return; }
       const r = townRest(town);
       if (r) state.setRespawn({ map: 'world', x: r.x, y: r.y + 1, dir: 'up', town });
@@ -1758,7 +1783,8 @@ function createRuntime() {
     async emote(kind) { engine.showEmote(kind, 1); await wait(500); },
     wait,
     atmosphere: (preset, scope) => setAtmosphere(preset, scope),
-    screen: (lines) => finalCallScreen(lines),
+    /** A face on the big screen: Lt. Final Call (default) or 'standby'. */
+    screen: (lines, who) => finalCallScreen(lines, who),
     fridge: (tab = 'magnets') => fridge.show(tab),
     async photo(spotId) {
       const spot = world.photoSpots.find((p) => p.id === spotId);
@@ -1792,6 +1818,62 @@ function createRuntime() {
       sightings: state.data.sightings || {}, wildlife: config.wildlife || [],
     }),
     camera: (x, y) => engine.setFocus(x == null ? null : { px: x * TILE, py: y * TILE }),
+
+    // ── Chapter 5 ──
+    /** A partner walking one tile behind Youssef (a character look id), or null. */
+    follower(look) { engine.setFollower(look || null); },
+    /** The Arena crowd: 0 empty · 1 seated · 2 on its feet. */
+    crowd(level) { renderer.setCrowd(level); },
+    /** The Arena scoreboard face: { mode, text?, me?, ace?, shot? } or null. */
+    board(b) { renderer.setBoard(b || null); },
+    /** Pin the music to a motif, 'SILENT', or null (back to the map's own). */
+    music(key) { audio.hold(key || null); },
+    /** No toasts, banners or level-up fanfare while on. */
+    quiet(on) { storyQuiet = !!on; setToastQuiet(storyQuiet); },
+    /**
+     * RIVAL FATE's scripted duel (Chapter 5's dark court) — the ONLY way the
+     * story injures Youssef. Refuses unless the injury hasn't happened yet.
+     * → { opener } or null when refused.
+     */
+    async fate({ opening = '' } = {}) {
+      if (state.injuryStage !== 'none') return null;
+      let opener = null;
+      await duel.run({
+        playerName: config.character.name,
+        level: state.level,
+        city: 'PARIS',
+        playerCanvas: makePlayerDuelCanvas(),
+        rivalCanvas: [makeRivalSprite(0), makeRivalSprite(1)],
+        opening,
+        onOpener: (m) => { opener = m; },
+      });
+      if (opener) state.rememberBattle('rival_fate', { opener: opener.id, openerLabel: opener.label });
+      // the blackout: the court goes to black; the clinic is behind it when it lifts
+      const black = document.createElement('div');
+      black.className = 'blackout';
+      black.setAttribute('aria-hidden', 'true');
+      document.body.append(black);
+      void black.offsetWidth;
+      black.classList.add('is-on');
+      await new Promise((r) => setTimeout(r, 700));
+      state.setInjuryStage('boot'); // HP 15, stamina ≤ 40, pins The Comeback
+      renderer.setVisibility(null);
+      renderer.setBoard(null);
+      renderer.setCrowd(0);
+      engine.setFollower(null);
+      const spot = world.clinicSpawn;
+      engine.setMap(world, spot.x, spot.y, spot.dir); // facing DR. SAMI
+      engine.refreshActors();
+      updateHud();
+      updateQuestTracker();
+      menu.refresh();
+      state.save({ force: true });
+      await new Promise((r) => setTimeout(r, 1300));
+      black.classList.add('is-lifting');
+      black.classList.remove('is-on');
+      setTimeout(() => black.remove(), 1600);
+      return { opener };
+    },
   };
   return ui;
 }
@@ -1802,8 +1884,9 @@ const hooks = {
       if (state.injuryStage === 'none') {
         // Act IV waits until all three travel arcs are cleared…
         if (!state.act4Unlocked) { await act4Gate(); return; }
-        // …then RIVAL FATE ambushes the first Summer 2026 sticker
-        await achillesDuel(sticker);
+        // …then RIVAL FATE ambushes the first Summer 2026 sticker (legacy
+        // campaign only: in the story the injury is Chapter 5's dark court)
+        if (story.legacy) await achillesDuel(sticker);
         return;
       }
       // Grounded until rehab is done and the trip is rebooked for 2027
@@ -2262,7 +2345,8 @@ if (!story.legacy) {
   setTimeout(() => {
     if (adoptedLegacy) showToast('📖', LEGACY_TEXT.adopted, 3400);
     if (!story.flag('story:begun')) engine.withPause(() => story.begin()).then(() => { state.setIntroSeen(); afterStory(); state.save(); });
-    else if (!warpId) { showToast('📍', config.site.welcomeMessage, 1800); resumeStory(); }
+    // resume first: a chapter in a silent stretch turns toasts off before the welcome
+    else if (!warpId) { resumeStory(); setTimeout(() => showToast('📍', config.site.welcomeMessage, 1800), 0); }
   }, warpId ? 1600 : 700);
 } else if (!state.data.introSeen) {
   setTimeout(() => {

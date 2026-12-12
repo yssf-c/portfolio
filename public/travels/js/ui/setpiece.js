@@ -27,6 +27,12 @@
 //                     but for Youssef's own tile; A or the camera button fires
 //                     the flash (r tiles for ms); spec.hazard tiles (tide
 //                     pools) are a fail ('fell'), back to the last fork.
+//   run + rooms       spec.rooms (js/game/shotclock.js, the arena tunnels):
+//                     each room on its own 24-second shot clock, drawn as
+//                     red digits in the HUD; switches on the line open the
+//                     door, side switches are decoys; the buzzer sends
+//                     Youssef back to that room's entry (a fail under the
+//                     shared rule). spec.onRoom(i) hears each room cleared.
 //   bridges(spec, text)  the Euler canal ring (js/game/euler.js): normal
 //                     walking, each bridge rises behind Youssef once crossed;
 //                     stranded = a fail, every bridge comes back down.
@@ -45,6 +51,7 @@
 // ═══════════════════════════════════════════════
 
 import { createRun, runTick, runArrive, runReset, runResume, resumePoint, runCovers, runLeft, runHits, canHint, canSkip } from '../game/setpiece.js';
+import { scClosed, scLeft, scSeconds, scRoom } from '../game/shotclock.js';
 import { gustPhase } from '../game/gusts.js';
 import { guardAt, coneTiles, beatOf, sightSolidOf } from '../game/stealth.js';
 import { createCrossing, crossArrive, crossReset, isRaised } from '../game/euler.js';
@@ -106,7 +113,7 @@ export function createSetPieces({ engine, renderer, say, ask, audio, toast, el, 
     const a = { kind: 'run', r, spec, T, resolve: null, phase: 'calm', firedAt: null, flashAt: null };
     active = a;
     if (spec.terrain) renderer.setTerrainOverlay({ covers: (x, y) => runCovers(r, x, y) });
-    if (spec.guards || spec.marker || spec.gusts) renderer.setSetPieceOverlay(runOverlay(r));
+    if (spec.guards || spec.marker || spec.gusts || r.sc) renderer.setSetPieceOverlay(runOverlay(r));
     const baseVis = renderer.visibility;
     // the dark cave: black but for Youssef's tile, the flash lights r tiles
     const darkVis = () => {
@@ -126,22 +133,25 @@ export function createSetPieces({ engine, renderer, say, ask, audio, toast, el, 
     a.fire = fire;
     if (spec.flash) engine.setControl({ walk: true, press: fire });
     else if (spec.gusts) engine.setControl({ walk: true, press: () => {} }); // A is "clip in", read as held
-    const info0 = () => (T.info ? T.info(r.hits.size, (spec.checkpoints || []).length) : '');
+    const info0 = () => (r.sc ? T.info(r.sc.room, spec.rooms.length, scSeconds(r.sc))
+      : T.info ? T.info(r.hits.size, (spec.checkpoints || []).length) : '');
     const restart = (p = spec.start) => {
       engine.teleport(p.x, p.y, p.dir || 'up');
       engine.refreshWalker();
       a.firedAt = null; a.flashAt = null;
       darkVis();
     };
-    restart();
+    restart(r.sc ? resumePoint(r) : spec.start);
     hud(true, T.title, info0());
+    if (el) el.classList.toggle('is-shotclock', !!r.sc);
     meter(spec.gusts || spec.flash ? 0 : 1);
     let out = { won: true, fails: 0 };
     try {
       for (;;) {
         const ev = await playUntil();
         if (ev.type === 'win') { audio.play('questDone'); out = { won: true, fails: r.fails }; break; }
-        const lines = { timeout: T.timeout, blown: T.blown, fell: T.fell }[ev.reason] || T.caught;
+        const lines = { timeout: T.timeout, blown: T.blown, fell: T.fell, buzzer: T.buzzer }[ev.reason] || T.caught;
+        if (ev.reason === 'buzzer') audio.play('horn');
         if (ev.reason === 'blown' || ev.reason === 'fell') { audio.play('splash'); flash?.(); }
         const next = await afterFail(r.fails, T, lines);
         if (next === 'skip') { out = { won: true, skipped: true, fails: r.fails }; break; }
@@ -150,13 +160,14 @@ export function createSetPieces({ engine, renderer, say, ask, audio, toast, el, 
           restart(resumePoint(r));
         } else {
           runReset(r);
-          restart();
+          restart(r.sc ? resumePoint(r) : spec.start);
         }
         hud(true, T.title, info0());
       }
     } finally {
       active = null;
       if (spec.flash || spec.gusts) engine.setControl(null);
+      if (el) el.classList.remove('is-shotclock');
       if (spec.dark) renderer.setVisibility(baseVis || null);
       renderer.setTerrainOverlay(null);
       renderer.setSetPieceOverlay(null);
@@ -171,6 +182,28 @@ export function createSetPieces({ engine, renderer, say, ask, audio, toast, el, 
     const spec = r.spec;
     return {
       ground(ctx, v, t) {
+        if (r.sc) {
+          // this room's switches: a floor plate with a lamp, green once pressed;
+          // the decoys look the same (that's the point); shut doors glow red
+          const room = scRoom(r.sc);
+          const plate = (p, on) => {
+            const px = p.x * 16, py = p.y * 16;
+            ctx.fillStyle = '#2a2e36'; ctx.fillRect(px + 2, py + 2, 12, 12);
+            ctx.fillStyle = '#5a606c'; ctx.fillRect(px + 3, py + 3, 10, 10);
+            ctx.fillStyle = on ? '#5fe07a' : (Math.sin(t * 6) > 0 ? '#ff5a3c' : '#a8321e');
+            ctx.fillRect(px + 6, py + 6, 4, 4);
+          };
+          (room?.switches || []).forEach((p, i) => plate(p, r.sc.pressed.has(i)));
+          (room?.decoys || []).forEach((p) => plate(p, false));
+          for (let i = r.sc.room; i < spec.rooms.length; i++) {
+            for (const dd of spec.rooms[i].door || []) {
+              if (!scClosed(r.sc, dd.x, dd.y)) continue;
+              ctx.fillStyle = 'rgba(255,90,60,0.35)'; ctx.fillRect(dd.x * 16, dd.y * 16, 16, 16);
+              ctx.fillStyle = '#3a3e48'; ctx.fillRect(dd.x * 16 + 1, dd.y * 16 + 2, 14, 12);
+              ctx.fillStyle = '#ff5a3c'; ctx.fillRect(dd.x * 16 + 7, dd.y * 16 + 5, 2, 2);
+            }
+          }
+        }
         if (spec.guards && r.status === 'running') {
           for (const g of spec.guards) {
             for (const c of coneTiles(g, r.t, sightSolid)) {
@@ -500,7 +533,17 @@ export function createSetPieces({ engine, renderer, say, ask, audio, toast, el, 
         }
         const ev = runTick(a.r, dt * 1000, { x: p.x, y: p.y });
         const left = runLeft(a.r);
-        if (left !== null) meter(left / a.spec.timeMs);
+        if (a.r.sc) {
+          const room = scRoom(a.r.sc);
+          meter(scLeft(a.r.sc) / (room?.ms || 24000));
+          const sec = scSeconds(a.r.sc);
+          if (sec !== a.sec) {
+            a.sec = sec;
+            if (sec <= 5 && sec > 0 && a.r.status === 'running') audio.play('blip');
+            if (info && !el.classList.contains('is-pop')) info.textContent = a.T.info(a.r.sc.room, a.spec.rooms.length, sec);
+            el?.classList.toggle('is-late', sec <= 5);
+          }
+        } else if (left !== null) meter(left / a.spec.timeMs);
         else if (a.spec.terrain) meter(1 - progress(a.spec.terrain, a.r.t));
         if (a.spec.beatMs && info) {
           const beat = beatOf(a.r.t, a.spec.beatMs);
@@ -544,6 +587,14 @@ export function createSetPieces({ engine, renderer, say, ask, audio, toast, el, 
       if (!a || a.kind !== 'run') return false;
       if (!a.resolve) return true;
       const ev = runArrive(a.r, x, y);
+      if (a.r.sc && ev && ev.type !== 'win' && ev.type !== 'fail') {
+        const now = a.T.info(a.r.sc.room, a.spec.rooms.length, scSeconds(a.r.sc));
+        if (ev.type === 'switch') { audio.play('select'); pop(a.T.switchOn(ev.n, ev.total), now); }
+        else if (ev.type === 'decoy') { audio.play('bump'); pop(a.T.decoy, now); }
+        else if (ev.type === 'room') { audio.play('whistle'); a.sec = null; pop(a.T.room(ev.index, a.spec.rooms.length), now); a.spec.onRoom?.(ev.index); }
+        engine.refreshWalker();
+        return true;
+      }
       if (ev?.type === 'checkpoint') {
         audio.play('select');
         const now = a.T.info ? a.T.info(ev.n, ev.total) : '';
@@ -561,6 +612,7 @@ export function createSetPieces({ engine, renderer, say, ask, audio, toast, el, 
       if (a.kind === 'bridges') return isRaised(a.st, x, y) || !!a.spec.closed?.(x, y, w);
       if (a.kind === 'shoot') return !!a.spec.closed?.(x, y, w);
       if (a.kind === 'run' && a.spec.gusts && a.r.clipped) return true; // clipped in: no walking
+      if (a.kind === 'run' && a.r.sc && scClosed(a.r.sc, x, y)) return true;
       return a.kind === 'run' && (runCovers(a.r, x, y) || !!a.spec.closed?.(x, y, w));
     },
     hits: () => (active?.kind === 'run' ? runHits(active.r) : 0),

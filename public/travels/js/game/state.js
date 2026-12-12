@@ -8,6 +8,13 @@
 // the game — progress just stays in memory.
 // ═══════════════════════════════════════════════
 
+import { MAGNET_TABLE } from '../../data/magnets.js';
+
+// Story magnets that are not config stickers (New York, Ottawa): no region,
+// no arc, no Stickerdex slot of their own. They live in data.extraMagnets.
+const EXTRA_MAGNETS = new Set(MAGNET_TABLE.filter((m) => m.isNew).map((m) => m.id));
+const EXTRA_MAGNET_XP = 150;
+
 export const STORAGE_KEY = 'travels-overworld-v1';
 // Postcards (base64 thumbnails) live under their own key so the frequent
 // progress autosave never re-serializes pictures.
@@ -17,7 +24,8 @@ export const PHOTOS_STORAGE_KEY = 'travels-overworld-v1-photos';
 export const SAVE_VERSION = 2;
 export const SECOND_STOMACH = 1.25;
 export const MAP_IDS = ['world', 'house', 'cn_tower', 'magnetic_hill', 'tide_cave', 'casino', 'staff_corridor', 'yacht',
-  'caminito', 'maro', 'frigiliana', 'hercules', 'kasbah']; // Ch 4
+  'caminito', 'maro', 'frigiliana', 'hercules', 'kasbah', // Ch 4
+  'concourse', 'arena', 'tunnels', 'catwalk']; // Ch 5
 const ID_RE = /^[a-z0-9_:-]{1,48}$/;
 const idList = (a, max = 256) => (Array.isArray(a) ? [...new Set(a.filter((v) => typeof v === 'string' && ID_RE.test(v)))].slice(0, max) : []);
 
@@ -173,6 +181,8 @@ export function createGameState({
       // door: has() / collectedSet / collectedCount leave them out until
       // restoreStolen() (Chapter 3) puts them back.
       stolen: [],
+      // Story-only magnets (data/magnets.js isNew rows): ch5 New York, epilogue Ottawa
+      extraMagnets: [],
     };
   }
 
@@ -370,6 +380,7 @@ export function createGameState({
     out.defeatedTravellers = idList(raw.defeatedTravellers, 128);
     out.foundItems = idList(raw.foundItems, 256);
     out.stolen = idList(raw.stolen, 32).filter((id) => out.collected.includes(id));
+    out.extraMagnets = Array.isArray(raw.extraMagnets) ? [...new Set(raw.extraMagnets.filter((id) => EXTRA_MAGNETS.has(id)))] : [];
     out.lossCounts = {};
     if (raw.lossCounts && typeof raw.lossCounts === 'object') {
       for (const [k, v] of Object.entries(raw.lossCounts).slice(0, 128)) if (ID_RE.test(k) && Number.isFinite(v) && v > 0) out.lossCounts[k] = Math.min(99, Math.floor(v));
@@ -607,9 +618,9 @@ export function createGameState({
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
 
     /** On the fridge right now (collected and not stolen). */
-    has(id) { return collectedSet.has(id); },
+    has(id) { return collectedSet.has(id) || data.extraMagnets.includes(id); },
     /** Ever collected, even if the Collector has it now: its move stays learned. */
-    knows(id) { return data.collected.includes(id); },
+    knows(id) { return data.collected.includes(id) || data.extraMagnets.includes(id); },
     get stolenIds() { return [...(data.stolen || [])]; },
     isStolen(id) { return (data.stolen || []).includes(id); },
     /** The Collector empties the fridge: take `ids` (collected ones) off the door. Returns what was taken. */
@@ -644,6 +655,17 @@ export function createGameState({
      */
     collect(id) {
       const s = byId.get(id);
+      if (!s && EXTRA_MAGNETS.has(id)) {
+        if (data.extraMagnets.includes(id)) return { isNew: false, xp: 0, leveledUp: false, level: api.level, regionCompleted: null, allComplete: false, clearedArc: null };
+        const before = levelForXp(data.xp).level;
+        data.extraMagnets.push(id);
+        data.collectedAt[id] = now();
+        data.xp += EXTRA_MAGNET_XP;
+        const after = levelForXp(data.xp).level;
+        persist();
+        emit();
+        return { isNew: true, extra: true, xp: EXTRA_MAGNET_XP, leveledUp: after > before, level: after, from: before, regionCompleted: null, allComplete: false, clearedArc: null };
+      }
       if (!s) return { isNew: false, xp: 0, leveledUp: false, level: api.level, regionCompleted: null, allComplete: false, clearedArc: null, unknown: true };
       if (api.has(id)) return { isNew: false, xp: 0, leveledUp: false, level: api.level, regionCompleted: null, allComplete: false, clearedArc: null };
       // A stolen magnet coming home: back on the door, no second reward
@@ -991,7 +1013,14 @@ export function createGameState({
     get injuryStage() { return data.injuryStage; },
     get isInjured() { return data.injuryStage === 'boot'; },
     /** The Grand Continental's year: '2026' until RIVAL FATE's duel, then '2027'. */
-    get tripYear() { return data.injuryStage === 'none' ? '2026' : '2027'; },
+    // Story mode (Phase 4a): the injury happens in Chapter 5, but the trip
+    // only becomes 2027 at the Chapter 6 rebooking (story flag 'trip:2027').
+    // Legacy saves (no story begun) keep the old rule.
+    get tripYear() {
+      const f = data.story?.flags || {};
+      if (f['story:begun']) return f['trip:2027'] ? '2027' : '2026';
+      return data.injuryStage === 'none' ? '2026' : '2027';
+    },
     /** True while a quest is still hidden (e.g. the_comeback before the duel). */
     isQuestHidden(questId) { return questHidden(questById.get(questId)); },
     /**

@@ -502,3 +502,16 @@
   .msq-pad { grid-template-columns: repeat(4, 44px); }
 }
 @media (prefers-reduced-motion: reduce) { .minigame .msq-cell.is-falling { animation: none; opacity: 0.3; } }
+
+/* ── Phase 4a: the subway map (js/minigames/subway.js) ── */
+.mg-body:has(> .sw) { flex: none; }
+.minigame .sw .mg-canvas { aspect-ratio: 280 / 166; max-height: 34dvh; }
+.sw-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.sw-label { flex: none; font-size: 8px; color: var(--gold); }
+.minigame .sw-stop { min-width: 0; padding: 8px 10px; }
+.minigame .sw-stop.is-cursor { border-color: var(--cyan); color: var(--cyan); }
+.sw-route { margin: 0; min-height: 1.3em; font-size: 12px; line-height: 1.35; color: var(--cream); }
+@media (max-width: 640px) {
+  .minigame .sw .mg-canvas { max-height: 30dvh; }
+  .minigame .sw-stop { font-size: 8px; padding: 8px; }
+}

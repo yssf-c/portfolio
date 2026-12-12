@@ -28,8 +28,8 @@ export const FRIDGE_TEXT = {
   earnedBy: 'Earned by: {how}',
   // The two magnets that have no sticker on the old map
   extraMagnets: {
-    new_york: { city: 'New York', country: 'USA', memory: 'One souvenir cart on a Manhattan corner, the only one the Collector missed. Bought on the run.' },
-    ottawa: { city: 'Ottawa', country: 'CANADA', memory: 'Home. The last magnet goes on the door where the first trip started.' },
+    new_york: { city: 'New York', country: 'USA', region: 'NORTH AMERICA', area: 'Manhattan', memory: 'One souvenir cart on a Manhattan corner, the only one the Collector missed. Bought on the run.' },
+    ottawa: { city: 'Ottawa', country: 'CANADA', region: 'CANADA', area: 'Home', memory: 'Home. The last magnet goes on the door where the first trip started.' },
   },
   outlineLabel: '?',
   magnetAlt: '{city} fridge magnet',

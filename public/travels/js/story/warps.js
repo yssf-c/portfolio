@@ -18,11 +18,16 @@
 //   c4-arq · c4-bunkers · c4-gorge · c4-planks · c4-kayak · c4-maro · c4-frig ·
 //   c4-tangier · c4-larache · c4-tea · c4-cave · c4-kasbah · c4-wall · c4-hassan   Chapter 4
 //   ch-int3 · i3-fridge · i3-ace                     The Night Before
-//   ch-ch5                                           the Chapter 5 frontier
+//   ch-ch5 (Tower Ace at the terminal, end of Phase 3c) · c5-subway ·
+//   c5-tipoff · c5-concourse · c5-tunnels · c5-tunnels3 · c5-catwalk ·
+//   c5-finalcall · c5-standby · c5-eleven · c5-gamepoint · c5-clinic   Chapter 5
+//   ch-ch6                                           the Chapter 6 frontier (the boot)
 // (+ the automatic ch-<chapterId> warps from js/game/warps.js)
 // ═══════════════════════════════════════════════
 
 import { registerWarp, nearestWalkable, WARP_FLAGS, VISITED, prior } from '../game/warps.js';
+import { NY_SPOTS } from '../game/world/regions/newyork.js';
+import { ARENA_ENTRY, COURT_IN, TUNNEL_ENTRY, TUNNEL_ROOMS, CATWALK_ENTRY } from '../game/maps/arena.js';
 
 export const PROLOGUE_FLAGS = ['p:fridge', 'p:item:runners', 'p:item:camera', 'p:item:chess', 'p:list', 'p:outside', 'p:parliament', 'p:atlas', 'p:whiteboard', 'p:lab', 'p:ace', 'p:goose', 'p:board', 'lens_cap_taken'];
 export const CH1_FLAGS = ['c1:arrived', 'c1:audit', 'lens_cap_missing', 'c1:board1', 'c1:board2', 'c1:board3', 'c1:seawall', 'c1:trail', 'c1:judge', 'c1:grove', 'c1:wax', 'c1:sets', 'c1:plunge', 'c1:warden', 'c1:fire_locals', 'c1:bonfire', 'c1:home'];
@@ -281,8 +286,76 @@ registerWarp('i3-ace', { label: 'The Night Before: the departure board and Tower
     const s = i3(['i3:home'], { x: 145, y: 77, dir: 'left' })(ctx);
     return { ...s, story: { ...s.story, flags: { ...s.story.flags, synergy_key: 'pacific>atlantic>med' } } };
   } });
-registerWarp('ch-ch5', { label: 'Chapter 5 frontier: Tower Ace at the Ottawa Air Terminal, two seats in section 112',
+registerWarp('ch-ch5', { label: 'Chapter 5 start: Tower Ace at the Ottawa Air Terminal, two seats in section 112 (end of Phase 3c)',
   build: (ctx) => {
     const s = storySave(ctx, { chapter: 'ch5', flags: [], x: 145, y: 77, dir: 'left', visited: VISITED.ch5, extra: END_OF_CH4 });
     return { ...s, story: { ...s.story, flags: { ...s.story.flags, ...WARP_FLAGS.ch5 } } };
+  } });
+
+// ── Chapter 5 · New York ──
+export const CH5_FLAGS = ['c5:fly', 'c5:ace40', 'c5:slice', 'c5:subway', 'c5:cart', 'c5:doors', 'c5:tipoff', 'c5:quarter', 'c5:lockdown',
+  'c5:ushers_met', 'c5:ushers_tried', 'c5:ushers', 'c5:tunnels_seen', 'c5:tunnels', 'c5:catwalk', 'c5:booth_met', 'c5:booth_tried', 'c5:booth',
+  'c5:court', 'c5:standby_met', 'c5:standby', 'c5:quiet', 'c5:eleven', 'c5:gamepoint', 'c5:fate', 'c5:wake'];
+// XP a played save holds at that beat (the Night Before ends on ~6100)
+const C5_XP = { 'c5:cart': 6250, 'c5:ushers': 6610, 'c5:booth': 7030, 'c5:standby': 7630 };
+const c5Xp = (last) => {
+  const k = CH5_FLAGS.indexOf(last);
+  let out = END_OF_CH4.xp;
+  for (const [flag, xp] of Object.entries(C5_XP)) if (CH5_FLAGS.indexOf(flag) <= k) out = Math.max(out, xp);
+  return out;
+};
+const c5 = (last, at, { flags = {}, extra = {} } = {}) => (ctx) => {
+  const s = storySave(ctx, { chapter: 'ch5', flags: [], ...at, visited: VISITED.ch5, extra: { ...END_OF_CH4, xp: c5Xp(last) } });
+  const k = CH5_FLAGS.indexOf(last);
+  return {
+    ...s,
+    story: { ...s.story, flags: { ...s.story.flags, ...WARP_FLAGS.ch5, ...on(upTo(CH5_FLAGS, last)), ...flags } },
+    extraMagnets: k >= CH5_FLAGS.indexOf('c5:cart') ? ['new_york'] : [],
+    respawn: k >= CH5_FLAGS.indexOf('c5:lockdown') ? { map: 'concourse', x: 3, y: 2, dir: 'up', town: 'newyork' }
+      : { map: 'world', x: NY_SPOTS.slice.x, y: NY_SPOTS.slice.y + 1, dir: 'up', town: 'newyork' },
+    ...extra,
+  };
+};
+const R3 = TUNNEL_ROOMS[2].entry;
+registerWarp('c5-subway', { label: 'Chapter 5: Manhattan, forty minutes to tip-off (the subway map)',
+  build: c5('c5:ace40', { x: NY_SPOTS.subway.x, y: NY_SPOTS.subway.y + 1, dir: 'up' }) });
+registerWarp('c5-tipoff', { label: 'Chapter 5: the Arena bowl, section 112 (tip-off, the first quarter)',
+  build: c5('c5:doors', { ...ARENA_ENTRY, map: 'arena' }) });
+registerWarp('c5-concourse', { label: 'Chapter 5: the concourse, the ushers at the staff door (with Ace)',
+  build: c5('c5:lockdown', { x: 24, y: 4, dir: 'right', map: 'concourse' }) });
+registerWarp('c5-tunnels', { label: 'Chapter 5: the service tunnels (24-second shot-clock rooms)',
+  build: c5('c5:ushers', { ...TUNNEL_ENTRY, map: 'tunnels' }) });
+registerWarp('c5-tunnels3', { label: 'Chapter 5: the service tunnels, the third shot-clock room (a reload mid-chain)',
+  build: c5('c5:ushers', { ...R3, map: 'tunnels' }, { flags: { 'c5:tunnels_seen': true, 'c5:room': 2 } }) });
+registerWarp('c5-catwalk', { label: 'Chapter 5: the catwalk over the court',
+  build: c5('c5:tunnels', { ...CATWALK_ENTRY, map: 'catwalk' }) });
+registerWarp('c5-finalcall', { label: 'Chapter 5: Lt. Final Call in the broadcast booth',
+  build: c5('c5:catwalk', { x: 26, y: 4, dir: 'right', map: 'catwalk' }) });
+registerWarp('c5-standby', { label: 'Chapter 5: centre court, Director Standby (two phases, the shot clock)',
+  build: c5('c5:court', { ...COURT_IN, map: 'arena' }) });
+registerWarp('c5-eleven', { label: 'Chapter 5: the empty arena, one game with Ace (first to eleven)',
+  build: c5('c5:quiet', { x: 15, y: 17, dir: 'left', map: 'arena' }) });
+registerWarp('c5-gamepoint', { label: 'Chapter 5: ten all, game point (the lights, the hourglass, RIVAL FATE)',
+  build: c5('c5:eleven', { x: 16, y: 15, dir: 'up', map: 'arena' }, { flags: { 'c5:score': '10-10' } }) });
+registerWarp('c5-clinic', { label: 'Chapter 5: the blackout, waking at the Ottawa clinic (the boot)',
+  build: (ctx) => {
+    const sp = ctx.world.clinicSpawn;
+    return c5('c5:fate', { x: sp.x, y: sp.y, dir: sp.dir }, { flags: { 'c5:score': '10-10', 'c5:opener': 'flight' },
+      extra: { injuryStage: 'boot', hp: 15, stamina: 40, battleMemory: { rival_fate: { opener: 'flight', openerLabel: 'BOOK FLIGHT' } } } })(ctx);
+  } });
+
+// ── The Chapter 6 frontier: home in the walking boot ──
+WARP_FLAGS.ch6 = { ...WARP_FLAGS.ch5, ...on(CH5_FLAGS), 'c5:score': '10-10', 'c5:opener': 'flight' };
+VISITED.ch6 = VISITED.ch5;
+registerWarp('ch-ch6', { label: 'Chapter 6 frontier: the Ottawa clinic, the walking boot (end of Phase 4a)',
+  build: (ctx) => {
+    const sp = ctx.world.clinicSpawn;
+    const s = storySave(ctx, { chapter: 'ch6', flags: [], x: sp.x, y: sp.y, dir: sp.dir, visited: VISITED.ch6, extra: { ...END_OF_CH4, xp: C5_XP['c5:standby'] } });
+    return {
+      ...s,
+      story: { ...s.story, flags: { ...s.story.flags, ...WARP_FLAGS.ch6 } },
+      extraMagnets: ['new_york'], injuryStage: 'boot', hp: 15, stamina: 40,
+      battleMemory: { rival_fate: { opener: 'flight', openerLabel: 'BOOK FLIGHT' } },
+      respawn: null,
+    };
   } });

@@ -28,6 +28,11 @@
 //                                     ('blown') unless run.clipped (A held)
 //   hazard?(x, y),                    stepping on it is a fail ('fell') — the dark
 //                                     cave's tide pools
+//   rooms?: [<room>],                 shot-clock rooms (js/game/shotclock.js): each
+//                                     room has its own clock; the buzzer is a fail
+//                                     ('buzzer') and the retry starts at that room's
+//                                     entry; clearing the last room wins
+//   fromRoom?,                        start in this room (a reload mid-chain)
 //   resume?: 'checkpoint',            a 'blown' / 'fell' retry starts on the last
 //                                     checkpoint touched (its dir), not at start;
 //                                     checkpoints already touched stay touched
@@ -56,11 +61,14 @@ import { covers as terrainCovers } from './terrain.js';
 import { HINT_AFTER, SKIP_AFTER } from '../minigames/frame.js';
 import { spotter } from './stealth.js';
 import { blown } from './gusts.js';
+import { createShotClock, scTick, scArrive, scRestart, scRoom } from './shotclock.js';
 
 const inGoal = (g, x, y) => !!g && x >= g.x0 && x <= g.x1 && y >= g.y0 && y <= g.y1;
 
 export function createRun(spec, { isSolid = null } = {}) {
-  return { spec, isSolid, t: 0, fails: 0, hits: new Set(), last: -1, clipped: false, status: 'running', reason: null };
+  const run = { spec, isSolid, t: 0, fails: 0, hits: new Set(), last: -1, clipped: false, status: 'running', reason: null };
+  if (Array.isArray(spec.rooms) && spec.rooms.length) run.sc = createShotClock(spec.rooms, { from: spec.fromRoom || 0 });
+  return run;
 }
 
 /** Back to running after a fail, keeping the clock and the checkpoints touched. */
@@ -68,12 +76,14 @@ export function runResume(run) {
   run.status = 'running';
   run.reason = null;
   run.clipped = false;
+  if (run.sc) scRestart(run.sc);
   return run;
 }
 
 /** Where a retry starts: the last checkpoint touched (spec.resume 'checkpoint') or spec.start. */
 export function resumePoint(run) {
   const s = run.spec;
+  if (run.sc) return scRoom(run.sc)?.entry || s.start;
   if (s.resume === 'checkpoint' && run.last >= 0) {
     const c = s.checkpoints[run.last];
     return { x: c.x, y: c.y, dir: c.dir || s.start.dir };
@@ -91,6 +101,7 @@ export function runSeen(run, x, y) {
 }
 
 export function runReset(run) {
+  if (run.sc) return runResume(run); // shot-clock rooms: back to this room's entry
   run.t = 0;
   run.hits = new Set();
   run.last = -1;
@@ -125,6 +136,7 @@ export function runTick(run, dtMs, pos) {
   run.t += Math.max(0, dtMs);
   const s = run.spec;
   if (s.timeMs && run.t >= s.timeMs) return fail(run, 'timeout');
+  if (run.sc && scTick(run.sc, dtMs)) return fail(run, 'buzzer');
   if (pos && runCovers(run, pos.x, pos.y)) return fail(run, 'caught');
   if (pos && runSeen(run, pos.x, pos.y)) return fail(run, 'caught');
   if (pos && s.gusts && blown(s.gusts, run.t, { exposed: exposedAt(s, pos.x, pos.y), clipped: run.clipped })) return fail(run, 'blown');
@@ -138,6 +150,11 @@ export function runArrive(run, x, y) {
   if (runCovers(run, x, y) || runSeen(run, x, y)) return fail(run, 'caught');
   if (s.hazard?.(x, y)) return fail(run, 'fell');
   if (s.gusts && blown(s.gusts, run.t, { exposed: exposedAt(s, x, y), clipped: false })) return fail(run, 'blown');
+  if (run.sc) {
+    const ev = scArrive(run.sc, x, y);
+    if (ev?.type === 'win') { run.status = 'won'; return ev; }
+    return ev;
+  }
   const cps = s.checkpoints || [];
   let ev = null;
   cps.forEach((c, i) => {

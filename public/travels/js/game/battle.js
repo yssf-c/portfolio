@@ -29,6 +29,7 @@
 //   battleOver(b)                         → null | 'won' | 'lost'
 //   battleResult(b)                       → { outcome, remainingHp, turns, opener, typeUsage }
 //   expectedDamage(b, who, move)          → rough average damage (AI / policy)
+//   countdownLeft(b)                      → null | { left, total, move, label } (the clock)
 //   simulateBattle({ player, foe, policy, rng, maxTurns, year, memory })
 //                                         → { outcome, turns, events, battle }
 //
@@ -38,7 +39,8 @@
 // (effect probability), pp, priority, counter, escalate, powerRange [lo,hi],
 // fixed, drain, desperation, regen {hp,turns}, recharge, cleanse, ramp,
 // inflict ('delayed' | 'jetlag' | 'redtape'), inflictChance, steal ('boost':
-// if the target is boosted, the boost moves to the user), copied (a copy
+// if the target is boosted, the boost moves to the user), strip ('boost':
+// the target's boost is cancelled, nobody gets it), copied (a copy
 // made by copyLoadout), veil (turns: MIRAGE VEIL — a decoy takes every
 // attack aimed at the user except a GEAR (camera) move, which sees through
 // it, lands in full and lifts the veil; it fades by itself after `veil`
@@ -57,6 +59,8 @@
 //   rest {who}                    recharge turn
 //   line {who?, text}             hook / phase / countdown narration / spec.barks
 //   phase {index, name, type, line, hp, max}
+//   clock {left, total, move, label}   a countdown's visible clock (spec.countdown
+//                                 or a phase's own countdown): foe turns left
 //   faint {who}
 // ═══════════════════════════════════════════════
 
@@ -162,6 +166,7 @@ export function normalizeMove(m, i = 0) {
     inflict: STATUSES.includes(m?.inflict) ? m.inflict : null,
     inflictChance: m?.inflictChance === undefined ? 1 : Math.max(0, Math.min(1, num(m.inflictChance, 1))),
     steal: m?.steal === 'boost' ? 'boost' : null,
+    strip: m?.strip === 'boost' ? 'boost' : null,
     copied: !!m?.copied,
     veil: Math.max(0, Math.min(4, Math.round(num(m?.veil)))),
     desc: m?.desc ? String(m.desc) : '',
@@ -281,6 +286,7 @@ export function createBattle({ player = {}, foe = {}, rng = Math.random, memory 
     phases, phaseIdx: -1,
     hooks: hookIds.map((id) => HOOKS.get(id)).filter(Boolean),
     usage: {}, opener: null, over: null, started: false,
+    cd: null, clockKey: '',
   };
 }
 
@@ -306,6 +312,7 @@ export function startEvents(b) {
     events.push({ kind: 'line', who: 'foe', text: tpl.replace('{move}', label) });
   }
   runHooks(b, 'onStart', events);
+  clockEvents(b, events);
   return events;
 }
 
@@ -491,6 +498,10 @@ function act(b, who, i, events) {
     me.regen = { ...m.regen };
     events.push({ kind: 'status', who, status: 'regen', on: true, turns: m.regen.turns });
   }
+  if (m.strip === 'boost' && them.boost) {
+    them.boost = false;
+    events.push({ kind: 'status', who: foeKey, status: 'boost', on: false, stripped: true });
+  }
   if (m.steal === 'boost' && them.boost) {
     them.boost = false;
     events.push({ kind: 'status', who: foeKey, status: 'boost', on: false });
@@ -572,6 +583,8 @@ function checkPhase(b, events) {
       f.hp = to;
       if (gained > 0) events.push({ kind: 'heal', who: 'foe', amount: gained, hp: f.hp, max: f.max, source: 'phase' });
     }
+    if (ph.countdown === null) b.cd = { spec: null, base: b.foeTurns };
+    else if (ph.countdown && ph.countdown.move) b.cd = { spec: ph.countdown, base: b.foeTurns };
     events.push({ kind: 'phase', index: k, name: f.name, type: f.type, line: ph.line ? String(ph.line) : '', hp: f.hp, max: f.max });
     const extra = Array.isArray(b.spec.phaseLines) ? b.spec.phaseLines[k] : null;
     for (const t of [].concat(extra || [])) events.push({ kind: 'line', who: 'foe', text: String(t) });
@@ -590,18 +603,18 @@ export function chooseFoeMove(b) {
 function foePlan(b) {
   const f = b.foe, p = b.player;
   const ms = f.moves;
-  const usable = (k) => !blockReason(f, k);
-  const idx = (pred) => ms.findIndex((m, k) => usable(k) && pred(m));
-  // Scripted countdown: the Nth foe turn uses the countdown move
-  const cd = b.spec.countdown;
-  if (cd && cd.move) {
-    const n = Math.max(1, Math.floor(num(cd.turns, 3)));
-    const due = cd.repeat ? (b.foeTurns + 1) % n === 0 : b.foeTurns + 1 === n;
-    if (due) {
-      const k = ms.findIndex((m) => m.id === cd.move || m.label === upper(cd.move, ''));
-      if (k >= 0) return k;
-    }
+  // Scripted countdown: the Nth foe turn uses the countdown move. With
+  // countdown.only the move is kept for the clock alone (the visible clock
+  // never lies: it can't go off early as a finisher).
+  const clock = countdownLeft(b);
+  const clockMove = (m) => !!clock && (m.id === clock.move || m.label === upper(clock.move, ''));
+  if (clock && clock.left === 1) {
+    const k = ms.findIndex(clockMove);
+    if (k >= 0) return k;
   }
+  const only = !!(clock && (b.cd || { spec: b.spec.countdown }).spec?.only);
+  const usable = (k) => !blockReason(f, k) && !(only && clockMove(ms[k]));
+  const idx = (pred) => ms.findIndex((m, k) => usable(k) && pred(m));
   const healsLeft = b.foeHeals < FOE_MAX_HEALS;
   const isHeal = (m) => m.heal > 0 || m.healFull;
   const pureHeal = idx((m) => isHeal(m) && !m.power);
@@ -610,7 +623,7 @@ function foePlan(b) {
   const dmg = ms.map((m, k) => k).filter((k) => usable(k) && isAttack(ms[k]));
   const strongest = dmg.slice().sort((a, c) => est(ms[c]) - est(ms[a]))[0];
   if (strongest !== undefined && p.hp <= est(ms[strongest]) && !f.dazed) return strongest;
-  const thief = idx((m) => m.steal === 'boost');
+  const thief = idx((m) => m.steal === 'boost' || m.strip === 'boost');
   if (thief >= 0 && p.boost && !f.dazed) return thief;
   const guard = idx((m) => m.effects.includes('guard') && !m.power);
   if (guard >= 0 && p.boost && !f.guard && b.lastFoe !== guard) return guard;
@@ -618,7 +631,7 @@ function foePlan(b) {
     k === b.lastFoe
     || (m.effects.includes('guard') && f.guard)
     || (m.effects.includes('boost') && f.boost)
-    || (m.steal === 'boost' && !p.boost && !m.power)
+    || ((m.steal === 'boost' || m.strip === 'boost') && !p.boost && !m.power)
     || (m.effects.includes('dazzle') && p.dazed)
     || (m.inflict && p.status[m.inflict] > 0)
     || (m.veil && f.veil > 0)
@@ -632,6 +645,32 @@ function foePlan(b) {
   if (strongest !== undefined) return strongest;
   const any = ms.findIndex((m, k) => usable(k) && !(isHeal(m) && !m.power && !healsLeft));
   return any >= 0 ? any : 0;
+}
+
+// ── The countdown clock ──
+// spec.countdown { move, turns, repeat?, label?, warn?, only? } (or a phase's own
+// countdown, which restarts the clock from that phase; countdown: null in a
+// phase stops it). The move fires on the clock's Nth foe turn; `left` counts
+// the foe turns until then, 1 meaning "fires on the foe's next turn".
+export function countdownLeft(b) {
+  const active = b.cd || (b.spec.countdown ? { spec: b.spec.countdown, base: 0 } : null);
+  const cd = active?.spec;
+  if (!cd || !cd.move) return null;
+  const n = Math.max(1, Math.floor(num(cd.turns, 3)));
+  const k = Math.max(0, b.foeTurns - active.base);
+  const left = cd.repeat ? n - (k % n) : n - k;
+  if (left <= 0) return null;
+  return { left, total: n, move: String(cd.move), label: cd.label ? String(cd.label) : '' };
+}
+
+function clockEvents(b, events) {
+  const c = countdownLeft(b);
+  const key = c ? `${c.left}/${c.total}/${c.move}` : '';
+  if (key === (b.clockKey || '')) return;
+  b.clockKey = key;
+  events.push(c ? { kind: 'clock', ...c } : { kind: 'clock', left: 0, total: 0, move: '', label: '' });
+  const cd = (b.cd || { spec: b.spec.countdown }).spec;
+  if (c && c.left === 1 && cd?.warn) events.push({ kind: 'line', who: 'foe', text: String(cd.warn) });
 }
 
 function endOfRound(b, events) {
@@ -718,6 +757,7 @@ export function resolveTurn(b, moveIndex) {
     endOfRound(b, events);
     checkFaint(b, events);
   }
+  if (!b.over) clockEvents(b, events);
   return events;
 }
 

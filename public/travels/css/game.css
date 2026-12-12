@@ -1175,6 +1175,20 @@ body[data-mode]:not([data-mode="play"]) .quest-tracker { opacity: 0; pointer-eve
   color: #f2c23e; border-top: 2px solid #c8aa76; border-bottom: 2px solid #c8aa76;
 }
 .duel-banner.is-on { animation: duelBanner 1.8s steps(9) both; }
+/* A countdown on a visible clock (Chapter 5 Standby; Chapter 7 reuses it) */
+.duel-clock {
+  position: absolute; left: 3%; top: 31%; z-index: 3; pointer-events: none;
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+  padding: 5px 8px 4px; background: #120c0a; border: 2px solid #5a4636; border-radius: 3px;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.45);
+}
+.duel-clock-n { font-weight: normal; font-size: 18px; line-height: 1; color: #ff5a3c; text-shadow: 0 0 6px rgba(255, 90, 60, 0.55); }
+.duel-clock-l { font-size: 6px; letter-spacing: 0.08em; color: #c8aa76; }
+.duel-clock.is-last { border-color: #ff5a3c; }
+.duel-clock.is-last .duel-clock-n { animation: blink 0.8s steps(2) infinite; }
+.duel-clock.is-tick { animation: duelClockTick 0.5s steps(4); }
+@keyframes duelClockTick { 30% { transform: scale(1.12); } }
+@media (prefers-reduced-motion: reduce) { .duel-clock.is-tick, .duel-clock.is-last .duel-clock-n { animation: none; } }
 .duel-arena.is-phase { animation: duelShake 0.56s steps(8); }
 @keyframes duelBanner { 0% { transform: scaleX(0); } 15%, 85% { transform: scaleX(1); opacity: 1; } 100% { transform: scaleX(1); opacity: 0; } }
 
@@ -1383,3 +1397,15 @@ body[data-mode]:not([data-mode="play"]) .quest-tracker { opacity: 0; pointer-eve
 .setpiece.is-pop { animation: sp-pop 0.35s steps(3); border-left-color: #f0c05a; }
 @keyframes sp-pop { 0% { transform: translateX(-50%) scale(1.08); } 100% { transform: translateX(-50%) scale(1); } }
 @media (prefers-reduced-motion: reduce) { .sp-meter i { transition: none; } .setpiece.is-pop { animation: none; } }
+/* Shot-clock rooms (the arena tunnels): red digits on black, red meter */
+.setpiece.is-shotclock { border-left-color: #ff5a3c; }
+.setpiece.is-shotclock .sp-meter i { background: #ff5a3c; }
+.setpiece.is-shotclock .sp-info { font-family: 'Press Start 2P', monospace; font-size: 10px; font-weight: normal; color: #ff7a5c; }
+.setpiece.is-shotclock.is-late .sp-info { color: #ff3a2a; animation: blink 0.8s steps(2) infinite; }
+@media (prefers-reduced-motion: reduce) { .setpiece.is-shotclock.is-late .sp-info { animation: none; } }
+
+/* ── Phase 4a: the blackout after RIVAL FATE (main.js blackout()) ── */
+.blackout { position: fixed; inset: 0; z-index: 95; background: #000; opacity: 0; pointer-events: none; transition: opacity 0.6s ease; }
+.blackout.is-on { opacity: 1; pointer-events: auto; }
+.blackout.is-lifting { transition-duration: 1.4s; }
+@media (prefers-reduced-motion: reduce) { .blackout, .blackout.is-lifting { transition: none; } }

@@ -366,6 +366,25 @@ const MOTIFS = {
       [40, 2], [47], [40], [41, 2], [40, 2],
     ],
   },
+  // Arena night (Chapter 5): a driving A-minor organ riff over a stomp-stomp-clap
+  ARENA: {
+    step: 0.15, steps: 32, bar: 8,
+    lead: { type: 'square', vol: 0.03, gate: 0.6, double: 'triangle' },
+    bass: { vol: 0.05, gate: 0.5 },
+    perc: 'D.D.T...',
+    leadNotes: [
+      [69], [0], [72], [76], [0], [74], [72], [69],
+      [67], [0], [69, 2], [0, 2], [64, 2],
+      [69], [0], [72], [76], [0], [79], [76], [74],
+      [72], [74], [76, 2], [0, 4],
+    ],
+    bassNotes: [
+      [45, 2], [45, 2], [57, 2], [45, 2],
+      [43, 2], [43, 2], [55, 2], [43, 2],
+      [41, 2], [41, 2], [53, 2], [41, 2],
+      [40, 2], [40, 2], [52, 2], [44, 2],
+    ],
+  },
 };
 
 // Flatten [note, len] lists into per-step event slots once at load
@@ -396,13 +415,17 @@ let timer = 0;
 let nextTime = 0;
 let stepIdx = 0;
 let duckUntil = 0;
+// Story hold (audio.hold): a motif the story pins over the map's music, or
+// 'SILENT' — silence as a cue. `wanted` is the map's own region meanwhile.
+let held = null;
+let wanted = null;
 
 function isHidden() {
   return HAS_DOCUMENT && document.visibilityState === 'hidden';
 }
 
 function canPlayMusic() {
-  return musicEnabled && !muted && !!region && !!ctx && ctx.state === 'running' && !isHidden();
+  return musicEnabled && !muted && held !== 'SILENT' && !!region && !!ctx && ctx.state === 'running' && !isHidden();
 }
 
 function ensureMusicBus() {
@@ -522,6 +545,17 @@ if (HAS_DOCUMENT && typeof document.addEventListener === 'function') {
   });
 }
 
+function applyRegion(key) {
+  if (timer) {
+    if (key === region) pendingRegion = null;
+    else pendingRegion = key;
+  } else {
+    region = key;
+    pendingRegion = null;
+    startMusic();
+  }
+}
+
 export const audio = {
   unlock() {
     if (!ensure()) return;
@@ -539,17 +573,27 @@ export const audio = {
     if (musicEnabled) startMusic(); else stopMusic();
   },
   get region() { return pendingRegion || region; },
-  /** @param {'CANADA'|'EUROPE'|'ALPS'|'MOROCCO'} key */
+  /** @param {'CANADA'|'EUROPE'|'ALPS'|'MOROCCO'|'ARENA'} key */
   setRegion(key) {
     if (!MOTIFS[key]) return;
-    if (timer) {
-      if (key === region) pendingRegion = null;
-      else pendingRegion = key;
-    } else {
-      region = key;
-      pendingRegion = null;
-      startMusic();
-    }
+    if (held) { wanted = key; return; }
+    applyRegion(key);
+  },
+  get held() { return held; },
+  /**
+   * Pin the music for a story beat: a motif key, 'SILENT' (the music stops,
+   * sound effects still play) or null to hand back to the map's region.
+   */
+  hold(key) {
+    const next = key === 'SILENT' || MOTIFS[key] ? key : null;
+    if (next === held) return;
+    const prev = held;
+    if (!prev) wanted = pendingRegion || region;
+    held = next;
+    if (next === 'SILENT') { stopMusic(); return; }
+    if (next) { applyRegion(next); if (prev === 'SILENT') startMusic(); return; }
+    if (wanted) applyRegion(wanted);
+    if (prev === 'SILENT') startMusic();
   },
   play(name, minGapMs = 0) {
     if (muted || !SOUNDS[name]) return;

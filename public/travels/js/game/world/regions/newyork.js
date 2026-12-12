@@ -5,6 +5,24 @@
 // ═══════════════════════════════════════════════
 
 import { G, O } from '../../tiles.js';
+import { CH5_WORLD_TEXT as NY } from '../../../../data/story/ch5.js';
+
+// Chapter 5 spots east of the grid (the Arena block): the slice counter
+// (the rest stop), the subway stairs, the Arena doors; the souvenir cart
+// on Central Park South.
+export const NY_SPOTS = {
+  arrive: { x: 183, y: 126, dir: 'right' },     // off the plane from Ottawa
+  slice: { x: 187, y: 123 },                     // the counter (rest stop prop)
+  sliceSign: { x: 186, y: 123 },
+  subway: { x: 188, y: 134 },                    // the stairs down (prop)
+  subwaySign: { x: 187, y: 134 },
+  arenaSign: { x: 185, y: 130 },
+  aceDoors: { x: 186, y: 130 },                  // Tower Ace by the doors
+  cart: { x: 170, y: 134 },                      // the souvenir cart (Park South)
+  vendor: { x: 169, y: 134 },
+  atCart: { x: 170, y: 135, dir: 'up' },         // where the subway leaves you
+  back: { x: 188, y: 130, dir: 'up' },           // back at the Arena doors
+};
 
 export const region = {
   id: 'newyork',
@@ -31,9 +49,26 @@ export const region = {
     lamps([167, 125], [176, 125], [167, 136], [176, 136]);
     obj(172, 136, O.BENCH);
     rect(171, 138, 172, 140, (x, y) => { c.setG(x, y, G.PATH); setO(x, y, O.NONE); });
+    // the Arena block, east of the grid (Chapter 5)
+    clearArea(185, 121, 191, 138, G.GRASS);
+    plaza(185, 122, 191, 137);
+    building(185, 125, 6, 4, 'arena', { name: NY.arenaDoor, door: 'arena', info: NY.arena.text });
+    obj(NY_SPOTS.slice.x, NY_SPOTS.slice.y, O.PIZZA);
+    obj(NY_SPOTS.subway.x, NY_SPOTS.subway.y, O.SUBWAY);
+    obj(NY_SPOTS.cart.x, NY_SPOTS.cart.y, O.CART);
+    lamps([185, 132], [191, 132]);
   },
+  // story props (js/story/ch5.js): the slice counter, the subway stairs, the cart
+  props: [
+    { id: 'c5_slice', ...NY_SPOTS.slice, kind: 'slice', action: 'story', name: NY.slice.title },
+    { id: 'c5_subway', ...NY_SPOTS.subway, kind: 'subway', action: 'story', name: NY.subway.title },
+    { id: 'c5_cart', ...NY_SPOTS.cart, kind: 'cart', action: 'story', name: 'SOUVENIRS' },
+  ],
   signs: [
-    { x: 175, y: 109, title: 'STATE LINE', text: 'NEW YORK STATE LINE.\nThe I-87 is closed past here for now. (Chapter 5.)' },
+    { x: 175, y: 109, title: 'STATE LINE', text: NY.stateLine },
+    { ...NY_SPOTS.sliceSign, title: NY.slice.title, text: NY.slice.text },
+    { ...NY_SPOTS.subwaySign, title: NY.subway.title, text: NY.subway.text },
+    { ...NY_SPOTS.arenaSign, title: NY.arena.title, text: NY.arena.text },
   ],
   routes: [
     { id: 'route_27', num: 27, name: 'I-87 ADIRONDACK', from: 'montreal', to: 'newyork', points: [[176, 85], [174, 100], [172, 121]] },
