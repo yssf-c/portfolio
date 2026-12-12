@@ -429,3 +429,30 @@
   .ph-bubble.is-wrong, .ph-emote.is-on { animation: none; }
   .ph-gate { transition: none; }
 }
+
+/* ── Chapter 3 minigames: THE CAFÉ BOARD (cafe) + CONCIERGE-9 (concierge) ── */
+/* a pixel chessboard (js/minigames/chessboard.js), a speech line, two verdict buttons */
+.cb { gap: 10px; }
+.cb .cb-canvas { aspect-ratio: auto; width: min(100%, 52dvh); max-height: none; cursor: pointer; border: 3px solid #4a2e18; box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.45); }
+.cb-progress { margin: 0; min-height: 1em; font-size: 8px; text-align: center; color: var(--gold); }
+.cb-say { min-height: 3.1em; }
+.cb-say.is-bot .mg-say-who { color: var(--cyan); }
+.cb-btns { display: flex; gap: 8px; }
+.cb-btns[hidden] { display: none; }
+.minigame .cb-btn {
+  flex: 1; min-height: 52px; padding: 10px 12px; font-size: 14px; line-height: 1.25; color: var(--cream);
+  background: rgba(0, 0, 0, 0.4); border: 2px solid var(--panel-border); border-radius: 8px;
+  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.45); cursor: pointer;
+}
+.minigame .cb-btn.is-call { border-color: #c0392b; }
+.minigame .cb-btn:hover, .minigame .cb-btn.is-cursor { border-color: var(--gold); background: rgba(200, 170, 118, 0.14); }
+.minigame .cb-btn:disabled { opacity: 0.5; cursor: default; }
+@media (max-width: 640px) {
+  .cb .cb-canvas { width: min(100%, 44dvh); }
+  .minigame .cb-btn { min-height: 50px; font-size: 13px; }
+}
+/* On touch the squares and the CALL / PLAY ON buttons are tapped directly:
+   the frame's d-pad would push the buttons off a phone screen */
+@media (pointer: coarse) {
+  .minigame:has(.cb) .mg-dpad { display: none; }
+}

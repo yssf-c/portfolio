@@ -19,10 +19,15 @@
 //   goal?: { x0, y0, x1, y1 },        reach it (after every checkpoint) to win
 //   terrain?: <terrain spec>,         timed terrain; covered tiles are solid,
 //                                     and covering Youssef's tile is a fail
+//   guards?: [<guard>],               guards with sight cones (js/game/stealth.js):
+//                                     being seen is a fail ('caught'), and the
+//                                     retry starts back at spec.start (the door)
+//   beatMs?,                          the guards' rotation beat (HUD only)
 // }
+// createRun(spec, { isSolid }) — isSolid(x, y): what blocks a guard's sight
 //
 // API
-//   createRun(spec)            → run (status 'running', clock at 0)
+//   createRun(spec, { isSolid }) → run (status 'running', clock at 0)
 //   runTick(run, dtMs, pos)    → null | { type: 'fail', reason: 'timeout' | 'caught' }
 //   runArrive(run, x, y)       → null | { type: 'checkpoint', n, total } | { type: 'win' }
 //                                     | { type: 'fail', reason: 'caught' }
@@ -31,17 +36,26 @@
 //   runLeft(run)               ms left on the clock (null if no limit)
 //   runHits(run)               checkpoints touched
 //   canHint(run) / canSkip(run)
-//   planRun(spec, path, msPerStep)  → { won, reason?, at }  play a tile path
-//                                     at a fixed pace (tests / the Node driver)
+//   runSeen(run, x, y)         a guard sees (x, y) right now → the guard | null
+//   planRun(spec, path, msPerStep, { isSolid })  → { won, reason?, at }  play a
+//                                     tile path at a fixed pace (tests / the Node driver)
 // ═══════════════════════════════════════════════
 
 import { covers as terrainCovers } from './terrain.js';
 import { HINT_AFTER, SKIP_AFTER } from '../minigames/frame.js';
+import { spotter } from './stealth.js';
 
 const inGoal = (g, x, y) => !!g && x >= g.x0 && x <= g.x1 && y >= g.y0 && y <= g.y1;
 
-export function createRun(spec) {
-  return { spec, t: 0, fails: 0, hits: new Set(), status: 'running', reason: null };
+export function createRun(spec, { isSolid = null } = {}) {
+  return { spec, isSolid, t: 0, fails: 0, hits: new Set(), status: 'running', reason: null };
+}
+
+/** The guard that sees (x, y) right now, or null. */
+export function runSeen(run, x, y) {
+  const g = run.spec.guards;
+  if (!g || !g.length || run.status !== 'running') return null;
+  return spotter(g, run.t, x, y, run.isSolid);
 }
 
 export function runReset(run) {
@@ -78,6 +92,7 @@ export function runTick(run, dtMs, pos) {
   const s = run.spec;
   if (s.timeMs && run.t >= s.timeMs) return fail(run, 'timeout');
   if (pos && runCovers(run, pos.x, pos.y)) return fail(run, 'caught');
+  if (pos && runSeen(run, pos.x, pos.y)) return fail(run, 'caught');
   return null;
 }
 
@@ -85,7 +100,7 @@ export function runTick(run, dtMs, pos) {
 export function runArrive(run, x, y) {
   if (run.status !== 'running') return null;
   const s = run.spec;
-  if (runCovers(run, x, y)) return fail(run, 'caught');
+  if (runCovers(run, x, y) || runSeen(run, x, y)) return fail(run, 'caught');
   const cps = s.checkpoints || [];
   let ev = null;
   cps.forEach((c, i) => {
@@ -107,10 +122,13 @@ export function runArrive(run, x, y) {
  * lands msPerStep after the last; the clock and terrain are checked while
  * Youssef stands on each tile. → { won, reason?, at (ms) }
  */
-export function planRun(spec, path, msPerStep) {
-  const run = createRun(spec);
+export function planRun(spec, path, msPerStep, opts = {}) {
+  const run = createRun(spec, opts);
   for (let i = 1; i < path.length; i++) {
-    const tick = runTick(run, msPerStep, path[i - 1]);
+    // the clock runs while Youssef stands on the last tile (checked mid-way too)
+    const half = runTick(run, msPerStep / 2, path[i - 1]);
+    if (half) return { won: false, reason: half.reason, at: run.t, step: i };
+    const tick = runTick(run, msPerStep / 2, path[i - 1]);
     if (tick) return { won: false, reason: tick.reason, at: run.t, step: i };
     const ev = runArrive(run, path[i].x, path[i].y);
     if (ev?.type === 'win') return { won: true, at: run.t, step: i };

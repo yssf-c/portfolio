@@ -65,10 +65,10 @@ export const CHAPTERS = [
     outline: 'Seven magnets gone, a goose feather, a calling card from C., the Amsterdam ticket.',
   },
   {
-    id: 'ch3', kind: 'chapter', num: 3, title: 'The Riviera', phase: 3, built: false,
-    banner: { name: 'CHAPTER 3 · THE RIVIERA', sub: 'YOW → AMS' },
+    id: 'ch3', kind: 'chapter', num: 3, title: 'The Riviera', phase: 3, built: true,
+    banner: { name: 'CHAPTER 3: THE RIVIERA (SUMMER 2025)', sub: 'AMSTERDAM - NETHERLANDS' }, hud: 'CH 3 · THE RIVIERA',
     region: 'france', mood: 'Heist caper', antagonist: 'The Collector', minutes: 16,
-    opens: ['benelux', 'france', 'atlantic', 'iberia'], grants: [], stamps: ['canal_racer'], magnets: ['amsterdam', 'cannes', 'nice', 'monaco'],
+    opens: ['benelux', 'france'], grants: [], stamps: ['canal_racer'], magnets: ['amsterdam', 'cannes', 'nice', 'monaco'],
     outline: 'Empty souvenir racks, the canal bridges, Ace under the Eiffel Tower, the photo brief, the stakeout, CONCIERGE-9, the vault, the Collector.',
   },
   {

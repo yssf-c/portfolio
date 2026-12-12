@@ -100,9 +100,9 @@ export const region = {
         // MONACO
         clearArea(170, 44, 177, 55, G.DRY);
         plaza(171, 47, 177, 52);
-        building(171, 44, 3, 2, 'casino', { name: 'Casino', info: 'The famous casino square. Coastal trail to Plage de la Mala nearby.' });
+        building(171, 44, 3, 2, 'casino', { name: 'Casino', door: 'casino', info: 'The famous casino square. Coastal trail to Plage de la Mala nearby.' });
         building(175, 44, 2, 2, 'riviera', { variant: 2 });
-        rect(173, 56, 173, 57, (x, y) => setG(x, y, G.PIER)); // harbour jetty
+        rect(173, 56, 174, 58, (x, y) => setG(x, y, G.PIER)); // harbour jetty (two planks wide: the Collector's guards walk it)
         obj(171, 57, O.YACHT); obj(175, 57, O.YACHT); obj(176, 58, O.YACHT);
         for (const x of [171, 176]) obj(x, 53, O.PALM);
         lamps([171, 47], [177, 52]);

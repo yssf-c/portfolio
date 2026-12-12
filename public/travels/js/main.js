@@ -696,6 +696,8 @@ function nearbyPhotoSpot(x, y) {
  */
 function takePhoto() {
   if (mode() !== 'play') return;
+  // a photo brief (Cannes, the Castle Hill stakeout) owns the camera
+  if (setPieces?.active?.kind === 'shoot') { if (!engine.player.moving) setPieces.snap(); else engine.afterStep(() => setPieces.snap()); return; }
   if (engine.player.moving) { engine.afterStep(() => takePhoto()); return; }
   if (engine.paused) return;
   engine.withPause(() => snapPhoto());
@@ -1757,6 +1759,10 @@ function createRuntime() {
     run: (spec, text) => setPieces.run(spec, text),
     /** Steer a light and signal what it shows (js/ui/setpiece.js). */
     beam: (spec, text) => setPieces.beam(spec, text),
+    /** The Euler canal ring: cross every bridge once (js/ui/setpiece.js). */
+    bridges: (spec, text) => setPieces.bridges(spec, text),
+    /** A photo brief judged on what is in the frame (js/ui/setpiece.js). */
+    shoot: (spec, text) => setPieces.shoot(spec, text),
     /** Reduced visibility right now (a visibility spec or null), outside any story area. */
     visibility(spec) { renderer.setVisibility(spec || null); },
     /** Take magnets off the fridge (moves stay learned). → the ids taken */
@@ -2182,6 +2188,7 @@ setPieces = createSetPieces({
   say: (lines) => sayLines(lines),
   ask: (line, choices) => story.runtime.ask(line, choices),
   toast: (icon, text) => showToast(icon, text, 1600, 'good'),
+  flash: () => camera.flash?.(),
 });
 story.setRuntime(createRuntime());
 engineReady = true;

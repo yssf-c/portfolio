@@ -139,4 +139,14 @@ export const ATMOSPHERE_PRESETS = {
     weather: 'clear', time: 'night', night: 1, nightDepth: 0.8,
     grade: [138, 148, 206, 0.22], mist: 0.06, clouds: 0,
   },
+  // Chapter 3: the Riviera at high noon, saturated and bright, a sea breeze
+  riviera_noon: {
+    weather: 'clear', time: 'day', night: 0,
+    grade: [255, 236, 196, 0.12], wash: [255, 220, 120, 0.03], wind: 0.2, clouds: 0.15,
+  },
+  // Chapter 3: the Promenade at dusk, pink and gold, nobody chasing
+  promenade_dusk: {
+    weather: 'clear', time: 'dusk',
+    grade: [255, 170, 190, 0.32], wash: [255, 130, 120, 0.05], wind: 0.15, clouds: 0.3,
+  },
 };

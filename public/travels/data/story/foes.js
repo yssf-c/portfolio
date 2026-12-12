@@ -12,6 +12,7 @@ import config from '../config.js';
 
 const TIDE_WARDEN = config.duelists.tide_warden;
 const GALE_CAPTAIN = config.duelists.gale_captain;
+const CANAL_RACER = config.duelists.canal_racer;
 
 export const STORY_FOES = {
   // Prologue — the Graph Lab practice bout. GRAPH: SPEED blitzes it.
@@ -185,5 +186,76 @@ export const STORY_FOES = {
     id: 'gale_captain', level: 14, maxHp: 168, sprite: 'gale_captain',
     barks: [{ turn: 2, text: 'GALE CAPTAIN: Hold your hat! Noon gun\'s loaded!' }],
     moves: GALE_CAPTAIN.moves.map((m) => ({ ...m, power: Math.round((m.power || 0) * 1.15) })),
+  },
+  // Chapter 3, Keeper 5 — the Canal Racer by the lock. config.duelists keeps
+  // her protected intro / victory lines; the chapter fights this tuned copy.
+  canal_racer_ch3: {
+    ...CANAL_RACER,
+    id: 'canal_racer', level: 15, maxHp: 176, xp: 340, sprite: 'canal_racer', role: 'keeper',
+    barks: [{ turn: 2, text: 'CANAL RACER: Keep up! Nobody brakes for a tram here!' }],
+    moves: CANAL_RACER.moves.map((m) => ({ ...m, power: Math.round((m.power || 0) * 1.45), ...(m.heal ? { heal: 24 } : {}) })),
+  },
+
+  // Chapter 3 — Tower Ace's ambush under the Eiffel Tower.
+  ace_paris: {
+    id: 'ace_paris', name: 'TOWER ACE', title: 'SKYLINE RIVAL', type: 'SPEED', role: 'rival',
+    level: 15, maxHp: 170, xp: 300, sprite: 'tower_ace',
+    intro: 'TOWER ACE: Under the Eiffel Tower! Best of one, loser buys croissants!',
+    victoryLine: 'TOWER ACE: Okay, okay — you\'ve got a head for heights. See you at the top of the next skyline.',
+    defeatLine: 'TOWER ACE: Two-one to me! Grab a croissant on the bench and run it back.',
+    rematchLine: 'TOWER ACE: Again? Love it.',
+    barks: [{ turn: 2, text: 'TOWER ACE: 330 metres of iron right above us. Don\'t blink!' }],
+    moves: [
+      { id: 'quick_step', label: 'QUICK STEP', type: 'SPEED', power: 24, line: 'Ace is already behind you. How?' },
+      { id: 'lean_back', label: 'LEAN BACK', type: 'SPEED', effect: 'boost', line: 'Ace leans back like he\'s 330 metres up. Showing off.' },
+      { id: 'iron_lattice', label: 'IRON LATTICE', type: 'GRIT', power: 30, line: 'Ace vaults off a girder of the tower!' },
+      { id: 'skyline_glare', label: 'SKYLINE GLARE', type: 'GEAR', power: 12, effect: 'dazzle', chance: 0.35, line: 'Paris sun flashes off his visor!' },
+    ],
+  },
+
+  // Chapter 3 — Dee & Lay, now parking-valets at the Monaco casino.
+  dee_lay_valet: {
+    id: 'dee_lay_valet', name: 'DEE & LAY', title: 'TEAM LAYOVER', type: 'DELAY', role: 'rival',
+    level: 15, maxHp: 180, xp: 320, sprite: 'dee_lay',
+    intro: 'DEE: Sir, this is a black-tie lanyard zone!',
+    victoryLine: 'DEE: Gate change! Valet shift cancelled! Run for Terminal B!',
+    afterDefeat: 'LAY: Carry-On, wait! You have all the keys!',
+    defeatLine: 'Towed from the casino steps by Team Layover. Cool off at the café and try again.',
+    rematchLine: 'LAY: The valet line is closed. For you. Specifically.',
+    barks: [{ turn: 2, text: 'LAY: Careful! Scratched yachts come out of our meal vouchers!' }],
+    moves: [
+      { id: 'valet_ticket', label: 'VALET TICKET', type: 'DELAY', power: 15, inflict: 'delayed', line: 'DEE: Your car will be ready in forty to ninety minutes.' },
+      { id: 'velvet_rope', label: 'VELVET ROPE', type: 'GRAPH', power: 12, inflict: 'redtape', line: 'LAY: Are you on the list? Is anybody?' },
+      { id: 'key_toss', label: 'KEY TOSS', type: 'SPEED', power: 22, line: 'A fistful of supercar keys flies at your head!' },
+      { id: 'gate_change', label: 'GATE CHANGE', type: 'DELAY', power: 24, line: 'DEE: Gate change! The gala has moved to Gate Z!' },
+    ],
+    phases: [
+      {
+        at: 0.4, name: 'CARRY-ON', type: 'SPEED', line: 'CARRY-ON: HONK.',
+        moves: [
+          { id: 'honk', label: 'HONK', type: 'SPEED', power: 24, line: 'CARRY-ON: HONK!' },
+          { id: 'key_heist', label: 'KEY HEIST', type: 'SPEED', power: 12, hits: 2, line: 'The goose snatches a valet key in each foot. Somehow.' },
+        ],
+      },
+    ],
+    phaseLines: [['LAY: Carry-On! Not the valet keys! NOT THE VALET KEYS!']],
+  },
+
+  // Chapter 3 — the Collector in his vault. He has no moves of his own:
+  // he copies the four Youssef carries at half power (battle.js
+  // copyLoadout) — a perfect catalogue with nothing behind it.
+  collector: {
+    id: 'collector', name: 'THE COLLECTOR', title: 'THE VAULT', type: 'MIXED', role: 'boss',
+    level: 18, maxHp: 230, xp: 420, sprite: 'collector',
+    copyLoadout: { factor: 0.5 },
+    copyLine: 'No weight behind it. He has never been there.',
+    copyLineTimes: 2,
+    intro: 'COLLECTOR: Watch closely. I catalogued every move you carried!',
+    victoryLine: 'COLLECTOR: My vault... open?! The sea breeze is mixing Barcelona into Banff!',
+    afterDefeat: 'COLLECTOR: No matter. I already sold the routing ledger. Enjoy your tin souvenirs.',
+    defeatLine: 'Escorted off the yacht. Dry off on the quay and swim back out.',
+    rematchLine: 'COLLECTOR: Back to browse? Hands where I can catalogue them.',
+    barks: [{ turn: 3, text: 'COLLECTOR: Impossible! The notation is identical! Why is it half strength?!' }],
+    moves: [],
   },
 };

@@ -16,7 +16,7 @@ export const PHOTOS_STORAGE_KEY = 'travels-overworld-v1-photos';
 // respawn point, multi-map position. v1 saves migrate (see migrateV1).
 export const SAVE_VERSION = 2;
 export const SECOND_STOMACH = 1.25;
-export const MAP_IDS = ['world', 'house', 'cn_tower', 'magnetic_hill', 'tide_cave'];
+export const MAP_IDS = ['world', 'house', 'cn_tower', 'magnetic_hill', 'tide_cave', 'casino', 'staff_corridor', 'yacht'];
 const ID_RE = /^[a-z0-9_:-]{1,48}$/;
 const idList = (a, max = 256) => (Array.isArray(a) ? [...new Set(a.filter((v) => typeof v === 'string' && ID_RE.test(v)))].slice(0, max) : []);
 

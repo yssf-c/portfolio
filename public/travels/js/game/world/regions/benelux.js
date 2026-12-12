@@ -39,9 +39,13 @@ export const region = {
         // Canal bridges + the North Sea Road through the rings
         for (let y = 4; y <= 15; y++) setG(157, y, [6, 9, 12].includes(y) ? G.BRIDGE_V : G.PATH);
         setG(153, 6, G.BRIDGE_V); setG(161, 12, G.BRIDGE_V); setG(161, 9, G.BRIDGE_V);
+        setG(161, 6, G.BRIDGE_V); // the Jordaan ring's seventh bridge (the Euler puzzle, Chapter 3)
         obj(159, 14, O.BENCH);
       },
-      signs: [{ x: 148, y: 16, title: 'AMSTERDAM', text: 'AMSTERDAM.\nThe Jordaan canals ▲. Watch out for bicycles!' }],
+      signs: [
+        { x: 148, y: 16, title: 'AMSTERDAM', text: 'AMSTERDAM.\nThe Jordaan canals ▲. Watch out for bicycles!' },
+        { x: 156, y: 5, title: 'JORDAAN', text: 'JORDAAN CANAL RING.\nSeven drawbridges between the canal houses.' },
+      ],
       npcs: [
         { id: 'amsterdam_rider', x: 154, y: 8, dir: 'right', sprite: 'cyclist', name: 'CANAL CYCLIST', giftItem: 'stroopwafel', lines: [
           '*TRING TRING!* Watch out — Jordaan bikes have right of way, and they know it.',

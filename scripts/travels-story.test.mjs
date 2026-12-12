@@ -221,7 +221,9 @@ describe("chapter modules: actors, triggers, hides and the frontier", () => {
   test("after the Empty Fridge the frontier stands in for Chapter 3 (Atlas, the ticket)", () => {
     const st = newState();
     st.data.story = { chapter: "ch3", done: {}, flags: { "story:begun": true }, completed: ["prologue", "ch1", "int1", "ch2", "int2"] };
-    const story = storyFor(st);
+    // Phase 3a's registry (no Chapter 3): the frontier stands in
+    const phase3a = Object.fromEntries(Object.entries(CHAPTER_MODULES).filter(([id]) => id !== "ch3"));
+    const story = storyFor(st, phase3a);
     assert.equal(story.frontier, true);
     assert.equal(story.tracker().kind, "frontier");
     assert.match(story.tracker().title, /RIVIERA/);
@@ -231,9 +233,33 @@ describe("chapter modules: actors, triggers, hides and the frontier", () => {
     assert.equal(story.regionState("france"), "sealed", "Chapter 3's regions stay sealed");
     assert.equal(story.regionState("maritimes"), "cleared", "the Maritimes stay open (cleared)");
     const ch3 = { id: "ch3", steps: [{ id: "go", label: "Fly east", done: () => false }] };
-    const built = storyFor(st, { ...CHAPTER_MODULES, ch3 });
+    const built = storyFor(st, { ...phase3a, ch3 });
     assert.equal(built.frontier, false);
     assert.ok(!built.actors("world").some((a) => a.id === "f3_atlas"));
     assert.equal(built.tracker().text, "Fly east");
+    // the real Chapter 3: Atlas waits at the terminal as its own actor, Europe opens
+    const real = storyFor(st);
+    assert.equal(real.frontier, false);
+    assert.ok(real.actors("world").some((a) => a.id === "c3_atlas"));
+    assert.ok(!real.actors("world").some((a) => a.id === "f3_atlas"));
+    assert.ok(real.hidden().has("prof"));
+    assert.equal(real.regionState("france"), "open");
+    assert.equal(real.regionState("benelux"), "open");
+    assert.equal(real.regionState("iberia"), "sealed", "Iberia waits for Chapter 4");
+  });
+
+  test("after the Riviera the frontier stands in for Chapter 4 (the Canal Racer in Nice)", () => {
+    const st = newState();
+    st.data.story = { chapter: "ch4", done: {}, flags: { "story:begun": true }, completed: ["prologue", "ch1", "int1", "ch2", "int2", "ch3"] };
+    st.data.stamps = ["canal_racer"];
+    const story = storyFor(st);
+    assert.equal(story.frontier, true);
+    assert.equal(story.tracker().kind, "frontier");
+    assert.match(story.tracker().title, /IBERIA/);
+    assert.ok(story.actors("world").some((a) => a.id === "f4_racer"));
+    assert.ok(!story.actors("world").some((a) => a.id === "f3_atlas"));
+    assert.equal(story.regionState("iberia"), "sealed", "Chapter 4's regions stay sealed");
+    assert.equal(story.regionState("france"), "cleared", "the Riviera stays open (cleared)");
+    assert.ok(story.hasAbility("bicycle"), "the CANAL stamp's Bicycle carries on");
   });
 });

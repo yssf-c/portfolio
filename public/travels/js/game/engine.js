@@ -137,6 +137,7 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
   let region = null;            // current region id (renderer atmosphere)
   const walks = [];             // scripted actor walks in progress
   let control = null;           // set piece steering (a beam): gets the held direction instead of Youssef
+                                // ({ walk: true }: Youssef still walks; only A goes to control.press)
   let focus = null;             // camera target other than Youssef ({ px, py }) — set pieces
 
   const busy = () => paused > 0 || blocked();
@@ -348,7 +349,7 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
   /** Click/tap-to-walk. Returns true if a route was found. */
   function walkTo(tx, ty) {
     if (busy() || !world.inBounds(tx, ty)) return false;
-    if (control) { control.tap?.(tx, ty); return false; }
+    if (control && !control.walk) { control.tap?.(tx, ty); return false; }
     // Maps that scramble the controls (Magnetic Hill) are walked step by step
     if (world.noClickWalk) { hooks.noClickWalk?.(); return false; }
     const e = entityAt(tx, ty);
@@ -445,7 +446,7 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
       player.frame = k < 0.5 ? (player.parity ? 1 : 2) : 0;
       if (k >= 1) arrive();
     }
-    if (control && !busy()) {
+    if (control && !control.walk && !busy()) {
       if (!player.moving) control.tick?.(input.current(), dt);
     } else if (!busy()) {
       if (!player.moving && !busy()) {

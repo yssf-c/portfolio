@@ -12,6 +12,22 @@
 //                     right (or tap to aim) and press A to signal what it
 //                     shows. Signalling a decoy or running out of time is a
 //                     fail (same hint / skip rule). → { won, skipped?, fails }
+//   run + guards      spec.guards (js/game/stealth.js): guards walk their
+//                     rounds with their sight cones drawn on the floor; being
+//                     seen is a fail and the retry starts at the door.
+//                     spec.beatMs shows the rotation's beat in the HUD;
+//                     spec.marker: 'buoy' draws the checkpoints as buoys;
+//                     spec.closed(x, y): tiles held solid while it runs (doors,
+//                     the edge of the play area) — also for bridges / shoot.
+//   bridges(spec, text)  the Euler canal ring (js/game/euler.js): normal
+//                     walking, each bridge rises behind Youssef once crossed;
+//                     stranded = a fail, every bridge comes back down.
+//   shoot(spec, text) a photo brief (js/game/photo.js). mode 'walk': walk
+//                     about, a gold frame shows the shot ahead, A or the
+//                     camera button snaps; the sun sinks toward golden hour.
+//                     mode 'aim': a telephoto frame moved with the d-pad (or
+//                     a tap), the subjects (guards) on their rounds.
+//                     → { won, skipped?, fails }
 //
 // Both run with the engine RELEASED from the scene's pause (the player
 // is really playing) and resolve when the set piece ends; the calling
@@ -21,14 +37,18 @@
 // ═══════════════════════════════════════════════
 
 import { createRun, runTick, runArrive, runReset, runCovers, runLeft, runHits, canHint, canSkip } from '../game/setpiece.js';
+import { guardAt, coneTiles, beatOf, sightSolidOf } from '../game/stealth.js';
+import { createCrossing, crossArrive, crossReset, isRaised } from '../game/euler.js';
+import { viewfinder, aimFrame, judgeAny, subjectsAt, GOLDEN } from '../game/photo.js';
 import { progress } from '../game/terrain.js';
 import { inLight, angleTo, norm } from '../game/visibility.js';
 import { HINT_AFTER, SKIP_AFTER } from '../minigames/frame.js';
 
 const TURN = 1.7; // beam rad / s while a direction is held
 
-export function createSetPieces({ engine, renderer, say, ask, audio, toast, el }) {
+export function createSetPieces({ engine, renderer, say, ask, audio, toast, el, flash }) {
   let active = null;
+  const sightSolid = (x, y) => sightSolidOf(engine.world)(x, y);
   const title = el?.querySelector('.sp-title');
   const bar = el?.querySelector('.sp-meter i');
   const info = el?.querySelector('.sp-info');
@@ -73,9 +93,10 @@ export function createSetPieces({ engine, renderer, say, ask, audio, toast, el }
 
   // ── timed run ──
   async function run(spec, T) {
-    const r = createRun(spec);
+    const r = createRun(spec, { isSolid: sightSolid });
     active = { kind: 'run', r, spec, T, resolve: null };
     if (spec.terrain) renderer.setTerrainOverlay({ covers: (x, y) => runCovers(r, x, y) });
+    if (spec.guards || spec.marker) renderer.setSetPieceOverlay(runOverlay(r));
     const restart = () => {
       const s = spec.start;
       engine.teleport(s.x, s.y, s.dir || 'up');
@@ -98,7 +119,225 @@ export function createSetPieces({ engine, renderer, say, ask, audio, toast, el }
     } finally {
       active = null;
       renderer.setTerrainOverlay(null);
+      renderer.setSetPieceOverlay(null);
       engine.refreshWalker();
+      hud(false);
+    }
+    return out;
+  }
+
+  // guards + their cones on the floor, buoys on the checkpoints
+  function runOverlay(r) {
+    const spec = r.spec;
+    return {
+      ground(ctx, v, t) {
+        if (spec.guards && r.status === 'running') {
+          for (const g of spec.guards) {
+            for (const c of coneTiles(g, r.t, sightSolid)) {
+              if (c.x < v.x0 || c.x > v.x1 || c.y < v.y0 || c.y > v.y1) continue;
+              ctx.fillStyle = 'rgba(255,208,64,0.30)';
+              ctx.fillRect(c.x * 16, c.y * 16, 16, 16);
+              ctx.fillStyle = 'rgba(255,232,140,0.55)';
+              ctx.fillRect(c.x * 16 + 7, c.y * 16 + 7, 2, 2);
+            }
+          }
+        }
+        if (spec.marker === 'buoy') {
+          (spec.checkpoints || []).forEach((c, i) => {
+            if (r.hits.has(i)) return;
+            const bob = Math.round(Math.sin(t * 3 + i) * 1);
+            const px = c.x * 16, py = c.y * 16 + bob;
+            ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.fillRect(px + 2, py + 13, 12, 1);
+            ctx.fillStyle = '#e83c3c'; ctx.fillRect(px + 4, py + 5, 8, 8);
+            ctx.fillStyle = '#f4f4f4'; ctx.fillRect(px + 4, py + 8, 8, 2);
+            ctx.fillStyle = '#ff8a8a'; ctx.fillRect(px + 5, py + 5, 2, 2);
+            ctx.fillStyle = '#3a3a48'; ctx.fillRect(px + 7, py + 1, 2, 4);
+            ctx.fillStyle = '#ffe48a'; ctx.fillRect(px + 7, py, 2, 1);
+          });
+        }
+      },
+      figures() {
+        if (!spec.guards) return [];
+        return spec.guards.map((g) => { const a = guardAt(g, r.t); return { look: g.look || 'guard', dir: a.dir, x: a.fx, y: a.fy }; });
+      },
+    };
+  }
+
+  // ── the Euler canal ring ──
+  async function bridges(spec, T) {
+    const st = createCrossing(spec.graph);
+    const b = { kind: 'bridges', st, spec, T, fails: 0, resolve: null };
+    active = b;
+    const total = spec.graph.bridges.length;
+    const restart = () => { const p = spec.start; engine.teleport(p.x, p.y, p.dir || 'up'); engine.refreshWalker(); };
+    renderer.setSetPieceOverlay({
+      ground(ctx, v, t) {
+        spec.graph.bridges.forEach((br, i) => {
+          if (!st.used.has(i)) {
+            // a lowered bridge still to cross: a soft gold pulse on the planks
+            const a = 0.18 + 0.14 * Math.sin(t * 4 + i);
+            ctx.fillStyle = `rgba(255,214,90,${a.toFixed(3)})`;
+            ctx.fillRect(br.x * 16 + 1, br.y * 16 + 1, 14, 14);
+            return;
+          }
+          // raised: canal water under it, the deck tipped up on its hinge
+          const px = br.x * 16, py = br.y * 16;
+          ctx.fillStyle = '#2f6fb8'; ctx.fillRect(px, py, 16, 16);
+          ctx.fillStyle = 'rgba(140,200,240,0.55)'; ctx.fillRect(px + 3, py + 10, 6, 1);
+          ctx.fillStyle = '#5a3a1e'; ctx.fillRect(px + 2, py - 10, 12, 14);
+          ctx.fillStyle = '#8a5a2e'; ctx.fillRect(px + 3, py - 9, 10, 12);
+          ctx.fillStyle = '#c8283c'; ctx.fillRect(px + 3, py - 9, 10, 2);
+          ctx.fillStyle = '#f4f4f4'; ctx.fillRect(px + 5, py - 9, 2, 2); ctx.fillRect(px + 9, py - 9, 2, 2);
+          ctx.fillStyle = '#2a2a34'; ctx.fillRect(px + 1, py + 3, 14, 1);
+        });
+      },
+    });
+    restart();
+    hud(true, T.title, T.info(0, total));
+    meter(0);
+    let out = { won: true, fails: 0 };
+    try {
+      for (;;) {
+        const ev = await playUntil();
+        if (ev.type === 'win') { audio.play('questDone'); out = { won: true, fails: b.fails }; break; }
+        b.fails++;
+        const next = await afterFail(b.fails, T, T.stuck);
+        if (next === 'skip') { out = { won: true, skipped: true, fails: b.fails }; break; }
+        crossReset(st);
+        restart();
+        hud(true, T.title, T.info(0, total));
+        meter(0);
+      }
+    } finally {
+      active = null;
+      renderer.setSetPieceOverlay(null);
+      engine.refreshWalker();
+      hud(false);
+    }
+    return out;
+  }
+
+  // ── a photo brief ──
+  async function shoot(spec, T) {
+    const s = {
+      kind: 'shoot', spec, T, fails: 0, resolve: null, t: 0, light: spec.lightFrom || 0,
+      left: spec.briefs.slice(), aim: { ...(spec.aim || { x: 0, y: 0 }) }, held: 0, golden: false, hinted: false, offered: false,
+    };
+    active = s;
+    const subjects = () => subjectsAt(spec, s.t);
+    const frame = () => {
+      if (spec.mode === 'aim') return aimFrame(s.aim.x, s.aim.y, spec.frame);
+      const p = engine.player;
+      return viewfinder(p.x, p.y, p.dir, spec.frame);
+    };
+    const info = () => (T.info ? T.info(s.left.length) : '');
+    const focusAim = () => engine.setFocus({ px: s.aim.x * 16 + 8, py: s.aim.y * 16 + 8 });
+    const control = spec.mode === 'aim'
+      ? {
+        tick(held, dt) {
+          if (!held) { s.held = 0; return; }
+          s.held -= dt;
+          if (s.held > 0) return;
+          s.held = 0.14;
+          const d = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[held.dir];
+          const b = spec.bounds;
+          s.aim.x = Math.max(b.x0, Math.min(b.x1, s.aim.x + d[0]));
+          s.aim.y = Math.max(b.y0, Math.min(b.y1, s.aim.y + d[1]));
+          focusAim();
+          audio.play('cursor');
+        },
+        press: () => snap(),
+        tap(tx, ty) {
+          const b = spec.bounds;
+          s.aim.x = Math.max(b.x0, Math.min(b.x1, tx)); s.aim.y = Math.max(b.y0, Math.min(b.y1, ty));
+          focusAim(); audio.play('cursor');
+        },
+      }
+      : { walk: true, press: () => snap() };
+
+    async function snap() {
+      if (active !== s || !s.resolve) return;
+      audio.play('shutter');
+      flash?.();
+      engine.showEmote?.('camera', 0.6);
+      const r = judgeAny(frame(), subjects(), s.left, { light: s.light });
+      if (r.ok) {
+        s.left = s.left.filter((b) => b !== r.brief);
+        audio.play('select');
+        if (!s.left.length) { finish({ type: 'win' }); return; }
+        pop(T.got?.[r.brief.id] || info(), info());
+        return;
+      }
+      s.fails++;
+      pop(T.reasons?.[r.reason] || T.reasons?.empty || '', info());
+      // the shared rule, without stopping the clock for long
+      if (s.fails >= SKIP_AFTER && !s.offered) { s.offered = true; finish({ type: 'offer' }); }
+      else if (s.fails >= HINT_AFTER && !s.hinted && T.hint) { s.hinted = true; finish({ type: 'hint' }); }
+    }
+    s.snap = snap;
+
+    renderer.setSetPieceOverlay({
+      ground(ctx) {
+        if (active !== s) return;
+        const f = frame();
+        const x = f.x0 * 16, y = f.y0 * 16, w = (f.x1 - f.x0 + 1) * 16, h = (f.y1 - f.y0 + 1) * 16;
+        ctx.fillStyle = 'rgba(255,228,138,0.10)'; ctx.fillRect(x, y, w, h);
+        ctx.fillStyle = '#ffe48a';
+        const L = 6;
+        for (const [cx, cy, sx, sy] of [[x, y, 1, 1], [x + w, y, -1, 1], [x, y + h, 1, -1], [x + w, y + h, -1, -1]]) {
+          ctx.fillRect(sx > 0 ? cx : cx - L, sy > 0 ? cy : cy - 2, L, 2);
+          ctx.fillRect(sx > 0 ? cx : cx - 2, sy > 0 ? cy : cy - L, 2, L);
+        }
+      },
+      figures() {
+        if (!spec.guards) return [];
+        return spec.guards.map((g) => { const a = guardAt(g, s.t); return { look: g.look || 'guard', dir: a.dir, x: a.fx, y: a.fy }; });
+      },
+      top(ctx, v) {
+        if (!spec.sunMs || s.light <= 0.02) return;
+        ctx.fillStyle = `rgba(255,140,50,${(s.light * 0.22).toFixed(3)})`;
+        ctx.fillRect(v.ox, v.oy, v.w, v.h);
+      },
+    });
+    const begin = () => {
+      s.t = 0; s.light = spec.lightFrom || 0; s.golden = false;
+      s.aim = { ...(spec.aim || { x: 0, y: 0 }) };
+      if (spec.start) { engine.teleport(spec.start.x, spec.start.y, spec.start.dir || 'down'); engine.refreshWalker(); }
+      if (spec.mode === 'aim') focusAim();
+      engine.setControl(control);
+      hud(true, T.title, info());
+      meter(1);
+    };
+    begin();
+    let out = { won: true, fails: 0 };
+    try {
+      for (;;) {
+        const ev = await playUntil();
+        if (ev.type === 'win') { audio.play('questDone'); out = { won: true, fails: s.fails }; break; }
+        engine.setControl(null);
+        if (ev.type === 'hint') {
+          await say(T.hint);
+          engine.setControl(control);
+          continue;
+        }
+        if (ev.type === 'offer') {
+          audio.play('bump');
+          const c = await ask(T.skipAsk, [T.retry, T.skip]);
+          if (c === 1) { if (T.skipLines) await say(T.skipLines); out = { won: true, skipped: true, fails: s.fails }; break; }
+          engine.setControl(control);
+          continue;
+        }
+        // the sun set / the time ran out: a fail under the shared rule
+        s.fails++;
+        const next = await afterFail(s.fails, T, T.timeout);
+        if (next === 'skip') { out = { won: true, skipped: true, fails: s.fails }; break; }
+        begin();
+      }
+    } finally {
+      active = null;
+      engine.setControl(null);
+      engine.setFocus(null);
+      renderer.setSetPieceOverlay(null);
       hud(false);
     }
     return out;
@@ -161,6 +400,10 @@ export function createSetPieces({ engine, renderer, say, ask, audio, toast, el }
   return {
     run,
     beam,
+    bridges,
+    shoot,
+    /** The camera button during a photo brief: take the shot. */
+    snap() { if (active?.kind === 'shoot') active.snap(); },
     get active() { return active; },
     /** Engine tick: advance the clock while the game is free. */
     tick(dt, busy) {
@@ -172,7 +415,22 @@ export function createSetPieces({ engine, renderer, say, ask, audio, toast, el }
         const left = runLeft(a.r);
         if (left !== null) meter(left / a.spec.timeMs);
         else if (a.spec.terrain) meter(1 - progress(a.spec.terrain, a.r.t));
+        if (a.spec.beatMs && info) {
+          const beat = beatOf(a.r.t, a.spec.beatMs);
+          if (beat !== a.beat) { a.beat = beat; if (!el.classList.contains('is-pop')) info.textContent = a.T.info(beat); meter(1 - (beat - 1) / 4); }
+        }
         if (ev) finish(ev);
+      } else if (a.kind === 'shoot') {
+        a.t += dt * 1000;
+        if (a.spec.sunMs) {
+          a.light = Math.min(1, (a.spec.lightFrom || 0) + a.t / a.spec.sunMs);
+          meter(1 - a.light);
+          if (!a.golden && a.light >= GOLDEN) { a.golden = true; if (a.T.golden) pop(a.T.golden, a.T.info ? a.T.info(a.left.length) : ''); }
+          if (a.light >= 1) finish({ type: 'fail', reason: 'timeout' });
+        } else if (a.spec.timeMs) {
+          meter(1 - a.t / a.spec.timeMs);
+          if (a.t >= a.spec.timeMs) finish({ type: 'fail', reason: 'timeout' });
+        }
       } else if (a.kind === 'beam') {
         a.t += dt * 1000;
         if (a.spec.timeMs) {
@@ -184,6 +442,18 @@ export function createSetPieces({ engine, renderer, say, ask, audio, toast, el }
     /** A landed step. true = the set piece owns this step (no story triggers). */
     arrived(x, y) {
       const a = active;
+      if (a?.kind === 'bridges') {
+        if (!a.resolve) return true;
+        const ev = crossArrive(a.st, x, y);
+        if (ev?.type === 'cross') {
+          audio.play('select');
+          meter(ev.n / ev.total);
+          pop(a.T.checkpoint(ev.n, ev.total), a.T.info(ev.n, ev.total));
+          engine.refreshWalker();
+        } else if (ev) { if (ev.type === 'fail') meter(ev.n / ev.total); finish(ev); }
+        return true;
+      }
+      if (a?.kind === 'shoot') return true; // a photo brief owns the walk: no scenes, no wildlife
       if (!a || a.kind !== 'run') return false;
       if (!a.resolve) return true;
       const ev = runArrive(a.r, x, y);
@@ -199,7 +469,10 @@ export function createSetPieces({ engine, renderer, say, ask, audio, toast, el }
     /** Walker: tiles the set piece's terrain covers are solid. */
     solid(x, y) {
       const a = active;
-      return !!a && a.kind === 'run' && runCovers(a.r, x, y);
+      if (!a) return false;
+      if (a.kind === 'bridges') return isRaised(a.st, x, y) || !!a.spec.closed?.(x, y);
+      if (a.kind === 'shoot') return !!a.spec.closed?.(x, y);
+      return a.kind === 'run' && (runCovers(a.r, x, y) || !!a.spec.closed?.(x, y));
     },
     hits: () => (active?.kind === 'run' ? runHits(active.r) : 0),
     canHint: () => (active?.kind === 'run' ? canHint(active.r) : false),

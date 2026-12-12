@@ -5,23 +5,29 @@
 //   ch2  the crew is still loading the car in Ottawa (Phase 2's stop)
 //   ch3  after the Empty Fridge: Prof. Atlas waits at the Ottawa Air
 //        Terminal with the Amsterdam ticket (Phase 3a's stop)
+//   ch4  after the Riviera: the Canal Racer on the Nice Promenade, the
+//        train to Barcelona not boarding yet (Phase 3b's stop)
 //
 // The world stays open (fly to any town walked into, rematches,
 // wildlife, postcards) and the next chapter's regions stay sealed. When
 // js/story/<chapter>.js is registered in js/story/index.js the story
 // engine stops using this module for it — nothing else to remove.
-// Text: data/story/int1.js (FRONTIER_TEXT), data/story/int2.js (FRONTIER3_TEXT).
+// Text: data/story/int1.js (FRONTIER_TEXT), data/story/int2.js (FRONTIER3_TEXT),
+// data/story/ch3.js (FRONTIER4_TEXT).
 // ═══════════════════════════════════════════════
 
 import { FRONTIER_TEXT as T2 } from '../../data/story/int1.js';
 import { FRONTIER3_TEXT as T3 } from '../../data/story/int2.js';
 import { CH2_TEXT } from '../../data/story/ch2.js';
+import { FRONTIER4_TEXT as T4 } from '../../data/story/ch3.js';
 import { play, at } from './kit.js';
 
 const CREW = { x: 135, y: 72 }; // the driveway, beside the hoop
 const ATLAS = { x: 143, y: 77 }; // the Ottawa Air Terminal doors
 const at2 = (c) => c.story.frontier && c.story.currentId === 'ch2';
 const at3 = (c) => c.story.frontier && c.story.currentId === 'ch3';
+const RACER = { x: 328, y: 105 }; // the Nice Promenade, where the dusk ride ended
+const at4 = (c) => c.story.frontier && c.story.currentId === 'ch4';
 
 export default {
   id: 'frontier',
@@ -30,15 +36,20 @@ export default {
   actors: [
     { id: 'crew_car', map: 'world', ...CREW, dir: 'left', look: 'crew', name: 'CREW', when: at2 },
     { id: 'f3_atlas', map: 'world', ...ATLAS, dir: 'right', look: 'guide', name: 'PROF. ATLAS', when: at3 },
+    { id: 'f4_racer', map: 'world', ...RACER, dir: 'right', look: 'duelist_racer', name: 'CANAL RACER', when: at4 },
   ],
 
   hides: (c) => (at3(c) ? ['prof'] : []),
 
-  tracker: (c) => (c.story.currentId === 'ch3'
-    ? { title: T3.tracker.title, text: T3.tracker.text, target: at(ATLAS.x + 1, ATLAS.y) }
-    : { title: T2.tracker.title, text: T2.tracker.text, target: at(CREW.x - 1, CREW.y) }),
+  tracker: (c) => {
+    if (c.story.currentId === 'ch4') return { title: T4.tracker.title, text: T4.tracker.text, target: at(RACER.x + 1, RACER.y) };
+    return c.story.currentId === 'ch3'
+      ? { title: T3.tracker.title, text: T3.tracker.text, target: at(ATLAS.x + 1, ATLAS.y) }
+      : { title: T2.tracker.title, text: T2.tracker.text, target: at(CREW.x - 1, CREW.y) };
+  },
 
   onStart: (c) => play(c, async (ui) => {
+    if (c.story.currentId === 'ch4') { ui.toast('🚆', T4.tracker.text); return; }
     if (c.story.currentId === 'ch3') { ui.toast('🎫', T3.tracker.text); return; }
     await ui.emote('music');
     ui.toast('🚗', T2.tracker.text);
@@ -52,6 +63,12 @@ export default {
           c.setFlag('f:crew');
         });
       }
+      if (a.id === 'f4_racer') {
+        return play(c, async (ui) => {
+          await ui.say(c.flag('f4:racer') ? T4.racerAgain : T4.racer);
+          c.setFlag('f4:racer');
+        });
+      }
       if (a.id === 'f3_atlas') {
         return play(c, async (ui) => {
           await ui.say(c.flag('f3:atlas') ? T3.atlasAgain : T3.atlas);
@@ -61,6 +78,7 @@ export default {
       return false;
     },
     npc(c, npc) {
+      if (c.story.currentId === 'ch4') return npc.id === 'ferry' ? play(c, (ui) => ui.say(CH2_TEXT.ferryClosed)) : false;
       const three = c.story.currentId === 'ch3';
       if (npc.id === 'prof') return play(c, (ui) => ui.say(three ? T3.atlasAgain : T2.atlas));
       if (npc.id === 'graph_colleague') return play(c, (ui) => ui.say(three ? T3.lab : T2.lab));

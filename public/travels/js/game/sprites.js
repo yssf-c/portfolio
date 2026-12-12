@@ -651,6 +651,35 @@ export function makeObjectSprites() {
     // hanging moss strands
     for (const [x, y, h] of [[6, 26, 4], [25, 27, 3], [9, 21, 3], [22, 22, 4], [12, 16, 2]]) p.R(x, y, 1, h, mossL);
   });
+  // ── Chapter 3: the Monaco casino and the Collector's vault ──
+  // Casino card table: green felt, gold rail, a stack of chips
+  s[O.FELT] = sprite(16, 16, (p) => {
+    p.R(0, 4, 16, 9, '#8a5a24'); p.R(1, 5, 14, 7, '#1e7a4a'); p.R(1, 5, 14, 1, '#2a9a5e');
+    p.R(0, 4, 16, 1, '#e8b84a'); p.R(0, 12, 16, 1, '#6a4018');
+    p.R(3, 7, 3, 2, '#f4f4f4'); p.R(4, 7, 1, 2, '#c8283c');                    // cards
+    p.R(10, 6, 2, 4, '#e83c3c'); p.R(12, 7, 2, 3, '#2a6ab8'); p.P(10, 6, '#ff8a8a');  // chips
+    p.R(2, 13, 2, 3, '#4a2a10'); p.R(12, 13, 2, 3, '#4a2a10');
+  });
+  // Slot machine: chrome cabinet, three reels, a lever
+  s[O.SLOT] = sprite(16, 22, (p) => {
+    p.R(2, 2, 11, 19, '#8a1e2e'); p.R(2, 2, 11, 1, '#c8303e'); p.R(2, 20, 11, 1, '#4a0e18');
+    p.R(3, 0, 9, 3, '#f2c23e'); p.R(4, 1, 7, 1, '#fff0a0');
+    p.R(3, 6, 9, 5, '#f4f4f4'); p.R(3, 6, 9, 1, '#c8ccd4');
+    p.R(4, 8, 2, 2, '#e83c3c'); p.R(7, 8, 2, 2, '#f2c23e'); p.R(10, 8, 1, 2, '#3a8ad0');
+    p.R(4, 13, 7, 2, '#2a2a34'); p.R(5, 13, 1, 1, '#9cf0fa');
+    p.R(13, 5, 1, 7, '#c8ccd4'); p.R(13, 3, 2, 2, '#e83c3c');               // lever
+  });
+  // The Collector's vault case: a glass cabinet, every shelf full of magnets
+  s[O.VAULT] = sprite(16, 22, (p) => {
+    p.R(1, 1, 14, 20, '#c8ccd4'); p.R(2, 2, 12, 18, '#bfe4f4');
+    const cols = ['#e85a5a', '#5ab0e8', '#f2c23e', '#5ad06a', '#e88a3a', '#b86ae8'];
+    for (let r = 0; r < 4; r++) {
+      p.R(2, 6 + r * 4, 12, 1, '#8aa8b8');
+      for (let k = 0; k < 4; k++) p.R(3 + k * 3, 3 + r * 4, 2, 2, cols[(r * 4 + k) % cols.length]);
+    }
+    p.R(3, 2, 1, 16, 'rgba(255,255,255,0.55)'); p.R(1, 20, 14, 1, '#8a8e9a');
+    p.R(12, 10, 1, 2, '#f2c23e');                                            // lock
+  });
   // Airport baggage carousel: rubber-slat belt over a steel skirt (tiles seamlessly)
   s[O.CAROUSEL] = sprite(16, 13, (p) => {
     p.R(0, 1, 16, 1, '#d0d4dc'); p.R(0, 2, 16, 1, '#9aa0aa');               // steel lip
@@ -1297,6 +1326,31 @@ export const LOOKS = {
   // Leaf-peeper: olive field jacket, plaid scarf, big camera round the neck
   peeper: { skin: '#e8b890', skinDark: '#c09068', hair: '#c87a3a', hat: 'bucket', cap: '#4a6a3a', capDark: '#34502a', capLight: '#6a8a54', shirt: '#f4ead8', vest: '#7a8a4a', vestDark: '#5a6a34', pants: '#3a4a6a', shoe: '#6a3a1a', belt: '#5a6a34',
     scarf: '#c83a2a', scarfLight: '#e8c040', camera: '#2a2a34' },
+  // ── Chapter 3: the Riviera ──
+  // The Collector: cream linen suit, panama hat, pale-blue shirt, loupe
+  collector: { skin: '#f0c8a0', skinDark: '#c89c74', hair: '#c8c0b0', hat: 'flat', cap: '#e8dcc0', capDark: '#2a2a34', capLight: '#f8f0dc', shirt: '#9ad0e8', vest: '#e8dcc0', vestDark: '#bfae8a', pants: '#e8dcc0', shoe: '#6a3a1a', belt: '#6a1e3a',
+    glasses: '#2a2a34' },
+  // CONCIERGE-9: a chrome booking bot in a bow tie, cyan visor
+  concierge: { skin: '#b8c4d0', skinDark: '#8a96a4', hair: '#8a96a4', hat: 'captain', cap: '#2a2a34', capDark: '#1a1a22', capLight: '#3a3a48', badge: '#3ad8ff', shirt: '#f4f4f4', vest: '#2a2a34', vestDark: '#1a1a22', pants: '#2a2a34', shoe: '#1a1a22', belt: '#c8283c',
+    goggles: '#3ad8ff', gogglesStrap: '#2a2a34' },
+  // Yacht guards: black suits, shades, earpiece
+  guard: { skin: '#c89064', skinDark: '#a06c44', hair: '#1a1410', hat: 'none', shirt: '#f4f4f4', vest: '#1e1e26', vestDark: '#121218', pants: '#1e1e26', shoe: '#0e0e12', belt: '#1e1e26',
+    shades: '#0e0e12', headset: '#3a3a48' },
+  // Cannes contest judge: cream jacket, beret, round glasses
+  judge: { skin: '#e8b890', skinDark: '#c09068', hair: '#8a8a94', hat: 'beret', cap: '#1e1e28', capDark: '#0e0e14', capLight: '#3a3a48', shirt: '#f4ead8', vest: '#e8dcc0', vestDark: '#bfae8a', pants: '#3a3a48', shoe: '#1a1a1a', belt: '#c8283c',
+    glasses: '#2a2a34' },
+  // Starlet: red gown, big sunglasses, long gold hair
+  starlet: { skin: '#e8b890', skinDark: '#c09068', hair: '#f0d060', hat: 'long', shirt: '#d8283c', vest: '#d8283c', vestDark: '#a81828', pants: '#d8283c', shoe: '#f2c23e', belt: '#f2c23e',
+    shades: '#1a1a24' },
+  // Carpet worker: hi-vis vest, cap, a sandwich break
+  worker: { skin: '#c88a5c', skinDark: '#a06a40', hair: '#2a1a14', hat: 'cap', cap: '#3a6a9a', capDark: '#2a4a6a', capLight: '#5a8aba', badge: '#f2c23e', shirt: '#5a6a7a', vest: '#f0d020', vestDark: '#c0a010', pants: '#3a4a5a', shoe: '#3a2a20', belt: '#3a2a20',
+    stripes: '#dfe8ee' },
+  // Amsterdam souvenir shopkeeper: striped apron, flat cap
+  shopkeeper: { skin: '#f0c8a0', skinDark: '#c89c74', hair: '#b86a3a', hat: 'flat', cap: '#3a5a8a', capDark: '#2a4068', capLight: '#5a7aaa', shirt: '#f4ead8', vest: '#f07818', vestDark: '#c05a10', apron: '#f4f4f4', pants: '#3a3a48', shoe: '#3a2a20', belt: '#c05a10' },
+  // Story props drawn as characters (non-humanoid, static)
+  rack: { kind: 'rack', skin: '#c8ccd4', skinDark: '#8a8e9a', hair: '#c8ccd4', hat: 'none', shirt: '#5a5e6a', vest: '#c8ccd4', vestDark: '#8a8e9a', pants: '#5a5e6a', shoe: '#5a5e6a', belt: '#e83c3c' },
+  rope: { kind: 'velvet', magnet: false, skin: '#e8b84a', skinDark: '#b0882a', hair: '#e8b84a', hat: 'none', shirt: '#c8283c', vest: '#e8b84a', vestDark: '#b0882a', pants: '#8c1828', shoe: '#b0882a', belt: '#b0882a' },
+  velvet: { kind: 'velvet', skin: '#e8b84a', skinDark: '#b0882a', hair: '#e8b84a', hat: 'none', shirt: '#c8283c', vest: '#e8b84a', vestDark: '#b0882a', pants: '#8c1828', shoe: '#b0882a', belt: '#2a9aac' },
   // Story blocker: a lone traffic cone on the road (non-humanoid, static)
   cone: { kind: 'cone', skin: '#f07828', skinDark: '#c05a10', hair: '#f07828', hat: 'none', shirt: '#f4f4f4', vest: '#f07828', vestDark: '#c05a10', pants: '#c8501a', shoe: '#c8501a', belt: '#f4f4f4' },
   // The crew's teal road-trip hatchback: roof box + surfboard (non-humanoid)
@@ -1698,6 +1752,30 @@ function drawCone(p, L) {
   p.R(4, 13, 8, 1, band); p.R(11, 13, 1, 1, '#c8ccd4');
 }
 
+// Amsterdam souvenir spinner rack: chrome pole, rows of empty hooks, one SOLD tag
+function drawRack(p, L) {
+  const chrome = L.vest, chromeD = L.vestDark, hook = L.shirt;
+  p.R(4, 18, 8, 1, chromeD); p.R(5, 17, 6, 1, chrome);                      // foot
+  p.R(7, 2, 2, 16, chrome); p.R(8, 2, 1, 16, chromeD);                       // pole
+  p.R(6, 1, 4, 1, chrome);                                                   // cap
+  for (const y of [4, 8, 12]) {
+    p.R(2, y, 12, 1, chromeD);                                               // arm
+    for (let x = 2; x < 14; x += 3) p.R(x, y + 1, 1, 2, hook);               // empty hooks
+  }
+  p.R(11, 13, 3, 3, L.belt); p.P(12, 14, '#ffffff');                         // the SOLD tag
+}
+
+// Velvet rope: two brass posts, a sagging red rope, a cyan magnet glinting behind
+function drawVelvet(p, L) {
+  const brass = L.vest, brassD = L.vestDark, rope = L.shirt, ropeD = L.pants;
+  if (L.magnet !== false) { p.R(4, 5, 8, 4, L.belt); p.R(5, 6, 6, 2, '#9cf0fa'); p.P(5, 6, '#ffffff'); } // the magnet (behind)
+  for (const x of [1, 13]) {
+    p.R(x, 7, 2, 11, brass); p.R(x + 1, 7, 1, 11, brassD);
+    p.R(x - 1, 17, 4, 2, brassD); p.R(x - 1, 6, 4, 2, brass);
+  }
+  p.R(3, 9, 10, 1, rope); p.R(4, 10, 8, 1, rope); p.R(6, 11, 4, 1, ropeD);   // sagging rope
+}
+
 // The crew's little teal hatchback, roof box + surfboard on top.
 // down = front (headlights), up = rear (tail lights), left = side profile.
 function drawCar(p, L, dir) {
@@ -1743,7 +1821,7 @@ function drawCar(p, L, dir) {
   p.R(4, 3, 8, 1, '#1a1a24');                                                              // strap
 }
 
-const CREATURES = { goose: drawGoose, raccoon: drawRaccoon, seal: drawSeal, cone: drawCone, car: drawCar };
+const CREATURES = { goose: drawGoose, raccoon: drawRaccoon, seal: drawSeal, cone: drawCone, car: drawCar, rack: drawRack, velvet: drawVelvet };
 
 export function makeCharacterSheet(lookKey) {
   const L = LOOKS[lookKey] || LOOKS.youssef;
@@ -2248,6 +2326,44 @@ const DUELIST_DRAW = {
     p.R(10, 2, 2, 1, hairD); p.R(16, 1, 2, 1, hairD); p.P(9, 5, hairD); p.P(20, 5, hairD);
     p.R(10, 4, 10, 1, '#5a3a24');
     p.R(11, 3, 3, 3, brass); p.R(16, 3, 3, 3, brass); p.P(12, 4, '#9ad6f0'); p.P(17, 4, '#9ad6f0'); p.P(11, 3, '#fff0b0'); p.P(16, 3, '#fff0b0');
+  },
+
+  // THE COLLECTOR — cream linen suit, panama hat, a jeweller's loupe in one
+  // eye, a velvet tray of other people's magnets held out like a menu
+  collector(p, f) {
+    const linen = '#e8dcc0', linenL = '#f8f0dc', linenD = '#bfae8a', band = '#2a2a34', shirt = '#9ad0e8';
+    const skin = '#f0c8a0', skinD = '#c89c74', hair = '#c8c0b0', gold = '#f2c23e', velvet = '#6a1e3a', velvetD = '#46122a';
+    // glass vault shelves behind (faint grid of tiny magnets)
+    for (let y = 2; y < 12; y += 4) {
+      p.R(22, y + 3, 10, 1, '#8ab0c8');
+      for (let x = 23; x < 31; x += 3) p.R(x, y + 1, 2, 2, ['#e85a5a', '#5ab0e8', '#f2c23e', '#5ad06a'][(x + y) % 4]);
+    }
+    // suit: broad linen jacket, pale-blue shirt, gold pocket chain
+    for (let y = 14; y <= 31; y++) {
+      const half = Math.min(10, 6 + Math.floor((y - 14) * 0.3));
+      p.R(15 - half, y, half * 2, 1, linen);
+      p.R(15 - half, y, 2, 1, linenL); p.R(15 + half - 2, y, 2, 1, linenD);
+    }
+    p.R(13, 14, 4, 10, shirt); p.R(14, 14, 2, 9, '#c8e8f8');
+    p.R(12, 14, 1, 8, linenD); p.R(17, 14, 1, 8, linenD);                       // lapels
+    p.R(14, 16, 2, 6, velvet);                                                   // tie
+    p.R(19, 22, 1, 1, gold); p.R(20, 23, 2, 1, gold); p.P(22, 22, gold);         // watch chain
+    // left hand up, pinching a magnet to the light
+    p.R(4, 15 - f, 4, 4, linen); p.R(4, 15 - f, 4, 1, linenL);
+    p.R(3, 12 - f, 3, 3, skin); p.R(2, 10 - f, 3, 3, '#e85a5a'); p.P(3, 10 - f, '#ffa0a0');
+    // right arm forward with the velvet tray of stolen magnets
+    p.R(19, 19, 4, 3, linen);
+    p.R(17, 21, 12, 3, velvetD); p.R(17, 21, 12, 1, velvet);
+    for (let i = 0; i < 4; i++) p.R(18 + i * 3, 20, 2, 2, ['#5ab0e8', '#f2c23e', '#5ad06a', '#e88a3a'][(i + f) % 4]);
+    // head: neat silver hair, raised eyebrow, the loupe
+    duelHead(p, 11, 5, skin, skinD);
+    p.R(13, 10, 4, 1, '#9a6a50');                                                // thin smile
+    p.R(10, 4, 10, 2, hair); p.P(10, 6, hair); p.P(19, 6, hair);
+    p.R(15, 6, 3, 3, band); p.R(16, 7, 1, 1, '#d8f0ff'); p.P(18, 9, gold);      // loupe
+    p.R(12, 6, 2, 1, '#5a4a3a');                                                 // the eyebrow
+    // panama hat with a black band
+    p.R(8, 3, 14, 1, linen); p.R(7, 3, 1, 1, linenD); p.R(22, 3, 1, 1, linenD);
+    p.R(10, 0, 10, 3, linen); p.R(10, 2, 10, 1, band); p.R(11, 0, 8, 1, linenL);
   },
 
   // OLD LANTERN — the Wreckers' leader: yellow sou'wester, navy coat, grey

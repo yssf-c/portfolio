@@ -303,8 +303,8 @@ describe("story engine", () => {
       for (const s of c.stamps || []) assert.ok(STAMPS.some((x) => x.id === s), `${c.id} stamp ${s}`);
     }
     // Phase 2 built the Prologue, Chapter 1, the Delayed interlude and the Toronto side quest;
-    // Phase 3a adds Chapter 2 and the Empty Fridge
-    assert.deepEqual(Object.keys(CHAPTER_MODULES), ["prologue", "ch1", "int1", "side_toronto", "ch2", "int2"]);
+    // Phase 3a adds Chapter 2 and the Empty Fridge; Phase 3b adds Chapter 3 (the Riviera)
+    assert.deepEqual(Object.keys(CHAPTER_MODULES), ["prologue", "ch1", "int1", "side_toronto", "ch2", "int2", "ch3"]);
     for (const id of Object.keys(CHAPTER_MODULES)) assert.equal(CHAPTERS.find((c) => c.id === id).built, true, id);
   });
 

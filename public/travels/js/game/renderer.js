@@ -71,6 +71,7 @@ export function createRenderer(canvas, initialWorld) {
   let chunks = new Map(); // key → { canvas, used }
   let chunkClock = 0;
   let terrainOverlay = null;   // set piece: { covers(x, y), color? }
+  let spOverlay = null;        // set piece drawing: { ground(ctx, view, t), figures(t), top(ctx, view, t) }
   let vis = null;              // set piece: visibility spec (fog / dark + lights)
   function buildChunk(cx, cy) {
     const tw = Math.min(CHUNK, world.w - cx * CHUNK), th = Math.min(CHUNK, world.h - cy * CHUNK);
@@ -341,6 +342,8 @@ export function createRenderer(canvas, initialWorld) {
 
     // 2b. timed terrain (a set piece's rising tide): covered tiles + a foam front
     if (terrainOverlay) drawTerrainOverlay(x0, y0, x1, y1, t);
+    const spView = spOverlay ? { x0, y0, x1, y1, ox, oy, w: cam.vw, h: cam.vh, tile: TILE } : null;
+    if (spOverlay?.ground) spOverlay.ground(ctx, spView, t);
 
     // 3. y-sorted world
     const player = s.player;
@@ -367,6 +370,16 @@ export function createRenderer(canvas, initialWorld) {
     for (let i = 0; i < travellers.length; i++) {
       const d = travellers[i];
       const ty = Math.round(d.y + (d.oy || 0));
+      const row = duelRows[ty];
+      if (!row) continue;
+      if (!row.length) duelDirty.push(ty);
+      row.push(d);
+    }
+    // set-piece figures (guards on their rounds) sort in with the people
+    const figs = spOverlay?.figures ? spOverlay.figures(t) : EMPTY_LIST;
+    for (let i = 0; i < figs.length; i++) {
+      const d = figs[i];
+      const ty = Math.round(d.y);
       const row = duelRows[ty];
       if (!row) continue;
       if (!row.length) duelDirty.push(ty);
@@ -460,6 +473,7 @@ export function createRenderer(canvas, initialWorld) {
     }
     if (world.dark) drawDark(ox, oy, s);
     if (vis) drawVisibility(ox, oy, s);
+    if (spOverlay?.top) spOverlay.top(ctx, spView, t);
 
     // 6. duel badges + interact prompt (above the lighting so they read at night too)
     const defeated = s.defeatedDuelists || EMPTY_SET;
@@ -1215,6 +1229,13 @@ export function createRenderer(canvas, initialWorld) {
     setAtmosphere(override = null) { atmoOverride = override || null; atmoDirty = true; },
     /** Timed terrain over the map: { covers(x, y) → bool, color? } (a set piece), or null. */
     setTerrainOverlay(o = null) { terrainOverlay = o && typeof o.covers === 'function' ? o : null; },
+    /**
+     * A set piece's own drawing (js/ui/setpiece.js), or null:
+     * { ground(ctx, view, t) under people · figures(t) → [{ look, dir, x, y }]
+     *   y-sorted with people · top(ctx, view, t) over the lighting }.
+     * ctx is in world pixels; view = { x0, y0, x1, y1 (tiles), ox, oy, w, h, tile }.
+     */
+    setSetPieceOverlay(o = null) { spOverlay = o || null; },
     /** Reduced visibility (js/game/visibility.js spec), or null. Times follow the engine clock. */
     setVisibility(spec = null) { vis = spec || null; },
     get visibility() { return vis; },

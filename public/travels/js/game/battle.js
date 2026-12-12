@@ -14,6 +14,8 @@
 //   scaleFoe(spec, playerLevel)           → spec copy (level / maxHp scaled)
 //   easierFoe(spec)                       → spec copy (−3 levels, ×0.75 HP)
 //   registerBattleHook(id, hooks)         → per-foe scripted hooks
+//   copyLoadout(moves, factor)            → the player's moves as a foe's, scaled
+//                                           (spec.copyLoadout { factor } does it in createBattle)
 //   createBattle({ player, foe, rng, memory, year }) → battle state `b`
 //     player: { name, level, hp, maxHp, moves[], passive?, type? }
 //     foe:    a battle spec (config.duelists / data/foes.js shape)
@@ -36,7 +38,8 @@
 // (effect probability), pp, priority, counter, escalate, powerRange [lo,hi],
 // fixed, drain, desperation, regen {hp,turns}, recharge, cleanse, ramp,
 // inflict ('delayed' | 'jetlag' | 'redtape'), inflictChance, steal ('boost':
-// if the target is boosted, the boost moves to the user), desc, line.
+// if the target is boosted, the boost moves to the user), copied (a copy
+// made by copyLoadout), desc, line.
 //
 // Events (all carry `kind`; `who` is 'player' | 'foe'):
 //   use {who, move, index}        a move goes off
@@ -155,6 +158,7 @@ export function normalizeMove(m, i = 0) {
     inflict: STATUSES.includes(m?.inflict) ? m.inflict : null,
     inflictChance: m?.inflictChance === undefined ? 1 : Math.max(0, Math.min(1, num(m.inflictChance, 1))),
     steal: m?.steal === 'boost' ? 'boost' : null,
+    copied: !!m?.copied,
     desc: m?.desc ? String(m.desc) : '',
     line: m?.line ?? null,
   };
@@ -213,6 +217,29 @@ function makeSide(who, o) {
   };
 }
 
+/**
+ * A foe built from the player's own carry-on (the Collector): the same moves,
+ * same types and effects, every number scaled by `factor` (power, heal, fixed
+ * damage, power range, regen, escalate, ramp). Each copy is flagged `copied`
+ * (spec.copyLine narrates it when used). Full heals become half heals.
+ */
+export function copyLoadout(moves, factor = 0.5) {
+  const k = Math.max(0, num(factor, 0.5));
+  const sc = (v) => Math.round(num(v) * k);
+  return (moves || []).filter(Boolean).map((raw, i) => {
+    const m = raw.label && raw.effects ? raw : normalizeMove(raw, i);
+    return {
+      ...m,
+      id: `copy_${m.id}`,
+      power: sc(m.power), heal: m.healFull ? 50 : sc(m.heal), healFull: false, fixed: sc(m.fixed),
+      escalate: sc(m.escalate), ramp: sc(m.ramp),
+      powerRange: m.powerRange ? m.powerRange.map(sc) : undefined,
+      regen: m.regen ? { hp: Math.max(1, sc(m.regen.hp)), turns: m.regen.turns } : null,
+      copied: true,
+    };
+  });
+}
+
 const DEFAULT_PLAYER_MOVES = [
   { id: 'stride', label: 'QUICK STRIDE', type: 'SPEED', power: 24 },
   { id: 'flash', label: 'A7III FLASH', type: 'GEAR', power: 14, effect: 'dazzle' },
@@ -226,10 +253,7 @@ export function createBattle({ player = {}, foe = {}, rng = Math.random, memory 
   const p = makeSide('player', { ...player, moves: pMoves.length ? pMoves : DEFAULT_PLAYER_MOVES });
   p.passive = player.passive && player.passive.name ? { name: upper(player.passive.name, 'TRAVELER'), desc: player.passive.desc ? String(player.passive.desc) : '', kind: player.passive.kind || null } : null;
   let fMoves = Array.isArray(foe.moves) && foe.moves.length ? foe.moves.filter(Boolean) : DEFAULT_FOE_MOVES;
-  if (foe.copyLoadout) {
-    const k = num(foe.copyLoadout.factor, 0.5);
-    fMoves = p.moves.map((m) => ({ ...m, id: `copy_${m.id}`, power: Math.round(m.power * k), heal: Math.round(m.heal * k), fixed: Math.round(m.fixed * k), powerRange: m.powerRange ? m.powerRange.map((v) => Math.round(v * k)) : undefined, copied: true }));
-  }
+  if (foe.copyLoadout) fMoves = copyLoadout(p.moves, num(foe.copyLoadout.factor, 0.5));
   const f = makeSide('foe', {
     name: foe.name, level: foe.level, maxHp: foe.maxHp, hp: foe.maxHp, type: foe.type, moves: fMoves,
   });
@@ -350,6 +374,12 @@ function act(b, who, i, events) {
   if (Number.isInteger(me.pp[i])) me.pp[i]--;
   me.lastMove = i;
   events.push({ kind: 'use', who, move: m, index: i });
+  // A copied move (spec.copyLoadout): the narrator says why it lands so softly
+  // (spec.copyLine, at most spec.copyLineTimes times, default 2)
+  if (m.copied && b.spec.copyLine) {
+    b.copyLines = (b.copyLines || 0) + 1;
+    if (b.copyLines <= num(b.spec.copyLineTimes, 2)) events.push({ kind: 'line', who: 'narrator', text: String(b.spec.copyLine) });
+  }
 
   if (who === 'player') {
     b.usage[m.type] = (b.usage[m.type] || 0) + 1;

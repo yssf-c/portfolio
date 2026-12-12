@@ -50,6 +50,13 @@ import { planRun } from "../public/travels/js/game/setpiece.js";
 import { TIDE_RUN, BAGELS_RUN } from "../public/travels/js/story/ch2.js";
 import { inLight } from "../public/travels/js/game/visibility.js";
 import { G } from "../public/travels/js/game/tiles.js";
+import { createCrossing, crossArrive, isRaised, eulerPath, oddBanks } from "../public/travels/js/game/euler.js";
+import { planStealth, sightSolidOf } from "../public/travels/js/game/stealth.js";
+import { viewfinder, aimFrame, judgeShot, judgeAny, subjectsAt, GOLDEN } from "../public/travels/js/game/photo.js";
+import { RED_CARPET, CORRIDOR_RUN, DECK_RUN } from "../public/travels/js/story/ch3.js";
+import { STOLEN_BY_COLLECTOR } from "../public/travels/js/story/ch2.js";
+import { CH3_TEXT as T3, FRONTIER4_TEXT } from "../public/travels/data/story/ch3.js";
+import { CASINO_STAFF, COLLECTOR_AT } from "../public/travels/js/game/maps/monaco.js";
 
 const world = buildWorld();
 const maps = buildMaps(world);
@@ -271,6 +278,21 @@ function createDriver({ modules = {}, frontier = null, save = null, seed = 7 } =
     async run(spec, text) {
       const m = maps[spec.map] || world;
       const w = createWalker(m, story.walkerOptions(m));
+      if (spec.guards) {
+        // sight cones: plan a route that waits for the gaps, then play it at walking pace
+        const pace = d.runPace || 150;
+        const isSolid = (x, y) => w.isSolid(x, y) || !!spec.closed?.(x, y);
+        const route = planStealth({ start: spec.start, goal: spec.goal, guards: spec.guards, isSolid, stepMs: pace, maxSteps: 600 });
+        assert.ok(route, `${spec.id}: a route past the guards exists at ${pace}ms a step`);
+        const r = planRun(spec, route, pace, { isSolid: sightSolidOf(m) });
+        log.push(`run:${spec.id}:${r.won ? "won" : r.reason}`);
+        d.said.push(text.title);
+        assert.ok(r.won, `${spec.id}: the planned route is never seen (${r.reason} at ${r.at}ms)`);
+        const end = route[r.step];
+        d.setMap(m, end.x, end.y, "right");
+        (d.stealthRoutes ||= {})[spec.id] = route;
+        return { won: true, fails: 0 };
+      }
       const pts = [spec.start, ...(spec.checkpoints || [])];
       const g = spec.goal;
       const path = [{ x: spec.start.x, y: spec.start.y }];
@@ -299,8 +321,91 @@ function createDriver({ modules = {}, frontier = null, save = null, seed = 7 } =
       d.said.push(text.title);
       return { won: true, fails: 0 };
     },
+    // The Euler canal ring: cross in an Euler order from the start bank, one bridge
+    // at a time, along real paths (raised bridges and the canals stay solid)
+    async bridges(spec, text) {
+      const m = maps[spec.map] || world;
+      const base = createWalker(m, story.walkerOptions(m));
+      const st = createCrossing(spec.graph);
+      const start = { x: spec.start.x, y: spec.start.y };
+      const startBank = "outer"; // the JORDAAN sign stands on the outer bank
+      assert.ok(oddBanks(spec.graph).includes(startBank), "the ring starts on an odd bank");
+      const order = eulerPath(spec.graph, startBank);
+      assert.ok(order, "an Euler path exists from the start bank");
+      let cur = start, bank = startBank, last = null;
+      crossArrive(st, cur.x, cur.y);
+      for (const i of order) {
+        const b = spec.graph.bridges[i];
+        const near = bank === b.a ? { x: b.x, y: b.y - 1 } : { x: b.x, y: b.y + 1 };
+        const far = bank === b.a ? { x: b.x, y: b.y + 1 } : { x: b.x, y: b.y - 1 };
+        // walk on this bank only: every bridge tile is a wall until it's the one we cross
+        const w = { ...base, isSolid: (x, y) => base.isSolid(x, y) || isRaised(st, x, y) || !!spec.closed?.(x, y) || spec.graph.bridges.some((o) => o.x === x && o.y === y) };
+        const leg = findPath(w, cur.x, cur.y, near.x, near.y, { maxNodes: 200000 });
+        assert.ok(leg, `canal ring: a path to bridge ${b.id}`);
+        for (const s of [...leg, { x: b.x, y: b.y }, far]) {
+          last = crossArrive(st, s.x, s.y);
+          assert.notEqual(last?.type, "fail", `canal ring: stranded at ${b.id}`);
+        }
+        bank = bank === b.a ? b.b : b.a;
+        cur = far;
+      }
+      assert.equal(last?.type, "win", `all seven bridges, each once (${JSON.stringify(last)} order ${order})`);
+      log.push(`bridges:${spec.id}:won`);
+      d.said.push(text.title);
+      d.setMap(m, cur.x, cur.y, "down");
+      return { won: true, fails: 0 };
+    },
+    // A photo brief: walk mode finds a reachable spot (and facing) for every
+    // brief inside the play area, in time before sunset; aim mode finds a
+    // moment and a frame where the handover is in shot
+    async shoot(spec, text) {
+      const m = maps[spec.map] || world;
+      if (spec.mode === "aim") {
+        let hit = null;
+        for (let t = 0; t <= spec.timeMs && !hit; t += 250) {
+          const subs = subjectsAt(spec, t);
+          for (let y = spec.bounds.y0; y <= spec.bounds.y1 && !hit; y++) for (let x = spec.bounds.x0; x <= spec.bounds.x1 && !hit; x++) {
+            const r = judgeAny(aimFrame(x, y, spec.frame), subs, spec.briefs);
+            if (r.ok) hit = { t, x, y };
+          }
+        }
+        assert.ok(hit, `${spec.id}: the brief can be shot in time`);
+        log.push(`shoot:${spec.id}:won`);
+        d.shot = hit;
+        d.said.push(text.title);
+        return { won: true, fails: 0 };
+      }
+      const w = createWalker(m, story.walkerOptions(m));
+      const isSolid = (x, y) => w.isSolid(x, y) || !!spec.closed?.(x, y) || story.actors(m.id).some((a) => a.x === x && a.y === y);
+      const walk = { ...w, isSolid };
+      const subs = subjectsAt(spec, 0);
+      let cur = { x: spec.start.x, y: spec.start.y }, ms = 0;
+      const spots = [];
+      for (const b of spec.briefs) {
+        let best = null;
+        for (let y = cur.y - 12; y <= cur.y + 12; y++) for (let x = cur.x - 12; x <= cur.x + 12; x++) {
+          if (!m.inBounds(x, y) || isSolid(x, y)) continue;
+          for (const dir of ["up", "down", "left", "right"]) {
+            if (!judgeShot(viewfinder(x, y, dir, spec.frame), subs, b, { light: b.golden ? 1 : 0 }).ok) continue;
+            const p = findPath(walk, cur.x, cur.y, x, y, { maxNodes: 200000 });
+            if (p && (!best || p.length < best.p.length)) best = { x, y, dir, p };
+          }
+        }
+        assert.ok(best, `${spec.id}: somewhere to shoot ${b.id} from`);
+        ms += best.p.length * 150;
+        if (b.golden) ms = Math.max(ms, GOLDEN * spec.sunMs);
+        spots.push({ brief: b.id, x: best.x, y: best.y, dir: best.dir });
+        cur = best;
+      }
+      assert.ok(ms < spec.sunMs, `${spec.id}: every brief before sunset (${ms}ms)`);
+      log.push(`shoot:${spec.id}:won`);
+      d.shots = spots;
+      d.said.push(text.title);
+      d.setMap(m, cur.x, cur.y, cur.dir);
+      return { won: true, fails: 0 };
+    },
     steal(ids) { const t = state.steal(ids); log.push(`steal:${t.length}`); return t; },
-    restore(ids) { return state.restoreStolen(ids); },
+    restore(ids) { const t = state.restoreStolen(ids); log.push(`restore:${t.length}`); return t; },
     visibility() {}, sound() {}, camera() {},
     async drive(label, mapId, x, y, dir) { d.setMap(maps[mapId] || world, x, y, dir); log.push(`drive:${x},${y}`); },
     async photo(spotId) { const sp = world.photoSpots.find((p) => p.id === spotId); state.savePhoto({ spotId, title: sp.subject, city: sp.city, zone: sp.city, x: sp.x, y: sp.y, theme: "night", at: 1 }); log.push(`photo:${spotId}`); },
@@ -746,7 +851,7 @@ const duelist = async (d, id) => {
 };
 
 describe("Phase 3a: Chapter 2 → the Empty Fridge, on foot through the story", () => {
-  test("an end-of-Phase-2 save drives east, plays every beat, and ends at the Chapter 3 frontier", { timeout: 240000 }, async () => {
+  test("an end-of-Phase-2 save drives east, plays every beat, and flies into Chapter 3", { timeout: 240000 }, async () => {
     const d = story2(buildWarpSave("ch-ch2", { world, maps }));
     assert.equal(d.story.currentId, "ch2");
     assert.equal(d.story.frontier, false);
@@ -895,17 +1000,16 @@ describe("Phase 3a: Chapter 2 → the Empty Fridge, on foot through the story", 
     assert.ok(d.said.includes("PROF. ATLAS: Go get your fridge back, YOUSSEF."));
     assert.ok(d.story.isComplete("int2"));
 
-    // ── the Chapter 3 frontier ──
+    // ── Chapter 3 is built (Phase 3b): Atlas waits at the terminal ──
     assert.equal(d.story.currentId, "ch3");
-    assert.equal(d.story.frontier, true);
-    assert.match(d.story.tracker().title, /RIVIERA/);
+    assert.equal(d.story.frontier, false);
+    assert.equal(d.story.currentStep().id, "fly");
     assert.ok(d.story.flag("ticket:ams"), "the Amsterdam ticket");
-    assert.equal(d.story.regionState("france"), "sealed");
+    assert.equal(d.story.regionState("france"), "open");
     await outOfHouse(d);
-    await d.talk("f3_atlas");
-    // Chapter 3 gives the seven back
-    assert.equal(d.state.restoreStolen().length, 7);
-    assert.equal(d.state.collectedCount, before.count);
+    await d.talk("c3_atlas");
+    assert.ok(d.log.includes("flight:amsterdam") && d.log.includes("banner:ch3"));
+    assert.equal(world.townAt(d.pos.x, d.pos.y)?.id, "amsterdam");
   });
 
   test("a reload in the middle of the tide race restarts it from the cave mouth", async () => {
@@ -930,5 +1034,203 @@ describe("Phase 3a: Chapter 2 → the Empty Fridge, on foot through the story", 
     await assert.rejects(d.ui.run(TIDE_RUN, { title: "T" }), /walking the route/);
     d.runPace = 400;
     await assert.rejects(d.ui.run(BAGELS_RUN, { title: "B" }), /walking the route/);
+  });
+});
+
+// ─────────────────────────────────────────────────────────────
+// PHASE 3b — Chapter 3 (the Riviera), played from an end-of-Phase-3a
+// save (Atlas at the terminal, the seven magnets stolen).
+const STOLEN7 = STOLEN_BY_COLLECTOR;
+const inTown = (d, id) => d.map === world && world.townAt(d.pos.x, d.pos.y)?.id === id;
+const has = (d, line) => [].concat(line).every((l) => d.said.includes(l));
+/** After a lost battle Youssef wakes at the town's rest stop: walk back to `town`. */
+async function back(d, town) {
+  if (inTown(d, town)) return;
+  const f = world.flyPointById(town);
+  await go(d, f.x, f.y);
+}
+const actorAt = (d, id) => d.story.actors(d.map.id).find((a) => a.id === id);
+/** Talk to a story actor until `flag` is set; lost fights wake at a rest stop, so walk back first. */
+async function untilFlag(d, flag, again, tries = 10) {
+  for (let k = 0; k < tries && !d.story.flag(flag); k++) { d.answers.push(0, 0, 0); await again(k); d.answers.length = 0; }
+  assert.ok(d.story.flag(flag), `${flag} reached`);
+}
+/** Back into the vault after a loss to the Collector (the corridor and deck stay done). */
+async function toVault(d) {
+  const casino = world.buildings.find((b) => b.door === "casino");
+  if (d.map === world) { d.door(casino); await d.settle(); }
+  if (d.map.id === "casino") await go(d, CASINO_STAFF.x, CASINO_STAFF.y - 1);
+  if (d.map.id === "staff_corridor") await go(d, 21, 2);
+  assert.equal(d.map.id, "yacht");
+  await go(d, COLLECTOR_AT.x, COLLECTOR_AT.y + 1);
+}
+
+describe("Phase 3b: Chapter 3 — the Riviera, on foot through the story", () => {
+  test("an end-of-Phase-3a save flies to Amsterdam, pulls the heist and rides the Promenade home", { timeout: 300000 }, async () => {
+    const d = story2(buildWarpSave("ch-ch3", { world, maps }));
+    assert.equal(d.story.currentId, "ch3");
+    assert.equal(d.story.frontier, false, "Chapter 3 is built: no frontier");
+    assert.equal(d.story.currentStep().id, "fly", "the save picks up at the terminal");
+    const start = d.state.collectedCount;
+    for (const id of STOLEN7) assert.ok(d.state.isStolen(id), `${id} starts stolen`);
+    assert.equal(d.story.regionState("france"), "open");
+    assert.equal(d.story.regionState("iberia"), "sealed", "Iberia waits for Chapter 4");
+
+    // ── Ottawa → Amsterdam ──
+    await d.talk("c3_atlas");
+    assert.ok(d.log.includes("flight:amsterdam") && d.log.includes("banner:ch3"));
+    assert.ok(inTown(d, "amsterdam"));
+    assert.ok(has(d, T3.arrive));
+    assert.equal(d.story.areaAt("world", d.pos.x, d.pos.y)?.atmosphere, "riviera_noon", "high noon, saturated");
+    await d.talk("c3_rack0");
+    assert.ok(has(d, T3.rack));
+    await d.talk("c3_shopkeeper");
+    assert.ok(has(d, T3.shopkeeper));
+    assert.equal(d.story.currentStep().id, "ring");
+
+    // ── Keeper 5: the canal ring, then the Canal Racer ──
+    await d.talk("c3_racer");
+    assert.ok(has(d, T3.racerEarly), "bridges first");
+    await d.talk("JORDAAN");
+    assert.ok(d.said.includes("LAB MATE (TEXT): Königsberg had no solution. Amsterdam does. Count the odd vertices."), "protected line");
+    assert.ok(d.log.includes("bridges:canal_ring:won"));
+    assert.ok(d.story.flag("c3:ring"));
+    assert.ok(config.duelists.canal_racer.intro.includes("Red lane is MY lane. Three bridges, two canals, one winner. Go!"), "protected line");
+    assert.ok(FOES.canal_racer_ch3.victoryLine.includes("Respect, tourist. Real respect."), "protected line");
+    await untilFlag(d, "c3:racer", async () => { await back(d, "amsterdam"); await d.talk("c3_racer"); });
+    assert.ok(has(d, T3.racerWon));
+    assert.ok(d.state.hasStamp(stampByKeeper("canal_racer").id) && d.story.hasAbility("bicycle"), "CANAL STAMP: Bicycle");
+    assert.ok(d.state.has("amsterdam"), "her last AMSTERDAM magnet");
+
+    // ── Paris: the café plan, the rope, Tower Ace ──
+    const cafe = world.npcs.find((n) => n.id === "paris_barista");
+    await go(d, cafe.x, cafe.y, { adjacent: true });
+    assert.ok(inTown(d, "paris"), "the road south to Paris");
+    await d.talk("c3_rope");
+    assert.ok(has(d, T3.rope));
+    await d.talk("paris_barista");
+    assert.ok(d.log.includes("minigame:cafe"));
+    assert.ok(has(d, T3.cafePlan));
+    assert.ok(!d.state.has("paris"), "the Paris magnet stays behind the rope");
+    const ace = actorAt(d, "c3_ace");
+    await go(d, ace.x, ace.y - 1, { adjacent: true });
+    if (!d.story.flag("c3:ace_met")) await go(d, 283, 47);
+    assert.ok(has(d, T3.ace), "the ambush under the tower");
+    await untilFlag(d, "c3:ace", async (k) => { if (k || !d.log.some((l) => l.startsWith("fight:ace_paris"))) { await back(d, "paris"); await d.talk("c3_ace"); } });
+
+    // ── Cannes: the red-carpet photo brief ──
+    await go(d, 309, 105);
+    assert.ok(inTown(d, "cannes"));
+    await d.talk("c3_judge");
+    assert.ok(d.log.includes("shoot:red_carpet:won"));
+    assert.deepEqual(d.shots.map((x) => x.brief), RED_CARPET.briefs.map((b) => b.id));
+    assert.ok(has(d, T3.judgeWon));
+    assert.ok(d.state.has("cannes"));
+
+    // ── Nice: the stakeout, the snorkeler, the swim ──
+    await d.walkToTown("nice"); await d.settle();
+    await d.talk("Castle Hill");
+    assert.ok(d.log.includes("shoot:stakeout:won"));
+    assert.ok(has(d, T3.stakeoutWon));
+    assert.ok(d.state.has("nice"));
+    await d.talk("nice_snorkeler");
+    assert.ok(has(d, T3.snorkelerMeet));
+    assert.ok(d.story.hidden().has("nice_snorkeler"), "she has gone ahead to Paloma Beach");
+    await d.talk("c3_paloma");
+    assert.ok(d.log.includes("run:paloma:won"), "three buoys and back before the breath runs out");
+    assert.ok(d.story.flag("c3:swim"));
+
+    // ── Monaco: the valets ──
+    await d.walkToTown("monaco"); await d.settle();
+    await untilFlag(d, "c3:valet", async () => { await back(d, "monaco"); await d.talk("c3_dee"); });
+    assert.ok(has(d, T3.valetGone));
+    assert.ok(!d.find("c3_dee"), "the valets are gone");
+
+    // ── room 1: the casino floor and CONCIERGE-9 ──
+    const casino = world.buildings.find((b) => b.door === "casino");
+    d.door(casino); await d.settle();
+    assert.equal(d.map.id, "casino");
+    assert.ok(has(d, T3.casino));
+    await go(d, CASINO_STAFF.x, CASINO_STAFF.y - 1);
+    assert.ok(has(d, T3.staffLocked), "the staff door waits for the chess");
+    assert.equal(d.map.id, "casino");
+    await d.talk("c3_concierge");
+    assert.ok(d.log.includes("minigame:concierge"));
+    assert.ok(has(d, T3.conciergeWon));
+    assert.ok(d.state.has("monaco"));
+
+    // ── rooms 2 and 3: the staff corridor, the yacht, the vault ──
+    await go(d, CASINO_STAFF.x, CASINO_STAFF.y - 1);
+    assert.ok(d.log.includes("run:corridor:won"), "past both sight cones");
+    const r = d.stealthRoutes.corridor;
+    assert.ok(r.some((p, i) => i && p.x === r[i - 1].x && p.y === r[i - 1].y), "the route waits for a gap");
+    assert.ok(has(d, T3.corridorWon));
+    assert.ok(d.log.includes("run:deck:won"), "onto the yacht by water");
+    assert.ok(has(d, T3.quay), "the swim lesson pays off");
+    assert.ok(has(d, T3.vault));
+    assert.ok(d.said.includes("COLLECTOR: I own every city in the world."), "protected line");
+    assert.equal(T3.streetChoices[0], "NAME ONE STREET", "protected choice");
+    assert.ok(d.said.includes("COLLECTOR: ..."), "protected line");
+    assert.ok(d.log.some((l) => l.startsWith("fight:collector")));
+    await untilFlag(d, "c3:collector", async () => { await back(d, "monaco"); await toVault(d); await d.talk("c3_collector"); });
+
+    // ── the seven come home: fridge, HUD and Stickerdex ──
+    assert.ok(d.log.includes("restore:7"));
+    for (const id of STOLEN7) {
+      assert.ok(d.state.has(id), `${id} is back on the fridge`);
+      assert.equal(d.state.isStolen(id), false, `${id} is no longer stolen`);
+    }
+    assert.equal(d.state.collectedCount, start + 7 + 4, "the seven, plus Amsterdam, Cannes, Nice and Monaco");
+    assert.ok(has(d, T3.pocket) && has(d, T3.hopOn));
+    assert.equal(d.map, world);
+    assert.equal(d.story.areaAt("world", d.pos.x, d.pos.y)?.atmosphere, "promenade_dusk", "the Promenade at dusk");
+
+    // ── memory: the dusk ride to Nice ──
+    await go(d, 330, 104);
+    assert.ok(has(d, T3.rideEnd));
+    assert.ok(d.story.isComplete("ch3"), "Chapter 3 done");
+
+    // ── the Chapter 4 frontier ──
+    assert.equal(d.story.currentId, "ch4");
+    assert.equal(d.story.frontier, true);
+    assert.equal(d.story.regionState("iberia"), "sealed");
+    await d.talk("f4_racer");
+    assert.ok(has(d, FRONTIER4_TEXT.racer));
+  });
+
+  test("a reload in the middle of the staff corridor starts it again from the door", async () => {
+    const d = story2(buildWarpSave("c3-corridor", { world, maps }));
+    assert.equal(d.map.id, "staff_corridor");
+    const r = d.story.resume();
+    assert.ok(r, "the corridor set piece comes back");
+    await r; await d.settle();
+    assert.ok(has(d, T3.corridorRule));
+    assert.ok(d.story.flag("c3:corridor") && d.story.flag("c3:deck"));
+  });
+
+  test("the guards are real: a straight dash down the corridor is seen, and so is the gangway", () => {
+    const dash = (spec, pts) => planRun(spec, pts, 150, { isSolid: sightSolidOf(maps[spec.map]) });
+    const corridor = [];
+    for (let x = 1; x <= 20; x++) corridor.push({ x, y: 2 });
+    for (let wait = 0; wait < 40; wait++) {
+      const r = dash(CORRIDOR_RUN, [...Array(wait).fill({ x: 1, y: 2 }), ...corridor]);
+      assert.equal(r.won, false, `a dash after ${wait} beats is seen`);
+      assert.equal(r.reason, "caught");
+    }
+    const gangway = [{ x: 1, y: 7 }, { x: 1, y: 8 }];
+    for (let x = 2; x <= 13; x++) gangway.push({ x, y: 8 });
+    assert.equal(dash(DECK_RUN, gangway).reason, "caught", "the deckhand sees the gangway");
+  });
+
+  test("every Chapter 3 warp lands on a reachable tile with a reachable next target", () => {
+    for (const id of ["ch-ch3", "c3-ring", "c3-racer", "c3-cafe", "c3-ace", "c3-cannes", "c3-stakeout", "c3-swim", "c3-valet", "c3-casino", "c3-corridor", "c3-yacht", "c3-collector", "c3-ride", "ch-ch4"]) {
+      const d = story2(buildWarpSave(id, { world, maps }));
+      assert.ok(!d.walker.isSolid(d.pos.x, d.pos.y), `${id}: stands on a walkable tile`);
+      const t = d.story.tracker();
+      assert.ok(t, `${id}: the HUD says what's next`);
+      if (t.target && (t.target.map || "world") === d.map.id) {
+        assert.ok(d.canWalkTo(t.target.x, t.target.y, { adjacent: true }) || d.canWalkTo(t.target.x, t.target.y), `${id}: ${t.text} is reachable`);
+      }
+    }
   });
 });

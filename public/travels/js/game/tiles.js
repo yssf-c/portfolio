@@ -107,6 +107,9 @@ export const O = {
   LANTERN: 42,    // the false lantern on a post (Halifax fog)
   MOOSE: 43,      // the roadside moose statue (the detour)
   FRIDGE_BARE: 44, // sprite only: the house fridge after the Collector (drawn in place of FRIDGE)
+  FELT: 45,       // Monaco casino card table (green felt)
+  SLOT: 46,       // Monaco casino slot machine
+  VAULT: 47,      // the Collector's glass vault case, full of magnets
 };
 
 // Every object blocks movement (gate objects are opened by the walker

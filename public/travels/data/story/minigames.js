@@ -268,3 +268,53 @@ export const DETOUR_TEXT = {
   roadLabel: 'Take the road {dir}',
   dirs: { up: 'north', down: 'south', left: 'west', right: 'east' },
 };
+
+// ── Chapter 3, Paris: THE CAFÉ BOARD (js/minigames/cafe.js) ──
+// The Café Regular plans the Monaco job over a chess set: first the
+// Sicilian (1. e4 c5), then the knight drill (every square the knight
+// on f3 can jump to). Teaches the L that CONCIERGE-9 later breaks.
+export const CAFE_TEXT = {
+  id: 'cafe',
+  title: 'THE CAFÉ BOARD',
+  instructions: 'Play Black. Tap a piece, then tap where it goes. Or steer the cursor and press the A button.',
+  hint: 'The Sicilian is the c-pawn: c7 to c5. A knight jumps in an L: two squares one way, one across. It hops over anything in between.',
+  skip: 'The Café Regular moves the pieces for you, slowly, explaining each one. You nod a lot.',
+  speaker: 'CAFÉ REGULAR',
+  lines: {
+    e4: 'Bonjour. I open: pawn to e4. Now you. The Sicilian, if you please.', // new
+    sicilianWrong: 'Non, non. Too quiet. The Sicilian is the c-pawn, two squares.', // new
+    sicilianRight: 'c5. Sharp. Now I play knight to f3.', // new
+    knight: 'Watch the knight. Tap every square it can jump to from f3.', // new
+    knightRight: 'Oui. That one.', // new
+    knightWrong: 'A knight never goes there. Two one way, one across. Start again.', // new
+    knightDone: 'Every square. The knight sees the whole board in L-shapes.', // new
+  },
+  progress: 'Knight squares: {n}/{total}',
+  done: 'Chapeau, mon ami.',
+  squareLabel: 'Square {sq}',
+};
+
+// ── Chapter 3, Monaco: CONCIERGE-9 (js/minigames/concierge.js) ──
+// The casino's booking bot plays Black and moves first. Two of its moves
+// are legal (one is a knight hopping over pawns, which looks wrong and
+// isn't); the third sends a knight to H9, off the board. Call that one.
+export const CONCIERGE_TEXT = {
+  id: 'concierge',
+  title: 'CONCIERGE-9',
+  instructions: 'The bot moves first. After each of its moves, call it out if it is illegal, or play on with any move of yours.',
+  hint: 'Knights jump in an L and may hop over pieces: that is legal. What no piece may do is leave the board.',
+  skip: 'Carry-On waddles past the table and honks at the bot until it apologises. The ledger updates itself.',
+  speaker: 'CONCIERGE-9',
+  callChoice: 'CALL THE ILLEGAL MOVE', // editor's script
+  playChoice: 'PLAY ON', // editor's script
+  bot: {
+    verified: 'MOVE VERIFIED. {move}.', // new (editor's status-prefix voice)
+    h9: 'MOVE VERIFIED. KNIGHT TO H9. EXECUTIVE REPOSITIONING.', // editor's script
+  },
+  yourMove: 'YOUR MOVE, GUEST.', // new
+  objection: 'MOVE VERIFIED. YOUR OBJECTION HAS BEEN NOTED. AND DECLINED.', // new: calling a legal move
+  playOn: 'THANK YOU FOR YOUR FLEXIBILITY. CHECKMATE IN ZERO.', // editor's script
+  called: 'ERROR. BOARD BOUNDARY EXCEEDED. RECLASSIFYING AS... GUEST ACCESS.', // editor's script
+  restart: 'NEW GAME. THE HOUSE MOVES FIRST.', // new
+  squareLabel: 'Square {sq}',
+};

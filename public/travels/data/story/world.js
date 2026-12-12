@@ -38,6 +38,16 @@ export const TIDE_CAVE_TEXT = {
   zone: 'THE OCEAN FLOOR',
 };
 
+// Chapter 3: the Monaco job, three rooms (js/game/maps/monaco.js)
+export const MONACO_TEXT = {
+  casino: { name: 'CASINO DE MONTE-CARLO', zone: 'THE CASINO FLOOR' },
+  corridor: { name: 'STAFF CORRIDOR', zone: 'STAFF ONLY' },
+  yacht: { name: 'THE COLLECTOR\'S YACHT', zone: 'PORT HERCULE' },
+  felt: 'CARD TABLE',
+  slots: 'SLOT MACHINE',
+  vault: 'VAULT CASE',
+};
+
 export const REST_TEXT = {
   prompt: (name) => `${name}\nRest here? You'll heal fully, and this becomes the place you wake up if a battle goes badly.`,
   confirm: 'REST',

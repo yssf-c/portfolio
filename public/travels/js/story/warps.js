@@ -11,7 +11,10 @@
 //   ch-ch2 (the driveway, end of Phase 2) · c2-bagels · c2-quebec · c2-detour ·
 //   c2-hill · c2-tide · c2-fog · c2-gale             Chapter 2
 //   ch-int2 · i2-fridge                              The Empty Fridge
-//   ch-ch3                                           the Chapter 3 frontier
+//   ch-ch3 (Atlas at the terminal, end of Phase 3a) · c3-ring · c3-racer ·
+//   c3-cafe · c3-ace · c3-cannes · c3-stakeout · c3-swim · c3-valet ·
+//   c3-casino · c3-corridor · c3-yacht · c3-collector · c3-ride   Chapter 3
+//   ch-ch4                                           the Chapter 4 frontier
 // (+ the automatic ch-<chapterId> warps from js/game/warps.js)
 // ═══════════════════════════════════════════════
 
@@ -117,10 +120,84 @@ registerWarp('c2-gale', { label: 'Chapter 2: the Gale Captain on the Halifax pla
     { collected: [...CH1_MAGNETS, 'montreal', 'quebec_city', 'moncton'], stamps: [...CH1_STAMPS, 'magnetist'], defeatedDuelists: ['tide_warden', 'magnetist'] }) });
 
 // ── The Empty Fridge, and the Chapter 3 frontier (the seven magnets stolen) ──
+// A played save at this point holds the Chapter 1-2 stamps and its beaten
+// Keepers (main.js stamp() records them); without them the Pacific / Atlantic
+// arc moves are missing from the carry-on (Phase 3b fix)
+const END_OF_CH2 = { stamps: [...CH1_STAMPS, 'magnetist', 'gale_captain'], defeatedDuelists: ['tide_warden', 'magnetist', 'gale_captain'] };
 registerWarp('i2-fridge', { label: 'The Empty Fridge: inside the house, the fridge',
-  build: (ctx) => storySave(ctx, { chapter: 'int2', flags: [...PROLOGUE_FLAGS, ...CH1_FLAGS, ...INT1_FLAGS, ...CH2_FLAGS, 'i2:door'], x: 9, y: 4, dir: 'up', map: 'house', visited: VISITED.int2, extra: { xp: 2900 } }) });
+  build: (ctx) => storySave(ctx, { chapter: 'int2', flags: [...PROLOGUE_FLAGS, ...CH1_FLAGS, ...INT1_FLAGS, ...CH2_FLAGS, 'i2:door'], x: 9, y: 4, dir: 'up', map: 'house', visited: VISITED.int2, extra: { xp: 2900, ...END_OF_CH2 } }) });
 registerWarp('ch-ch3', { label: 'Chapter 3 frontier: Atlas at the terminal, the seven magnets stolen',
   build: (ctx) => {
-    const s = storySave(ctx, { chapter: 'ch3', flags: Object.keys(WARP_FLAGS.ch3), x: 146, y: 79, dir: 'left', visited: VISITED.ch3, extra: { xp: 2900 } });
+    const s = storySave(ctx, { chapter: 'ch3', flags: Object.keys(WARP_FLAGS.ch3), x: 146, y: 79, dir: 'left', visited: VISITED.ch3, extra: { xp: 2900, ...END_OF_CH2 } });
     return { ...s, stolen: s.collected.filter((id) => STOLEN.includes(id)) };
+  } });
+
+// ── Chapter 3 · The Riviera ──
+export const CH3_FLAGS = ['c3:fly', 'c3:shop', 'c3:ring_read', 'c3:ring', 'c3:racer_met', 'c3:racer', 'c3:cafe', 'trigger:c3_eiffel', 'c3:ace_met', 'c3:ace',
+  'c3:judge_met', 'c3:cannes', 'c3:stakeout', 'c3:snork', 'c3:swim_met', 'c3:swim', 'c3:valet_met', 'c3:valet', 'c3:casino_in',
+  'c3:concierge_met', 'c3:chess', 'c3:corridor_seen', 'c3:corridor', 'c3:deck', 'c3:collector_met', 'c3:collector', 'c3:ride'];
+WARP_FLAGS.ch4 = on([...PROLOGUE_FLAGS, ...CH1_FLAGS, ...INT1_FLAGS, ...CH2_FLAGS, ...INT2_FLAGS, ...CH3_FLAGS]);
+VISITED.ch4 = [...VISITED.ch3, 'amsterdam', 'paris', 'cannes', 'nice', 'monaco'];
+
+const C3 = (last) => [...Object.keys(WARP_FLAGS.ch3), ...upTo(CH3_FLAGS, last)];
+// XP roughly what a played save holds at that beat (the Empty Fridge ends on ~2900, level 12)
+const C3_XP = { 'c3:racer': 3350, 'c3:ace': 3700, 'c3:cannes': 3780, 'c3:stakeout': 3860, 'c3:snork': 3860,
+  'c3:swim': 3860, 'c3:valet': 4200, 'c3:chess': 4280, 'c3:corridor': 4280, 'c3:deck': 4280, 'c3:collector': 4700 };
+const C3_MAGNETS = { 'c3:racer': ['amsterdam'], 'c3:cannes': ['amsterdam', 'cannes'], 'c3:stakeout': ['amsterdam', 'cannes', 'nice'], 'c3:chess': ['amsterdam', 'cannes', 'nice', 'monaco'] };
+const C3_TOWNS = ['amsterdam', 'paris', 'cannes', 'nice', 'monaco'];
+const xpAt = (last) => {
+  const k = CH3_FLAGS.indexOf(last);
+  let out = 2900;
+  for (const [flag, xp] of Object.entries(C3_XP)) if (CH3_FLAGS.indexOf(flag) <= k) out = Math.max(out, xp);
+  return out;
+};
+const magnetsAt = (last) => {
+  const k = CH3_FLAGS.indexOf(last);
+  let out = [];
+  for (const [flag, list] of Object.entries(C3_MAGNETS)) if (CH3_FLAGS.indexOf(flag) <= k) out = list;
+  return out;
+};
+const c3 = (last, at, towns, { restored = false } = {}) => (ctx) => {
+  const s = storySave(ctx, { chapter: 'ch3', flags: C3(last), ...at, visited: [...VISITED.ch3, ...towns],
+    extra: { xp: xpAt(last) } });
+  const won = CH3_FLAGS.indexOf(last) >= CH3_FLAGS.indexOf('c3:racer');
+  return {
+    ...s,
+    collected: [...s.collected, ...magnetsAt(last)],
+    stamps: won ? [...s.stamps, 'canal_racer'] : s.stamps,
+    defeatedDuelists: won ? ['tide_warden', 'magnetist', 'gale_captain', 'canal_racer'] : ['tide_warden', 'magnetist', 'gale_captain'],
+    stolen: restored ? [] : s.collected.filter((id) => STOLEN.includes(id)),
+  };
+};
+
+registerWarp('c3-ring', { label: 'Chapter 3: Amsterdam, the Jordaan canal ring (cross every bridge once)',
+  build: c3('c3:shop', { x: 313, y: 8, dir: 'down' }, ['amsterdam']) });
+registerWarp('c3-racer', { label: 'Chapter 3: the Canal Racer by the lock (Keeper 5)',
+  build: c3('c3:ring', { x: 317, y: 11, dir: 'right' }, ['amsterdam']) });
+registerWarp('c3-cafe', { label: 'Chapter 3: Paris, the Café Regular plans the job (the Sicilian)',
+  build: c3('c3:racer', { x: 293, y: 47, dir: 'right' }, ['amsterdam', 'paris']) });
+registerWarp('c3-ace', { label: 'Chapter 3: Tower Ace under the Eiffel Tower',
+  build: c3('c3:cafe', { x: 287, y: 48, dir: 'left' }, ['amsterdam', 'paris']) });
+registerWarp('c3-cannes', { label: 'Chapter 3: Cannes, the red-carpet photo brief',
+  build: c3('c3:ace', { x: 309, y: 106, dir: 'up' }, ['amsterdam', 'paris', 'cannes']) });
+registerWarp('c3-stakeout', { label: 'Chapter 3: Nice, the Castle Hill stakeout',
+  build: c3('c3:cannes', { x: 332, y: 102, dir: 'up' }, ['amsterdam', 'paris', 'cannes', 'nice']) });
+registerWarp('c3-swim', { label: 'Chapter 3: Paloma Beach, the swim lesson',
+  build: c3('c3:snork', { x: 339, y: 109, dir: 'up' }, ['amsterdam', 'paris', 'cannes', 'nice']) });
+registerWarp('c3-valet', { label: 'Chapter 3: Monaco, Dee & Lay on valet at the casino',
+  build: c3('c3:swim', { x: 345, y: 103, dir: 'up' }, C3_TOWNS) });
+registerWarp('c3-casino', { label: 'Chapter 3: the casino floor and CONCIERGE-9 (chess)',
+  build: c3('c3:casino_in', { x: 10, y: 6, dir: 'up', map: 'casino' }, C3_TOWNS) });
+registerWarp('c3-corridor', { label: 'Chapter 3: the staff corridor (guards and sight cones)',
+  build: c3('c3:corridor_seen', { x: 1, y: 2, dir: 'right', map: 'staff_corridor' }, C3_TOWNS) });
+registerWarp('c3-yacht', { label: 'Chapter 3: the yacht quay (swim, not the gangway)',
+  build: c3('c3:corridor', { x: 1, y: 7, dir: 'right', map: 'yacht' }, C3_TOWNS) });
+registerWarp('c3-collector', { label: 'Chapter 3: the vault and the Collector',
+  build: c3('c3:deck', { x: 13, y: 4, dir: 'up', map: 'yacht' }, C3_TOWNS) });
+registerWarp('c3-ride', { label: 'Chapter 3: the Promenade at dusk (the ride to Nice, memory)',
+  build: c3('c3:collector', { x: 346, y: 110, dir: 'left' }, C3_TOWNS, { restored: true }) });
+registerWarp('ch-ch4', { label: 'Chapter 4 frontier: the Canal Racer on the Nice Promenade, all magnets home',
+  build: (ctx) => {
+    const s = storySave(ctx, { chapter: 'ch4', flags: Object.keys(WARP_FLAGS.ch4), x: 330, y: 105, dir: 'left', visited: VISITED.ch4, extra: { xp: 4800 } });
+    return { ...s, defeatedDuelists: ['tide_warden', 'magnetist', 'gale_captain', 'canal_racer'] };
   } });
