@@ -17,8 +17,16 @@
 //                     seen is a fail and the retry starts at the door.
 //                     spec.beatMs shows the rotation's beat in the HUD;
 //                     spec.marker: 'buoy' draws the checkpoints as buoys;
-//                     spec.closed(x, y): tiles held solid while it runs (doors,
+//                     spec.closed(x, y, world): tiles held solid while it runs (doors,
 //                     the edge of the play area) — also for bridges / shoot.
+//   run + gusts       spec.gusts (js/game/gusts.js, the Caminito): the wind
+//                     whistles, then gusts; hold A to clip in (Youssef stands
+//                     still, safe); caught on an exposed plank unclipped = a
+//                     fail ('blown'), the retry starts on the last anchor.
+//   run + flash       spec.flash + spec.dark (the Caves of Hercules): black
+//                     but for Youssef's own tile; A or the camera button fires
+//                     the flash (r tiles for ms); spec.hazard tiles (tide
+//                     pools) are a fail ('fell'), back to the last fork.
 //   bridges(spec, text)  the Euler canal ring (js/game/euler.js): normal
 //                     walking, each bridge rises behind Youssef once crossed;
 //                     stranded = a fail, every bridge comes back down.
@@ -36,17 +44,18 @@
 // Text comes from the chapter's data file (data/story/<chapter>.js).
 // ═══════════════════════════════════════════════
 
-import { createRun, runTick, runArrive, runReset, runCovers, runLeft, runHits, canHint, canSkip } from '../game/setpiece.js';
+import { createRun, runTick, runArrive, runReset, runResume, resumePoint, runCovers, runLeft, runHits, canHint, canSkip } from '../game/setpiece.js';
+import { gustPhase } from '../game/gusts.js';
 import { guardAt, coneTiles, beatOf, sightSolidOf } from '../game/stealth.js';
 import { createCrossing, crossArrive, crossReset, isRaised } from '../game/euler.js';
 import { viewfinder, aimFrame, judgeAny, subjectsAt, GOLDEN } from '../game/photo.js';
 import { progress } from '../game/terrain.js';
-import { inLight, angleTo, norm } from '../game/visibility.js';
+import { inLight, angleTo, norm, flashReady, flashLight } from '../game/visibility.js';
 import { HINT_AFTER, SKIP_AFTER } from '../minigames/frame.js';
 
 const TURN = 1.7; // beam rad / s while a direction is held
 
-export function createSetPieces({ engine, renderer, say, ask, audio, toast, el, flash }) {
+export function createSetPieces({ engine, renderer, say, ask, audio, toast, el, flash, held = () => false, reducedMotion = () => false }) {
   let active = null;
   const sightSolid = (x, y) => sightSolidOf(engine.world)(x, y);
   const title = el?.querySelector('.sp-title');
@@ -94,30 +103,61 @@ export function createSetPieces({ engine, renderer, say, ask, audio, toast, el, 
   // ── timed run ──
   async function run(spec, T) {
     const r = createRun(spec, { isSolid: sightSolid });
-    active = { kind: 'run', r, spec, T, resolve: null };
+    const a = { kind: 'run', r, spec, T, resolve: null, phase: 'calm', firedAt: null, flashAt: null };
+    active = a;
     if (spec.terrain) renderer.setTerrainOverlay({ covers: (x, y) => runCovers(r, x, y) });
-    if (spec.guards || spec.marker) renderer.setSetPieceOverlay(runOverlay(r));
-    const restart = () => {
-      const s = spec.start;
-      engine.teleport(s.x, s.y, s.dir || 'up');
+    if (spec.guards || spec.marker || spec.gusts) renderer.setSetPieceOverlay(runOverlay(r));
+    const baseVis = renderer.visibility;
+    // the dark cave: black but for Youssef's tile, the flash lights r tiles
+    const darkVis = () => {
+      if (!spec.dark) return;
+      const light = a.flashAt ? flashLight(spec.flash, a.firedAt, r.t, a.flashAt.x, a.flashAt.y) : null;
+      renderer.setVisibility({ mode: 'dark', density: 1, sight: spec.dark.sight ?? 0.5, fixedSight: true, lights: light ? [light] : [] });
+    };
+    const fire = () => {
+      if (active !== a || !a.resolve || !spec.flash) return;
+      if (!flashReady(spec.flash, a.firedAt, r.t)) { audio.play('blip'); return; }
+      a.firedAt = r.t;
+      a.flashAt = { x: engine.player.x, y: engine.player.y };
+      audio.play('shutter');
+      flash?.();
+      darkVis();
+    };
+    a.fire = fire;
+    if (spec.flash) engine.setControl({ walk: true, press: fire });
+    else if (spec.gusts) engine.setControl({ walk: true, press: () => {} }); // A is "clip in", read as held
+    const info0 = () => (T.info ? T.info(r.hits.size, (spec.checkpoints || []).length) : '');
+    const restart = (p = spec.start) => {
+      engine.teleport(p.x, p.y, p.dir || 'up');
       engine.refreshWalker();
+      a.firedAt = null; a.flashAt = null;
+      darkVis();
     };
     restart();
-    hud(true, T.title, T.info ? T.info(0, (spec.checkpoints || []).length) : '');
-    meter(1);
+    hud(true, T.title, info0());
+    meter(spec.gusts || spec.flash ? 0 : 1);
     let out = { won: true, fails: 0 };
     try {
       for (;;) {
         const ev = await playUntil();
         if (ev.type === 'win') { audio.play('questDone'); out = { won: true, fails: r.fails }; break; }
-        const next = await afterFail(r.fails, T, ev.reason === 'timeout' ? T.timeout : T.caught);
+        const lines = { timeout: T.timeout, blown: T.blown, fell: T.fell }[ev.reason] || T.caught;
+        if (ev.reason === 'blown' || ev.reason === 'fell') { audio.play('splash'); flash?.(); }
+        const next = await afterFail(r.fails, T, lines);
         if (next === 'skip') { out = { won: true, skipped: true, fails: r.fails }; break; }
-        runReset(r);
-        restart();
-        hud(true, T.title, T.info ? T.info(0, (spec.checkpoints || []).length) : '');
+        if (spec.resume === 'checkpoint' && (ev.reason === 'blown' || ev.reason === 'fell')) {
+          runResume(r);
+          restart(resumePoint(r));
+        } else {
+          runReset(r);
+          restart();
+        }
+        hud(true, T.title, info0());
       }
     } finally {
       active = null;
+      if (spec.flash || spec.gusts) engine.setControl(null);
+      if (spec.dark) renderer.setVisibility(baseVis || null);
       renderer.setTerrainOverlay(null);
       renderer.setSetPieceOverlay(null);
       engine.refreshWalker();
@@ -155,10 +195,41 @@ export function createSetPieces({ engine, renderer, say, ask, audio, toast, el, 
             ctx.fillStyle = '#ffe48a'; ctx.fillRect(px + 7, py, 2, 1);
           });
         }
+        if (spec.gusts) {
+          // the bolted anchor ledges: a steel ring on the rock, gold once reached
+          (spec.checkpoints || []).forEach((c, i) => {
+            const px = c.x * 16, py = c.y * 16;
+            ctx.fillStyle = r.hits.has(i) ? '#f2c23e' : '#c8ccd4';
+            ctx.fillRect(px + 6, py + 1, 4, 1); ctx.fillRect(px + 5, py + 2, 1, 3); ctx.fillRect(px + 10, py + 2, 1, 3); ctx.fillRect(px + 6, py + 5, 4, 1);
+          });
+          // clipped in: the lanyard from the harness up to the cable
+          if (r.clipped) {
+            const p = engine.player;
+            ctx.fillStyle = '#f2c23e';
+            ctx.fillRect(p.x * 16 + 11, p.y * 16 - 6, 1, 10);
+            ctx.fillRect(p.x * 16 + 10, p.y * 16 - 7, 3, 2);
+          }
+        }
       },
       figures() {
         if (!spec.guards) return [];
         return spec.guards.map((g) => { const a = guardAt(g, r.t); return { look: g.look || 'guard', dir: a.dir, x: a.fx, y: a.fy }; });
+      },
+      top(ctx, v, t) {
+        if (!spec.gusts || r.status !== 'running') return;
+        const ph = gustPhase(spec.gusts, r.t);
+        if (ph === 'calm') return;
+        // wind streaks across the screen: a few on the whistle, a gale in the gust
+        const n = ph === 'gust' ? 16 : 5;
+        const still = reducedMotion();
+        ctx.fillStyle = ph === 'gust' ? 'rgba(240,248,255,0.55)' : 'rgba(240,248,255,0.28)';
+        for (let i = 0; i < n; i++) {
+          const yy = v.oy + ((i * 53) % Math.max(1, v.h));
+          const speed = ph === 'gust' ? 420 : 160;
+          const xx = v.ox + ((i * 97 + (still ? 0 : t * speed)) % (v.w + 60)) - 30;
+          ctx.fillRect(Math.round(xx), Math.round(yy), ph === 'gust' ? 26 : 14, 1);
+        }
+        if (ph === 'gust') { ctx.fillStyle = 'rgba(200,220,240,0.10)'; ctx.fillRect(v.ox, v.oy, v.w, v.h); }
       },
     };
   }
@@ -403,7 +474,7 @@ export function createSetPieces({ engine, renderer, say, ask, audio, toast, el, 
     bridges,
     shoot,
     /** The camera button during a photo brief: take the shot. */
-    snap() { if (active?.kind === 'shoot') active.snap(); },
+    snap() { if (active?.kind === 'shoot') active.snap(); else if (active?.kind === 'run' && active.fire) active.fire(); },
     get active() { return active; },
     /** Engine tick: advance the clock while the game is free. */
     tick(dt, busy) {
@@ -411,6 +482,22 @@ export function createSetPieces({ engine, renderer, say, ask, audio, toast, el, 
       if (!a || busy || !a.resolve) return;
       if (a.kind === 'run') {
         const p = engine.player;
+        if (a.spec.gusts) {
+          a.r.clipped = !!held() && !p.moving;
+          const ph = gustPhase(a.spec.gusts, a.r.t + dt * 1000);
+          if (ph !== a.phase) {
+            a.phase = ph;
+            if (ph === 'warn') audio.play('whistle');
+            if (ph === 'gust') audio.play('gust');
+            if (a.T.wind && info && !el.classList.contains('is-pop')) info.textContent = a.T.wind[ph] || '';
+          }
+          meter(ph === 'gust' ? 1 : ph === 'warn' ? 0.6 : 0.1);
+        }
+        if (a.spec.dark && a.firedAt != null) {
+          const on = !!flashLight(a.spec.flash, a.firedAt, a.r.t + dt * 1000, 0, 0);
+          if (on !== a.lit) { a.lit = on; renderer.setVisibility({ mode: 'dark', density: 1, sight: a.spec.dark.sight ?? 0.5, fixedSight: true, lights: on ? [flashLight(a.spec.flash, a.firedAt, a.r.t, a.flashAt.x, a.flashAt.y)] : [] }); }
+          meter(on ? 1 : 0);
+        }
         const ev = runTick(a.r, dt * 1000, { x: p.x, y: p.y });
         const left = runLeft(a.r);
         if (left !== null) meter(left / a.spec.timeMs);
@@ -470,9 +557,11 @@ export function createSetPieces({ engine, renderer, say, ask, audio, toast, el, 
     solid(x, y) {
       const a = active;
       if (!a) return false;
-      if (a.kind === 'bridges') return isRaised(a.st, x, y) || !!a.spec.closed?.(x, y);
-      if (a.kind === 'shoot') return !!a.spec.closed?.(x, y);
-      return a.kind === 'run' && (runCovers(a.r, x, y) || !!a.spec.closed?.(x, y));
+      const w = engine.world;
+      if (a.kind === 'bridges') return isRaised(a.st, x, y) || !!a.spec.closed?.(x, y, w);
+      if (a.kind === 'shoot') return !!a.spec.closed?.(x, y, w);
+      if (a.kind === 'run' && a.spec.gusts && a.r.clipped) return true; // clipped in: no walking
+      return a.kind === 'run' && (runCovers(a.r, x, y) || !!a.spec.closed?.(x, y, w));
     },
     hits: () => (active?.kind === 'run' ? runHits(active.r) : 0),
     canHint: () => (active?.kind === 'run' ? canHint(active.r) : false),

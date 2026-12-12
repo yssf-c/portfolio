@@ -20,7 +20,9 @@
 //   ctx.setStatus(s)  one status line under the play area (also announced)
 //   ctx.onPress(fn) / ctx.onRelease(fn)
 //                     unified "A" input: Space / Enter / Z, a pointer on the
-//                     play area, and the touch A button (frame.confirm()).
+//                     play area, and the touch A button (frame.confirm(); a
+//                     module with meta.hold = true gets frame.hold(): A stays
+//                     down until the finger lifts).
 //                     Each returns an unsubscribe function.
 //   ctx.onDir(fn) / ctx.onDirRelease(fn)
 //                     directional input: fn(dir), dir in 'up' | 'down' |
@@ -182,7 +184,7 @@ export function createMinigameFrame(root, audio = { play() {} }) {
     const ctrl = new AbortController();
     const lastFocus = typeof document !== 'undefined' ? document.activeElement : null;
     return new Promise((resolve) => {
-      const s = { resolve, ctrl, pressFns: new Set(), releaseFns: new Set(), hintFns: new Set(), tickFns: new Set(), dirFns: new Set(), dirReleaseFns: new Set(), dirsHeld: new Set(), pressed: false, text, lastFocus };
+      const s = { resolve, ctrl, pressFns: new Set(), releaseFns: new Set(), hintFns: new Set(), tickFns: new Set(), dirFns: new Set(), dirReleaseFns: new Set(), dirsHeld: new Set(), pressed: false, text, lastFocus, holdA: !!mod.meta?.hold };
       session = s;
       s.attempts = createAttempts({ hintAfter: opts.hintAfter, skipAfter: opts.skipAfter, onChange: paintButtons });
 
@@ -284,6 +286,16 @@ export function createMinigameFrame(root, audio = { play() {} }) {
       if (!session) return;
       press();
       setTimeout(release, 0);
+    },
+    /**
+     * Touch A button pressed down. A game with meta.hold (the tea pour) keeps
+     * A down until the finger lifts (the window pointerup releases it); any
+     * other game gets the usual tap.
+     */
+    hold() {
+      if (!session) return;
+      if (!session.holdA) { this.confirm(); return; }
+      press();
     },
     /** Directional tap (tests / automation / external pads): press + release on the next frame. */
     dir(d) {

@@ -112,10 +112,13 @@ export function regionFromLook(look) {
  * @param {string|object} [o.override] preset id | partial atmosphere | null
  * @param {boolean} [o.themeNight] site theme is night (only fills nightTarget)
  * @param {boolean} [o.interior] interiors get no weather (tint/grade dropped)
+ * @param {boolean} [o.openAir] an open-air interior map (map.gradeable: the
+ *   Kasbah lanes, the gorge): a story override's grade / wash / tint still
+ *   applies there; weather stays off. Without an override nothing changes.
  * @returns {{ regionId, preset, weather, time, grade, gradeCss, wash, washCss,
  *   tint, overlayCss (wash + tint as one fill), tintCss (unparseable tint), rain, mist, fog, sight, wind, night, nightTarget, stars, lightning, clouds }}
  */
-export function resolveAtmosphere({ regionId = null, look = null, override = null, themeNight, interior = false } = {}) {
+export function resolveAtmosphere({ regionId = null, look = null, override = null, themeNight, interior = false, openAir = false } = {}) {
   const rid = (regionId && REGION_ATMOSPHERE[regionId]) ? regionId : (regionId || regionFromLook(look));
   let base = rid && REGION_ATMOSPHERE[rid];
   if (!base && look) {
@@ -165,8 +168,10 @@ export function resolveAtmosphere({ regionId = null, look = null, override = nul
   };
   if (interior) {
     // indoors: no weather, no outdoor grade; forced night/day still applies
-    out.grade = null; out.gradeCss = null; out.wash = null; out.washCss = null; out.tint = null;
-    out.overlayCss = null; out.tintCss = null;
+    if (!(openAir && override)) {
+      out.grade = null; out.gradeCss = null; out.wash = null; out.washCss = null; out.tint = null;
+      out.overlayCss = null; out.tintCss = null;
+    }
     out.rain = 0; out.mist = 0; out.fog = 0; out.sight = 0; out.stars = false; out.lightning = false; out.clouds = 0; out.leaves = 0;
   }
   return out;

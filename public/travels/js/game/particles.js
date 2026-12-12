@@ -114,6 +114,15 @@ export function createParticles() {
       }
     },
 
+    // Mint-tea steam (the Tangier Kasbah, Chapter 4): soft white puffs that
+    // rise and drift sideways (drift −1 left, +1 right) — down the right lane
+    steam(x, y, drift = 0) {
+      add({
+        type: 'mist', x: x + (Math.random() - 0.5) * 4, y, vx: drift * (14 + Math.random() * 10), vy: -6 - Math.random() * 6, drag: 0.4,
+        life: 1.6 + Math.random() * 0.8, color: pick(['rgba(255,255,255,0.75)', 'rgba(236,248,240,0.7)', 'rgba(220,240,228,0.6)']), size: 2,
+      });
+    },
+
     // Bonfire: warm sparks rising and flickering
     ember(x, y) {
       add({

@@ -20,6 +20,8 @@ import { makeCharacterSheet, makePlane, makeRivalSprite, makeDuelistSprite, make
 import { TILE, G, O } from './game/tiles.js';
 import { buildMaps } from './game/maps/index.js';
 import { createWalker, gateAbility } from './game/abilities.js';
+import { nearestUnfound } from './game/triangulate.js';
+import { coastStats } from './game/synergy.js';
 import { createStory, REGION_STATES } from './game/story.js';
 import { CHAPTER_MODULES, FRONTIER } from './story/index.js';
 import * as Sprites from './game/sprites.js';
@@ -218,6 +220,7 @@ const input = createInput({
       engine.walkTo(t.x, t.y);
     },
     uiConfirm: () => topLayer()?.confirm(),
+    uiHold: () => { const l = topLayer(); if (l === minigame) minigame.hold(); else l?.confirm(); },
     uiBack: () => topLayer()?.back(),
   },
 });
@@ -698,6 +701,8 @@ function takePhoto() {
   if (mode() !== 'play') return;
   // a photo brief (Cannes, the Castle Hill stakeout) owns the camera
   if (setPieces?.active?.kind === 'shoot') { if (!engine.player.moving) setPieces.snap(); else engine.afterStep(() => setPieces.snap()); return; }
+  // the dark cave: the camera button fires the flash
+  if (setPieces?.active?.fire) { setPieces.snap(); return; }
   if (engine.player.moving) { engine.afterStep(() => takePhoto()); return; }
   if (engine.paused) return;
   engine.withPause(() => snapPhoto());
@@ -1514,6 +1519,16 @@ const foundSet = new Set(state.data.foundItems || []);
 let lastGateHint = -Infinity;
 let lastGateTile = -1;
 let lastTown = null;
+// TRIANGULATE (Chapter 4, Barcelona stamp): the minimap pins the nearest
+// thing not found yet (js/game/triangulate.js), refreshed on every step
+function pinTriangulate(w, x, y) {
+  if (w !== world || !story.hasAbility('triangulate')) { minimap.setPin?.(null); return; }
+  const t = nearestUnfound(world, { x, y }, {
+    found: foundSet, snapped: state.snappedPhotosSet || new Set(),
+    has: (id) => story.hasAbility(id), canEnter: (r) => story.canEnter(r),
+  });
+  minimap.setPin?.(t ? { x: t.x, y: t.y } : null);
+}
 const dowsed = new Set();
 function dowse(w, x, y) {
   for (const it of w.items || []) {
@@ -1751,8 +1766,9 @@ function createRuntime() {
     },
     refresh() { engine.refreshActors(); updateQuestTracker(); applyArea(true); },
     /** A road trip between towns: the car transition, then land at (x, y). */
-    async drive(label, mapId, x, y, dir = 'down') {
-      await fly.run(label, () => { engine.setMap(mapOf(mapId) || world, x, y, dir); engine.refreshActors(); }, { sound: 'fly', vehicle: 'car' });
+    async drive(label, mapId, x, y, dir = 'down', { vehicle = 'car', town = null } = {}) {
+      await fly.run(label, () => { engine.setMap(mapOf(mapId) || world, x, y, dir); engine.refreshActors(); }, { sound: vehicle === 'train' ? 'horn' : 'fly', vehicle });
+      if (town) state.visitTown?.(town);
       state.save();
     },
     /** A timed run on the map (js/ui/setpiece.js). */
@@ -1770,6 +1786,11 @@ function createRuntime() {
     /** Put stolen magnets back. → the ids returned */
     restore(ids) { const t = state.restoreStolen(ids); updateHud(); menu.refresh(); return t; },
     sound: (id) => audio.play(id),
+    /** What was done on each coast (js/game/synergy.js) — the synergy forge reads it. */
+    coastStats: () => coastStats({
+      world, travellers: state.data.defeatedTravellers || [], photos: state.data.photos || [],
+      sightings: state.data.sightings || {}, wildlife: config.wildlife || [],
+    }),
     camera: (x, y) => engine.setFocus(x == null ? null : { px: x * TILE, py: y * TILE }),
   };
   return ui;
@@ -1900,7 +1921,9 @@ const hooks = {
     const w = engine.world;
     const k = y * w.w + x;
     const g = gateAbility(w, x, y);
-    if (g && k !== lastGateTile && GATE_TEXT.used[g]) showToast(abilityById(g)?.icon || '✓', GATE_TEXT.used[g], 1600);
+    // the "Board out" style toasts never show over a set-piece or minigame panel
+    const panel = !!setPieces?.active || minigame.open;
+    if (g && k !== lastGateTile && GATE_TEXT.used[g] && !panel) showToast(abilityById(g)?.icon || '✓', GATE_TEXT.used[g], 1600);
     lastGateTile = g ? k : -1;
     if (w === world) {
       const town = world.townAt(x, y);
@@ -1927,6 +1950,7 @@ const hooks = {
       showToast(it?.emoji || '🎁', ITEM_TEXT.found(`${it?.name || e.ref.item}${(e.ref.count || 1) > 1 ? ` ×${e.ref.count}` : ''}`), 2200, 'good');
     }
     if (story.hasAbility('dowse')) dowse(w, x, y);
+    pinTriangulate(w, x, y);
     // Story atmosphere scoped to an area (Cathedral Grove fog, the bonfire
     // night) lifts once Youssef walks out of it
     if (atmoScope && (w.id !== atmoScope.map || x < atmoScope.x0 || x > atmoScope.x1 || y < atmoScope.y0 || y > atmoScope.y1)) setAtmosphere(null);
@@ -2189,6 +2213,8 @@ setPieces = createSetPieces({
   ask: (line, choices) => story.runtime.ask(line, choices),
   toast: (icon, text) => showToast(icon, text, 1600, 'good'),
   flash: () => camera.flash?.(),
+  held: () => input.actionHeld,
+  reducedMotion: () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
 });
 story.setRuntime(createRuntime());
 engineReady = true;

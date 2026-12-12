@@ -25,6 +25,7 @@
 // ═══════════════════════════════════════════════
 
 import { el, clear } from './dom.js';
+import { VEIL_TEXT } from '../../data/story/ch4.js';
 import {
   normalizeMove, createBattle, startEvents, resolveTurn, availableMoves, playerLocked,
   battleOver, battleResult, scaleFoe,
@@ -85,8 +86,9 @@ const INFLICT_NOTE = {
 const STATUS_TAG = {
   boost: ['ATK+', 'buff'], guard: ['GUARD', 'guard'], dazed: ['DAZED', 'daze'],
   delayed: ['DELAYED', 'delayed'], jetlag: ['JET-LAG', 'jetlag'], redtape: ['RED TAPE', 'redtape'], regen: ['REGEN', 'regen'],
+  veil: ['VEIL', 'guard'],
 };
-const EFF_HINT = { strong: '▲ STRONG', weak: '▼ WEAK' };
+const EFF_HINT = { strong: '▲ STRONG', weak: '▼ WEAK', decoy: '✕ DECOY', sees: '◎ SEES TRUE' };
 // Used when battle() is called without moves / a foe without moves
 const DEFAULT_BATTLE_MOVES = [
   { id: 'stride', label: 'QUICK STRIDE', type: 'SPEED', power: 24 },
@@ -407,7 +409,8 @@ export function createDuel(root, audio) {
       const ppOf = (m, i) => (m.pp && Array.isArray(ppLeft) && Number.isInteger(ppLeft[i]) ? `PP ${ppLeft[i]}/${m.pp}` : '');
       const effOf = (i) => (info && info[i] ? info[i].eff : 'neutral');
       const effText = (i) => (effOf(i) === 'strong' ? `Strong against ${foeName || 'the foe'}`
-        : effOf(i) === 'weak' ? `Weak against ${foeName || 'the foe'}` : '');
+        : effOf(i) === 'weak' ? `Weak against ${foeName || 'the foe'}`
+          : effOf(i) === 'decoy' ? VEIL_TEXT.menuDecoy : effOf(i) === 'sees' ? VEIL_TEXT.menuSees : '');
       const details = moves.map((m, i) => {
         const d = m.power !== undefined ? moveDetail(m) : '';
         const bits = [ppOf(m, i), EFF_HINT[effOf(i)] || '', d].filter(Boolean);
@@ -811,6 +814,12 @@ export function createDuel(root, audio) {
           }
           case 'miss':
             cur = null;
+            if (e.reason === 'decoy') {
+              audio.play('bump');
+              pulse(monOf(e.who === 'player' ? 'foe' : 'player'), 'is-wobble', 700);
+              await step(say(VEIL_TEXT.decoy(e.move.label)));
+              break;
+            }
             await step(say(`${n} is still dazzled… the attack missed!`));
             break;
           case 'status': {
@@ -822,6 +831,12 @@ export function createDuel(root, audio) {
             }
             disp[who][s] = !!e.on;
             syncStatus();
+            if (s === 'veil') {
+              monOf(who).classList.remove('is-veiled');
+              await flush();
+              await step(say(e.seen ? VEIL_TEXT.seen(n) : VEIL_TEXT.fade(n), { auto: e.seen ? 0 : auto() }));
+              break;
+            }
             if (STATUS_ON[s]) {
               await flush();
               if (e.on) {
@@ -860,6 +875,12 @@ export function createDuel(root, audio) {
               pulse(monOf(e.target), 'is-flash', 520);
               syncStatus();
               await step(say(`${nameOf(e.target)} is dazzled! Its accuracy fell!`));
+            } else if (e.effect === 'veil') {
+              disp[who].veil = true;
+              audio.play('shield');
+              monOf(who).classList.add('is-veiled');
+              syncStatus();
+              await step(say(VEIL_TEXT.on(n)));
             } else if (e.effect === 'cleanse') {
               Object.assign(disp[who], { dazed: false, delayed: false, jetlag: false });
               syncStatus();

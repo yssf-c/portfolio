@@ -13,6 +13,8 @@ import config from '../config.js';
 const TIDE_WARDEN = config.duelists.tide_warden;
 const GALE_CAPTAIN = config.duelists.gale_captain;
 const CANAL_RACER = config.duelists.canal_racer;
+const GORGE_GUARDIAN = config.duelists.gorge_guardian;
+const ATLAS_MIRAGE = config.duelists.atlas_mirage;
 
 export const STORY_FOES = {
   // Prologue — the Graph Lab practice bout. GRAPH: SPEED blitzes it.
@@ -257,5 +259,50 @@ export const STORY_FOES = {
     rematchLine: 'COLLECTOR: Back to browse? Hands where I can catalogue them.',
     barks: [{ turn: 3, text: 'COLLECTOR: Impossible! The notation is identical! Why is it half strength?!' }],
     moves: [],
+  },
+  // Chapter 4, Keeper 6 — El Arquitecto at the Basílica. GRAPH: SPEED
+  // blitzes it. TRUE LINES guards on a fixed beat (every third turn): boost
+  // on the guard turn and strike after it.
+  el_arquitecto: {
+    id: 'el_arquitecto', name: 'EL ARQUITECTO', title: 'THE BASÍLICA', type: 'GRAPH', role: 'keeper',
+    level: 16, maxHp: 182, xp: 360, sprite: 'el_arquitecto',
+    intro: 'EL ARQUITECTO: A building unfinished for a century still stands. Show me your balance.',
+    victoryLine: 'EL ARQUITECTO: True lines. Take the BARCELONA stamp and magnet.',
+    defeatLine: 'The scaffolding wins this round. Rest in the plaza and measure twice.', // new
+    rematchLine: 'EL ARQUITECTO: The scaffolding is up. Again?', // new
+    countdown: { move: 'true_lines', turns: 3, repeat: true },
+    barks: [{ turn: 2, text: 'EL ARQUITECTO: Every angle carries weight. Check the diagonals.' }],
+    moves: [
+      { id: 'buttress', label: 'BUTTRESS', type: 'GRIT', power: 24, line: 'A stone buttress leans in. All of it.' }, // new
+      { id: 'catenary', label: 'CATENARY', type: 'GRAPH', power: 28, line: 'A hanging chain swings in a perfect curve!' }, // new
+      { id: 'true_lines', label: 'TRUE LINES', type: 'GRAPH', power: 0, effect: 'guard', line: 'EL ARQUITECTO squares the angles. Nothing gets through.' }, // new
+      { id: 'mosaic', label: 'TRENCADÍS', type: 'GEAR', power: 12, effect: 'dazzle', chance: 0.35, line: 'A thousand broken tiles flash in the sun!' }, // new
+    ],
+  },
+
+  // Chapter 4, Keeper 7 — the Gorge Guardian at the end of the Caminito.
+  // config.duelists keeps his protected intro / victory lines; the chapter
+  // fights this tuned copy.
+  gorge_guardian_ch4: {
+    ...GORGE_GUARDIAN,
+    id: 'gorge_guardian', level: 17, maxHp: 230, xp: 380, sprite: 'gorge_guardian', role: 'keeper',
+    barks: [{ turn: 2, text: 'GORGE GUARDIAN: Don\'t look down. Eyes on the cable.' }],
+    moves: GORGE_GUARDIAN.moves.map((m) => ({ ...m, power: Math.round((m.power || 0) * 1.4) })),
+  },
+
+  // Chapter 4, Keeper 8 — Atlas Mirage on the Kasbah wall at dusk.
+  // config.duelists keeps the protected intro / victory lines. MIRAGE VEIL
+  // splits him in two for two turns (battle.js \`veil\`): every move hits
+  // the decoy except a camera move (GEAR), which sees which shadow is real.
+  atlas_mirage_ch4: {
+    ...ATLAS_MIRAGE,
+    id: 'atlas_mirage', level: 18, maxHp: 196, xp: 420, sprite: 'atlas_mirage', role: 'keeper',
+    countdown: { move: 'mirage_veil', turns: 3, repeat: true },
+    barks: [{ turn: 2, text: 'ATLAS MIRAGE: Heat bends the horizon. A sharp lens sees which shadow is mine.' }],
+    moves: ATLAS_MIRAGE.moves.map((m) => {
+      if (m.id === 'mirage_veil') { const { effect, ...rest } = m; return { ...rest, power: 0, veil: 2 }; }
+      if (m.heal) return { ...m, heal: 24 };
+      return { ...m, power: Math.round((m.power || 0) * 1.3) };
+    }),
   },
 };

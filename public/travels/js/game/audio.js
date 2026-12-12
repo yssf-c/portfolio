@@ -126,6 +126,9 @@ function melody(notes, { type = 'square', vol = 0.09, step = 0.11, bass = null }
 const SOUNDS = {
   step: () => noise(ctx.currentTime, 0.03, { vol: 0.035, freq: 900, q: 0.8 }),
   bump: () => tone(110, ctx.currentTime, 0.08, { type: 'square', vol: 0.06, slide: 0.7 }),
+  // Chapter 4: the wind's whistle down the Caminito gorge, then the gust itself
+  whistle: () => { const t = ctx.currentTime; tone(1180, t, 0.35, { type: 'sine', vol: 0.035, slide: 1.35 }); tone(1560, t + 0.3, 0.3, { type: 'sine', vol: 0.03, slide: 0.8 }); },
+  gust: () => { const t = ctx.currentTime; noise(t, 0.5, { vol: 0.08, freq: 700, q: 0.5 }); noise(t + 0.2, 0.6, { vol: 0.06, freq: 420, q: 0.6 }); },
   rustle: () => {
     const t = ctx.currentTime;
     noise(t, 0.09, { vol: 0.07, freq: 4200, q: 0.7 });

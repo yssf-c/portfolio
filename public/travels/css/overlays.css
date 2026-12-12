@@ -451,8 +451,54 @@
   .cb .cb-canvas { width: min(100%, 44dvh); }
   .minigame .cb-btn { min-height: 50px; font-size: 13px; }
 }
-/* On touch the squares and the CALL / PLAY ON buttons are tapped directly:
-   the frame's d-pad would push the buttons off a phone screen */
-@media (pointer: coarse) {
-  .minigame:has(.cb) .mg-dpad { display: none; }
+/* The squares and the CALL / PLAY ON buttons are clicked or tapped directly
+   (the keyboard keeps its arrows + A), so a chess board never shows the
+   frame d-pad: on a 1280×800 desktop it pushed the lowest ranks out of the
+   panel. Nothing in a board panel shrinks either: when space runs out the
+   panel scrolls instead of clipping the board (Phase 3c fix). */
+.minigame:has(.cb) .mg-dpad { display: none; }
+.minigame:has(.cb) .mg-panel > * { flex-shrink: 0; }
+.cb .cb-canvas { width: min(100%, 50dvh); }
+@media (max-width: 640px) {
+  .cb .cb-canvas { width: min(100%, 44dvh); }
 }
+
+/* ── Chapter 4: El Arquitecto's magic square (js/minigames/magicsquare.js) ──
+   stones and numbers are tapped directly (the arrow keys still move the cursor),
+   so the on-screen d-pad steps aside to keep the whole pad in view */
+.minigame:has(.msq) .mg-dpad { display: none; }
+.minigame:has(.msq) .mg-panel > * { flex-shrink: 0; }
+.msq-board {
+  display: grid; grid-template-columns: 30px repeat(4, minmax(0, 52px)) 30px; grid-auto-rows: minmax(0, 52px);
+  gap: 4px; justify-content: center; align-self: center; padding: 8px;
+  background: repeating-linear-gradient(0deg, #b89a72 0 2px, #c9ad84 2px 14px); border: 3px solid #6e5236; border-radius: 4px;
+}
+.minigame .msq-cell {
+  display: grid; place-items: center; aspect-ratio: 1; min-width: 0; padding: 0;
+  font: 16px/1 'Press Start 2P', monospace; color: #3a2614; background: #e8d6b4;
+  border: 3px solid #8a6a46; border-radius: 3px; box-shadow: inset -3px -3px 0 rgba(0, 0, 0, 0.15); cursor: default;
+}
+.minigame .msq-cell.is-given { background: #d9c29a; color: #2a1a0c; }
+.minigame .msq-cell.is-blank { background: #5a4430; box-shadow: inset 3px 3px 0 rgba(0, 0, 0, 0.45); cursor: pointer; }
+.minigame .msq-cell:not(.is-given):not(.is-blank) { color: #7a3a10; cursor: pointer; }
+.minigame .msq-cell.is-cursor { outline: 3px solid var(--gold); outline-offset: 1px; }
+.minigame .msq-cell.is-hint { border-color: var(--cyan); }
+.minigame .msq-cell.is-falling { animation: msq-fall 0.9s ease-in forwards; }
+@keyframes msq-fall { to { transform: translateY(24px) rotate(12deg); opacity: 0; } }
+.msq-sum { display: grid; place-items: center; font: 9px/1 'Press Start 2P', monospace; color: #4a3520; }
+.msq-sum.is-ok { color: #1d6a2a; font-weight: bold; }
+.msq-sum.is-bad { color: #a8281c; }
+.msq-sum.is-hint { background: var(--cyan); color: var(--bg); border-radius: 3px; }
+.msq-sum-diag { font-style: italic; }
+.msq-board.is-won .msq-cell { border-color: var(--gold); }
+.msq-padwrap { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.msq-padwrap[hidden] { display: none; }
+.msq-pick { margin: 0; font-size: 12px; color: var(--cream); }
+.msq-pad { display: grid; grid-template-columns: repeat(4, 48px); gap: 4px; }
+.minigame .msq-num { min-height: 36px; font-size: 10px; color: var(--cream); background: rgba(0, 0, 0, 0.35); border: 2px solid var(--panel-border); border-radius: 4px; cursor: pointer; }
+.minigame .msq-num:hover, .minigame .msq-num.is-cursor { border-color: var(--gold); color: var(--gold); }
+@media (max-width: 640px) {
+  .msq-board { grid-template-columns: 26px repeat(4, minmax(0, 46px)) 26px; grid-auto-rows: minmax(0, 46px); }
+  .msq-pad { grid-template-columns: repeat(4, 44px); }
+}
+@media (prefers-reduced-motion: reduce) { .minigame .msq-cell.is-falling { animation: none; opacity: 0.3; } }

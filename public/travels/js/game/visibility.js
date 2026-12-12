@@ -22,8 +22,14 @@
 //   ],
 //   pulses: [{ id, periodMs, durMs, offsetMs?, clear: 0..1 }],  the veil
 //        thins by `clear` while a pulse is on (the noon gun clears it)
-//   flash?: { r, ms }            Ch 4 hook: a camera flash lights r tiles for ms
+//   fixedSight?: true            the Flash ability does not widen `sight` (the
+//                                Caves of Hercules: the camera flash is the light)
 // }
+// A camera flash (Chapter 4, the Caves of Hercules):
+//   flash = { r, ms, coolMs }    lights r tiles around where it fired for ms,
+//                                then the next flash is ready coolMs later
+//   flashReady(flash, firedAt, t)          can fire now (firedAt null = never fired)
+//   flashLight(flash, firedAt, t, x, y)    the point light while it burns, else null
 //
 // API
 //   beamAngle(light, tMs)            the angle a beam points at right now
@@ -115,4 +121,16 @@ export function swept(from, to, target, spread = 0) {
   if (Math.abs(t) <= half) return true;
   if (d === 0) return false;
   return d > 0 ? t >= -half && t <= d + half : t <= half && t >= d - half;
+}
+
+// ── the camera flash (Caves of Hercules) ──
+export function flashReady(flash, firedAt, tMs) {
+  if (firedAt == null) return true;
+  return tMs - firedAt >= num(flash?.ms, 1200) + num(flash?.coolMs, 0);
+}
+
+/** The flash's point light at tMs if it fired at firedAt from (x, y), else null. */
+export function flashLight(flash, firedAt, tMs, x, y) {
+  if (firedAt == null || tMs < firedAt || tMs - firedAt >= num(flash?.ms, 1200)) return null;
+  return { id: 'flash', kind: 'point', x, y, r: num(flash?.r, 3) };
 }

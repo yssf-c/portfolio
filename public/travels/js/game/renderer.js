@@ -435,7 +435,17 @@ export function createRenderer(canvas, initialWorld) {
       if (ds.length) for (let i = 0; i < ds.length; i++) { const d = ds[i]; drawChar(d.look, d.dir, 0, Math.round((d.x + (d.ox || 0)) * TILE), Math.round((d.y + (d.oy || 0)) * TILE)); }
       if (y === playerRow) {
         // Surf: a board under Youssef on shallow water
-        if (player.surfing) {
+        if (player.surfing && world.kayak) {
+          // Nerja (Chapter 4): a yellow sea kayak and a double paddle instead of the board
+          const bx = Math.round(player.px), by = Math.round(player.py) + 10;
+          ctx.fillStyle = '#c89a1a'; ctx.fillRect(bx - 1, by + 3, 18, 4);
+          ctx.fillStyle = '#f2c23e'; ctx.fillRect(bx, by + 2, 16, 4);
+          ctx.fillStyle = '#3a3a48'; ctx.fillRect(bx + 5, by + 2, 6, 2);
+          const sw = reducedMotion ? 0 : (Math.sin(t * 6) > 0 ? 1 : -1);
+          ctx.fillStyle = '#5a5e6a'; ctx.fillRect(bx - 3, by + 1 + sw, 22, 1);
+          ctx.fillStyle = '#e8742a'; ctx.fillRect(bx - 4, by + sw, 3, 3); ctx.fillRect(bx + 17, by + 2 - sw, 3, 3);
+          ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.fillRect(bx - 2, by + 7, 20, 1);
+        } else if (player.surfing) {
           const bx = Math.round(player.px), by = Math.round(player.py) + 10;
           ctx.fillStyle = '#f8f0d8'; ctx.fillRect(bx + 1, by + 2, 14, 4);
           ctx.fillStyle = '#f06848'; ctx.fillRect(bx + 2, by + 3, 12, 1);
@@ -550,7 +560,7 @@ export function createRenderer(canvas, initialWorld) {
       v.fillStyle = g;
       v.fillRect(cx - r, cy - r, r * 2, r * 2);
     };
-    const sight = (spec.sight || 0) + (s.flash && dark ? 2 : 0);
+    const sight = (spec.sight || 0) + (s.flash && dark && !spec.fixedSight ? 2 : 0);
     if (sight > 0) hole(s.player.px + 8 - lx, s.player.py + 8 - ly, sight * TILE + 8);
     const beams = [];
     for (const l of spec.lights || []) {
@@ -868,7 +878,7 @@ export function createRenderer(canvas, initialWorld) {
     if (atmoDirty || region !== atmoRegion || look !== atmoLook || interior !== atmoInterior) {
       const instant = atmoInstant || interior !== atmoInterior;
       atmoRegion = region; atmoLook = look; atmoInterior = interior; atmoDirty = false; atmoInstant = false;
-      const next = resolveAtmosphere({ regionId: region, look, override: atmoOverride, interior });
+      const next = resolveAtmosphere({ regionId: region, look, override: atmoOverride, interior, openAir: !!world.gradeable });
       const changed = next.gradeCss !== atmo.gradeCss || next.overlayCss !== atmo.overlayCss || next.tintCss !== atmo.tintCss;
       if (changed && !instant) {
         prevGrade = atmo.gradeCss; prevWash = atmo.overlayCss; prevTint = atmo.tintCss; gradeMix = 0;

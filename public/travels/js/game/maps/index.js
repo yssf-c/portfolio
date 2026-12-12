@@ -6,6 +6,8 @@
 //   magnetic_hill  the Magnetist's slope, Moncton (./magnetic_hill.js)
 //   tide_cave the Hopewell seabed + Wreckers' cave (./tide_cave.js)
 //   casino · staff_corridor · yacht   the Monaco job, Chapter 3 (./monaco.js)
+//   caminito · maro · frigiliana      Chapter 4, Iberia (./iberia.js)
+//   hercules · kasbah                 Chapter 4, Tangier (./morocco.js)
 // Add an interior: write maps/<id>.js returning finalizeWorld({...}) with
 // `doors` back out, give the overworld building `door: '<id>'`, and
 // register it below. Map ids are saved in state.pos.map / respawn.map
@@ -18,6 +20,8 @@ import { buildCnTower } from './cntower.js';
 import { buildMagneticHill } from './magnetic_hill.js';
 import { buildTideCave } from './tide_cave.js';
 import { buildCasino, buildCorridor, buildYacht } from './monaco.js';
+import { buildCaminito, buildMaro, buildFrigiliana } from './iberia.js';
+import { buildHercules, buildKasbah } from './morocco.js';
 
 /** Overworld tile in front of a building's door (centre bottom). */
 export function doorstep(b) {
@@ -51,5 +55,21 @@ export function buildMaps(world = buildWorld()) {
     maps.staff_corridor = buildCorridor();
     maps.yacht = buildYacht({ exit: { x: casino.x + 2, y: casino.y + 11, dir: 'down' } });
   }
+  // Chapter 4. Frigiliana is a door in Nerja's white houses; the rest are
+  // reached by the story (the Gorge Guardian, the kayak hire, the cave mouth,
+  // the Kasbah gate at dusk) and each steps back out beside where it began.
+  const frig = world.buildings.find((x) => x.door === 'frigiliana');
+  if (frig) {
+    maps.frigiliana = buildFrigiliana({ exit: doorstep(frig) });
+    frig.doorTo = { map: 'frigiliana', ...maps.frigiliana.entry };
+  }
+  const guardian = world.duelistById?.('gorge_guardian');
+  maps.caminito = buildCaminito({ exit: guardian ? { x: guardian.x - 1, y: guardian.y + 1, dir: 'up' } : { x: 264, y: 146, dir: 'up' } });
+  const nerja = world.signs.find((x) => x.title === 'NERJA');
+  maps.maro = buildMaro({ exit: nerja ? { x: nerja.x + 1, y: nerja.y - 1, dir: 'right' } : { x: 284, y: 142, dir: 'right' } });
+  const cave = world.buildings.find((x) => x.name === 'Caves of Hercules');
+  maps.hercules = buildHercules({ exit: cave ? doorstep(cave) : { x: 250, y: 162, dir: 'down' } });
+  const kasbah = world.buildings.find((x) => x.name === 'Tangier Kasbah');
+  maps.kasbah = buildKasbah({ exit: kasbah ? doorstep(kasbah) : { x: 259, y: 160, dir: 'down' } });
   return maps;
 }

@@ -14,7 +14,11 @@
 //   ch-ch3 (Atlas at the terminal, end of Phase 3a) · c3-ring · c3-racer ·
 //   c3-cafe · c3-ace · c3-cannes · c3-stakeout · c3-swim · c3-valet ·
 //   c3-casino · c3-corridor · c3-yacht · c3-collector · c3-ride   Chapter 3
-//   ch-ch4                                           the Chapter 4 frontier
+//   ch-ch4 (the Canal Racer on the Nice platform, end of Phase 3b) · c4-facade ·
+//   c4-arq · c4-bunkers · c4-gorge · c4-planks · c4-kayak · c4-maro · c4-frig ·
+//   c4-tangier · c4-larache · c4-tea · c4-cave · c4-kasbah · c4-wall · c4-hassan   Chapter 4
+//   ch-int3 · i3-fridge · i3-ace                     The Night Before
+//   ch-ch5                                           the Chapter 5 frontier
 // (+ the automatic ch-<chapterId> warps from js/game/warps.js)
 // ═══════════════════════════════════════════════
 
@@ -196,8 +200,89 @@ registerWarp('c3-collector', { label: 'Chapter 3: the vault and the Collector',
   build: c3('c3:deck', { x: 13, y: 4, dir: 'up', map: 'yacht' }, C3_TOWNS) });
 registerWarp('c3-ride', { label: 'Chapter 3: the Promenade at dusk (the ride to Nice, memory)',
   build: c3('c3:collector', { x: 346, y: 110, dir: 'left' }, C3_TOWNS, { restored: true }) });
-registerWarp('ch-ch4', { label: 'Chapter 4 frontier: the Canal Racer on the Nice Promenade, all magnets home',
+registerWarp('ch-ch4', { label: 'Chapter 4: the Canal Racer on the Nice platform, all magnets home (end of Phase 3b)',
   build: (ctx) => {
     const s = storySave(ctx, { chapter: 'ch4', flags: Object.keys(WARP_FLAGS.ch4), x: 330, y: 105, dir: 'left', visited: VISITED.ch4, extra: { xp: 4800 } });
     return { ...s, defeatedDuelists: ['tide_warden', 'magnetist', 'gale_captain', 'canal_racer'] };
+  } });
+
+// ── Chapter 4 · Iberia and the Strait ──
+export const CH4_FLAGS = ['c4:train', 'c4:glance', 'c4:arq_met', 'c4:facade', 'c4:arq', 'c4:bunkers', 'c4:guardian_met', 'c4:planks', 'c4:gorge',
+  'c4:kayak', 'c4:frig', 'c4:tangier', 'c4:gate', 'c4:larache', 'c4:fish', 'c4:tea', 'c4:cave', 'c4:dusk', 'c4:wall_met', 'c4:mirage', 'c4:south'];
+WARP_FLAGS.int3 = on([...Object.keys(WARP_FLAGS.ch4), ...CH4_FLAGS]);
+VISITED.int3 = [...VISITED.ch4, 'barcelona', 'malaga', 'nerja', 'tangier', 'larache'];
+export const INT3_FLAGS = ['i3:home', 'synergy_key', 'i3:board', 'ticket:nyc', 'i3:ace'];
+WARP_FLAGS.ch5 = { ...WARP_FLAGS.int3, ...on(INT3_FLAGS.filter((k) => k !== 'synergy_key')), synergy_key: 'pacific>atlantic>med' };
+VISITED.ch5 = VISITED.int3;
+
+const C4 = (last) => [...Object.keys(WARP_FLAGS.ch4), ...upTo(CH4_FLAGS, last)];
+// what each won beat adds: [xp, magnet, stamp/duelist]
+const C4_GAINS = { 'c4:arq': [5200, 'barcelona', 'el_arquitecto'], 'c4:gorge': [5600, 'malaga', 'gorge_guardian'],
+  'c4:kayak': [5650, 'nerja'], 'c4:tea': [5700, 'larache'], 'c4:mirage': [6100, null, 'atlas_mirage'] };
+const DUELISTS3 = ['tide_warden', 'magnetist', 'gale_captain', 'canal_racer'];
+function c4Gains(last) {
+  const k = last ? CH4_FLAGS.indexOf(last) : -1;
+  const out = { xp: 4800, magnets: [], keepers: [] };
+  for (const [flag, [xp, magnet, keeper]] of Object.entries(C4_GAINS)) {
+    if (CH4_FLAGS.indexOf(flag) > k) continue;
+    out.xp = Math.max(out.xp, xp);
+    if (magnet) out.magnets.push(magnet);
+    if (keeper) out.keepers.push(keeper);
+  }
+  return out;
+}
+const c4 = (last, at, towns) => (ctx) => {
+  const g = c4Gains(last);
+  const s = storySave(ctx, { chapter: 'ch4', flags: C4(last), ...at, visited: [...VISITED.ch4, ...towns], extra: { xp: g.xp } });
+  return { ...s, collected: [...s.collected, ...g.magnets], stamps: [...s.stamps, ...g.keepers], defeatedDuelists: [...DUELISTS3, ...g.keepers] };
+};
+const BCN = ['barcelona'], MAL = [...BCN, 'malaga'], NER = [...MAL, 'nerja'], TAN = [...NER, 'tangier'], LAR = [...TAN, 'larache'];
+
+registerWarp('c4-facade', { label: 'Chapter 4: Barcelona, El Arquitecto and the façade (magic square)',
+  build: c4('c4:glance', { x: 294, y: 117, dir: 'up' }, BCN) });
+registerWarp('c4-arq', { label: 'Chapter 4: El Arquitecto (Keeper 6), square solved',
+  build: c4('c4:facade', { x: 294, y: 117, dir: 'up' }, BCN) });
+registerWarp('c4-bunkers', { label: 'Chapter 4: the picnic at the Bunkers del Carmel',
+  build: c4('c4:arq', { x: 299, y: 120, dir: 'up' }, BCN) });
+registerWarp('c4-gorge', { label: 'Chapter 4: Málaga, the Gorge Guardian (Keeper 7)',
+  build: c4('c4:bunkers', { x: 264, y: 145, dir: 'right' }, MAL) });
+registerWarp('c4-planks', { label: 'Chapter 4: the Caminito del Rey (planks, gusts, clip in)',
+  build: c4('c4:guardian_met', { x: 3, y: 2, dir: 'right', map: 'caminito' }, MAL) });
+registerWarp('c4-kayak', { label: 'Chapter 4: Nerja, the kayak hire',
+  build: c4('c4:gorge', { x: 284, y: 142, dir: 'up' }, NER) });
+registerWarp('c4-maro', { label: 'Chapter 4: the kayak to the Maro waterfall',
+  build: c4('c4:gorge', { x: 4, y: 12, dir: 'up', map: 'maro' }, NER) });
+registerWarp('c4-frig', { label: 'Chapter 4: Frigiliana, the blue doors',
+  build: c4('c4:kayak', { x: 10, y: 12, dir: 'up', map: 'frigiliana' }, NER) });
+registerWarp('c4-tangier', { label: 'Chapter 4: across the strait, the Kasbah gate at noon',
+  build: c4('c4:frig', { x: 258, y: 161, dir: 'up' }, TAN) });
+registerWarp('c4-larache', { label: 'Chapter 4: Larache with Old Friend (fish at the port)',
+  build: c4('c4:larache', { x: 253, y: 181, dir: 'left' }, LAR) });
+registerWarp('c4-tea', { label: 'Chapter 4: the Larache tea stall (pour the atay)',
+  build: c4('c4:fish', { x: 255, y: 179, dir: 'up' }, LAR) });
+registerWarp('c4-cave', { label: 'Chapter 4: the Caves of Hercules (dark, the camera flash)',
+  build: c4('c4:tea', { x: 10, y: 13, dir: 'up', map: 'hercules' }, LAR) });
+registerWarp('c4-kasbah', { label: 'Chapter 4: the Kasbah at dusk (the loops, the steam, the cat)',
+  build: c4('c4:dusk', { x: 11, y: 18, dir: 'up', map: 'kasbah' }, LAR) });
+registerWarp('c4-wall', { label: 'Chapter 4: Atlas Mirage on the Kasbah wall (Keeper 8, MIRAGE VEIL)',
+  build: c4('c4:wall_met', { x: 15, y: 3, dir: 'up', map: 'kasbah' }, LAR) });
+registerWarp('c4-hassan', { label: 'Chapter 4: the full passport, the Hassan Tower story, the sandstorm',
+  build: c4('c4:mirage', { x: 15, y: 3, dir: 'up', map: 'kasbah' }, LAR) });
+
+// ── The Night Before ──
+const END_OF_CH4 = { xp: 6100, defeatedDuelists: [...DUELISTS3, 'el_arquitecto', 'gorge_guardian', 'atlas_mirage'] };
+const i3 = (flags, at) => (ctx) => storySave(ctx, { chapter: 'int3', flags: [...Object.keys(WARP_FLAGS.int3), ...flags], ...at, visited: VISITED.int3, extra: END_OF_CH4 });
+registerWarp('ch-int3', { label: 'The Night Before: home in Ottawa, early summer (end of Chapter 4)',
+  build: i3([], { x: 133, y: 72, dir: 'up' }) });
+registerWarp('i3-fridge', { label: 'The Night Before: the fridge (the synergy move is forged)',
+  build: i3([], { x: 9, y: 4, dir: 'up', map: 'house' }) });
+registerWarp('i3-ace', { label: 'The Night Before: the departure board and Tower Ace',
+  build: (ctx) => {
+    const s = i3(['i3:home'], { x: 145, y: 77, dir: 'left' })(ctx);
+    return { ...s, story: { ...s.story, flags: { ...s.story.flags, synergy_key: 'pacific>atlantic>med' } } };
+  } });
+registerWarp('ch-ch5', { label: 'Chapter 5 frontier: Tower Ace at the Ottawa Air Terminal, two seats in section 112',
+  build: (ctx) => {
+    const s = storySave(ctx, { chapter: 'ch5', flags: [], x: 145, y: 77, dir: 'left', visited: VISITED.ch5, extra: END_OF_CH4 });
+    return { ...s, story: { ...s.story, flags: { ...s.story.flags, ...WARP_FLAGS.ch5 } } };
   } });

@@ -248,11 +248,13 @@ describe("chapter modules: actors, triggers, hides and the frontier", () => {
     assert.equal(real.regionState("iberia"), "sealed", "Iberia waits for Chapter 4");
   });
 
-  test("after the Riviera the frontier stands in for Chapter 4 (the Canal Racer in Nice)", () => {
+  test("after the Riviera the frontier stands in for Chapter 4 (the Canal Racer in Nice) while ch4 isn't registered", () => {
     const st = newState();
     st.data.story = { chapter: "ch4", done: {}, flags: { "story:begun": true }, completed: ["prologue", "ch1", "int1", "ch2", "int2", "ch3"] };
     st.data.stamps = ["canal_racer"];
-    const story = storyFor(st);
+    // Phase 3b's registry (no Chapter 4 module): the frontier
+    const phase3b = Object.fromEntries(Object.entries(CHAPTER_MODULES).filter(([id]) => id !== "ch4" && id !== "int3"));
+    const story = storyFor(st, phase3b);
     assert.equal(story.frontier, true);
     assert.equal(story.tracker().kind, "frontier");
     assert.match(story.tracker().title, /IBERIA/);
@@ -261,5 +263,13 @@ describe("chapter modules: actors, triggers, hides and the frontier", () => {
     assert.equal(story.regionState("iberia"), "sealed", "Chapter 4's regions stay sealed");
     assert.equal(story.regionState("france"), "cleared", "the Riviera stays open (cleared)");
     assert.ok(story.hasAbility("bicycle"), "the CANAL stamp's Bicycle carries on");
+    // Phase 3c registers Chapter 4: the same save continues straight into it
+    const real = storyFor(st);
+    assert.equal(real.frontier, false);
+    assert.ok(real.actors("world").some((a) => a.id === "c4_racer"), "the Canal Racer waits on the platform as Chapter 4's actor");
+    assert.ok(!real.actors("world").some((a) => a.id === "f4_racer"));
+    assert.equal(real.regionState("iberia"), "open");
+    assert.equal(real.regionState("morocco"), "open");
+    assert.equal(real.currentStep().id, "train");
   });
 });

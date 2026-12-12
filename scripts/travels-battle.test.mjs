@@ -655,7 +655,7 @@ describe("battle.js stays pure", () => {
     assert.match(DUEL, /from '\.\.\/game\/battle\.js'/);
     assert.match(DUEL, /resolveTurn\(b, i\)/);
     assert.match(DUEL, /rng = Math\.random, memory = \{\}, year = '2026'/);
-    assert.match(DUEL, /EFF_HINT = \{ strong: '▲ STRONG', weak: '▼ WEAK' \}/);
+    assert.match(DUEL, /EFF_HINT = \{ strong: '▲ STRONG', weak: '▼ WEAK'(, decoy: '✕ DECOY', sees: '◎ SEES TRUE')? \}/); // Ch 4: MIRAGE VEIL hints
     for (const k of ["DELAYED", "JET-LAG", "RED TAPE"]) assert.ok(DUEL.includes(`'${k}'`), k);
   });
 });

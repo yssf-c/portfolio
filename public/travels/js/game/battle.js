@@ -39,14 +39,18 @@
 // fixed, drain, desperation, regen {hp,turns}, recharge, cleanse, ramp,
 // inflict ('delayed' | 'jetlag' | 'redtape'), inflictChance, steal ('boost':
 // if the target is boosted, the boost moves to the user), copied (a copy
-// made by copyLoadout), desc, line.
+// made by copyLoadout), veil (turns: MIRAGE VEIL — a decoy takes every
+// attack aimed at the user except a GEAR (camera) move, which sees through
+// it, lands in full and lifts the veil; it fades by itself after `veil`
+// rounds), desc, line.
 //
 // Events (all carry `kind`; `who` is 'player' | 'foe'):
 //   use {who, move, index}        a move goes off
 //   hit {who, target, damage, hp, crit, mult, eff, hitNo, hits, counter?}
-//   miss {who, move, reason: 'dazzled'}
+//   miss {who, move, reason: 'dazzled' | 'decoy'}  ('decoy': hit the MIRAGE VEIL double)
 //   heal {who, amount, hp, source: 'move'|'drain'|'regen'|'passive'|'phase'}
-//   effect {who, target, effect: 'boost'|'guard'|'dazzle'|'cleanse'|'recharge', stolen?}
+//   effect {who, target, effect: 'boost'|'guard'|'dazzle'|'cleanse'|'recharge'|'veil', stolen?, turns?}
+//   status {who, status: 'veil', on: false, seen?}   the veil lifts (seen: a camera move saw through)
 //   status {who, status, on: true|false, turns}
 //   queued {who, move}            DELAYED: the pick lands next turn
 //   blocked {who, move, reason: 'pp'|'redtape'}   refused pick (not a turn)
@@ -159,12 +163,16 @@ export function normalizeMove(m, i = 0) {
     inflictChance: m?.inflictChance === undefined ? 1 : Math.max(0, Math.min(1, num(m.inflictChance, 1))),
     steal: m?.steal === 'boost' ? 'boost' : null,
     copied: !!m?.copied,
+    veil: Math.max(0, Math.min(4, Math.round(num(m?.veil)))),
     desc: m?.desc ? String(m.desc) : '',
     line: m?.line ?? null,
   };
 }
 
 const isAttack = (m) => m.power > 0 || m.fixed > 0 || !!m.powerRange;
+
+/** MIRAGE VEIL: does the decoy take this attack? (camera / GEAR moves see through it) */
+export const veilBlocks = (move) => canonicalType(move?.type) !== 'GEAR';
 
 // ── Level scaling ──
 export function scaleFoe(spec, playerLevel) {
@@ -210,7 +218,7 @@ function makeSide(who, o) {
     moves,
     pp: moves.map((m) => (m.pp ? m.pp : null)),
     passive: o.passive || null,
-    boost: false, guard: false, counter: 0, dazed: false,
+    boost: false, guard: false, counter: 0, dazed: false, veil: 0,
     status: { delayed: 0, jetlag: 0, redtape: 0 },
     queued: null, lastMove: -1, recharge: false, regen: null,
     uses: {},
@@ -328,7 +336,10 @@ export function availableMoves(b) {
   return s.moves.map((move, index) => {
     const reason = locked || blockReason(s, index);
     const mult = isAttack(move) ? typeMultiplier(move.type, b.foe.type, { year: b.year }) : 1;
-    return { move, index, ppLeft: s.pp[index], usable: !reason, reason, mult, eff: isAttack(move) ? effectiveness(mult) : 'neutral' };
+    // MIRAGE VEIL up: attacks hit the decoy, camera (GEAR) attacks see through it
+    const veiled = b.foe.veil > 0 && isAttack(move);
+    const eff = veiled ? (veilBlocks(move) ? 'decoy' : 'sees') : isAttack(move) ? effectiveness(mult) : 'neutral';
+    return { move, index, ppLeft: s.pp[index], usable: !reason, reason, mult, eff };
   });
 }
 
@@ -352,6 +363,7 @@ export function expectedDamage(b, who, move) {
   const m = move.label ? move : normalizeMove(move);
   if (m.fixed) return m.fixed;
   if (!isAttack(m)) return 0;
+  if (them.veil > 0 && veilBlocks(m)) return 0; // it would only hit the decoy
   let power = m.powerRange ? (m.powerRange[0] + m.powerRange[1]) / 2 : m.power;
   if (m.escalate) power += m.escalate * (me.uses[m.id] || 0);
   if (m.ramp) power += m.ramp * b.round;
@@ -396,6 +408,16 @@ function act(b, who, i, events) {
         if (m.recharge) me.recharge = true;
         return;
       }
+    }
+    if (them.veil > 0) {
+      if (veilBlocks(m)) {
+        events.push({ kind: 'miss', who, move: m, reason: 'decoy' });
+        me.uses[m.id] = (me.uses[m.id] || 0) + 1;
+        if (m.recharge) me.recharge = true;
+        return;
+      }
+      them.veil = 0; // a camera move sees which shadow is real
+      events.push({ kind: 'status', who: foeKey, status: 'veil', on: false, seen: true });
     }
     const typeMul = typeMultiplier(m.type, them.type, { year: b.year });
     let mul = typeMul;
@@ -460,6 +482,10 @@ function act(b, who, i, events) {
     const gained = to - me.hp;
     me.hp = to;
     events.push({ kind: 'heal', who, amount: gained, hp: me.hp, max: me.max, source: 'move', move: m });
+  }
+  if (m.veil) {
+    me.veil = m.veil;
+    events.push({ kind: 'effect', who, target: who, effect: 'veil', turns: m.veil });
   }
   if (m.regen) {
     me.regen = { ...m.regen };
@@ -595,6 +621,7 @@ function foePlan(b) {
     || (m.steal === 'boost' && !p.boost && !m.power)
     || (m.effects.includes('dazzle') && p.dazed)
     || (m.inflict && p.status[m.inflict] > 0)
+    || (m.veil && f.veil > 0)
     || (isHeal(m) && (f.hp >= f.max * 0.8 || !healsLeft)));
   for (let k = 0; k < ms.length; k++) {
     const j = (b.foeIdx + k) % ms.length;
@@ -622,6 +649,10 @@ function endOfRound(b, events) {
       s.hp = to;
       s.regen.turns--;
       if (s.regen.turns <= 0) { s.regen = null; events.push({ kind: 'status', who, status: 'regen', on: false }); }
+    }
+    if (s.veil > 0) {
+      s.veil--;
+      if (s.veil === 0) events.push({ kind: 'status', who, status: 'veil', on: false });
     }
     for (const st of STATUSES) {
       if (s.status[st] > 0) {

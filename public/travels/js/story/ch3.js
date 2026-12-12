@@ -26,6 +26,7 @@
 
 import { CH3_TEXT as T, CH3_STEPS as S, CH3_LABELS as L } from '../../data/story/ch3.js';
 import { play, at } from './kit.js';
+import { G } from '../game/tiles.js';
 import {
   CASINO_ENTRY, CASINO_STAFF, CONCIERGE_AT, CORRIDOR_START, CORRIDOR_GOAL, CORRIDOR_GUARDS, CORRIDOR_BEAT,
   YACHT_ENTRY, YACHT_QUAY, YACHT_GOAL, YACHT_GUARDS, COLLECTOR_AT, VAULT_FLOOR,
@@ -79,12 +80,16 @@ export const CANAL_RING = {
       { id: 'b7', x: 317, y: 15, a: 'keizer', b: 'outer', axis: 'v' },
     ],
   },
-  // no swimming the canals mid-puzzle, and no wandering off the ring
-  closed: (x, y) => !inRect(A.ring, x, y) || (inRect(A.canals, x, y) && !CANAL_BRIDGE.has(`${x},${y}`) && WATER_IN_RING(x, y)),
+  // no swimming the canals mid-puzzle, and no wandering off the ring: every
+  // water tile inside the ring is held solid (no surfing while it runs;
+  // Phase 3c: the harbour inlet in the north-west corner was still open)
+  closed: (x, y, world) => !inRect(A.ring, x, y) || (!CANAL_BRIDGE.has(`${x},${y}`)
+    && ((inRect(A.canals, x, y) && WATER_IN_RING(x, y)) || isWaterTile(world, x, y))),
 };
 const CANAL_BRIDGE = new Set(CANAL_RING.graph.bridges.map((b) => `${b.x},${b.y}`));
 // the canal rows and the ring's two ends (everything else in the rect is land)
 function WATER_IN_RING(x, y) { return y === 9 || y === 12 || y === 15 || x === 305 || x === 321; }
+function isWaterTile(world, x, y) { const g = world?.groundAt?.(x, y); return g === G.WATER || g === G.DEEP; }
 
 const C = P.cannes;
 export const RED_CARPET = {

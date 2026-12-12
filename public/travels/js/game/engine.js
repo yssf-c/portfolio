@@ -492,6 +492,7 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
       // Biome life: bonfire embers, waterfall mist (fixed emitters)…
       for (const b of bonfires) if (vis(b.x, b.y) && Math.random() < 0.6) particles.ember(b.x * TILE + 8, b.y * TILE + 6);
       for (const f of falls) if (vis(f.x, f.y) && Math.random() < 0.55) particles.mist(f.x * TILE + 8, (f.y + 1) * TILE - 2);
+      for (const st of world.steam || []) if (vis(st.x, st.y) && Math.random() < 0.7) particles.steam?.(st.x * TILE + 8, st.y * TILE + 2, st.drift || 0);
       // …and a couple of random samples of the visible ground per tick
       const warm = renderer.night < 0.7; // desert motes by day or warm dusk
       for (let k = 0; k < 2; k++) {

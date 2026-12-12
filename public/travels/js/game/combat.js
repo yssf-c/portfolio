@@ -131,10 +131,19 @@ function arcRewardMove(config, arcId, slot, rank) {
 export function buildLoadout({ state, config } = {}) {
   const order = arcOrderOf(state);
 
-  // ── Order synergy (all three arcs cleared) ──
+  // ── Order synergy ──
+  // Story mode: forged on "The night before" (js/game/synergy.js → story flag
+  // synergy_key: the Travel Style coast, then the other two by how thoroughly
+  // they were played). Until then a story save has no synergy, even once the
+  // Med arc completes the clear order. Saves outside the story keep the old
+  // rule (all three arcs cleared, in clear order).
   let synergy = null;
-  if (order.length === 3) {
-    const orderKey = order.join('>');
+  const flags = state?.story?.flags || {};
+  const forged = typeof flags.synergy_key === 'string' ? flags.synergy_key : '';
+  const storyMode = !!flags['story:begun'];
+  const orderKey0 = forged || (!storyMode && order.length === 3 ? order.join('>') : '');
+  if (orderKey0) {
+    const orderKey = orderKey0;
     const syn = config?.orderSynergies?.[orderKey];
     if (syn?.move) {
       synergy = {

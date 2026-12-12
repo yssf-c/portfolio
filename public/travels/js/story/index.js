@@ -10,8 +10,9 @@
 //
 // Phase 2 registered the Prologue, Chapter 1, the Delayed interlude and
 // the Toronto side quest; Phase 3a adds Chapter 2 (the Atlantic Road)
-// and the Empty Fridge; Phase 3b adds Chapter 3 (the Riviera). FRONTIER
-// stands in for the first unbuilt chapter (Chapter 4) until its module
+// and the Empty Fridge; Phase 3b adds Chapter 3 (the Riviera); Phase 3c
+// adds Chapter 4 (Iberia and the Strait) and the Night Before. FRONTIER
+// stands in for the first unbuilt chapter (Chapter 5) until its module
 // is registered here.
 // ═══════════════════════════════════════════════
 
@@ -21,11 +22,13 @@ import int1 from './int1.js';
 import ch2 from './ch2.js';
 import int2 from './int2.js';
 import ch3 from './ch3.js';
+import ch4 from './ch4.js';
+import int3 from './int3.js';
 import sideToronto from './side_toronto.js';
 import frontier from './frontier.js';
 import './warps.js'; // the story's set-piece warps (?warp=c1-judge …)
 
-export const CHAPTER_MODULES = { prologue, ch1, int1, side_toronto: sideToronto, ch2, int2, ch3 };
+export const CHAPTER_MODULES = { prologue, ch1, int1, side_toronto: sideToronto, ch2, int2, ch3, ch4, int3 };
 export const FRONTIER = frontier;
 
 /** Register a chapter module at runtime (tests, debug warps). */

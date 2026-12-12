@@ -42,14 +42,17 @@ export const G = {
   CAVE: 31,      // dark cave rock floor (tide cave, later the Caves of Hercules)
   ASPHALT: 32,   // grey road with a dashed centre line (Magnetic Hill)
   GRAVEL: 33,    // loose gravel shoulder (walkable; Magnetic Hill rolls you back)
+  POOL: 34,      // a black tide pool on a cave floor (walkable — the Caves of Hercules' hazard)
+  GORGE: 35,     // the drop below the Caminito planks: a hundred metres of air (solid)
+  WHITEWASH: 36, // a whitewashed lane (Frigiliana, the Tangier Kasbah)
 };
 
-export const G_COUNT = 34;
+export const G_COUNT = 37;
 
 // LADDER is solid on the base grid; the walker opens it with Clip-In.
 const SOLID_GROUND = new Set([
   G.DEEP, G.WATER, G.MOUNTAIN, G.PEAK, G.CLIFF, G.REDROCK, G.WALL, G.WATERFALL,
-  G.INWALL, G.LADDER,
+  G.INWALL, G.LADDER, G.GORGE,
 ]);
 
 export function groundSolid(g) {

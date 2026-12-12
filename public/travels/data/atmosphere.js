@@ -149,4 +149,29 @@ export const ATMOSPHERE_PRESETS = {
     weather: 'clear', time: 'dusk',
     grade: [255, 170, 190, 0.32], wash: [255, 130, 120, 0.05], wind: 0.15, clouds: 0.3,
   },
+  // Chapter 4: Iberia at golden hour — long amber light, a little heat shimmer
+  iberia_golden: {
+    weather: 'sun', time: 'golden', night: 0,
+    grade: [255, 204, 150, 0.28], wash: [255, 180, 110, 0.05], wind: 0.1, clouds: 0.2,
+  },
+  // Chapter 4: Tangier at noon — white glare, the sun too high to look at anything
+  tangier_noon: {
+    weather: 'heat', time: 'day', night: 0,
+    grade: [255, 246, 220, 0.18], wash: [255, 250, 230, 0.08], clouds: 0.1,
+  },
+  // Chapter 4: the Kasbah at dusk — rose walls, violet shadows, mint in the air
+  kasbah_dusk: {
+    weather: 'clear', time: 'dusk',
+    grade: [236, 150, 170, 0.34], wash: [120, 70, 140, 0.06], wind: 0.1, clouds: 0.2,
+  },
+  // Chapter 4: the sandstorm on the road south of Larache — ochre, close, loud
+  sandstorm: {
+    weather: 'sand', time: 'day', night: 0,
+    grade: [230, 180, 110, 0.4], wash: [210, 160, 90, 0.18], mist: 0.75, fog: 0.35, wind: 0.9, clouds: 0,
+  },
+  // The night before: Ottawa in early summer, a long warm evening
+  ottawa_summer: {
+    weather: 'clear', time: 'dusk',
+    grade: [255, 210, 170, 0.22], wash: [255, 170, 120, 0.03], wind: 0.05, clouds: 0.3,
+  },
 };

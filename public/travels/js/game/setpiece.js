@@ -23,6 +23,14 @@
 //                                     being seen is a fail ('caught'), and the
 //                                     retry starts back at spec.start (the door)
 //   beatMs?,                          the guards' rotation beat (HUD only)
+//   gusts?: <gust spec>,              wind on a rhythm (js/game/gusts.js): standing
+//   exposed?(x, y),                   on an exposed tile in a gust is a fail
+//                                     ('blown') unless run.clipped (A held)
+//   hazard?(x, y),                    stepping on it is a fail ('fell') — the dark
+//                                     cave's tide pools
+//   resume?: 'checkpoint',            a 'blown' / 'fell' retry starts on the last
+//                                     checkpoint touched (its dir), not at start;
+//                                     checkpoints already touched stay touched
 // }
 // createRun(spec, { isSolid }) — isSolid(x, y): what blocks a guard's sight
 //
@@ -32,6 +40,9 @@
 //   runArrive(run, x, y)       → null | { type: 'checkpoint', n, total } | { type: 'win' }
 //                                     | { type: 'fail', reason: 'caught' }
 //   runReset(run)              clock to 0, checkpoints cleared (the fail count stays)
+//   runResume(run)             back to running after a fail, keeping clock + checkpoints
+//   resumePoint(run)           where a retry starts: the last checkpoint touched
+//                              (spec.resume 'checkpoint') or spec.start
 //   runCovers(run, x, y)       the terrain covers (x, y) right now
 //   runLeft(run)               ms left on the clock (null if no limit)
 //   runHits(run)               checkpoints touched
@@ -44,12 +55,33 @@
 import { covers as terrainCovers } from './terrain.js';
 import { HINT_AFTER, SKIP_AFTER } from '../minigames/frame.js';
 import { spotter } from './stealth.js';
+import { blown } from './gusts.js';
 
 const inGoal = (g, x, y) => !!g && x >= g.x0 && x <= g.x1 && y >= g.y0 && y <= g.y1;
 
 export function createRun(spec, { isSolid = null } = {}) {
-  return { spec, isSolid, t: 0, fails: 0, hits: new Set(), status: 'running', reason: null };
+  return { spec, isSolid, t: 0, fails: 0, hits: new Set(), last: -1, clipped: false, status: 'running', reason: null };
 }
+
+/** Back to running after a fail, keeping the clock and the checkpoints touched. */
+export function runResume(run) {
+  run.status = 'running';
+  run.reason = null;
+  run.clipped = false;
+  return run;
+}
+
+/** Where a retry starts: the last checkpoint touched (spec.resume 'checkpoint') or spec.start. */
+export function resumePoint(run) {
+  const s = run.spec;
+  if (s.resume === 'checkpoint' && run.last >= 0) {
+    const c = s.checkpoints[run.last];
+    return { x: c.x, y: c.y, dir: c.dir || s.start.dir };
+  }
+  return s.start;
+}
+
+const exposedAt = (s, x, y) => (typeof s.exposed === 'function' ? !!s.exposed(x, y) : true);
 
 /** The guard that sees (x, y) right now, or null. */
 export function runSeen(run, x, y) {
@@ -61,6 +93,8 @@ export function runSeen(run, x, y) {
 export function runReset(run) {
   run.t = 0;
   run.hits = new Set();
+  run.last = -1;
+  run.clipped = false;
   run.status = 'running';
   run.reason = null;
   return run;
@@ -93,6 +127,7 @@ export function runTick(run, dtMs, pos) {
   if (s.timeMs && run.t >= s.timeMs) return fail(run, 'timeout');
   if (pos && runCovers(run, pos.x, pos.y)) return fail(run, 'caught');
   if (pos && runSeen(run, pos.x, pos.y)) return fail(run, 'caught');
+  if (pos && s.gusts && blown(s.gusts, run.t, { exposed: exposedAt(s, pos.x, pos.y), clipped: run.clipped })) return fail(run, 'blown');
   return null;
 }
 
@@ -101,11 +136,14 @@ export function runArrive(run, x, y) {
   if (run.status !== 'running') return null;
   const s = run.spec;
   if (runCovers(run, x, y) || runSeen(run, x, y)) return fail(run, 'caught');
+  if (s.hazard?.(x, y)) return fail(run, 'fell');
+  if (s.gusts && blown(s.gusts, run.t, { exposed: exposedAt(s, x, y), clipped: false })) return fail(run, 'blown');
   const cps = s.checkpoints || [];
   let ev = null;
   cps.forEach((c, i) => {
     if (c.x === x && c.y === y && !run.hits.has(i)) {
       run.hits.add(i);
+      run.last = i;
       ev = { type: 'checkpoint', n: run.hits.size, total: cps.length, index: i };
     }
   });
@@ -125,6 +163,14 @@ export function runArrive(run, x, y) {
 export function planRun(spec, path, msPerStep, opts = {}) {
   const run = createRun(spec, opts);
   for (let i = 1; i < path.length; i++) {
+    // a path entry { …, clip: true } stands clipped in on the previous tile for
+    // `waitMs` first (the gorge planner's "wait for the lull")
+    if (path[i].waitMs) {
+      run.clipped = !!path[i].clip;
+      const w = runTick(run, path[i].waitMs, path[i - 1]);
+      run.clipped = false;
+      if (w) return { won: false, reason: w.reason, at: run.t, step: i };
+    }
     // the clock runs while Youssef stands on the last tile (checked mid-way too)
     const half = runTick(run, msPerStep / 2, path[i - 1]);
     if (half) return { won: false, reason: half.reason, at: run.t, step: i };

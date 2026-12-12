@@ -297,7 +297,7 @@ describe("new art", () => {
 
   test("the fly overlay has a road-trip car mode", () => {
     const fly = read("js", "ui", "fly.js");
-    assert.match(fly, /import \{ makeCar \} from '\.\.\/game\/sprites\.js';/);
+    assert.match(fly, /import \{ makeCar(, makeTrain)? \} from '\.\.\/game\/sprites\.js';/);
     assert.match(fly, /vehicle === 'car'/);
     assert.match(fly, /is-road/);
     const css = read("css", "game.css");
@@ -345,6 +345,6 @@ describe("renderer wiring", () => {
 
   test("interiors skip the weather", () => {
     assert.match(R, /if \(!world\.interior\) \{\s*if \(lv\.mist > 0\.01\) drawMist/);
-    assert.match(R, /resolveAtmosphere\(\{ regionId: region, look, override: atmoOverride, interior \}\)/);
+    assert.match(R, /resolveAtmosphere\(\{ regionId: region, look, override: atmoOverride, interior, openAir: !!world\.gradeable \}\)/);
   });
 });

@@ -331,6 +331,37 @@ export function drawGround(ctx, g, px, py, seed, frame = 0) {
       }
       break;
     }
+    case G.POOL: {
+      // A black tide pool in the cave floor: a lip of wet rock round still dark water
+      p.R(0, 0, 16, 16, PAL.cave[0]);
+      p.R(1, 2, 14, 12, PAL.cave[2]); p.R(2, 1, 12, 14, PAL.cave[2]);
+      p.R(2, 3, 12, 10, '#12303c'); p.R(3, 2, 10, 12, '#12303c');
+      const r = Math.floor(tileHash(seed, 1, 101) * 6);
+      p.R(4 + r, 6, 4, 1, '#2a5a6e'); p.R(9 - r, 10, 3, 1, '#2a5a6e');
+      p.P(5 + (frame ? 1 : 0), 4, '#6ab0c8');
+      break;
+    }
+    case G.GORGE: {
+      // The drop below the Caminito: dim limestone strata falling away into blue air
+      p.R(0, 0, 16, 16, '#2a2a3c');
+      const k = Math.floor(tileHash(seed, 1, 102) * 16);
+      p.R(0, (k + 3) % 16, 16, 1, '#343448'); p.R(0, (k + 9) % 16, 16, 1, '#232232');
+      p.R(k % 13, (k + 6) % 14, 3, 1, '#3c3c54');
+      if (tileHash(seed, 2, 102) > 0.85) p.P((k * 7) % 16, (k * 3) % 16, '#5a6a8a'); // a bird far below
+      break;
+    }
+    case G.WHITEWASH: {
+      // A whitewashed lane: lime-white cobbles, grey seams, now and then a blue-painted step
+      p.R(0, 0, 16, 16, '#f4f0e6');
+      for (let y = 0; y < 16; y += 5) {
+        const off = Math.floor(tileHash(seed, y, 103) * 6);
+        p.R(0, y + 4, 16, 1, '#dcd4c4');
+        p.R(off, y, 1, 4, '#e4dccc'); p.R((off + 8) % 16, y + 1, 1, 3, '#e4dccc');
+      }
+      if (tileHash(seed, 3, 103) > 0.88) { p.R(0, 14, 16, 2, '#3a7ad0'); p.R(0, 14, 16, 1, '#5a9ae8'); }
+      else if (tileHash(seed, 4, 103) > 0.9) { p.R(11, 2, 3, 3, '#c8642a'); p.R(11, 1, 3, 1, '#4aa84a'); } // a geranium pot
+      break;
+    }
     case G.ASPHALT: {
       // Hill road: grey tarmac grit, a dashed yellow centre line running N-S
       p.R(0, 0, 16, 16, PAL.asphalt[0]);
@@ -1272,6 +1303,10 @@ export const LOOKS = {
   // Tower Ace: crimson & charcoal varsity jacket, sport visor
   duelist_ace: { skin: '#a87048', skinDark: '#85552f', hair: '#1a1410', hat: 'cap', cap: '#c8283c', capDark: '#1e1e26', capLight: '#e85060', badge: '#ffffff', shirt: '#2a2a34', vest: '#c8283c', vestDark: '#8c1828', pants: '#2a2a34', shoe: '#f4f4f4', belt: '#1e1e26',
     glasses: '#1e1e26' },
+  // El Arquitecto (Chapter 4, Barcelona): an old master builder — charcoal beret,
+  // white shirt, ochre waistcoat dusted with stone, round glasses, grey hair
+  duelist_arq: { skin: '#e0b088', skinDark: '#b88a62', hair: '#c8c8d0', hat: 'beret', cap: '#2a2a34', capDark: '#16161e', capLight: '#4a4a58', shirt: '#f4f0e8', vest: '#c8963a', vestDark: '#9a6e24', pants: '#4a4038', shoe: '#2a1e18', belt: '#6a4a2a',
+    glasses: '#2a2a34' },
   // Canal Racer: orange Dutch cycling jersey (blue stripes), aero helmet, shades
   duelist_racer: { skin: '#f0c8a0', skinDark: '#c89c74', hair: '#e8c860', hat: 'helmet', cap: '#f07818', capDark: '#b05010', capLight: '#ffffff', shirt: '#ffffff', vest: '#f07818', vestDark: '#c05a10', pants: '#1a1a24', shoe: '#f4f4f4', belt: '#1a1a24',
     stripes: '#1e3a8a', glasses: '#1a1a24' },
@@ -1352,6 +1387,18 @@ export const LOOKS = {
   rope: { kind: 'velvet', magnet: false, skin: '#e8b84a', skinDark: '#b0882a', hair: '#e8b84a', hat: 'none', shirt: '#c8283c', vest: '#e8b84a', vestDark: '#b0882a', pants: '#8c1828', shoe: '#b0882a', belt: '#b0882a' },
   velvet: { kind: 'velvet', skin: '#e8b84a', skinDark: '#b0882a', hair: '#e8b84a', hat: 'none', shirt: '#c8283c', vest: '#e8b84a', vestDark: '#b0882a', pants: '#8c1828', shoe: '#b0882a', belt: '#2a9aac' },
   // Story blocker: a lone traffic cone on the road (non-humanoid, static)
+  // Chapter 4: the medina cat (ginger tabby) and the blue doors of Frigiliana
+  // (each a different shade: vest = the paint, belt = the knocker)
+  cat: { kind: 'cat', skin: '#f4e8d8', skinDark: '#c8b8a8', hair: '#d8894a', hat: 'none', shirt: '#f4e8d8', vest: '#d8894a', vestDark: '#a8602a', pants: '#a8602a', shoe: '#f4e8d8', belt: '#f2c23e' },
+  door_sea: { kind: 'door', skin: '#f4f0e6', skinDark: '#dcd4c4', hair: '#f4f0e6', hat: 'none', shirt: '#f4f0e6', vest: '#2a8ac8', vestDark: '#1a6aa0', pants: '#1a6aa0', shoe: '#dcd4c4', belt: '#c8ccd4' },
+  door_tile: { kind: 'door', skin: '#f4f0e6', skinDark: '#dcd4c4', hair: '#f4f0e6', hat: 'none', shirt: '#f4f0e6', vest: '#1a5aa8', vestDark: '#124080', pants: '#124080', shoe: '#dcd4c4', belt: '#c8ccd4' },
+  door_sky: { kind: 'door', skin: '#f4f0e6', skinDark: '#dcd4c4', hair: '#f4f0e6', hat: 'none', shirt: '#f4f0e6', vest: '#6aa8e0', vestDark: '#4a88c0', pants: '#4a88c0', shoe: '#dcd4c4', belt: '#c8ccd4' },
+  door_corn: { kind: 'door', skin: '#f4f0e6', skinDark: '#dcd4c4', hair: '#f4f0e6', hat: 'none', shirt: '#f4f0e6', vest: '#5a6ad8', vestDark: '#3a4ab0', pants: '#3a4ab0', shoe: '#dcd4c4', belt: '#c8ccd4' },
+  door_deep: { kind: 'door', skin: '#f4f0e6', skinDark: '#dcd4c4', hair: '#f4f0e6', hat: 'none', shirt: '#f4f0e6', vest: '#1a7a8a', vestDark: '#125a66', pants: '#125a66', shoe: '#dcd4c4', belt: '#c8ccd4' },
+  // the figure's door: indigo with a saffron knocker (Atlas Mirage's colours)
+  door_figure: { kind: 'door', skin: '#f4f0e6', skinDark: '#dcd4c4', hair: '#f4f0e6', hat: 'none', shirt: '#f4f0e6', vest: '#3a2a8a', vestDark: '#26196a', pants: '#26196a', shoe: '#dcd4c4', belt: '#f4b42a' },
+  // …and after the rest: the same door, painted flat on the stone
+  door_painted: { kind: 'door', painted: true, skin: '#f4f0e6', skinDark: '#dcd4c4', hair: '#f4f0e6', hat: 'none', shirt: '#f4f0e6', vest: '#4a3a9a', vestDark: '#3a2a8a', pants: '#3a2a8a', shoe: '#dcd4c4', belt: '#d8a84a' },
   cone: { kind: 'cone', skin: '#f07828', skinDark: '#c05a10', hair: '#f07828', hat: 'none', shirt: '#f4f4f4', vest: '#f07828', vestDark: '#c05a10', pants: '#c8501a', shoe: '#c8501a', belt: '#f4f4f4' },
   // The crew's teal road-trip hatchback: roof box + surfboard (non-humanoid)
   car: { kind: 'car', skin: '#2aa8a0', skinDark: '#1a7a74', hair: '#2aa8a0', hat: 'none', shirt: '#9ad6f0', vest: '#2aa8a0', vestDark: '#1a7a74', pants: '#24242e', shoe: '#24242e', belt: '#c8ccd4' },
@@ -1821,7 +1868,54 @@ function drawCar(p, L, dir) {
   p.R(4, 3, 8, 1, '#1a1a24');                                                              // strap
 }
 
-const CREATURES = { goose: drawGoose, raccoon: drawRaccoon, seal: drawSeal, cone: drawCone, car: drawCar, rack: drawRack, velvet: drawVelvet };
+// The medina cat: a ginger tabby, tail up, trotting
+function drawCat(p, L, dir, frame) {
+  const fur = L.vest, furD = L.vestDark, chest = L.shirt, eye = '#3a8a3a', nose = '#e88a8a';
+  const b = frame ? -1 : 0, lA = frame === 1, lB = frame === 2;
+  if (dir === 'left') {
+    p.R(3, lA ? 17 : 16, 2, 3, furD); p.R(10, lB ? 17 : 16, 2, 3, furD);           // legs
+    p.R(5, lB ? 17 : 16, 2, 3, fur); p.R(12, lA ? 17 : 16, 2, 3, fur);
+    p.R(3, 11 + b, 11, 6, fur); p.R(4, 15 + b, 9, 2, chest);
+    for (const x of [6, 9, 12]) p.R(x, 11 + b, 1, 3, furD);                       // stripes
+    p.R(13, 6 + b, 2, 6, fur); p.R(14, 4 + b, 2, 3, fur); p.P(15, 4 + b, furD);   // tail up
+    p.R(0, 8 + b, 6, 6, fur); p.P(1, 7 + b, fur); p.P(4, 7 + b, fur); p.P(1, 6 + b, furD); p.P(4, 6 + b, furD);
+    p.R(1, 10 + b, 1, 1, eye); p.P(0, 12 + b, nose); p.R(1, 12 + b, 3, 2, chest);
+  } else if (dir === 'down') {
+    p.R(4, lA ? 17 : 16, 2, 3, fur); p.R(10, lB ? 17 : 16, 2, 3, fur);
+    p.R(4, 11 + b, 8, 6, fur); p.R(6, 12 + b, 4, 5, chest);
+    p.R(12, 9 + b, 2, 4, fur); p.R(13, 6 + b, 2, 3, fur);
+    p.R(4, 5 + b, 8, 7, fur); p.R(4, 4 + b, 2, 1, fur); p.R(10, 4 + b, 2, 1, fur); p.P(4, 3 + b, furD); p.P(11, 3 + b, furD);
+    p.R(6, 4 + b, 1, 2, furD); p.R(9, 4 + b, 1, 2, furD);
+    p.R(5, 8 + b, 2, 1, eye); p.R(9, 8 + b, 2, 1, eye); p.P(7, 10 + b, nose); p.P(8, 10 + b, nose);
+    p.R(6, 10 + b, 1, 1, chest); p.R(9, 10 + b, 1, 1, chest);
+  } else {
+    p.R(4, lA ? 17 : 16, 2, 3, furD); p.R(10, lB ? 17 : 16, 2, 3, furD);
+    p.R(4, 10 + b, 8, 7, fur); for (const y of [11, 13, 15]) p.R(5, y + b, 6, 1, furD);
+    p.R(7, 3 + b, 2, 7, fur); p.P(7, 2 + b, furD);                                  // tail straight up
+    p.R(5, 5 + b, 6, 5, fur); p.P(5, 4 + b, furD); p.P(10, 4 + b, furD);
+  }
+}
+
+// A Frigiliana blue door in its whitewashed frame: an arched top, two panels,
+// a brass (or saffron) knocker. painted: flat paint on stone, no depth.
+function drawDoor(p, L) {
+  const frameC = L.shirt, frameD = L.skinDark, paint = L.vest, paintD = L.vestDark, knock = L.belt;
+  p.R(1, 1, 14, 19, frameC); p.R(1, 19, 14, 1, frameD);                     // whitewashed jamb
+  p.R(3, 4, 10, 15, paint); p.R(4, 3, 8, 1, paint); p.R(5, 2, 6, 1, paint); // arched door
+  if (L.painted) {
+    p.R(3, 4, 10, 15, 'rgba(244,240,230,0.25)');
+    p.R(4, 10, 8, 1, paintD);
+    p.P(10, 11, knock);
+    return;
+  }
+  p.R(3, 4, 1, 15, paintD); p.R(12, 4, 1, 15, paintD);
+  p.R(5, 5, 6, 5, paintD); p.R(5, 12, 6, 5, paintD);                        // panels
+  p.R(6, 6, 4, 3, paint); p.R(6, 13, 4, 3, paint);
+  p.R(10, 10, 2, 2, knock); p.P(10, 10, '#ffffff');                         // knocker
+  p.R(3, 18, 10, 1, '#c8bca4');                                             // step
+}
+
+const CREATURES = { goose: drawGoose, raccoon: drawRaccoon, seal: drawSeal, cone: drawCone, car: drawCar, rack: drawRack, velvet: drawVelvet, cat: drawCat, door: drawDoor };
 
 export function makeCharacterSheet(lookKey) {
   const L = LOOKS[lookKey] || LOOKS.youssef;
@@ -1875,6 +1969,24 @@ export function makeCar() {
     p.R(0, 12, 3, 1, '#c8ccd4'); p.R(21, 12, 3, 1, '#c8ccd4');                       // bumpers
     // wheels
     for (const x of [3, 16]) { p.R(x, 11, 5, 5, '#24242e'); p.R(x + 1, 12, 3, 3, '#c8ccd4'); p.P(x + 2, 13, '#5a5e6a'); }
+  });
+}
+
+// The coastal train for the Ride transition (Chapter 4: Nice → Barcelona):
+// a cream-and-terracotta two-car regional with a sunlit window band
+export function makeTrain() {
+  return sprite(48, 16, (p) => {
+    const body = '#f4ead4', bodyD = '#d8c8a8', stripe = '#c8642a', glass = '#8acaf0', roof = '#8a8e9a';
+    for (const x0 of [0, 25]) {
+      p.R(x0 + 1, 2, 22, 1, roof); p.R(x0, 3, 23, 9, body); p.R(x0, 11, 23, 1, bodyD);
+      p.R(x0, 9, 23, 1, stripe);
+      for (let x = x0 + 2; x < x0 + 21; x += 5) { p.R(x, 4, 4, 4, glass); p.P(x, 4, '#ffffff'); }
+      for (const w of [x0 + 3, x0 + 17]) { p.R(w, 12, 4, 3, '#2a2a34'); p.R(w + 1, 13, 2, 1, '#8a8e9a'); }
+    }
+    p.R(23, 5, 2, 5, '#5a5e6a');                                     // the gangway between cars
+    p.R(46, 4, 2, 5, body); p.R(47, 5, 1, 3, glass); p.R(46, 9, 2, 2, stripe); // the cab's nose
+    p.P(47, 10, '#fff6c8');                                          // headlight
+    p.R(2, 1, 6, 1, '#5a5e6a');                                      // pantograph
   });
 }
 
@@ -2023,6 +2135,37 @@ const DUELIST_DRAW = {
     p.R(11, 11, 10, 2, red); p.R(11, 11, 10, 1, redL);
     const tail = f ? [[21, 10, 3], [24, 9, 3], [27, 8, 2]] : [[21, 11, 3], [24, 12, 3], [27, 13, 2]];
     for (const [x, y, w] of tail) { p.R(x, y, w, 2, red); p.R(x, y, w, 1, redL); }
+  },
+
+  // EL ARQUITECTO — an old master builder before his unfinished façade: a
+  // spire of dripping stone behind him, a set square in one hand, the 4×4 square
+  el_arquitecto(p, f) {
+    const stone = '#d8c098', stoneD = '#b89c70', stoneL = '#f0dcb4', ochre = '#c8963a', ochreD = '#9a6e24';
+    const shirt = '#f4f0e8', skin = '#e0b088', skinD = '#b88a62', beret = '#2a2a34', grey = '#c8c8d0';
+    // the spire behind: stacked "dripping sandcastle" tiers + a crane at the tip
+    for (let y = 2; y < 32; y++) {
+      const half = Math.min(7, 1 + Math.floor(y / 4));
+      p.R(24 - half, y, half * 2, 1, y % 4 === 0 ? stoneD : stone);
+      if (y % 4 === 1) { p.P(24 - half, y, stoneL); p.P(24 + half - 1, y + 1, stoneD); }
+    }
+    p.R(23, 0, 2, 3, '#f2c23e'); p.P(23 + f, 0, '#ffe48a');
+    line(p, 24, 1, 31, 1, '#e86a2a'); p.R(30, 1, 1, 4, '#8a8e9a');   // a crane boom (still building)
+    // the magic square carved in the stone (four rows of glints)
+    for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) p.P(20 + c * 2, 18 + r * 2, (r + c + f) % 3 ? stoneD : '#8a6a3a');
+    // body: ochre waistcoat over a white shirt, dust on the knees
+    p.R(5, 24, 3, 7, '#4a4038'); p.R(11, 24, 3, 7, '#4a4038');
+    p.R(4, 30, 4, 2, '#2a1e18'); p.R(11, 30, 4, 2, '#2a1e18');
+    p.R(4, 13, 11, 11, shirt); p.R(5, 13, 9, 10, ochre); p.R(9, 13, 1, 10, ochreD);
+    p.P(7, 16, '#f2c23e'); p.P(7, 19, '#f2c23e');                     // waistcoat buttons
+    p.R(2, 14, 3, 7, shirt); p.R(2, 21, 3, 2, skin);                  // left arm
+    p.R(15, 14, 3, 5, shirt); p.R(16, 18, 2, 2, skin);                // right arm, raised
+    // the set square (wooden triangle) in the right hand
+    line(p, 17, 17, 17, 9, '#a8742a'); line(p, 17, 9, 12 - f, 14, '#a8742a'); line(p, 12 - f, 14, 17, 17, '#a8742a');
+    // head: grey hair, round glasses, charcoal beret
+    duelHead(p, 5, 6, skin, skinD);
+    p.R(4, 7, 1, 4, grey); p.R(13, 7, 1, 4, grey);
+    p.R(6, 8, 2, 1, '#2a2a34'); p.R(10, 8, 2, 1, '#2a2a34'); p.P(8, 8, '#2a2a34');
+    p.R(4, 3, 10, 3, beret); p.R(5, 2, 8, 1, beret); p.P(12, 1, beret); p.R(5, 5, 8, 1, '#4a4a58');
   },
 
   // GORGE GUARDIAN — gold-visored helmet, terracotta cloak, harness, rope, cliff

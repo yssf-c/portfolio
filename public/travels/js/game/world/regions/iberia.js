@@ -90,7 +90,7 @@ export const region = {
         // — NERJA — white lanes, coastal cliffs, the Maro waterfall
         clearArea(137, 64, 146, 73, G.DRY);
         plaza(138, 67, 143, 71, G.PLAZA);
-        building(137, 64, 2, 2, 'med', { variant: 0, info: 'Frigiliana-style white lanes and bright blue doors.' });
+        building(137, 64, 2, 2, 'med', { variant: 0, info: 'Frigiliana-style white lanes and bright blue doors.', door: 'frigiliana' }); // Ch 4: up the steps to Frigiliana
         building(140, 64, 2, 2, 'med', { variant: 2 });
         rect(144, 66, 145, 70, (x, y) => { if (isLand(x, y)) setG(x, y, G.CLIFF); });
         setG(144, 68, G.WATERFALL); setG(144, 69, G.WATERFALL);

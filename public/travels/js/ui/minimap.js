@@ -26,6 +26,7 @@ const GROUND_COLORS = {
   [G.WALL]: '#d6a86a', [G.CARPET]: '#c42838', [G.WATERFALL]: '#9ad6ff', [G.PIER]: '#c08848',
   [G.FLOOR]: '#c89a64', [G.INWALL]: '#e8dcc4', [G.LADDER]: '#f2a020', [G.RUG]: '#c84a4a', [G.DOORMAT]: '#6a8a3a', [G.GLASS]: '#3a4660',
   [G.SEABED]: '#946048', [G.CAVE]: '#4e4944', [G.ASPHALT]: '#5a5c64', [G.GRAVEL]: '#b4a88e',
+  [G.POOL]: '#1e3a48', [G.GORGE]: '#1c1a24', [G.WHITEWASH]: '#ece6da',
 };
 const rgb = (hex) => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
 const RGB = Object.fromEntries(Object.entries(GROUND_COLORS).map(([k, v]) => [k, rgb(v)]));
