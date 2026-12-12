@@ -1,15 +1,23 @@
 // ═══════════════════════════════════════════════
-// FLY — HM02 swoop transition for fast travel and
-// ferry crossings.
+// FLY — HM02 swoop transition for fast travel,
+// ferry crossings and road trips.
 // ═══════════════════════════════════════════════
 
 import { el, clear } from './dom.js';
+import { makeCar } from '../game/sprites.js';
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export function createFly(root, planeCanvas, audio) {
+/**
+ * @param {HTMLElement} root
+ * @param {HTMLCanvasElement} planeCanvas  sprite for vehicle 'plane' (and 'boat')
+ * @param {object} audio
+ * @param {{ car?: HTMLCanvasElement }} [opts]  optional car sprite (built lazily with makeCar() otherwise)
+ */
+export function createFly(root, planeCanvas, audio, { car = null } = {}) {
   root.hidden = true;
   let busy = false;
+  let carCanvas = car;
   const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
   return {
@@ -18,15 +26,21 @@ export function createFly(root, planeCanvas, audio) {
       if (busy) return;
       busy = true;
       clear(root);
-      const plane = planeCanvas.cloneNode(false);
-      plane.getContext('2d').drawImage(planeCanvas, 0, 0);
-      plane.className = `fly-plane ${vehicle === 'boat' ? 'is-boat' : ''}`;
+      const road = vehicle === 'car';
+      if (road && !carCanvas) carCanvas = makeCar();
+      const src = road ? carCanvas : planeCanvas;
+      const sprite = src.cloneNode(false);
+      sprite.getContext('2d').drawImage(src, 0, 0);
+      sprite.className = `fly-plane ${vehicle === 'boat' ? 'is-boat' : road ? 'is-car' : ''}`;
+      const scenery = road
+        ? el('div', { class: 'fly-road', 'aria-hidden': 'true' }, el('i'), el('i'), el('i'))
+        : el('div', { class: 'fly-clouds', 'aria-hidden': 'true' }, el('i'), el('i'), el('i'));
       root.append(
-        el('div', { class: 'fly-clouds', 'aria-hidden': 'true' }, el('i'), el('i'), el('i')),
-        plane,
+        scenery,
+        sprite,
         el('div', { class: 'fly-label', role: 'status', text: label }),
       );
-      root.className = `fly ${vehicle === 'boat' ? 'is-sea' : ''}`;
+      root.className = `fly ${vehicle === 'boat' ? 'is-sea' : road ? 'is-road' : ''}`;
       root.hidden = false;
       audio.play(sound);
       const fast = reduced();

@@ -25,10 +25,12 @@ const GROUND_COLORS = {
   [G.MOUNTAIN]: '#8a7058', [G.PEAK]: '#f4f6ff', [G.CLIFF]: '#a08060', [G.REDROCK]: '#c45c3a',
   [G.WALL]: '#d6a86a', [G.CARPET]: '#c42838', [G.WATERFALL]: '#9ad6ff', [G.PIER]: '#c08848',
   [G.FLOOR]: '#c89a64', [G.INWALL]: '#e8dcc4', [G.LADDER]: '#f2a020', [G.RUG]: '#c84a4a', [G.DOORMAT]: '#6a8a3a', [G.GLASS]: '#3a4660',
+  [G.SEABED]: '#946048', [G.CAVE]: '#4e4944', [G.ASPHALT]: '#5a5c64', [G.GRAVEL]: '#b4a88e',
 };
 const rgb = (hex) => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
 const RGB = Object.fromEntries(Object.entries(GROUND_COLORS).map(([k, v]) => [k, rgb(v)]));
 const TREE = rgb('#2f7a3c'), SNOWTREE = rgb('#5a8a70'), PALM = rgb('#5a9a40'), GATE = rgb('#e83c3c');
+const MAPLE = rgb('#d0502c'), CONE = rgb('#f07828'), LANTERN = rgb('#ffd84a'), MOOSE = rgb('#6a4024');
 
 /** Whole-map terrain image at `scale` px per tile (ImageData: one pass, no per-tile fills). */
 export function renderTerrain(world, scale = MINI_SCALE) {
@@ -42,6 +44,10 @@ export function renderTerrain(world, scale = MINI_SCALE) {
     if (o === O.PINE || o === O.OAK || o === O.SNOWPINE || o === O.CEDAR) col = g === G.SNOW ? SNOWTREE : TREE;
     else if (o === O.PALM || o === O.OLIVE) col = PALM;
     else if (o === O.REDTAPE || o === O.TURNSTILE) col = GATE;
+    else if (o === O.MAPLE) col = MAPLE;
+    else if (o === O.CONE) col = CONE;
+    else if (o === O.LANTERN) col = LANTERN;
+    else if (o === O.MOOSE) col = MOOSE;
     for (let sy = 0; sy < scale; sy++) for (let sx = 0; sx < scale; sx++) {
       const i = ((y * scale + sy) * rowW + x * scale + sx) * 4;
       d[i] = col[0]; d[i + 1] = col[1]; d[i + 2] = col[2]; d[i + 3] = 255;

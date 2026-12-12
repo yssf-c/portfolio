@@ -16,7 +16,7 @@ import { createParticles } from './game/particles.js';
 import { createInput, isModifiedKey, isTypingTarget } from './game/input.js';
 import { createEngine } from './game/engine.js';
 import { audio } from './game/audio.js';
-import { makeCharacterSheet, makePlane, makeRivalSprite, makeDuelistSprite, makeTrainerBattleSprite, CHAR_W, CHAR_H } from './game/sprites.js';
+import { makeCharacterSheet, makePlane, makeRivalSprite, makeDuelistSprite, makeTrainerBattleSprite, hasDuelistSprite, CHAR_W, CHAR_H } from './game/sprites.js';
 import { TILE, G, O } from './game/tiles.js';
 import { buildMaps } from './game/maps/index.js';
 import { createWalker, gateAbility } from './game/abilities.js';
@@ -32,7 +32,7 @@ import { createMinigameFrame } from './minigames/frame.js';
 import * as hoopGame from './minigames/hoop.js';
 import { createFridge } from './ui/fridge.js';
 import { foeSpec, FOES } from '../data/foes.js';
-import { magnetByMoment, MAGNET_MOVES } from '../data/magnets.js';
+import { magnetByMoment, MAGNET_MOVES, magnetTally } from '../data/magnets.js';
 import { stampByKeeper } from '../data/stamps.js';
 import { abilityById } from '../data/abilities.js';
 import { HOUSE_TEXT, REST_TEXT, LOSS_TEXT, GATE_TEXT, FLY_TEXT, TRAVELLER_TEXT, ITEM_TEXT, STAMP_TEXT, TOWN_TEXT, LEGACY_TEXT, WARP_TEXT, STORY_RUNTIME_TEXT } from '../data/story/world.js';
@@ -43,6 +43,8 @@ import { createDialogue } from './ui/dialogue.js';
 import { createStickerModal } from './ui/stickerModal.js';
 import { createMenu } from './ui/menu.js';
 import { createFly } from './ui/fly.js';
+import { createSetPieces } from './ui/setpiece.js';
+import { pulseStarted } from './game/visibility.js';
 import { createEncounter } from './ui/encounter.js';
 import { createCamera } from './ui/camera.js';
 import { createDuel } from './ui/duel.js';
@@ -120,7 +122,13 @@ if (!story.legacy && !warp && state.data.introSeen && !story.flag('story:begun')
   adoptedLegacy = true;
 }
 // Abilities, region seals, story actors (solid) and hidden world people
-const walkerFor = (w) => createWalker(w, story.walkerOptions(w));
+// (+ a set piece's timed terrain: tiles the tide covers are solid)
+let setPieces = null;
+const walkerFor = (w) => {
+  const o = story.walkerOptions(w);
+  const extra = o.extraSolid;
+  return createWalker(w, { ...o, extraSolid: (x, y) => !!(extra && extra(x, y)) || !!setPieces?.solid(x, y) });
+};
 audio.setMuted(!!state.setting('muted'));
 audio.setMusicEnabled(state.setting('music') !== false);
 
@@ -258,11 +266,16 @@ function updateStaminaBar() {
 }
 
 function updateHud() {
+  // the house fridge is drawn bare while the Collector holds magnets
+  if (maps?.house) maps.house.fridgeBare = (state.stolenIds || []).length > 0;
   const lv = state.levelInfo;
   $('#pill-lv').textContent = `LV ${lv.level}`;
   $('#pill-xp').style.width = `${Math.round((lv.into / lv.need) * 100)}%`;
-  $('#dex-count').textContent = `${state.collectedCount}/${state.total}`;
-  $('#btn-dex').classList.toggle('is-complete', state.collectedCount === state.total);
+  // Story mode: the same magnet count as the fridge door (data/magnets.js
+  // magnetTally); the legacy campaign kept its 22-sticker count
+  const dex = story && !story.legacy ? magnetTally((id) => state.has(id)) : { have: state.collectedCount, total: state.total };
+  $('#dex-count').textContent = `${dex.have}/${dex.total}`;
+  $('#btn-dex').classList.toggle('is-complete', dex.have === dex.total);
   updateStaminaBar();
   updatePillFace();
 }
@@ -1535,6 +1548,7 @@ async function storyHandles(event, ...args) {
 function afterStory() {
   story.poll();
   engine.refreshActors();
+  applyArea(true);
   updateQuestTracker();
   menu.refresh();
 }
@@ -1549,6 +1563,23 @@ let atmoScope = null;
 function setAtmosphere(preset, scope = null) {
   atmoScope = preset ? scope : null;
   renderer.setAtmosphere?.(preset || null);
+}
+
+// Story areas (module `areas`): a mood + visibility that holds over a rect
+// while a beat needs it (Halifax fog). Re-applied every step, map change,
+// story beat and at boot, so a reload mid-fog is still foggy.
+let areaKey = null, areaAtmo = false, areaVis = false;
+function applyArea(force = false) {
+  if (!engineReady || setPieces?.active?.kind === 'beam') return;
+  const p = engine.player;
+  const a = story.areaAt(engine.world.id, p.x, p.y);
+  const key = a ? a.id : null;
+  if (key === areaKey && !force) return;
+  areaKey = key;
+  if (a && a.atmosphere !== undefined) { setAtmosphere(a.atmosphere || null); areaAtmo = true; }
+  else if (areaAtmo) { setAtmosphere(null); areaAtmo = false; }
+  if (a && a.visibility) { renderer.setVisibility(a.visibility); areaVis = true; }
+  else if (areaVis) { renderer.setVisibility(null); areaVis = false; }
 }
 
 const MINIGAMES = { hoop: hoopGame };
@@ -1619,7 +1650,9 @@ function createRuntime() {
       await wait(300);
       const look = spec.sprite || id;
       let canvases;
-      try { canvases = [makeDuelistSprite(look, 0), makeDuelistSprite(look, 1)]; } catch { canvases = [makeTrainerBattleSprite('grunt', 0), makeTrainerBattleSprite('grunt', 1)]; }
+      // story foes without a dedicated battle portrait use the trainer sprite (never RIVAL FATE's)
+      const own = typeof hasDuelistSprite !== 'function' || hasDuelistSprite(look);
+      try { canvases = own ? [makeDuelistSprite(look, 0), makeDuelistSprite(look, 1)] : [makeTrainerBattleSprite(spec.trainerLook || 'grunt', 0), makeTrainerBattleSprite(spec.trainerLook || 'grunt', 1)]; } catch { canvases = [makeTrainerBattleSprite('grunt', 0), makeTrainerBattleSprite('grunt', 1)]; }
       const res = await fightFoe(id, spec, canvases);
       if (!res || res.interrupted) return 'lost';
       if (res.outcome === 'won') {
@@ -1709,12 +1742,29 @@ function createRuntime() {
     wait,
     atmosphere: (preset, scope) => setAtmosphere(preset, scope),
     screen: (lines) => finalCallScreen(lines),
-    fridge: () => fridge.show('magnets'),
+    fridge: (tab = 'magnets') => fridge.show(tab),
     async photo(spotId) {
       const spot = world.photoSpots.find((p) => p.id === spotId);
       if (spot) { engine.teleport(spot.x, spot.y, spot.dir); await snapPhoto(spot); }
     },
-    refresh() { engine.refreshActors(); updateQuestTracker(); },
+    refresh() { engine.refreshActors(); updateQuestTracker(); applyArea(true); },
+    /** A road trip between towns: the car transition, then land at (x, y). */
+    async drive(label, mapId, x, y, dir = 'down') {
+      await fly.run(label, () => { engine.setMap(mapOf(mapId) || world, x, y, dir); engine.refreshActors(); }, { sound: 'fly', vehicle: 'car' });
+      state.save();
+    },
+    /** A timed run on the map (js/ui/setpiece.js). */
+    run: (spec, text) => setPieces.run(spec, text),
+    /** Steer a light and signal what it shows (js/ui/setpiece.js). */
+    beam: (spec, text) => setPieces.beam(spec, text),
+    /** Reduced visibility right now (a visibility spec or null), outside any story area. */
+    visibility(spec) { renderer.setVisibility(spec || null); },
+    /** Take magnets off the fridge (moves stay learned). → the ids taken */
+    steal(ids) { const t = state.steal(ids); updateHud(); menu.refresh(); return t; },
+    /** Put stolen magnets back. → the ids returned */
+    restore(ids) { const t = state.restoreStolen(ids); updateHud(); menu.refresh(); return t; },
+    sound: (id) => audio.play(id),
+    camera: (x, y) => engine.setFocus(x == null ? null : { px: x * TILE, py: y * TILE }),
   };
   return ui;
 }
@@ -1795,9 +1845,34 @@ const hooks = {
 
   mapChanged(next) {
     minimap.setWorld?.(next);
+    if (engineReady) queueMicrotask(() => applyArea(true));
     engine.setLook(next.look || null);
     audio.setRegion(musicRegionAt(engine.player.x, engine.player.y));
     updateCampaign();
+  },
+
+  // Set pieces: clock + tide (engine loop), click-walk refused on scrambled maps
+  tick(dt, busy) {
+    setPieces?.tick(dt, busy);
+    // Visibility pulses (the noon gun): a boom, and the story hears it
+    const v = renderer.visibility;
+    if (v?.pulses?.length) {
+      const t1 = engine.time * 1000;
+      const id = pulseStarted(v, t1 - dt * 1000, t1);
+      if (id) {
+        audio.play('boom');
+        if (!busy && !story.legacy) {
+          const r = story.dispatch('pulse', id);
+          if (r && typeof r.then === 'function') engine.withPause(() => r).then(afterStory);
+        }
+      }
+    }
+  },
+  noClickWalk() {
+    const now = performance.now();
+    if (now - lastGateHint < 2200) return;
+    lastGateHint = now;
+    showToast('🧲', STORY_RUNTIME_TEXT.noClickWalk || '…', 2200);
   },
 
   // Bumped an ability gate or a sealed region
@@ -1849,6 +1924,9 @@ const hooks = {
     // Story atmosphere scoped to an area (Cathedral Grove fog, the bonfire
     // night) lifts once Youssef walks out of it
     if (atmoScope && (w.id !== atmoScope.map || x < atmoScope.x0 || x > atmoScope.x1 || y < atmoScope.y0 || y > atmoScope.y1)) setAtmosphere(null);
+    applyArea();
+    // A timed set piece owns the step (checkpoints, the tide) — no scenes mid-run
+    if (setPieces?.arrived(x, y)) return false;
     // Story triggers: walking into a scene
     const trig = story.triggerAt(w.id, x, y);
     if (trig) { engine.withPause(() => trig.run()).then(afterStory); return true; }
@@ -2099,6 +2177,12 @@ const engine = createEngine({
   world: startMap, state, renderer, particles, input, audio, hooks, blocked: () => mode() !== 'play', onFrame, walkerFor,
   story: { actors: (mapId) => story.actors(mapId), hidden: () => story.hidden(), stickers: () => story.legacy },
 });
+setPieces = createSetPieces({
+  engine, renderer, audio, el: $('#setpiece'),
+  say: (lines) => sayLines(lines),
+  ask: (line, choices) => story.runtime.ask(line, choices),
+  toast: (icon, text) => showToast(icon, text, 1600, 'good'),
+});
 story.setRuntime(createRuntime());
 engineReady = true;
 hooks.mapChanged(startMap);
@@ -2145,7 +2229,7 @@ if (!story.legacy) {
   setTimeout(() => {
     if (adoptedLegacy) showToast('📖', LEGACY_TEXT.adopted, 3400);
     if (!story.flag('story:begun')) engine.withPause(() => story.begin()).then(() => { state.setIntroSeen(); afterStory(); state.save(); });
-    else if (!warpId) showToast('📍', config.site.welcomeMessage, 1800);
+    else if (!warpId) { showToast('📍', config.site.welcomeMessage, 1800); resumeStory(); }
   }, warpId ? 1600 : 700);
 } else if (!state.data.introSeen) {
   setTimeout(() => {
@@ -2173,6 +2257,12 @@ if (!story.legacy) {
   }, 800);
 }
 
+/** After a reload: story areas (fog) come back, and a set piece in progress restarts. */
+function resumeStory() {
+  applyArea(true);
+  engine.withPause(() => story.resume()).then(afterStory);
+}
+
 // ── Debug warps (?warp=<id>): banner + KEEP THIS SAVE ──
 /** Copy the in-memory warp save over the real save. */
 function keepWarpSave() {
@@ -2194,7 +2284,7 @@ if (warpId) {
     engine.withPause(async () => {
       const c = await dialogue.ask([WARP_TEXT.banner(warp.label)], ['PLAY', WARP_TEXT.keep], 'DEBUG WARP');
       if (c === 1) keepWarpSave();
-    });
+    }).then(() => { if (!story.legacy && story.flag('story:begun')) resumeStory(); });
   }, 900);
 } else if (story.legacy && state.data.introSeen && state.setFlag('legacy_banner')) {
   setTimeout(() => showToast('📖', LEGACY_TEXT.banner, 2600), 3200);
@@ -2205,7 +2295,7 @@ if (warpId) {
 if (params.has('debug') || warpId) {
   Object.defineProperty(window, '__travels', {
     value: {
-      world, maps, state, story, engine, renderer, menu, encounter, camera, duel, fridge, minigame, dialogue, fly, mode, takePhoto, advanceQuest,
+      world, maps, state, story, engine, renderer, menu, encounter, camera, duel, fridge, minigame, dialogue, fly, mode, takePhoto, advanceQuest, setPieces,
       buildLoadout: () => buildLoadout({ state, config }),
       carryOn: () => resolveCarryOn({ state, config }),
       campaignStep: () => getNextCampaignStep({ state, world, config }),

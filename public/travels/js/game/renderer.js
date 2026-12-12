@@ -11,6 +11,7 @@
 import { G, O, TILE, TALL_OBJECTS } from './tiles.js';
 import { tileHash } from './world.js';
 import { resolveAtmosphere } from './atmosphere.js';
+import { beamAngle, veilAt } from './visibility.js';
 import * as Sprites from './sprites.js';
 import {
   makeCanvas, drawGround, drawEdges, makeWaterGlints, makeObjectSprites, makeCapsule,
@@ -69,6 +70,8 @@ export function createRenderer(canvas, initialWorld) {
   // and kept in a small LRU, so only the chunks around the camera exist.
   let chunks = new Map(); // key → { canvas, used }
   let chunkClock = 0;
+  let terrainOverlay = null;   // set piece: { covers(x, y), color? }
+  let vis = null;              // set piece: visibility spec (fog / dark + lights)
   function buildChunk(cx, cy) {
     const tw = Math.min(CHUNK, world.w - cx * CHUNK), th = Math.min(CHUNK, world.h - cy * CHUNK);
     const [c, cctx] = makeCanvas(tw * TILE, th * TILE);
@@ -336,6 +339,9 @@ export function createRenderer(canvas, initialWorld) {
       ctx.globalAlpha = 1;
     }
 
+    // 2b. timed terrain (a set piece's rising tide): covered tiles + a foam front
+    if (terrainOverlay) drawTerrainOverlay(x0, y0, x1, y1, t);
+
     // 3. y-sorted world
     const player = s.player;
     const playerRow = Math.min(world.h - 1, Math.ceil(player.py / TILE - 0.001));
@@ -379,7 +385,7 @@ export function createRenderer(canvas, initialWorld) {
           } else drawBonfireFallback(x * TILE, y * TILE, t);
           continue;
         }
-        const spr = objects[o];
+        const spr = (o === O.FRIDGE && world.fridgeBare && objects[O.FRIDGE_BARE]) || objects[o];
         if (!spr) continue;
         let dy = 0;
         if (WATER_OBJECTS.has(o)) dy = Math.round(Math.sin(t * 2 + x) * 1);
@@ -453,6 +459,7 @@ export function createRenderer(canvas, initialWorld) {
       if (atmo.lightning && !reducedMotion) drawLightning(ox, oy, s.dt);
     }
     if (world.dark) drawDark(ox, oy, s);
+    if (vis) drawVisibility(ox, oy, s);
 
     // 6. duel badges + interact prompt (above the lighting so they read at night too)
     const defeated = s.defeatedDuelists || EMPTY_SET;
@@ -476,6 +483,93 @@ export function createRenderer(canvas, initialWorld) {
     ctx.fillStyle = '#c84a3a'; ctx.fillRect(px + 4, py + 6, 8, 6);
     ctx.fillStyle = '#e8b060'; ctx.fillRect(px + 4, py + 8, 8, 1);
     ctx.fillStyle = '#f8f0d8'; ctx.fillRect(px + 5, py + 6, 2, 1);
+  }
+
+  // ═══ SET PIECES: timed terrain + reduced visibility ═══
+
+  // Covered tiles drawn as moving sea water; a foam line wherever a covered
+  // tile meets a dry one (the tide's front, the edge of a flooded rock)
+  function drawTerrainOverlay(x0, y0, x1, y1, t) {
+    const cov = terrainOverlay.covers;
+    const deep = terrainOverlay.color || '#2f6fb8';
+    const ph = reducedMotion ? 0 : t;
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      if (!cov(x, y)) continue;
+      const px = x * TILE, py = y * TILE;
+      ctx.fillStyle = deep;
+      ctx.fillRect(px, py, TILE, TILE);
+      ctx.fillStyle = 'rgba(140,200,240,0.55)';
+      const w = Math.floor((Math.sin(ph * 2.4 + x * 0.9 + y * 1.7) + 1) * 3);
+      ctx.fillRect(px + 2 + w, py + 4, 5, 1);
+      ctx.fillRect(px + 8 - w, py + 11, 5, 1);
+      ctx.fillStyle = '#eef6ff';
+      const bob = Math.round(Math.sin(ph * 4 + x) * 1);
+      if (!cov(x, y - 1)) ctx.fillRect(px, py + bob, TILE, 2);
+      if (!cov(x, y + 1)) ctx.fillRect(px, py + TILE - 2, TILE, 1);
+      if (!cov(x - 1, y)) ctx.fillRect(px, py, 1, TILE);
+      if (!cov(x + 1, y)) ctx.fillRect(px + TILE - 1, py, 1, TILE);
+    }
+  }
+
+  // The veil: a screen-sized layer of fog (or darkness) with holes cut out
+  // for Youssef's sight, point lights and beams (js/game/visibility.js
+  // decides what is lit; this only draws the same spec)
+  let veil = null, veilCtx = null;
+  function drawVisibility(ox, oy, s) {
+    const spec = vis;
+    const tMs = (s.t || 0) * 1000;
+    const vw = Math.ceil(cam.vw) + 2, vh = Math.ceil(cam.vh) + 2;
+    if (!veil || veil.width !== vw || veil.height !== vh) [veil, veilCtx] = makeCanvas(vw, vh);
+    const v = veilCtx;
+    const lx = Math.floor(ox), ly = Math.floor(oy);
+    const dark = spec.mode === 'dark';
+    v.globalCompositeOperation = 'source-over';
+    v.clearRect(0, 0, vw, vh);
+    v.globalAlpha = veilAt(spec, tMs);
+    v.fillStyle = dark ? '#05060c' : FOG_CSS;
+    v.fillRect(0, 0, vw, vh);
+    v.globalAlpha = 1;
+    v.globalCompositeOperation = 'destination-out';
+    const hole = (cx, cy, r) => {
+      const g = v.createRadialGradient(cx, cy, r * 0.45, cx, cy, r);
+      g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+      v.fillStyle = g;
+      v.fillRect(cx - r, cy - r, r * 2, r * 2);
+    };
+    const sight = (spec.sight || 0) + (s.flash && dark ? 2 : 0);
+    if (sight > 0) hole(s.player.px + 8 - lx, s.player.py + 8 - ly, sight * TILE + 8);
+    const beams = [];
+    for (const l of spec.lights || []) {
+      const cx = l.x * TILE + 8 - lx, cy = l.y * TILE + 8 - ly;
+      if (l.kind === 'point') hole(cx, cy, (l.r || 1) * TILE + 8);
+      else if (l.kind === 'beam') {
+        const a = beamAngle(l, tMs), half = (l.spread || 0.3) / 2, len = (l.length || 8) * TILE + 8;
+        beams.push({ cx, cy, a, half, len });
+        const g = v.createRadialGradient(cx, cy, 0, cx, cy, len);
+        g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(0.8, 'rgba(0,0,0,0.9)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+        v.fillStyle = g;
+        v.beginPath(); v.moveTo(cx, cy); v.arc(cx, cy, len, a - half, a + half); v.closePath(); v.fill();
+        hole(cx, cy, TILE * 1.5);
+      }
+    }
+    v.globalCompositeOperation = 'source-over';
+    ctx.drawImage(veil, lx, ly);
+    // warm glow on top: the beam itself, and the lamps
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const b of beams) {
+      ctx.globalAlpha = 0.16;
+      ctx.fillStyle = '#ffe9a8';
+      ctx.beginPath(); ctx.moveTo(b.cx + lx, b.cy + ly); ctx.arc(b.cx + lx, b.cy + ly, b.len, b.a - b.half, b.a + b.half); ctx.closePath(); ctx.fill();
+    }
+    for (const l of spec.lights || []) {
+      if (l.kind !== 'point' || !l.glow) continue;
+      const flick = reducedMotion ? 1 : 0.8 + 0.2 * Math.sin(tMs / 90 + l.x);
+      ctx.globalAlpha = 0.35 * flick;
+      ctx.fillStyle = l.color || '#ffd070';
+      ctx.fillRect(l.x * TILE + 4, l.y * TILE - 2, 8, 8);
+    }
+    ctx.restore();
   }
 
   // Dark maps: black everywhere but a small radius (wide with Flash)
@@ -1119,6 +1213,11 @@ export function createRenderer(canvas, initialWorld) {
      * or null to go back to the region. Fades in over ~1s.
      */
     setAtmosphere(override = null) { atmoOverride = override || null; atmoDirty = true; },
+    /** Timed terrain over the map: { covers(x, y) → bool, color? } (a set piece), or null. */
+    setTerrainOverlay(o = null) { terrainOverlay = o && typeof o.covers === 'function' ? o : null; },
+    /** Reduced visibility (js/game/visibility.js spec), or null. Times follow the engine clock. */
+    setVisibility(spec = null) { vis = spec || null; },
+    get visibility() { return vis; },
     /** The atmosphere currently drawn (resolved descriptor; read-only). */
     get atmosphere() { return atmo; },
     get world() { return world; },

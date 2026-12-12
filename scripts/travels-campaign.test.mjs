@@ -46,6 +46,10 @@ import { CHAPTER_MODULES, FRONTIER } from "../public/travels/js/story/index.js";
 import { magnetByMoment } from "../public/travels/data/magnets.js";
 import { FOES } from "../public/travels/data/foes.js";
 import { stampByKeeper } from "../public/travels/data/stamps.js";
+import { planRun } from "../public/travels/js/game/setpiece.js";
+import { TIDE_RUN, BAGELS_RUN } from "../public/travels/js/story/ch2.js";
+import { inLight } from "../public/travels/js/game/visibility.js";
+import { G } from "../public/travels/js/game/tiles.js";
 
 const world = buildWorld();
 const maps = buildMaps(world);
@@ -261,7 +265,44 @@ function createDriver({ modules = {}, frontier = null, save = null, seed = 7 } =
     async walk() {}, face() {}, async emote() {}, async wait() {},
     atmosphere(p) { if (p) log.push(`atmosphere:${p}`); },
     async screen(lines) { for (const l of lines) d.said.push(String(l)); },
-    async fridge() { log.push("fridge"); },
+    async fridge(tab = "magnets") { log.push(tab === "magnets" ? "fridge" : `fridge:${tab}`); },
+    // Set pieces: a timed run is played along a real A* path at walking pace
+    // (planRun: the same rules main.js ticks), a beam is aimed at the figure
+    async run(spec, text) {
+      const m = maps[spec.map] || world;
+      const w = createWalker(m, story.walkerOptions(m));
+      const pts = [spec.start, ...(spec.checkpoints || [])];
+      const g = spec.goal;
+      const path = [{ x: spec.start.x, y: spec.start.y }];
+      for (let i = 1; i <= pts.length; i++) {
+        const from = path[path.length - 1];
+        const to = i < pts.length ? pts[i] : null;
+        const leg = to ? findPath(w, from.x, from.y, to.x, to.y, { maxNodes: 200000 })
+          : findPath(w, from.x, from.y, Math.floor((g.x0 + g.x1) / 2), g.y0, { maxNodes: 200000 });
+        assert.ok(leg, `${spec.id}: a path exists`);
+        path.push(...leg);
+      }
+      const r = planRun(spec, path, d.runPace || 150);
+      log.push(`run:${spec.id}:${r.won ? "won" : r.reason}`);
+      d.said.push(text.title);
+      assert.ok(r.won, `${spec.id}: walking the route at a walking pace wins (${r.reason} at ${r.at}ms)`);
+      const end = path[r.step];
+      d.setMap(m, end.x, end.y, "up");
+      return { won: true, fails: 0 };
+    },
+    async beam(spec, text) {
+      const fig = spec.spots.find((x) => x.figure);
+      const light = { ...spec.light, angle: Math.atan2(fig.y - spec.light.y, fig.x - spec.light.x) };
+      assert.ok(inLight(light, fig.x, fig.y), "the beam can light the figure");
+      for (const x of spec.spots.filter((s) => !s.figure)) assert.ok(!inLight(light, x.x, x.y), `aimed at the figure, ${x.id} stays dark`);
+      log.push("beam:won");
+      d.said.push(text.title);
+      return { won: true, fails: 0 };
+    },
+    steal(ids) { const t = state.steal(ids); log.push(`steal:${t.length}`); return t; },
+    restore(ids) { return state.restoreStolen(ids); },
+    visibility() {}, sound() {}, camera() {},
+    async drive(label, mapId, x, y, dir) { d.setMap(maps[mapId] || world, x, y, dir); log.push(`drive:${x},${y}`); },
     async photo(spotId) { const sp = world.photoSpots.find((p) => p.id === spotId); state.savePhoto({ spotId, title: sp.subject, city: sp.city, zone: sp.city, x: sp.x, y: sp.y, theme: "night", at: 1 }); log.push(`photo:${spotId}`); },
     refresh() {},
   };
@@ -495,7 +536,7 @@ async function until(d, id, done, { answers = [], back = null } = {}) {
 const outOfHouse = async (d) => { if (d.map.id === "house") { const m = maps.house.doors[0]; await go(d, m.x, m.y); } };
 
 describe("Phase 2: Prologue → Chapter 1 → Delayed, played on foot through the story", () => {
-  test("a fresh save plays the whole slice to the Chapter 2 frontier", { timeout: 240000 }, async () => {
+  test("a fresh save plays the whole slice into Chapter 2", { timeout: 240000 }, async () => {
     const d = story2();
     assert.equal(d.story.legacy, false, "the story is on");
     await d.story.begin(); await d.settle();
@@ -617,13 +658,14 @@ describe("Phase 2: Prologue → Chapter 1 → Delayed, played on foot through th
     assert.ok(d.story.isComplete("int1"));
     assert.ok(d.story.hasAbility("min_cut") && d.story.hasAbility("fly"));
 
-    // ── the frontier: Chapter 2 not built ──
+    // ── Chapter 2 is built: the car leaves the driveway straight away ──
     assert.equal(d.story.currentId, "ch2");
-    assert.equal(d.story.frontier, true);
-    assert.equal(d.story.tracker().kind, "frontier");
-    assert.equal(d.story.regionState("maritimes"), "sealed", "the road east stays sealed");
-    assert.ok(d.story.actors("world").some((a) => a.id === "crew_car"));
-    await d.talk("crew_car");
+    assert.equal(d.story.frontier, false);
+    assert.ok(d.said.includes("CREW: Motion denied. Track four stays."), "the playlist vote");
+    assert.ok(d.log.includes("banner:ch2"));
+    assert.equal(world.townAt(d.pos.x, d.pos.y)?.id, "montreal", "the car drops the crew in Montréal");
+    assert.equal(d.story.regionState("maritimes"), "open", "the road east opens");
+    assert.equal(d.story.currentStep().id, "bagels");
     d.fly("tofino");
     assert.equal(world.townAt(d.pos.x, d.pos.y)?.id, "tofino", "fly to any town walked into");
     assert.equal(d.story.hasAbility("ferry_pass"), false, "no legacy kit");
@@ -663,7 +705,8 @@ describe("Phase 2: Prologue → Chapter 1 → Delayed, played on foot through th
   });
 
   test("every story warp lands on a reachable tile with a reachable next target", () => {
-    for (const id of ["ch-prologue", "ch-ch1", "ch-int1", "ch-side_toronto", "ch-ch2", "p-lab", "p-ace", "p-terminal", "c1-judge", "c1-grove", "c1-locals", "c1-warden", "c1-bonfire", "i-tape", "cn-ring"]) {
+    for (const id of ["ch-prologue", "ch-ch1", "ch-int1", "ch-side_toronto", "ch-ch2", "p-lab", "p-ace", "p-terminal", "c1-judge", "c1-grove", "c1-locals", "c1-warden", "c1-bonfire", "i-tape", "cn-ring",
+      "c2-bagels", "c2-quebec", "c2-detour", "c2-hill", "c2-tide", "c2-fog", "c2-gale", "ch-int2", "i2-fridge", "ch-ch3"]) {
       const d = story2(buildWarpSave(id, { world, maps }));
       const m = d.map;
       assert.ok(!d.walker.isSolid(d.pos.x, d.pos.y), `${id}: stands on a walkable tile`);
@@ -673,5 +716,219 @@ describe("Phase 2: Prologue → Chapter 1 → Delayed, played on foot through th
         assert.ok(d.canWalkTo(t.target.x, t.target.y, { adjacent: true }) || d.canWalkTo(t.target.x, t.target.y), `${id}: ${t.text} is reachable`);
       }
     }
+  });
+});
+
+// ─────────────────────────────────────────────────────────────
+// PHASE 3a — Chapter 2 (the Atlantic Road) and the Empty Fridge, played
+// from an end-of-Phase-2 save (the story sitting at the driveway).
+/** Walk an A* path that treats some tiles as walls (Magnetic Hill's gravel). */
+async function goAvoiding(d, x, y, avoid) {
+  const w = d.walker;
+  const guard = { ...w, isSolid: (tx, ty) => w.isSolid(tx, ty) || avoid(tx, ty) };
+  const p = d.pos;
+  const path = findPath(guard, p.x, p.y, x, y, { maxNodes: 200000 });
+  assert.ok(path, `a safe path to ${x},${y}`);
+  for (const s of path) {
+    const r = d.arrive(s.x, s.y);
+    if (r?.trigger) { await d.settle(); return r; }
+  }
+  await d.settle();
+  return null;
+}
+const gravel = (x, y) => maps.magnetic_hill.groundAt(x, y) === G.GRAVEL;
+const duelist = async (d, id) => {
+  const du = world.duelists.find((x) => x.id === id);
+  d.face(du);
+  const r = d.story.dispatch("duelist", du);
+  assert.ok(r, `${id}: the story owns this duel`);
+  await r; await d.settle();
+};
+
+describe("Phase 3a: Chapter 2 → the Empty Fridge, on foot through the story", () => {
+  test("an end-of-Phase-2 save drives east, plays every beat, and ends at the Chapter 3 frontier", { timeout: 240000 }, async () => {
+    const d = story2(buildWarpSave("ch-ch2", { world, maps }));
+    assert.equal(d.story.currentId, "ch2");
+    assert.equal(d.story.frontier, false);
+    assert.equal(d.story.currentStep().id, "depart", "the save picks up at the car");
+    const startMagnets = d.state.collectedCount;
+
+    // ── the car: "Track four stays" ──
+    await d.talk("c2_crew");
+    assert.ok(d.said.includes("CREW: Five friends, one car, one playlist on repeat. Vote to skip?"));
+    assert.ok(d.said.includes("CREW: Motion denied. Track four stays."));
+    assert.ok(d.log.includes("banner:ch2"));
+    assert.equal(world.townAt(d.pos.x, d.pos.y)?.id, "montreal");
+    assert.equal(d.story.areaAt("world", d.pos.x, d.pos.y)?.atmosphere, "autumn", "Montréal in October");
+
+    // ── Montréal: warm bagels over three bridges ──
+    await d.talk("montreal_baker");
+    assert.ok(d.log.includes("run:bagels:won"), "three bridges, then the crew, before the bagels cool");
+    assert.ok(d.said.includes("Cross all three Lachine Canal bridges before the bagels cool."));
+    assert.ok(d.state.has("montreal"), "MONTRÉAL magnet");
+
+    // ── the Maritime Road refuses until Québec is done ──
+    await go(d, 195, 91);
+    assert.ok(d.said.includes("CREW: Québec first! We promised the old walls a visit."));
+    assert.ok(!d.story.flag("c2:detour"));
+
+    // ── Québec: the tout, three doors, three phrases ──
+    await go(d, 191, 47);
+    assert.ok(d.said.includes("GATE TOUT: Official detour map! Twenty bucks. Nobody gets past the rampart without one."));
+    assert.ok(d.said.includes("LOCAL: Don't pay him. Knock on three doors, learn three greetings, walk right in."));
+    // the walls are whole: no way in but the gate (the tout stands in it)
+    assert.equal(d.canWalkTo(191, 40), false, "no back way into the old city");
+    await d.talk("c2_tout");
+    assert.ok(!d.story.flag("c2:quebec"), "no doors knocked: no gate");
+    for (const name of ["Rue Sous-le-Fort", "Rue du Cul-de-Sac", "Rue Champlain"]) await d.talk(name);
+    assert.ok(d.said.includes("RESIDENT: Bonjour! And \"Merci bien\" seals any door."));
+    await d.talk("c2_tout");
+    assert.ok(d.log.includes("minigame:phrases"));
+    assert.ok(d.said.includes("GATE TOUT: Wait - you actually speak to people here? Fine, go through."));
+    assert.ok(d.state.has("quebec_city"), "QUÉBEC CITY magnet");
+    assert.ok(d.canWalkTo(world.flyPointById("quebec_city").x, world.flyPointById("quebec_city").y), "inside the walls");
+
+    // ── the lying detour signs ──
+    const mon = world.flyPointById("moncton");
+    await go(d, mon.x, mon.y);
+    assert.ok(d.log.includes("minigame:detour"));
+    assert.ok(d.said.includes("LAB MATE (TEXT): It's a cycle. Find the edge that isn't on it."));
+    assert.ok(d.said.includes("CREW: Wait. Didn't we pass that exact moose statue twenty minutes ago?"));
+    assert.ok(d.story.flag("c2:detour"));
+    await go(d, mon.x, mon.y);
+
+    // ── Magnetic Hill: inverted, gravel rolls you back (hint after 2, tow after 3) ──
+    const hill = world.buildings.find((b) => b.door === "magnetic_hill");
+    d.door(hill); await d.settle();
+    assert.equal(d.map.id, "magnetic_hill");
+    assert.ok(maps.magnetic_hill.invertControls && maps.magnetic_hill.noClickWalk);
+    assert.ok(d.said.includes("LAB MATE (HINT): Controls are inverted here. Push opposite where you want to step."));
+    assert.ok(d.said.includes("Magnetic Hill: park in neutral and your car rolls UPHILL. Physics is on holiday."), "the owner's line stays");
+    d.arrive(5, 9); await d.settle();
+    assert.deepEqual([d.pos.x, d.pos.y], [6, 9], "gravel: back to the bottom");
+    d.arrive(7, 9); await d.settle();
+    assert.ok(d.said.includes(d.said.find((l) => l.startsWith("LAB MATE (HINT): Stay on the grey road"))), "a hint after two slips");
+    // the third slip offers the tow — decline, climb it properly
+    d.answers.push(0);
+    d.arrive(5, 9); await d.settle();
+    assert.ok(d.said.includes("CREW: Want a tow up the hill? We brought rope. Why did we bring rope?"), "a skip after three");
+    for (let k = 0; k < 8 && !d.story.flag("c2:magnetist"); k++) {
+      if (d.map.id !== "magnetic_hill") { d.door(hill); await d.settle(); }
+      await goAvoiding(d, 6, 2, gravel);
+    }
+    assert.ok(d.state.hasStamp("magnetist") && d.story.hasAbility("dowse"), "POLARITY STAMP → Dowse");
+    assert.ok(d.said.includes("MAGNETIST: One warning, traveller. A man in linen was here buying up every magnet rack."));
+    assert.equal(d.map, world, "back out on the hill road");
+
+    // ── Aya ──
+    await d.talk("aya");
+    assert.ok(d.said.includes("AYA: YOUSSEF! Five friends, one car, and somehow everyone still talking!"));
+    assert.ok(d.story.flag("c2:aya"));
+
+    // ── Hopewell: the tide cave ──
+    const stairs = world.buildings.find((b) => b.door === "tide_cave");
+    for (let k = 0; k < 8 && !d.story.flag("c2:tide"); k++) {
+      if (d.map.id !== "tide_cave") { d.door(stairs); await d.settle(); }
+      assert.equal(d.map.id, "tide_cave");
+      d.answers.push(0);
+      await go(d, 7, 17);
+    }
+    assert.ok(d.said.includes("DEE: Now boarding: a scenic four-hour detour."), "motto variant 3");
+    assert.ok(d.log.includes("run:tide:won"), "the Fundy tide, raced at a walking pace");
+    assert.ok(d.state.has("moncton"), "MONCTON magnet");
+    assert.equal(d.map, world);
+
+    // ── Halifax in fog ──
+    const hal = world.flyPointById("halifax");
+    await go(d, hal.x, hal.y);
+    assert.ok(d.said.includes("LAB MATE (HINT): Wait for the Citadel noon gun. It clears the fog for one beat."));
+    const area = d.story.areaAt("world", d.pos.x, d.pos.y);
+    assert.equal(area?.id, "c2_fog");
+    assert.equal(area.visibility.mode, "fog");
+    assert.ok(area.visibility.lights.some((l) => l.kind === "beam"), "the lighthouse beam turns in the fog");
+    await d.talk("lighthouse");
+    assert.ok(!d.story.flag("c2:beam"), "the noon gun first");
+    await d.story.dispatch("pulse", "noon_gun"); await d.settle();
+    assert.ok(d.said.includes("BOOM! The noon gun cracks the fog. The second lantern sits on bare rocks."));
+    for (let k = 0; k < 8 && !d.story.flag("c2:lantern"); k++) {
+      if (d.map.id !== "world" || world.townAt(d.pos.x, d.pos.y)?.id !== "halifax") await go(d, hal.x, hal.y);
+      d.answers.push(0);
+      await d.talk("lighthouse");
+    }
+    assert.ok(d.log.includes("beam:won"));
+    assert.ok(d.said.includes("OLD LANTERN: Now hold on, friend! Just guiding folk to a lovely forty-dollar roll."));
+    assert.equal(d.story.areaAt("world", hal.x, hal.y), null, "the fog lifts");
+
+    // ── the Gale Captain → the first wave → the drive home ──
+    d.answers.push(0, 0, 0, 0, 1);
+    for (let k = 0; k < 8 && !d.story.flag("c2:gale"); k++) {
+      if (d.map.id !== "world" || world.townAt(d.pos.x, d.pos.y)?.id !== "halifax") await go(d, hal.x, hal.y);
+      await duelist(d, "gale_captain");
+    }
+    assert.ok(d.state.hasStamp("gale_captain") && d.story.hasAbility("ferry_pass"));
+    assert.ok(d.said.includes("GALE CAPTAIN: ATLANTIC STAMP's yours. That's your ferry pass to Lisbon."));
+    assert.ok(d.state.has("halifax"), "HALIFAX magnet");
+    assert.ok(d.said.includes("CREW: Gone in ten minutes. Worth every crumb.") || d.said.some((l) => l.startsWith("CREW: Correct choice") || l.startsWith("CREW: Bold.")), "the snack stop");
+    assert.ok(d.story.isComplete("ch2"), "Chapter 2 done");
+    assert.equal(d.state.collectedCount, startMagnets + 4, "four Chapter 2 magnets");
+
+    // ── INTERLUDE: THE EMPTY FRIDGE ──
+    assert.equal(d.story.currentId, "int2");
+    assert.ok(d.log.includes("banner:int2"));
+    const house = world.buildings.find((b) => b.door === "house");
+    d.door(house); await d.settle();
+    assert.ok(d.said.includes("The front door is ajar. The kitchen light is off."));
+    assert.equal(d.map.id, "house");
+    const before = { count: d.state.collectedCount, moves: resolveCarryOn({ state: d.state, config }).moves.map((m) => m.id) };
+    await d.talk("fridge");
+    assert.ok(d.log.includes("steal:7"));
+    assert.equal(d.state.collectedCount, before.count - 7, "seven magnets leave the fridge (and the HUD / Stickerdex count)");
+    for (const id of ["vancouver", "nanaimo", "tofino", "montreal", "quebec_city", "moncton", "halifax"]) {
+      assert.equal(d.state.has(id), false, `${id} is gone`);
+      assert.ok(d.state.knows(id) && d.state.isStolen(id), `${id}: stolen, still remembered`);
+    }
+    assert.deepEqual(resolveCarryOn({ state: d.state, config }).moves.map((m) => m.id), before.moves, "learned moves stay usable");
+    assert.ok(d.said.includes('Taped to the door on heavy cream stock: "Acquired for the collection. C."'));
+    assert.ok(d.said.includes("On the floor: one grey-and-white goose feather."));
+    await d.talk("i2_lab");
+    assert.ok(d.said.includes("LAB MATE: Thought so. He took the magnets. He can't take the trips."));
+    assert.ok(d.said.includes("PROF. ATLAS: Go get your fridge back, YOUSSEF."));
+    assert.ok(d.story.isComplete("int2"));
+
+    // ── the Chapter 3 frontier ──
+    assert.equal(d.story.currentId, "ch3");
+    assert.equal(d.story.frontier, true);
+    assert.match(d.story.tracker().title, /RIVIERA/);
+    assert.ok(d.story.flag("ticket:ams"), "the Amsterdam ticket");
+    assert.equal(d.story.regionState("france"), "sealed");
+    await outOfHouse(d);
+    await d.talk("f3_atlas");
+    // Chapter 3 gives the seven back
+    assert.equal(d.state.restoreStolen().length, 7);
+    assert.equal(d.state.collectedCount, before.count);
+  });
+
+  test("a reload in the middle of the tide race restarts it from the cave mouth", async () => {
+    const d = story2({ ...buildWarpSave("c2-tide", { world, maps }), pos: { x: 7, y: 9, dir: "up", map: "tide_cave" } });
+    d.story.setFlag("c2:cave_seen"); d.story.setFlag("c2:cave_fight");
+    const r = d.story.resume();
+    assert.ok(r, "the tide comes back in");
+    await r; await d.settle();
+    assert.ok(d.said.includes("The tide is coming back in! The water is already at the cave mouth - run!"));
+    assert.ok(d.state.has("moncton") && d.story.flag("c2:tide"));
+  });
+
+  test("a reload in the Halifax fog is still foggy; a calm save resumes nothing", () => {
+    const d = story2(buildWarpSave("c2-fog", { world, maps }));
+    assert.equal(d.story.areaAt("world", d.pos.x, d.pos.y)?.id, "c2_fog");
+    assert.equal(d.story.resume(), null);
+  });
+
+  test("the tide is a real race: a hesitant walker is caught, the bagels go cold for a dawdler", async () => {
+    const d = story2(buildWarpSave("c2-tide", { world, maps }));
+    d.runPace = 260; // much slower than walking
+    await assert.rejects(d.ui.run(TIDE_RUN, { title: "T" }), /walking the route/);
+    d.runPace = 400;
+    await assert.rejects(d.ui.run(BAGELS_RUN, { title: "B" }), /walking the route/);
   });
 });

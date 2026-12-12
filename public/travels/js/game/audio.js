@@ -186,6 +186,13 @@ const SOUNDS = {
     [[67], [72], [76], [79, 2], [77], [76], [77], [81, 2], [79], [84, 5]],
     { type: 'square', step: 0.1, vol: 0.065, bass: [[48, 4], [53, 4], [55, 2], [48, 6]] },
   ),
+  // The noon gun from the Citadel: a deep thump and a rolling echo
+  boom: () => {
+    const t = ctx.currentTime;
+    noise(t, 0.5, { vol: 0.16, freq: 180, q: 0.5, type: 'lowpass' });
+    tone(NOTE(31), t, 0.45, { type: 'sine', vol: 0.12, slide: 0.5 });
+    noise(t + 0.35, 0.7, { vol: 0.05, freq: 140, q: 0.4, type: 'lowpass' });
+  },
   // Plunge: falling wash of noise, then bubbly rising droplets
   splash: () => {
     const t = ctx.currentTime;

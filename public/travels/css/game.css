@@ -657,6 +657,57 @@ body[data-mode]:not([data-mode="play"]) .quest-tracker { opacity: 0; pointer-eve
 .fly-clouds i:nth-child(2) { top: 38%; left: 110%; animation-delay: 0.15s; }
 .fly-clouds i:nth-child(3) { top: 70%; left: 95%; animation-delay: 0.3s; }
 .is-sea .fly-clouds i:nth-child(3) { display: none; }
+/* Road trip: autumn hills + a two-lane road scroll past the bobbing hatchback */
+.fly.is-road { background: linear-gradient(#f2a868, #f8cc94 40%, #fbe2b8 62%); }
+[data-theme="night"] .fly.is-road { background: linear-gradient(#141430, #3a2c50 45%, #6a4058 62%); }
+.fly-road i {
+  position: absolute; left: 0; width: 300%;
+  background-repeat: repeat-x; image-rendering: pixelated;
+  animation: roadScroll 1.4s linear forwards;
+}
+/* far rust-and-plum ridges */
+.fly-road i:nth-child(1) {
+  bottom: 34%; height: 20%; animation-duration: 3.2s;
+  background-image: radial-gradient(ellipse 50% 100% at 50% 100%, #b4583a 0 98%, transparent 100%),
+    radial-gradient(ellipse 50% 100% at 50% 100%, #8a4a4a 0 98%, transparent 100%);
+  background-size: 260px 80%, 170px 100%; background-position: 0 100%, 90px 100%;
+}
+/* maple treeline: red, orange and gold crowns */
+.fly-road i:nth-child(2) {
+  bottom: 30%; height: 9%; animation-duration: 1.9s;
+  background-image: radial-gradient(circle 15px at 50% 100%, #f2b43a 0 98%, transparent 100%),
+    radial-gradient(circle 19px at 50% 100%, #e8702a 0 98%, transparent 100%),
+    radial-gradient(circle 23px at 50% 100%, #c83a2a 0 98%, transparent 100%),
+    linear-gradient(#8e2420, #8e2420);
+  background-size: 74px 100%, 52px 100%, 38px 100%, 100% 8px;
+  background-position: 11px 100%, 29px 100%, 0 100%, 0 100%;
+}
+/* verge, tarmac with a dashed yellow centre line, gravel shoulder */
+.fly-road i:nth-child(3) {
+  bottom: 0; height: 30%;
+  background-image: repeating-linear-gradient(90deg, #f2c23e 0 36px, transparent 36px 80px),
+    linear-gradient(#6a8a3a 0 14%, #b4a88e 14% 20%, #5a5c64 20% 92%, #b4a88e 92%);
+  background-size: 100% 6px, 100% 100%; background-position: 0 58%, 0 0;
+}
+[data-theme="night"] .fly-road i:nth-child(1), [data-theme="night"] .fly-road i:nth-child(2) { filter: brightness(0.55) saturate(0.8); }
+[data-theme="night"] .fly-road i:nth-child(3) { filter: brightness(0.7); }
+.is-road .fly-label { bottom: auto; top: 18%; }
+.fly-plane.is-car {
+  top: auto; bottom: 10%;
+  animation: drive 1.3s cubic-bezier(.3,.1,.4,1) forwards, carBob 0.24s steps(2) infinite;
+}
+@keyframes roadScroll { to { transform: translateX(-66.66%); } }
+@keyframes drive {
+  0% { transform: translateX(0); }
+  50% { transform: translateX(calc(50vw + 60px)); }
+  100% { transform: translateX(calc(100vw + 260px)); }
+}
+@keyframes carBob { 50% { translate: 0 -3px; } }
+@media (prefers-reduced-motion: reduce) {
+  /* Road trip: no scrolling or bobbing — the car parked mid-screen on a still road */
+  .fly-road i, .fly-plane.is-car { animation: none; }
+  .fly-plane.is-car { left: calc(50% - 48px); }
+}
 
 /* ── Touch controls ── */
 .touch { display: none; }
@@ -1282,3 +1333,28 @@ body[data-mode]:not([data-mode="play"]) .quest-tracker { opacity: 0; pointer-eve
   display: block; width: min(384px, 72vw); height: auto;
   image-rendering: pixelated;
 }
+
+/* Set piece HUD (js/ui/setpiece.js): title, a draining meter, a count */
+.setpiece {
+  position: absolute; z-index: 21; left: 50%; transform: translateX(-50%);
+  top: calc(max(12px, env(safe-area-inset-top)) + 104px); /* below the toast line */
+  display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; align-items: center;
+  min-width: 200px; max-width: min(320px, calc(100vw - 24px));
+  padding: 6px 10px 7px;
+  background: var(--hud-bg); color: var(--hud-fg);
+  border: 2px solid var(--hud-border); border-left: 5px solid #5aa8e8;
+  box-shadow: inset 0 0 0 2px var(--hud-inner), 0 3px 0 var(--hud-shadow);
+  border-radius: 6px; pointer-events: none;
+}
+.setpiece[hidden] { display: none; }
+/* Phones: the top is full (pill, radar, NEXT line); sit just above the d-pad instead */
+@media (max-width: 720px) {
+  .setpiece { top: auto; bottom: calc(max(14px, env(safe-area-inset-bottom)) + 152px); }
+}
+.sp-title { font-size: 8px; grid-column: 1 / -1; letter-spacing: 0.04em; }
+.sp-meter { height: 8px; border-radius: 2px; background: rgba(0,0,0,0.25); overflow: hidden; box-shadow: inset 0 0 0 1px var(--hud-border); }
+.sp-meter i { display: block; height: 100%; width: 100%; background: #5aa8e8; transition: width 0.12s linear; }
+.sp-info { font-size: 12px; font-weight: 700; white-space: nowrap; }
+.setpiece.is-pop { animation: sp-pop 0.35s steps(3); border-left-color: #f0c05a; }
+@keyframes sp-pop { 0% { transform: translateX(-50%) scale(1.08); } 100% { transform: translateX(-50%) scale(1); } }
+@media (prefers-reduced-motion: reduce) { .sp-meter i { transition: none; } .setpiece.is-pop { animation: none; } }

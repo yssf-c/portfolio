@@ -1,0 +1,120 @@
+// ═══════════════════════════════════════════════
+// SET PIECES ON THE MAP — a timed run played on the
+// real map with normal walking (no minigame overlay):
+// a clock, tiles to touch, a goal, and optional timed
+// terrain (js/game/terrain.js) that floods / blocks
+// tiles and catches Youssef if it reaches him.
+// Pure state machine (no DOM): main.js ticks it from
+// the engine loop, feeds it every landed step, draws
+// its HUD and terrain, and applies the shared hint /
+// skip rule from the failure count (hint after 2, skip
+// after 3, js/minigames/frame.js). The Node campaign
+// driver plays the same spec with planRun().
+//
+// spec = {
+//   id, map,                          the map it is played on
+//   start: { x, y, dir },             where a (re)try starts
+//   timeMs?,                          a time limit (bagels cooling)
+//   checkpoints?: [{ x, y }],         tiles to step on, any order (three bridges)
+//   goal?: { x0, y0, x1, y1 },        reach it (after every checkpoint) to win
+//   terrain?: <terrain spec>,         timed terrain; covered tiles are solid,
+//                                     and covering Youssef's tile is a fail
+// }
+//
+// API
+//   createRun(spec)            → run (status 'running', clock at 0)
+//   runTick(run, dtMs, pos)    → null | { type: 'fail', reason: 'timeout' | 'caught' }
+//   runArrive(run, x, y)       → null | { type: 'checkpoint', n, total } | { type: 'win' }
+//                                     | { type: 'fail', reason: 'caught' }
+//   runReset(run)              clock to 0, checkpoints cleared (the fail count stays)
+//   runCovers(run, x, y)       the terrain covers (x, y) right now
+//   runLeft(run)               ms left on the clock (null if no limit)
+//   runHits(run)               checkpoints touched
+//   canHint(run) / canSkip(run)
+//   planRun(spec, path, msPerStep)  → { won, reason?, at }  play a tile path
+//                                     at a fixed pace (tests / the Node driver)
+// ═══════════════════════════════════════════════
+
+import { covers as terrainCovers } from './terrain.js';
+import { HINT_AFTER, SKIP_AFTER } from '../minigames/frame.js';
+
+const inGoal = (g, x, y) => !!g && x >= g.x0 && x <= g.x1 && y >= g.y0 && y <= g.y1;
+
+export function createRun(spec) {
+  return { spec, t: 0, fails: 0, hits: new Set(), status: 'running', reason: null };
+}
+
+export function runReset(run) {
+  run.t = 0;
+  run.hits = new Set();
+  run.status = 'running';
+  run.reason = null;
+  return run;
+}
+
+/** The terrain covers (x, y) right now (a sweep's delayMs is its head start). */
+export function runCovers(run, x, y) {
+  const s = run.spec;
+  if (!s.terrain || run.status !== 'running') return false;
+  return terrainCovers(s.terrain, run.t, x, y);
+}
+
+export const runLeft = (run) => (run.spec.timeMs ? Math.max(0, run.spec.timeMs - run.t) : null);
+export const runHits = (run) => run.hits.size;
+export const canHint = (run) => run.fails >= HINT_AFTER;
+export const canSkip = (run) => run.fails >= SKIP_AFTER;
+
+function fail(run, reason) {
+  run.status = 'failed';
+  run.reason = reason;
+  run.fails++;
+  return { type: 'fail', reason };
+}
+
+/** Advance the clock. pos = Youssef's tile ({ x, y }) — caught if the terrain covers it. */
+export function runTick(run, dtMs, pos) {
+  if (run.status !== 'running') return null;
+  run.t += Math.max(0, dtMs);
+  const s = run.spec;
+  if (s.timeMs && run.t >= s.timeMs) return fail(run, 'timeout');
+  if (pos && runCovers(run, pos.x, pos.y)) return fail(run, 'caught');
+  return null;
+}
+
+/** Youssef landed on (x, y). */
+export function runArrive(run, x, y) {
+  if (run.status !== 'running') return null;
+  const s = run.spec;
+  if (runCovers(run, x, y)) return fail(run, 'caught');
+  const cps = s.checkpoints || [];
+  let ev = null;
+  cps.forEach((c, i) => {
+    if (c.x === x && c.y === y && !run.hits.has(i)) {
+      run.hits.add(i);
+      ev = { type: 'checkpoint', n: run.hits.size, total: cps.length, index: i };
+    }
+  });
+  const allHit = run.hits.size >= cps.length;
+  if (allHit && (s.goal ? inGoal(s.goal, x, y) : cps.length > 0)) {
+    run.status = 'won';
+    return { type: 'win' };
+  }
+  return ev;
+}
+
+/**
+ * Play a tile path (first entry = the start tile) at a fixed pace. Each step
+ * lands msPerStep after the last; the clock and terrain are checked while
+ * Youssef stands on each tile. → { won, reason?, at (ms) }
+ */
+export function planRun(spec, path, msPerStep) {
+  const run = createRun(spec);
+  for (let i = 1; i < path.length; i++) {
+    const tick = runTick(run, msPerStep, path[i - 1]);
+    if (tick) return { won: false, reason: tick.reason, at: run.t, step: i };
+    const ev = runArrive(run, path[i].x, path[i].y);
+    if (ev?.type === 'win') return { won: true, at: run.t, step: i };
+    if (ev?.type === 'fail') return { won: false, reason: ev.reason, at: run.t, step: i };
+  }
+  return { won: false, reason: 'unfinished', at: run.t };
+}

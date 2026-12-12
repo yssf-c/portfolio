@@ -12,6 +12,8 @@ import { findPath } from './pathfinding.js';
 import { isRoad } from './abilities.js';
 
 const DELTA = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+const AUTUMN = ['#d8572a', '#e8a33a', '#b8402a', '#f0c05a'];
+const FLIP = { up: 'down', down: 'up', left: 'right', right: 'left' };
 const WALK_MS = 150;
 const RUN_MS = 90;
 const BOOT_WALK_MS = 185; // steady walking-boot pace while the Achilles heals
@@ -134,6 +136,8 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
   let look = null;              // region look descriptor (renderer tint)
   let region = null;            // current region id (renderer atmosphere)
   const walks = [];             // scripted actor walks in progress
+  let control = null;           // set piece steering (a beam): gets the held direction instead of Youssef
+  let focus = null;             // camera target other than Youssef ({ px, py }) — set pieces
 
   const busy = () => paused > 0 || blocked();
 
@@ -326,6 +330,7 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
 
   function interact({ facing = false } = {}) {
     if (busy() || player.moving) return;
+    if (control) { control.press?.(); return; }
     // An unsnapped A7III photo spot wins over the landmark it faces — the
     // prompt bubble shows a camera there, so A / Space must take the shot
     const spot = world.photoSpotAt?.(player.x, player.y);
@@ -343,6 +348,9 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
   /** Click/tap-to-walk. Returns true if a route was found. */
   function walkTo(tx, ty) {
     if (busy() || !world.inBounds(tx, ty)) return false;
+    if (control) { control.tap?.(tx, ty); return false; }
+    // Maps that scramble the controls (Magnetic Hill) are walked step by step
+    if (world.noClickWalk) { hooks.noClickWalk?.(); return false; }
     const e = entityAt(tx, ty);
     const interactive = isInteractive(e);
     const solid = walk.isSolid(tx, ty);
@@ -437,9 +445,13 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
       player.frame = k < 0.5 ? (player.parity ? 1 : 2) : 0;
       if (k >= 1) arrive();
     }
-    if (!busy()) {
+    if (control && !busy()) {
+      if (!player.moving) control.tick?.(input.current(), dt);
+    } else if (!busy()) {
       if (!player.moving && !busy()) {
-        const held = input.current();
+        const raw = input.current();
+        // Magnetic Hill: the room's pull reverses every direction
+        const held = raw && world.invertControls ? { ...raw, dir: FLIP[raw.dir] } : raw;
         if (held) {
           path = null; pathGoal = null;
           const walking = time - lastArrive < 0.06; // mid-stride: no turn pause
@@ -488,6 +500,9 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
         else if (g === G.FLOWERS || g === G.TULIPS) { if (Math.random() < 0.25) particles.petal(x, y); }
         else if (g === G.DESERT && warm) { if (Math.random() < 0.35) particles.sandMote(x, y); }
       }
+      // Autumn (story weather): maple leaves drift across the view
+      const lf = renderer.atmosphere?.leaves || 0;
+      if (lf > 0.01 && Math.random() < lf) particles.petal(v.x + Math.random() * v.w, v.y + Math.random() * v.h * 0.6, AUTUMN);
       if (renderer.night > 0.5) {
         if (Math.random() < 0.5) {
           const x = v.x + Math.random() * v.w, y = v.y + Math.random() * v.h;
@@ -498,7 +513,9 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
       }
     }
 
-    renderer.follow(player.px, player.py, dt);
+    // Timed set pieces (tide races, fog walks) advance only while the game is free
+    hooks.tick?.(dt, busy());
+    renderer.follow(focus ? focus.px : player.px, focus ? focus.py : player.py, dt);
     // Idle frames build the next ground chunk ahead of the camera
     if (!player.moving) renderer.prewarm?.(player.px, player.py);
   }
@@ -611,6 +628,20 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
     },
     showEmote(kind, secs = 1) { emote = { kind, until: time + secs }; },
     setLook(l) { look = l || null; },
+    /** Steering mode for a set piece: { tick(held, dt), press(), tap(x, y) } or null. */
+    setControl(c) { control = c || null; path = null; pathGoal = null; },
+    /**
+     * Run `fn` with the scene's pause lifted (a set piece played inside a
+     * story scene); the pause comes back when it settles.
+     */
+    async release(fn) {
+      const k = paused;
+      paused = 0;
+      input.clear();
+      try { return await fn(); } finally { paused += k; }
+    },
+    /** Point the camera at { px, py } (pixels) instead of Youssef; null = back to him. */
+    setFocus(target) { focus = target || null; },
     /** Render one spotless frame (no bubbles, emotes or marker) for renderer.capturePostcard(). */
     renderCleanFrame() {
       renderer.follow(player.px, player.py, 0, true);

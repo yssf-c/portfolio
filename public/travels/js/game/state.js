@@ -16,7 +16,7 @@ export const PHOTOS_STORAGE_KEY = 'travels-overworld-v1-photos';
 // respawn point, multi-map position. v1 saves migrate (see migrateV1).
 export const SAVE_VERSION = 2;
 export const SECOND_STOMACH = 1.25;
-export const MAP_IDS = ['world', 'house', 'cn_tower'];
+export const MAP_IDS = ['world', 'house', 'cn_tower', 'magnetic_hill', 'tide_cave'];
 const ID_RE = /^[a-z0-9_:-]{1,48}$/;
 const idList = (a, max = 256) => (Array.isArray(a) ? [...new Set(a.filter((v) => typeof v === 'string' && ID_RE.test(v)))].slice(0, max) : []);
 
@@ -167,6 +167,11 @@ export function createGameState({
       battleMemory: {},       // foe id → { opener, openerLabel }
       typeUsage: {},          // move type → times used (story reads it later)
       minigames: {},          // minigame id → { plays, wins, best }
+      // Magnets the Collector took off the fridge (Interlude "The empty
+      // fridge"). Still collected — their moves stay learned — but off the
+      // door: has() / collectedSet / collectedCount leave them out until
+      // restoreStolen() (Chapter 3) puts them back.
+      stolen: [],
     };
   }
 
@@ -177,7 +182,7 @@ export function createGameState({
   let collectedSet = new Set();
   let snappedSet = new Set();
   let defeatedSet = new Set();
-  const syncCollected = () => { collectedSet = new Set(data.collected); };
+  const syncCollected = () => { const gone = new Set(data.stolen || []); collectedSet = new Set(data.collected.filter((id) => !gone.has(id))); };
   const syncDefeated = () => { defeatedSet = new Set(data.defeatedDuelists); };
   const syncSnapped = () => {
     snappedSet = new Set(data.spotsSnapped);
@@ -363,6 +368,7 @@ export function createGameState({
     out.visitedTowns = idList(raw.visitedTowns, 64);
     out.defeatedTravellers = idList(raw.defeatedTravellers, 128);
     out.foundItems = idList(raw.foundItems, 256);
+    out.stolen = idList(raw.stolen, 32).filter((id) => out.collected.includes(id));
     out.lossCounts = {};
     if (raw.lossCounts && typeof raw.lossCounts === 'object') {
       for (const [k, v] of Object.entries(raw.lossCounts).slice(0, 128)) if (ID_RE.test(k) && Number.isFinite(v) && v > 0) out.lossCounts[k] = Math.min(99, Math.floor(v));
@@ -465,7 +471,8 @@ export function createGameState({
   }
 
   const regionTotal = (region) => stickers.filter((s) => s.region === region).length;
-  const regionHave = (region) => data.collected.filter((id) => byId.get(id)?.region === region).length;
+  // what is on the fridge now (magnets the Collector holds do not count)
+  const regionHave = (region) => [...collectedSet].filter((id) => byId.get(id)?.region === region).length;
 
   // Award XP without emitting (callers emit once after all their changes)
   function grant(xp) {
@@ -514,7 +521,7 @@ export function createGameState({
     get xp() { return data.xp; },
     get level() { return levelForXp(data.xp).level; },
     get levelInfo() { return levelForXp(data.xp); },
-    get collectedCount() { return data.collected.length; },
+    get collectedCount() { return collectedSet.size; },
     /** Read-only Set of collected sticker ids (do not mutate). */
     get collectedSet() { return collectedSet; },
     get total() { return stickers.length; },
@@ -598,7 +605,30 @@ export function createGameState({
 
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
 
+    /** On the fridge right now (collected and not stolen). */
     has(id) { return collectedSet.has(id); },
+    /** Ever collected, even if the Collector has it now: its move stays learned. */
+    knows(id) { return data.collected.includes(id); },
+    get stolenIds() { return [...(data.stolen || [])]; },
+    isStolen(id) { return (data.stolen || []).includes(id); },
+    /** The Collector empties the fridge: take `ids` (collected ones) off the door. Returns what was taken. */
+    steal(ids) {
+      const took = [];
+      for (const id of Array.isArray(ids) ? ids : []) {
+        if (data.collected.includes(id) && !data.stolen.includes(id)) { data.stolen.push(id); took.push(id); }
+      }
+      if (took.length) { syncCollected(); persist(); emit(); }
+      return took;
+    },
+    /** Put stolen magnets back on the fridge (all of them when `ids` is omitted). Returns what came back. */
+    restoreStolen(ids = null) {
+      const want = ids ? new Set(ids) : null;
+      const back = data.stolen.filter((id) => !want || want.has(id));
+      if (!back.length) return [];
+      data.stolen = data.stolen.filter((id) => !back.includes(id));
+      syncCollected(); persist(); emit();
+      return back;
+    },
 
     addXp(amount) {
       const r = grant(amount);
@@ -615,6 +645,11 @@ export function createGameState({
       const s = byId.get(id);
       if (!s) return { isNew: false, xp: 0, leveledUp: false, level: api.level, regionCompleted: null, allComplete: false, clearedArc: null, unknown: true };
       if (api.has(id)) return { isNew: false, xp: 0, leveledUp: false, level: api.level, regionCompleted: null, allComplete: false, clearedArc: null };
+      // A stolen magnet coming home: back on the door, no second reward
+      if (data.collected.includes(id)) {
+        api.restoreStolen([id]);
+        return { isNew: true, returned: true, xp: 0, leveledUp: false, level: api.level, regionCompleted: null, allComplete: false, clearedArc: null };
+      }
 
       const before = levelForXp(data.xp).level;
       data.collected.push(id);

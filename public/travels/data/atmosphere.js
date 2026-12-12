@@ -20,6 +20,7 @@
 //   stars    star reflections twinkle on the water at night
 //   lightning  occasional sheet lightning (skipped for reduced motion)
 //   clouds   0..1 multiplier for the drifting daytime cloud shadows
+//   leaves   0..1 autumn leaves drifting across the view (Québec in October)
 // ═══════════════════════════════════════════════════════════════
 
 export const ATMOSPHERE_DEFAULTS = {
@@ -37,6 +38,7 @@ export const ATMOSPHERE_DEFAULTS = {
   stars: false,
   lightning: false,
   clouds: 1,
+  leaves: 0,
 };
 
 export const REGION_ATMOSPHERE = {
@@ -121,5 +123,20 @@ export const ATMOSPHERE_PRESETS = {
   drizzle: {
     weather: 'drizzle', time: 'day',
     grade: [150, 186, 196, 0.22], rain: 0.45, mist: 0.35, wind: -0.25, clouds: 0,
+  },
+  // Québec and Montréal in October: warm amber light, maple leaves on the wind
+  autumn: {
+    weather: 'clear', time: 'golden',
+    grade: [255, 206, 158, 0.2], wash: [255, 160, 80, 0.03], wind: 0.3, clouds: 0.6, leaves: 0.55,
+  },
+  // Halifax harbour: fog thick as chowder (the set piece adds the veil and the lights)
+  harbour_fog: {
+    weather: 'fog', time: 'day',
+    grade: [176, 192, 204, 0.34], wash: [196, 208, 214, 0.08], mist: 1, fog: 0.3, wind: 0.15, clouds: 0,
+  },
+  // Ottawa at night, the street lamps on, something wrong at the door
+  ottawa_night: {
+    weather: 'clear', time: 'night', night: 1, nightDepth: 0.8,
+    grade: [138, 148, 206, 0.22], mist: 0.06, clouds: 0,
   },
 };

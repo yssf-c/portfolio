@@ -20,10 +20,19 @@
 // Modules may also declare (all optional, all evaluated against ctx):
 //   actors:   [{ id, map, x, y, dir, look, name, when?(ctx) }]  story people
 //             placed on a map while when(ctx) is true (any registered module)
-//   triggers: [{ id, map, x0, y0, x1, y1, when?(ctx), once?, run(ctx) }]
-//             fired when Youssef lands on a tile inside the rect (active modules)
+//   triggers: [{ id, map, x0, y0, x1, y1, tiles?(x, y), when?(ctx), once?, run(ctx) }]
+//             fired when Youssef lands on a tile inside the rect (active modules);
+//             `tiles` narrows the rect to some tiles (Magnetic Hill's gravel)
 //   hides(ctx) → ids of world npcs / duelists / travellers to hide right now
 //   tracker(ctx) → override the HUD line ({ text, target })
+//   areas:    [{ id, map, x0, y0, x1, y1, when?(ctx), atmosphere?, visibility? }]
+//             persistent mood over a rect while when(ctx) holds (active
+//             modules): an atmosphere preset and/or a visibility spec
+//             (js/game/visibility.js; a function of ctx is allowed). main.js
+//             re-applies it on every step, map change, story beat and reload,
+//             so fog survives a save and lifts the moment the beat is done.
+//   onResume(ctx) → a scene to re-run after a reload (a set piece that was
+//             in progress: the tide comes back in). Called once at boot.
 //
 // ctx.ui is the RUNTIME (main.js in the browser, a mock in the Node
 // campaign test): async say / ask / fight / minigame / banner / magnet …
@@ -263,9 +272,31 @@ export function createStory({ state, chapters = CHAPTERS, modules = {}, legacyTr
       const s = rec();
       for (const m of activeModules()) for (const t of m.triggers || []) {
         if (t.map !== mapId || !inRect(t, x, y)) continue;
+        if (t.tiles && !t.tiles(x, y)) continue;
         if (t.once && s.flags[`trigger:${t.id}`]) continue;
         if (t.when && !t.when(c)) continue;
         return { ...t, run: () => { if (t.once) api.setFlag(`trigger:${t.id}`); return t.run(ctx()); } };
+      }
+      return null;
+    },
+    /** The first live story area covering (x, y) on `mapId`, or null. */
+    areaAt(mapId, x, y) {
+      if (api.legacy) return null;
+      const c = ctx();
+      for (const m of activeModules()) for (const a of m.areas || []) {
+        if (a.map !== mapId || !inRect(a, x, y)) continue;
+        if (a.when && !a.when(c)) continue;
+        const vis = typeof a.visibility === 'function' ? a.visibility(c) : a.visibility || null;
+        return { id: a.id, atmosphere: a.atmosphere, visibility: vis };
+      }
+      return null;
+    },
+    /** After a reload: let the active modules pick a set piece back up. → Promise | null */
+    resume() {
+      if (api.legacy || !rec().flags['story:begun']) return null;
+      for (const m of activeModules()) {
+        const r = m?.onResume?.(ctx());
+        if (r) return r;
       }
       return null;
     },

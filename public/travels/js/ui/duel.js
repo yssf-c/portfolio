@@ -845,7 +845,7 @@ export function createDuel(root, audio) {
               audio.play('buff');
               pulse(monOf(who), 'duel-buff', 900);
               syncStatus();
-              await step(say(`${n}'s next attack is powered up!`));
+              await step(say(e.stolen ? `${n} flipped the charge and took the power-up!` : `${n}'s next attack is powered up!`));
             } else if (e.effect === 'guard') {
               disp[who].guard = true;
               audio.play('shield');

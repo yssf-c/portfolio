@@ -11,6 +11,7 @@
 import config from '../config.js';
 
 const TIDE_WARDEN = config.duelists.tide_warden;
+const GALE_CAPTAIN = config.duelists.gale_captain;
 
 export const STORY_FOES = {
   // Prologue — the Graph Lab practice bout. GRAPH: SPEED blitzes it.
@@ -122,5 +123,67 @@ export const STORY_FOES = {
     id: 'tide_warden', level: 12, maxHp: 132, sprite: 'tide_warden',
     barks: [{ turn: 2, text: 'TIDE WARDEN: Cold enough yet? Watch the rip current!' }],
     moves: TIDE_WARDEN.moves.map((m) => ({ ...m, power: Math.round((m.power || 0) * 1.35) })),
+  },
+
+  // Chapter 2, Keeper 3 — the Magnetist at the top of Magnetic Hill. GEAR.
+  // POLARITY FLIP steals a boost (battle.js `steal: 'boost'`): boost and
+  // strike in the same breath, or guard / dazzle him first.
+  magnetist: {
+    id: 'magnetist', name: 'MAGNETIST', title: 'MAGNETIC HILL', type: 'GEAR', role: 'keeper',
+    level: 11, maxHp: 150, xp: 300, sprite: 'magnetist',
+    intro: 'MAGNETIST: Let\'s flip your bearings and see if you still know north!',
+    victoryLine: 'MAGNETIST: Ha! Good compass in your head. Take the MONCTON stamp.',
+    defeatLine: 'The hill pulls you back to the bench. Rest up and climb again.',
+    rematchLine: 'MAGNETIST: Back up the hill? It\'s easier going down. Usually.',
+    barks: [{ turn: 3, text: 'MAGNETIST: Everything pulls the wrong way if you let it.' }],
+    moves: [
+      { id: 'iron_filings', label: 'IRON FILINGS', type: 'GEAR', power: 18, line: 'A whirl of iron filings rattles off your jacket!' },
+      { id: 'polarity_flip', label: 'POLARITY FLIP', type: 'GEAR', power: 0, steal: 'boost', line: 'MAGNETIST: Nice boost! Mind if I reverse the poles and borrow it?' },
+      { id: 'compass_spin', label: 'COMPASS SPIN', type: 'GEAR', power: 11, effect: 'dazzle', chance: 0.35, line: 'Your compass spins. North is... over there? No.' },
+      { id: 'uphill_roll', label: 'UPHILL ROLL', type: 'GRIT', power: 22, line: 'A parked car rolls UPHILL, straight at you!' },
+    ],
+  },
+
+  // Chapter 2 — Dee & Lay in the Wreckers' tide cave, water rising.
+  dee_lay_cave: {
+    id: 'dee_lay_cave', name: 'DEE & LAY', title: 'TEAM LAYOVER', type: 'DELAY', role: 'rival',
+    level: 11, maxHp: 140, xp: 260, sprite: 'dee_lay',
+    intro: 'DEE: We were contracted for cone placement! Step off the seabed!',
+    victoryLine: 'DEE: Gate change! High ground! Run for Terminal B!',
+    defeatLine: 'Swept out of the cave by Team Layover. Dry off on the bench and try again.',
+    rematchLine: 'LAY: The tide is literally coming in, can we not?',
+    barks: [{ turn: 3, text: 'LAY: Dee, the water\'s at my ankles! Wrap this up!' }],
+    moves: [
+      { id: 'cone_wall', label: 'CONE WALL', type: 'DELAY', power: 13, inflict: 'delayed', line: 'DEE: Lane closed. Please use the scenic route.' },
+      { id: 'wet_boots', label: 'WET BOOTS', type: 'WAVE', power: 18, line: 'LAY: My boots are full of the Bay of Fundy!' },
+      { id: 'manifest', label: 'MANIFEST', type: 'GRAPH', power: 10, inflict: 'redtape', line: 'DEE: Your luggage is on the manifest. As OURS.' },
+      { id: 'gate_change', label: 'GATE CHANGE', type: 'DELAY', power: 21, line: 'DEE: Gate change! Gate change!' },
+    ],
+  },
+
+  // Chapter 2 — Old Lantern on the Halifax pier, the false light in the fog.
+  old_lantern: {
+    id: 'old_lantern', name: 'OLD LANTERN', title: 'THE WRECKERS', type: 'SOUL', role: 'boss',
+    level: 12, maxHp: 155, xp: 320, sprite: 'old_lantern',
+    intro: 'OLD LANTERN: Step onto my pier and see how a false light bites!',
+    victoryLine: 'OLD LANTERN: Fine, fine! Keep your true north. Tough crowd this season.',
+    defeatLine: 'Lured off the pier by a false light. Warm up at the harbourfront and come back.',
+    rematchLine: 'OLD LANTERN: Lost again, friend? Follow the glow.',
+    barks: [{ turn: 2, text: 'OLD LANTERN: Follow the glow, friend! Just one little detour!' }],
+    moves: [
+      { id: 'false_light', label: 'FALSE LIGHT', type: 'SOUL', power: 12, effect: 'dazzle', chance: 0.4, line: 'A warm, friendly glow. It is lying to you.' },
+      { id: 'lobster_roll', label: 'LOBSTER ROLL', type: 'SOUL', heal: 22, line: 'OLD LANTERN: Forty dollars of pure comfort.' },
+      { id: 'wreckers_hook', label: 'WRECKER\'S HOOK', type: 'WAVE', power: 21, line: 'A boathook swings out of the fog!' },
+      { id: 'scenic_shortcut', label: 'SCENIC SHORTCUT', type: 'DELAY', power: 15, inflict: 'jetlag', inflictChance: 0.5, line: 'OLD LANTERN: This way, friend! Just a little longer!' },
+    ],
+  },
+
+  // Chapter 2, Keeper 4 — the Gale Captain. config.duelists keeps her
+  // protected intro / victory lines; the chapter fights this tuned copy.
+  gale_captain_ch2: {
+    ...GALE_CAPTAIN,
+    id: 'gale_captain', level: 14, maxHp: 168, sprite: 'gale_captain',
+    barks: [{ turn: 2, text: 'GALE CAPTAIN: Hold your hat! Noon gun\'s loaded!' }],
+    moves: GALE_CAPTAIN.moves.map((m) => ({ ...m, power: Math.round((m.power || 0) * 1.15) })),
   },
 };

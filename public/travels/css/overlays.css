@@ -108,6 +108,14 @@
 .fr-magnet.is-planned .fr-outline { border-color: var(--cyan); color: var(--cyan); opacity: 0.75; }
 .fr-magnet.is-planned .fr-magnet-name { color: var(--cyan); opacity: 0.8; }
 .fr-magnet.is-ottawa.is-empty .fr-outline { border-style: dotted; opacity: 0.6; }
+/* Taken by the Collector: a clean pale square where the magnet hung, a grey feather in it */
+.fr-magnet.is-stolen .fr-outline {
+  border: 0; border-radius: 4px; background: rgba(238, 242, 246, 0.14);
+  box-shadow: inset 0 0 0 2px rgba(238, 242, 246, 0.22);
+  background-image: linear-gradient(135deg, transparent 44%, #9aa0aa 44% 52%, transparent 52%), linear-gradient(45deg, transparent 47%, rgba(154,160,170,0.6) 47% 50%, transparent 50%);
+}
+.fr-magnet.is-stolen .fr-magnet-name { color: var(--dim); text-decoration: line-through; text-decoration-color: rgba(255,255,255,0.35); }
+.fr-taken { position: absolute; top: 2px; right: 2px; padding: 2px 3px; font-size: 6px; background: #5a5e6a; color: var(--cream); border-radius: 3px; }
 .fr-magnet:hover, .fr-magnet.is-sel { border-color: var(--gold); }
 .fr-new { position: absolute; top: 2px; right: 2px; padding: 2px 3px; font-size: 6px; background: var(--gold); color: var(--bg); border-radius: 3px; }
 
@@ -349,4 +357,75 @@
 @media (prefers-reduced-motion: reduce) {
   .minigame .wb-card.is-wrong { animation: none; }
   .minigame .mg-pad.is-down { transform: none; }
+}
+
+/* ── Chapter 2 minigames: THE RAMPART GATE (phrases) + THE DETOUR (detour) ── */
+/* rampart gate: a stone wall strip, the tout's portrait + speech bubble, stacked phrase buttons */
+.ph { gap: 10px; }
+.ph-gate {
+  height: 22px; margin: -2px -2px 0;
+  background:
+    linear-gradient(90deg, transparent 0 16px, #0c1020 16px 28px) 0 0 / 28px 7px repeat-x,
+    linear-gradient(transparent 14px, rgba(0, 0, 0, 0.2) 14px 15px, transparent 15px),
+    repeating-linear-gradient(90deg, #8a8274 0 26px, #5e574c 26px 28px);
+  border-bottom: 3px solid #4a443a; border-radius: 3px;
+  box-shadow: inset 0 -5px 0 rgba(0, 0, 0, 0.18);
+  transition: opacity 0.6s ease;
+}
+.ph.is-open-gate .ph-gate { opacity: 0.35; }
+.ph-tout { display: flex; align-items: flex-start; gap: 10px; }
+.ph-portrait { position: relative; flex: none; width: 64px; height: 64px; padding: 4px; background: #1a2236; border: 2px solid var(--gold-dim); border-radius: 6px; }
+.ph-face { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+.ph-emote { position: absolute; top: -10px; right: -8px; display: none; min-width: 20px; padding: 3px 4px; font-size: 10px; text-align: center; color: #1a1208; background: #f2e6c4; border: 2px solid #1a1208; border-radius: 4px; }
+.ph-emote.is-on { display: block; animation: ph-pop 0.25s steps(2) 1; }
+.ph-emote.is-cross { color: #fff; background: #c0392b; }
+.ph-bubble {
+  position: relative; flex: 1; min-width: 0; min-height: 64px;
+  display: flex; flex-direction: column; gap: 6px;
+  padding: 8px 10px; font-size: 14px; line-height: 1.4; color: #1a1208;
+  background: #f4ecd8; border: 3px solid #1a1208; border-radius: 8px;
+  box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.45);
+}
+.ph-bubble::before, .ph-bubble::after { content: ''; position: absolute; top: 18px; width: 0; height: 0; border-style: solid; }
+.ph-bubble::before { left: -13px; border-width: 8px 12px 8px 0; border-color: transparent #1a1208 transparent transparent; }
+.ph-bubble::after { left: -8px; top: 21px; border-width: 5px 8px 5px 0; border-color: transparent #f4ecd8 transparent transparent; }
+.ph-who { font-size: 8px; color: #8a2622; }
+.ph-bubble.is-wrong { animation: mg-shake 0.3s steps(3) 2; background: #f7dcd2; }
+.ph-bubble.is-right { background: #e3f0d6; }
+.ph-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ph-progress { margin: 0; font-size: 8px; color: var(--gold); }
+.ph-pips { display: flex; gap: 5px; }
+.ph-pip { width: 12px; height: 12px; border: 2px solid var(--gold-dim); border-radius: 2px; }
+.ph-pip.is-on { background: var(--gold); border-color: var(--gold); }
+.ph-options { display: flex; flex-direction: column; gap: 8px; }
+.minigame .ph-opt {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 10px 12px;
+  font-size: 15px; line-height: 1.3; text-align: left; color: var(--cream);
+  background: rgba(0, 0, 0, 0.4); border: 2px solid var(--panel-border); border-radius: 8px;
+  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.45); cursor: pointer;
+}
+.minigame .ph-opt:hover, .minigame .ph-opt.is-cursor { border-color: var(--gold); background: rgba(200, 170, 118, 0.12); }
+.minigame .ph-opt.is-cursor .ph-opt-n { background: var(--gold); color: #1a1208; }
+.minigame .ph-opt:disabled { cursor: default; }
+.ph-options.is-busy .ph-opt:not(.is-said) { opacity: 0.4; }
+.minigame .ph-opt.is-wrong { border-color: var(--hp-red); background: rgba(192, 96, 80, 0.2); }
+.ph-opt-n { flex: none; display: grid; place-items: center; width: 24px; height: 24px; font-size: 9px; color: var(--gold); border: 2px solid var(--gold-dim); border-radius: 4px; }
+.ph-opt-t { flex: 1; min-width: 0; }
+@keyframes ph-pop { 0% { transform: scale(0.4); } 100% { transform: none; } }
+
+/* detour: the road map canvas fills the play area; road buttons exist for screen readers only */
+.dt .dt-canvas { cursor: pointer; }
+.dt-roads { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.dt-say { min-height: 3.1em; }
+.dt-say .mg-say-who[hidden] { display: none; }
+
+@media (max-width: 640px) {
+  .ph { gap: 8px; }
+  .ph-portrait { width: 56px; height: 56px; }
+  .ph-bubble { font-size: 13px; min-height: 56px; padding: 7px 9px; }
+  .minigame .ph-opt { min-height: 50px; font-size: 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ph-bubble.is-wrong, .ph-emote.is-on { animation: none; }
+  .ph-gate { transition: none; }
 }

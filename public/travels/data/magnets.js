@@ -118,6 +118,17 @@ export const QUEST_MOVES = {
     desc: 'Stronger the longer the battle lasts.', line: 'Week after week. It adds up.' },
 };
 
+/**
+ * How many magnets are on the fridge door, out of how many slots. The ONE
+ * count the fridge (Stickerdex) and the HUD both show. `has(id)` is "on the
+ * door right now" (state.has: collected and not stolen).
+ */
+export function magnetTally(has) {
+  let have = 0;
+  for (const m of MAGNET_TABLE) if (has(m.id)) have++;
+  return { have, total: MAGNET_TABLE.length };
+}
+
 export const magnetFor = (id) => MAGNET_TABLE.find((m) => m.id === id) || null;
 export const magnetByMoment = (moment) => MAGNET_TABLE.find((m) => m.moment === moment) || null;
 export const moveForMagnet = (id) => {

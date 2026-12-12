@@ -192,3 +192,79 @@ export const EDGEWALK_TEXT = {
   lose: 'Still got the record! Shake out the knees and run it back.',
   win: "New record. Tower Ace stares at the clock. 'Run it back. Now.'",
 };
+
+// ── Chapter 2, Québec City: THE RAMPART GATE (js/minigames/phrases.js) ──
+// Three exchanges with the Gate Tout. Each round: his line, three things
+// Youssef could say. `answers[i]` is the right one for round i; the rest
+// are the wrong options for that round (order is shuffled per attempt).
+export const PHRASES_TEXT = {
+  id: 'phrases',
+  title: 'THE RAMPART GATE',
+  instructions: 'Talk your way through the gate. Pick what to say: tap a line, or choose with up/down and press the A button.',
+  hint: 'Bonjour first, always. Then please, with a smile. Then thanks. It is the middle of the day.',
+  skip: 'A local leans in and whispers the words for you. The tout sighs and steps aside.',
+  speaker: 'GATE TOUT',
+  rounds: [
+    {
+      tout: 'Official detour map! Twenty bucks. Nobody gets past the rampart without one.',
+      answer: 'Bonjour!',
+      wrong: ['Bonsoir!', 'Twenty bucks?!'],
+    },
+    {
+      tout: '...Bonjour. So. You want through, or you want a map?',
+      answer: "S'il vous plaît. The gate?",
+      wrong: ['Just let me in.', "I'll take the map."],
+    },
+    {
+      tout: 'Wait - you actually speak to people here? Fine, go through.',
+      answer: 'Merci bien!',
+      wrong: ['Finally.', 'Bonjour!'],
+    },
+  ],
+  reactions: {
+    'Bonsoir!': 'Bonsoir? The sun is straight up, friend. Twenty bucks.',
+    'Twenty bucks?!': 'Twenty. Bucks. Official.',
+    'Just let me in.': 'Ah, the direct approach. Map, twenty bucks.',
+    "I'll take the map.": 'Excellent choice. Twenty bucks. ...No? Then back of the line.',
+    'Finally.': 'Finally? Now it is twenty-five.',
+    'Bonjour!': 'Bonjour again? We already did bonjour.',
+  },
+  progress: 'Phrases used: {n}/3',
+  right: 'The tout blinks.',
+  restart: 'Start again from the top. Bonjour first.',
+  done: 'He steps aside, muttering about the map business.',
+  optionLabel: 'Say: {t}',
+};
+
+// ── Chapter 2, the Maritime Road: THE DETOUR (js/minigames/detour.js) ──
+// A road map seen from above. Painted DETOUR arrows at every junction point
+// round one loop; follow them and you are back at the moose statue. The
+// way out is the one road that is not on the loop: an overgrown dirt lane.
+export const DETOUR_TEXT = {
+  id: 'detour',
+  title: 'THE DETOUR',
+  instructions: 'Drive junction to junction. Pick a road with the arrows or tap it. The painted arrows say where to go. Do they mean it?',
+  hint: "Lab Mate: Ignore painted arrows. Look for the overgrown dirt lane heading east.",
+  skip: "Lab Mate texts a screenshot of the map with one road circled. 'There. The one with grass on it.'",
+  labmate: "LAB MATE (TEXT): It's a cycle. Find the edge that isn't on it.",
+  places: {
+    moose: 'MOOSE STATUE',
+    lobster: 'LOBSTER ROLLS $40',
+    gift: 'GIFT SHOP (NO EXIT)',
+    lookout: 'SCENIC LOOKOUT',
+    chowder: 'CHOWDER HUT',
+    gas: 'GAS & BAIT',
+    moncton: 'MONCTON',
+    dead: 'ROAD CLOSED',
+  },
+  sign: 'DETOUR',
+  start: 'The car rolls up to a junction. A painted arrow says DETOUR.',
+  arrive: '{place}.',
+  lobster: 'A forty-dollar lobster roll. The crew splits one. It is very good. It was forty dollars.',
+  deadEnd: 'Cones across the road. ROAD CLOSED. U-turn.',
+  looped: "CREW: Wait. Didn't we pass that exact moose statue twenty minutes ago?",
+  lane: 'The car bumps onto an overgrown dirt lane. Grass brushes the doors. No signs at all.',
+  won: 'The lane spills out onto the road to Moncton. No arrows. No cones.',
+  roadLabel: 'Take the road {dir}',
+  dirs: { up: 'north', down: 'south', left: 'west', right: 'east' },
+};

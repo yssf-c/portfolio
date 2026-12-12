@@ -28,6 +28,16 @@ export const CNTOWER_TEXT = {
   zone: 'CN TOWER · 356 M',
 };
 
+export const MAGNETIC_HILL_TEXT = {
+  name: 'MAGNETIC HILL',
+  zone: 'MAGNETIC HILL',
+};
+
+export const TIDE_CAVE_TEXT = {
+  name: 'HOPEWELL SEABED',
+  zone: 'THE OCEAN FLOOR',
+};
+
 export const REST_TEXT = {
   prompt: (name) => `${name}\nRest here? You'll heal fully, and this becomes the place you wake up if a battle goes badly.`,
   confirm: 'REST',
@@ -101,6 +111,8 @@ export const STORY_RUNTIME_TEXT = {
   flight: (town) => `FLYING TO ${town}…`,
   minigameMissing: 'That one isn\'t ready yet — waved through for now.',
   respawnSet: 'Rest stop updated.',
+  noClickWalk: 'The pull scrambles every step in here: walk it one tile at a time.',
+  drive: (town) => `DRIVING TO ${town}…`,
 };
 
 export const WARP_TEXT = {

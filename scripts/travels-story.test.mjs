@@ -205,14 +205,35 @@ describe("chapter modules: actors, triggers, hides and the frontier", () => {
   test("after the interlude the frontier takes over, and registering Chapter 2 replaces it", () => {
     const st = newState();
     st.data.story = { chapter: "ch2", done: {}, flags: { "story:begun": true }, completed: ["prologue", "ch1", "int1"] };
-    const story = storyFor(st);
+    // Phase 2's registry (no Chapter 2): the frontier stands in
+    const phase2 = Object.fromEntries(Object.entries(CHAPTER_MODULES).filter(([id]) => id !== "ch2" && id !== "int2"));
+    const story = storyFor(st, phase2);
     assert.equal(story.frontier, true);
     assert.equal(story.tracker().kind, "frontier");
     assert.ok(story.actors("world").some((a) => a.id === "crew_car"));
-    const ch2 = { id: "ch2", steps: [{ id: "go", label: "Drive east", done: () => false }] };
-    const built = storyFor(st, { ...CHAPTER_MODULES, ch2 });
+    const built = storyFor(st);
     assert.equal(built.frontier, false, "a built Chapter 2 retires the frontier");
     assert.ok(!built.actors("world").some((a) => a.id === "crew_car"));
-    assert.equal(built.tracker().text, "Drive east");
+    assert.ok(built.actors("world").some((a) => a.id === "c2_crew"), "Chapter 2's own crew waits at the car");
+    assert.equal(built.tracker().kind, "chapter");
+  });
+
+  test("after the Empty Fridge the frontier stands in for Chapter 3 (Atlas, the ticket)", () => {
+    const st = newState();
+    st.data.story = { chapter: "ch3", done: {}, flags: { "story:begun": true }, completed: ["prologue", "ch1", "int1", "ch2", "int2"] };
+    const story = storyFor(st);
+    assert.equal(story.frontier, true);
+    assert.equal(story.tracker().kind, "frontier");
+    assert.match(story.tracker().title, /RIVIERA/);
+    assert.ok(story.actors("world").some((a) => a.id === "f3_atlas"));
+    assert.ok(!story.actors("world").some((a) => a.id === "crew_car"));
+    assert.ok(story.hidden().has("prof"), "Atlas waits at the terminal, not in his usual spot");
+    assert.equal(story.regionState("france"), "sealed", "Chapter 3's regions stay sealed");
+    assert.equal(story.regionState("maritimes"), "cleared", "the Maritimes stay open (cleared)");
+    const ch3 = { id: "ch3", steps: [{ id: "go", label: "Fly east", done: () => false }] };
+    const built = storyFor(st, { ...CHAPTER_MODULES, ch3 });
+    assert.equal(built.frontier, false);
+    assert.ok(!built.actors("world").some((a) => a.id === "f3_atlas"));
+    assert.equal(built.tracker().text, "Fly east");
   });
 });

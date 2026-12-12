@@ -457,6 +457,33 @@ describe("foe AI", () => {
   });
 });
 
+describe("steal: boost (POLARITY FLIP)", () => {
+  const flip = { id: "flip", label: "POLARITY FLIP", type: "GEAR", power: 0, steal: "boost" };
+  test("normalizeMove keeps only steal: 'boost'", () => {
+    assert.equal(normalizeMove(flip).steal, "boost");
+    assert.equal(normalizeMove({ ...flip, steal: "hp" }).steal, null);
+  });
+  test("moves a boost from the target to the user", () => {
+    const b = createBattle({
+      player: me([{ id: "pump", label: "PUMP", type: "GRAPH", effect: "boost" }]),
+      foe: dummyFoe({ moves: [flip] }), rng: MID,
+    });
+    const ev = resolveTurn(b, 0);
+    assert.equal(b.player.boost, false, "player's boost was taken");
+    assert.equal(b.foe.boost, true, "and the foe holds it now");
+    assert.ok(ev.some((e) => e.kind === "effect" && e.who === "foe" && e.effect === "boost" && e.stolen));
+  });
+  test("does nothing against an unboosted target, and the foe prefers it when you boost", () => {
+    const b = createBattle({
+      player: me([{ id: "p", label: "P", type: "MIXED", power: 1 }]),
+      foe: dummyFoe({ moves: [{ id: "a", label: "A", type: "GEAR", power: 10 }, flip] }), rng: MID,
+    });
+    assert.equal(chooseFoeMove(b), 0, "no boost to steal: attack");
+    b.player.boost = true;
+    assert.equal(chooseFoeMove(b), 1, "boost on the table: flip it");
+  });
+});
+
 describe("multi-phase foes & hooks", () => {
   test("Team Layover: phase 2 at 50% swaps name, type and moves", () => {
     const spec = FOES.layover_grunts;

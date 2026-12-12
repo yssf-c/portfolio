@@ -95,10 +95,10 @@ export function createParticles() {
     },
 
     // Meadows & tulip fields: tumbling pink / gold petals
-    petal(x, y) {
+    petal(x, y, colors = PETAL_COLORS) {
       add({
         type: 'petal', x, y, vx: 6 + Math.random() * 8, vy: 5 + Math.random() * 6,
-        life: 2.5 + Math.random() * 1.5, color: pick(PETAL_COLORS), size: 2,
+        life: 2.5 + Math.random() * 1.5, color: pick(colors), size: 2,
         sway: 8 + Math.random() * 6, swayF: 1.6 + Math.random(), phase: Math.random() * 6.28,
       });
     },

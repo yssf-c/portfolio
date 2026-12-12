@@ -61,6 +61,10 @@ const PAL = {
   rock: ['#a88a68', '#c0a482', '#866a4e', '#6c543c'],
   red: ['#c45c3a', '#dc7a54', '#a2442a', '#842e1c'],
   wall: ['#d6a86a', '#e8c088', '#b88a50', '#9a6e3c'],
+  seabed: ['#946048', '#b07a5c', '#74463a', '#5a3a30'],
+  cave: ['#4e4944', '#5a544e', '#34302c', '#6e675e'],
+  asphalt: ['#5a5c64', '#4c4e56', '#6a6c74', '#3e4048'],
+  gravel: ['#b4a88e', '#8e8472', '#d2c8b0', '#a09478', '#7a705e'],
 };
 
 function speckle(p, x0, y0, pal, seed, n = 6) {
@@ -282,6 +286,68 @@ export function drawGround(ctx, g, px, py, seed, frame = 0) {
       p.R(0, 0, 16, 1, '#c8d0dc'); p.R(0, 0, 1, 16, '#c8d0dc');            // steel frame
       p.R(0, 15, 16, 1, '#7a8496'); p.R(15, 0, 1, 16, '#7a8496');
       p.P(0, 0, '#ffffff');
+      break;
+    }
+    case G.SEABED: {
+      // Bay of Fundy floor at low tide: wet red-brown mud, wave ripples, a glint
+      // of water in the troughs, the odd tide pool or periwinkle shell
+      p.R(0, 0, 16, 16, PAL.seabed[0]);
+      const sh = Math.floor(tileHash(seed, 1, 91) * 3);
+      for (let r = 0; r < 3; r++) {
+        const y0 = 2 + r * 5 + sh;
+        for (let x = 0; x < 16; x++) {
+          const y = (y0 + ((x >> 2) & 1)) % 16;
+          p.P(x, y, PAL.seabed[2]);                         // trough
+          p.P(x, (y + 15) % 16, PAL.seabed[1]);             // sunlit crest
+          if ((x + r * 3 + seed) % 7 === 0) p.P(x, (y + 1) % 16, 'rgba(190,220,236,0.45)'); // wet glint
+        }
+      }
+      const k = tileHash(seed, 2, 92);
+      if (k > 0.82) {                                       // tide pool
+        const tx = 3 + Math.floor(tileHash(seed, 3, 92) * 7), ty = 4 + Math.floor(tileHash(seed, 4, 92) * 7);
+        p.R(tx, ty, 5, 3, '#4a7a9a'); p.R(tx + 1, ty - 1, 3, 1, '#4a7a9a'); p.R(tx + 1, ty + 3, 3, 1, '#4a7a9a');
+        p.R(tx + 1, ty, 2, 1, '#8ac0de'); p.P(tx + 4, ty + 2, '#3a6680');
+        p.P(tx + 3, ty + 1, '#e8a0a0');                     // a pink anemone
+      } else if (k > 0.66) {                                // periwinkle shell + seaweed scrap
+        const sx = 2 + Math.floor(tileHash(seed, 5, 92) * 11), sy = 2 + Math.floor(tileHash(seed, 6, 92) * 11);
+        p.R(sx, sy, 2, 2, '#3a3a44'); p.P(sx, sy, '#8a8a98');
+        p.R((sx + 6) % 14, (sy + 7) % 14, 3, 1, '#5a6a2a'); p.P((sx + 7) % 14, (sy + 6) % 14, '#5a6a2a');
+      }
+      break;
+    }
+    case G.CAVE: {
+      // Dark cave floor: cool grey-brown stone slabs, hairline cracks, pebbles
+      p.R(0, 0, 16, 16, PAL.cave[0]);
+      for (let i = 0; i < 3; i++) {                          // slightly lighter worn slabs
+        const x = Math.floor(tileHash(seed, i, 93) * 11), y = Math.floor(tileHash(seed, i, 94) * 12);
+        p.R(x, y, 4 + (i & 1) * 2, 3, PAL.cave[1]);
+      }
+      const cx = 2 + Math.floor(tileHash(seed, 5, 95) * 9), cy = 2 + Math.floor(tileHash(seed, 6, 95) * 9);
+      for (let i = 0; i < 5; i++) p.P(cx + i, cy + ((i * 3) >> 2), PAL.cave[2]);   // crack
+      p.P(cx + 2, cy - 1, PAL.cave[2]); p.P(cx + 5, cy + 4, PAL.cave[2]);
+      for (let i = 0; i < 3; i++) {                          // pebbles with a top highlight
+        const x = Math.floor(tileHash(seed, i, 96) * 14) + 1, y = Math.floor(tileHash(seed, i, 97) * 14) + 1;
+        p.R(x, y, 2, 1, PAL.cave[3]); p.P(x, y, '#8a847a'); p.P(x + 1, y + 1, PAL.cave[2]);
+      }
+      break;
+    }
+    case G.ASPHALT: {
+      // Hill road: grey tarmac grit, a dashed yellow centre line running N-S
+      p.R(0, 0, 16, 16, PAL.asphalt[0]);
+      speckle(p, 0, 0, PAL.asphalt, seed, 9);
+      p.R(7, 3, 2, 8, '#e8b830'); p.R(7, 3, 1, 8, '#f6d060');
+      if (tileHash(seed, 2, 98) > 0.8) p.R(2 + Math.floor(tileHash(seed, 3, 98) * 3), 12, 3, 1, PAL.asphalt[3]); // patched crack
+      break;
+    }
+    case G.GRAVEL: {
+      // Loose shoulder: grey-tan grit heaped with individual stones
+      p.R(0, 0, 16, 16, PAL.gravel[0]);
+      for (let i = 0; i < 14; i++) {
+        const x = Math.floor(tileHash(seed, i, 99) * 15), y = Math.floor(tileHash(seed, i, 100) * 15);
+        const c = PAL.gravel[1 + (i % 3)];
+        if (i % 3 === 0) { p.R(x, y, 2, 1, c); p.P(x, y + 1, PAL.gravel[4]); p.P(x + 1, y + 1, PAL.gravel[4]); }
+        else { p.P(x, y, c); p.P(x, y + 1, PAL.gravel[4]); }
+      }
       break;
     }
     case G.DEEP: case G.WATER: default: {
@@ -514,6 +580,14 @@ export function makeObjectSprites() {
     for (let i = 0; i < 6; i++) p.R(4 + (i % 3) * 3, 13 + Math.floor(i / 3) * 4, 2, 2, mags[i]);
     p.R(4, 3, 3, 3, '#f8e8a0'); p.R(8, 4, 2, 2, '#e83c48');
   });
+  // The same fridge after the Collector: bare door, pale squares where magnets hung, a grey feather
+  s[O.FRIDGE_BARE] = sprite(16, 26, (p) => {
+    p.R(2, 1, 12, 24, '#eef2f6'); p.R(2, 1, 12, 1, '#ffffff'); p.R(2, 10, 12, 1, '#a8b0bc');
+    p.R(12, 4, 1, 4, '#8a929e'); p.R(12, 13, 1, 6, '#8a929e');
+    for (let i = 0; i < 6; i++) p.R(4 + (i % 3) * 3, 13 + Math.floor(i / 3) * 4, 2, 2, '#f8fbfd');
+    p.R(4, 3, 3, 3, '#f8fbfd'); p.R(8, 4, 2, 2, '#f8fbfd');
+    p.R(6, 21, 1, 1, '#7a7e88'); p.R(7, 20, 2, 1, '#9aa0aa'); p.R(9, 19, 1, 1, '#b8bcc4');
+  });
   s[O.BED] = sprite(16, 16, (p) => {
     p.R(1, 2, 14, 12, '#7a4a24'); p.R(2, 3, 12, 10, '#f4f0e8');
     p.R(2, 3, 12, 3, '#ffffff'); p.R(2, 7, 12, 6, '#3c6cc0'); p.R(2, 7, 12, 1, '#5a8ad8');
@@ -620,6 +694,73 @@ export function makeObjectSprites() {
     p.R(0, 2, 16, 2, '#b8bec8'); p.R(0, 2, 16, 1, '#eef2f6');              // handrail
     p.R(0, 2, 2, 14, '#8a909c'); p.R(0, 2, 1, 14, '#c8ccd4');               // post
     p.R(0, 15, 16, 2, '#5a5e6a'); p.R(0, 15, 16, 1, '#7a7e8a');            // sill
+  });
+  // ── Chapter 2: the Atlantic Road ──
+  // October sugar maple: lobed crown in red → orange → gold, a few leaves falling
+  s[O.MAPLE] = sprite(16, 25, (p) => {
+    const red = '#c83a2a', redD = '#8e2420', orange = '#e8702a', gold = '#f2b43a', goldL = '#ffd86a';
+    p.R(7, 15, 2, 8, '#6a3e22'); p.R(7, 15, 1, 8, '#8a5430'); p.P(6, 22, '#6a3e22'); p.P(9, 22, '#6a3e22');
+    p.R(6, 15, 1, 2, '#6a3e22'); p.R(9, 14, 1, 2, '#6a3e22');                   // forked limbs
+    p.R(2, 5, 12, 9, red); p.R(4, 3, 8, 2, red); p.R(1, 7, 14, 5, red); p.R(6, 1, 4, 2, red);
+    p.R(3, 12, 4, 3, red); p.R(9, 12, 4, 3, red);                               // lobes hang low
+    p.R(3, 4, 6, 4, orange); p.R(2, 8, 4, 3, orange); p.R(9, 6, 4, 3, orange); p.R(6, 2, 3, 2, orange);
+    p.R(4, 4, 3, 2, gold); p.R(10, 6, 2, 2, gold); p.R(3, 9, 2, 1, gold); p.P(7, 2, goldL); p.P(4, 4, goldL);
+    p.R(1, 11, 5, 1, redD); p.R(10, 11, 5, 1, redD); p.R(4, 14, 2, 1, redD); p.R(10, 14, 2, 1, redD);
+    p.P(12, 9, redD); p.P(5, 7, redD);
+    p.P(1, 17, gold); p.P(13, 19, orange); p.P(14, 16, red);                    // falling leaves
+    p.R(4, 23, 3, 1, orange); p.P(10, 23, red); p.P(11, 23, gold);              // leaf litter
+  });
+  // Orange traffic cone, white reflective band
+  s[O.CONE] = sprite(16, 16, (p) => {
+    p.R(3, 13, 10, 2, '#c8501a'); p.R(3, 13, 10, 1, '#e86a28');
+    for (let y = 3; y < 13; y++) {
+      const half = 1 + Math.floor((y - 3) / 2.5);
+      p.R(8 - half, y, half * 2, 1, '#f07828'); p.P(8 - half, y, '#ffa050'); p.P(7 + half, y, '#c05a10');
+    }
+    p.R(6, 7, 4, 2, '#f4f4f4'); p.P(6, 7, '#ffffff'); p.R(9, 7, 1, 2, '#c8ccd4');
+    p.R(7, 2, 2, 1, '#f07828');
+  });
+  // A thief's hoard: stacked suitcases, a camera on its strap, a passport poking out
+  s[O.LUGGAGE] = sprite(16, 16, (p) => {
+    p.R(1, 9, 13, 6, '#2f4a7a'); p.R(1, 9, 13, 1, '#4a6aa0'); p.R(1, 14, 13, 1, '#1e3258');  // big hard case
+    p.R(6, 8, 3, 1, '#1a1a24'); p.R(4, 11, 1, 3, '#c8ccd4'); p.R(10, 11, 1, 3, '#c8ccd4');
+    p.R(3, 4, 9, 5, '#c8383c'); p.R(3, 4, 9, 1, '#e8585a'); p.R(3, 8, 9, 1, '#8e2228');      // red case on top
+    p.R(6, 3, 3, 1, '#3a2a20'); p.R(3, 6, 9, 1, '#f2c23e');                                  // strap + luggage tag band
+    p.R(11, 5, 4, 3, '#c8a060'); p.R(11, 5, 4, 1, '#e0bc7c'); p.P(14, 7, '#8a6a3a');          // tan duffel
+    p.R(1, 6, 2, 3, '#6a1e30'); p.P(1, 6, '#f2c23e'); p.P(2, 7, '#a83a4a');                   // passport
+    p.P(13, 9, '#1a1a24'); p.P(14, 10, '#1a1a24'); p.P(15, 11, '#1a1a24');                    // camera strap
+    p.R(12, 12, 4, 3, '#2a2a34'); p.R(13, 12, 2, 2, '#5a6a80'); p.P(13, 12, '#c8ecff'); p.P(15, 12, '#e83c3c');
+  });
+  // The Wreckers' false light: a tall weathered pole, crossarm, hanging ship's lantern
+  s[O.LANTERN] = sprite(16, 30, (p) => {
+    p.R(3, 2, 2, 26, '#6a4424'); p.R(3, 2, 1, 26, '#8a5c34'); p.R(1, 27, 6, 2, '#5a5a64'); p.P(2, 27, '#7a7a84');
+    p.R(3, 2, 10, 2, '#6a4424'); p.R(4, 2, 9, 1, '#8a5c34'); p.R(5, 4, 1, 3, '#6a4424');     // crossarm + brace
+    p.R(11, 4, 1, 3, '#3a3a48');                                                             // hook
+    p.R(9, 7, 5, 1, '#3a3a48'); p.R(10, 6, 3, 1, '#3a3a48');                                 // lantern cap
+    p.R(9, 8, 5, 6, '#3a3a48'); p.R(10, 8, 3, 5, '#ffd84a'); p.R(11, 9, 1, 3, '#fff6c8');    // glowing glass
+    p.R(9, 14, 5, 1, '#3a3a48'); p.R(10, 15, 3, 1, '#3a3a48');
+    p.P(12, 8, '#ffe8a0');
+  });
+  // Roadside moose statue on a little stone plinth
+  s[O.MOOSE] = sprite(16, 26, (p) => {
+    const fur = '#6a4024', furL = '#8a5634', furD = '#4a2a18', ant = '#d8c49a', antD = '#a8946c';
+    p.R(1, 21, 14, 4, '#9a9aa2'); p.R(1, 21, 14, 1, '#c0c0c8'); p.R(1, 24, 14, 1, '#76767e'); // plinth
+    p.R(5, 22, 6, 1, '#f2c23e');                                                             // brass plaque
+    // long legs (two near, two far), pale stockings
+    p.R(6, 15, 2, 6, fur); p.R(8, 15, 1, 5, furD); p.R(12, 15, 2, 6, fur); p.R(14, 15, 1, 5, furD);
+    p.R(6, 19, 2, 2, '#a88a6a'); p.R(12, 19, 2, 2, '#a88a6a');
+    // body: shoulder hump high at the front, sloping back
+    p.R(6, 9, 9, 6, fur); p.R(6, 8, 5, 1, fur); p.R(7, 7, 3, 1, fur);
+    p.R(7, 7, 3, 2, furL); p.R(8, 9, 5, 1, furL); p.R(6, 14, 9, 1, furD); p.R(15, 10, 1, 2, furD);
+    // neck + big drooping head facing left, bulbous muzzle, dewlap "bell"
+    p.R(4, 8, 3, 4, fur);
+    p.R(2, 6, 4, 4, fur); p.R(0, 8, 3, 4, furL); p.R(0, 11, 2, 1, furD); p.P(0, 9, '#1a1a24');
+    p.P(4, 7, '#1a1a24'); p.R(3, 10, 2, 4, furD); p.P(3, 14, furD);
+    p.R(5, 5, 1, 2, furD);                                                                   // ear
+    // broad palmate antlers fanning up and back
+    p.R(1, 3, 4, 2, ant); p.P(0, 2, ant); p.P(2, 2, ant); p.P(4, 2, ant); p.R(4, 5, 1, 1, antD);
+    p.R(5, 3, 5, 2, ant); p.P(6, 2, ant); p.P(8, 2, ant); p.P(10, 2, ant); p.P(10, 4, antD); p.R(5, 4, 1, 2, antD);
+    p.P(1, 4, antD); p.P(7, 4, antD);
   });
   return s;
 }
@@ -1013,6 +1154,37 @@ function landmark(p, wins, style, W, H) {
       p.R(cx - 7, H - 2, 14, 1, '#c8ccd4'); // welcome step
       break;
     }
+    case 'stairs': {
+      // Hopewell Rocks: a wooden staircase zig-zagging down a red sandstone
+      // cliff to the ocean floor; you step onto it at the bottom-centre landing
+      const rock = '#c45c3a', rockL = '#dc7a54', rockD = '#a2442a', rockDD = '#842e1c';
+      const wood = '#b87c3c', woodL = '#d29a58', woodD = '#8c5a28', woodDD = '#6c4420';
+      // cliff face in layered strata, the grassy lip and a sliver of seabed glimpsed beyond
+      p.R(0, 0, W, 3, '#946048'); p.R(2, 1, 6, 1, '#74463a'); p.R(W - 10, 1, 7, 1, '#74463a');
+      p.R(0, 3, W, H - 3, rock);
+      for (let y = 7; y < H; y += 5) p.R(0, y, W, 1, rockD);
+      for (let y = 9; y < H; y += 5) { p.R(1 + (y % 3) * 3, y, 5, 1, rockL); p.R(W - 9 + (y % 2) * 2, y, 4, 1, rockL); }
+      p.R(0, 3, W, 2, '#6aa848'); p.R(0, 5, W, 1, '#4e8a38'); p.P(5, 6, '#4e8a38'); p.P(W - 6, 6, '#4e8a38');
+      p.R(0, H - 2, W, 2, rockDD);
+      // upper flight: descends from the right landing to the top-left (toward the sea floor)
+      const tread = (x, y, w) => { p.R(x, y, w, 2, wood); p.R(x, y, w, 1, woodL); p.R(x, y + 2, w, 1, woodDD); };
+      for (let i = 0; i < 4; i++) tread(5 + i * 3, 4 + i * 3, 7);
+      // mid landing
+      p.R(14, 15, 14, 3, wood); p.R(14, 15, 14, 1, woodL); p.R(14, 18, 14, 1, woodDD);
+      // lower flight down to the entrance landing at the bottom-centre
+      for (let i = 0; i < 3; i++) tread(18 - i * 2, 19 + i * 3, 8);
+      // entrance landing + gate (the "door")
+      const cx = Math.floor(W / 2);
+      p.R(cx - 6, H - 6, 12, 5, wood); p.R(cx - 6, H - 6, 12, 1, woodL);
+      for (let x = cx - 5; x < cx + 6; x += 3) p.R(x, H - 5, 1, 4, woodD);
+      p.R(cx - 3, H - 5, 6, 4, '#4a2e1a'); p.R(cx - 2, H - 4, 4, 1, woodD);                  // the way down
+      // railings: posts + handrails following each flight
+      for (const [x, y] of [[4, 3], [10, 8], [16, 11], [27, 12], [25, 17], [23, 21], [cx - 7, H - 9], [cx + 6, H - 9]]) {
+        p.R(x, y, 1, 4, woodD); p.P(x, y, woodL);
+      }
+      p.R(cx - 7, H - 9, 14, 1, woodD); p.R(cx - 7, H - 9, 14, 1, woodL);                    // gate rail
+      break;
+    }
     case 'hassan': {
       p.R(4, 4, W - 8, H - 5, '#c8945a');
       for (let y = 10; y < H - 4; y += 10) { p.R(8, y, W - 16, 6, '#a87440'); p.R(10, y + 1, W - 20, 4, '#8a5a30'); }
@@ -1105,6 +1277,30 @@ export const LOOKS = {
   seal: { kind: 'seal', skin: '#8e949a', skinDark: '#5e646a', hair: '#5e646a', hat: 'none', shirt: '#b8bcc0', vest: '#8e949a', vestDark: '#6a7076', pants: '#5e646a', shoe: '#5e646a', belt: '#5e646a' },
   // Market vendor: bucket hat, green work shirt, canvas apron
   vendor: { skin: '#d8a070', skinDark: '#b07a4e', hair: '#6a3a1a', hat: 'bucket', cap: '#c84a3a', capDark: '#9a3428', capLight: '#e87060', shirt: '#f4ead8', vest: '#4a7a5a', vestDark: '#34583e', apron: '#e8dcc0', pants: '#5a4a3a', shoe: '#3a2a20', belt: '#34583e' },
+  // ── Chapter 2: the Atlantic Road ──
+  // Keeper of Magnetic Hill: wild silver hair, brass goggles pushed up,
+  // horseshoe-magnet red jacket with silver tips, a compass pendant
+  magnetist: { skin: '#f0c8a0', skinDark: '#c89c74', hair: '#d8dce6', hat: 'none', wildHair: true, shirt: '#c8ccd4', vest: '#c8283c', vestDark: '#8c1828', pants: '#3a3a48', shoe: '#2a2a34', belt: '#c8ccd4',
+    goggles: '#e8b84a', gogglesStrap: '#5a3a24', cuffs: '#d8dce6', pendant: '#f2c23e' },
+  // Old Lantern, leader of the Wreckers: yellow sou'wester, navy coat, grey beard, a lit lantern
+  old_lantern: { skin: '#e8b890', skinDark: '#c09068', hair: '#a8a8b0', hat: 'souwester', cap: '#f2c23e', capDark: '#c89a1c', capLight: '#ffe48a', shirt: '#e8dcc4', vest: '#1e2a48', vestDark: '#121a30', pants: '#2a2a34', shoe: '#3a2a20', belt: '#5a3a24',
+    beard: '#b8b8c0', lantern: '#ffd84a' },
+  // Québec gate tout: loud red-checked mustard jacket, flat cap, folded "official" map
+  tout: { skin: '#d8a878', skinDark: '#b0845a', hair: '#3a2418', hat: 'flat', cap: '#6a5a48', capDark: '#4a3e30', capLight: '#8a7a64', shirt: '#f4f0e8', vest: '#d8a83a', vestDark: '#a87c20', pants: '#3a3a48', shoe: '#6a3a1a', belt: '#3a2a1a',
+    check: '#c8382c', map: '#f4ead4' },
+  // Québec City resident at the door: rust cardigan, golden scarf
+  resident: { skin: '#f0c8a0', skinDark: '#c89c74', hair: '#8a4a2a', hat: 'long', shirt: '#f4ead8', vest: '#b86a3a', vestDark: '#8a4a24', pants: '#5a4a3a', shoe: '#3a2a20', belt: '#8a4a24',
+    scarf: '#e8a030', scarfLight: '#f8c860' },
+  // Wrecker deckhand: navy-and-white striped jersey, red toque, coil of rope
+  wrecker: { skin: '#d8a070', skinDark: '#b07a4e', hair: '#4a2a1a', hat: 'beanie', cap: '#a82a2a', capDark: '#7a1a1a', capLight: '#c84a4a', shirt: '#f4f4f4', vest: '#1e2a48', vestDark: '#121a30', pants: '#4a4a3a', shoe: '#2a2a2a', belt: '#5a3a24',
+    stripes: '#f4f4f4', rope: '#d8c08a', ropeDark: '#a8905a' },
+  // Leaf-peeper: olive field jacket, plaid scarf, big camera round the neck
+  peeper: { skin: '#e8b890', skinDark: '#c09068', hair: '#c87a3a', hat: 'bucket', cap: '#4a6a3a', capDark: '#34502a', capLight: '#6a8a54', shirt: '#f4ead8', vest: '#7a8a4a', vestDark: '#5a6a34', pants: '#3a4a6a', shoe: '#6a3a1a', belt: '#5a6a34',
+    scarf: '#c83a2a', scarfLight: '#e8c040', camera: '#2a2a34' },
+  // Story blocker: a lone traffic cone on the road (non-humanoid, static)
+  cone: { kind: 'cone', skin: '#f07828', skinDark: '#c05a10', hair: '#f07828', hat: 'none', shirt: '#f4f4f4', vest: '#f07828', vestDark: '#c05a10', pants: '#c8501a', shoe: '#c8501a', belt: '#f4f4f4' },
+  // The crew's teal road-trip hatchback: roof box + surfboard (non-humanoid)
+  car: { kind: 'car', skin: '#2aa8a0', skinDark: '#1a7a74', hair: '#2aa8a0', hat: 'none', shirt: '#9ad6f0', vest: '#2aa8a0', vestDark: '#1a7a74', pants: '#24242e', shoe: '#24242e', belt: '#c8ccd4' },
 };
 
 function drawHat(p, L, dir, b) {
@@ -1118,6 +1314,28 @@ function drawHat(p, L, dir, b) {
       else if (dir === 'up') p.R(4, 5 + b, 8, 6, L.hair);
       else p.R(8, 3 + b, 4, 8, L.hair);
     }
+    if (L.wildHair) {
+      // mad-scientist tufts sticking out every way
+      p.P(4, 0, L.hair); p.P(7, 0, L.hair); p.P(10, 0, L.hair);
+      p.R(2, 2 + b, 2, 1, L.hair); p.R(12, 2 + b, 2, 1, L.hair); p.P(3, 1 + b, L.hair); p.P(12, 1 + b, L.hair);
+      if (dir === 'left') p.R(12, 3 + b, 2, 3, L.hair);
+      else { p.R(2, 4 + b, 1, 2, L.hair); p.R(13, 4 + b, 1, 2, L.hair); }
+    }
+    return;
+  }
+  if (hat === 'souwester') {
+    // oilskin storm hat: rounded crown, wide brim, long flap over the neck
+    p.R(5, 1 + b, 6, 3, L.cap); p.R(6, 1 + b, 3, 1, L.capLight);
+    if (dir === 'down') { p.R(2, 4 + b, 12, 1, L.capDark); p.R(3, 3 + b, 10, 1, L.cap); }
+    else if (dir === 'up') { p.R(3, 3 + b, 10, 4, L.cap); p.R(3, 6 + b, 10, 1, L.capDark); }
+    else { p.R(2, 4 + b, 5, 1, L.capDark); p.R(7, 3 + b, 6, 1, L.cap); p.R(9, 4 + b, 4, 4, L.cap); p.R(9, 7 + b, 4, 1, L.capDark); }
+    return;
+  }
+  if (hat === 'flat') {
+    // flat cap: low crown, short stiff peak
+    if (dir === 'down') { p.R(4, 2 + b, 8, 2, L.cap); p.R(5, 2 + b, 4, 1, L.capLight); p.R(4, 4 + b, 8, 1, L.capDark); p.R(3, 3 + b, 1, 2, L.hair); }
+    else if (dir === 'up') { p.R(4, 2 + b, 8, 3, L.cap); p.R(4, 4 + b, 8, 1, L.capDark); }
+    else { p.R(5, 2 + b, 7, 2, L.cap); p.R(6, 2 + b, 3, 1, L.capLight); p.R(3, 4 + b, 4, 1, L.capDark); p.R(7, 4 + b, 5, 1, L.cap); }
     return;
   }
   if (hat === 'chef') {
@@ -1164,6 +1382,19 @@ function drawHat(p, L, dir, b) {
 // Outfit details layered over the base body (all optional per LOOK)
 function drawAccessories(p, L, dir, b) {
   const side = dir === 'left';
+  if (L.check) {
+    // loud checked jacket: a pixel check over the jacket + sleeves
+    for (let y = 9; y < 14; y++) {
+      const o = y & 1;
+      if (dir === 'down') { p.P(4 + o, y + b, L.check); p.P(10 + o, y + b, L.check); p.P(2 + o, y + b, L.check); p.P(12 + o, y + b, L.check); }
+      else if (dir === 'up') for (let x = 2 + o; x < 14; x += 2) p.P(x, y + b, L.check);
+      else for (let x = 7 + o; x < 11; x += 2) p.P(x, y + b, L.check);
+    }
+  }
+  if (L.cuffs) {
+    // silver-tipped sleeves: the jacket reads as a horseshoe magnet
+    if (dir === 'down' || dir === 'up') { p.R(2, 12 + b, 2, 1, L.cuffs); p.R(12, 12 + b, 2, 1, L.cuffs); }
+  }
   if (L.stripes) {
     for (const y of [10, 12]) {
       if (side) p.R(5, y + b, 6, 1, L.stripes);
@@ -1235,6 +1466,39 @@ function drawAccessories(p, L, dir, b) {
     } else {
       p.R(5, 9 + b, 3, 1, tube); p.R(5, 10 + b, 1, 2, tube); p.R(5, 12 + b, 2, 1, bell);
     }
+  }
+  if (L.pendant) {
+    // brass compass on a chain, a red needle
+    if (dir === 'down') { p.P(6, 9 + b, L.pendant); p.P(9, 9 + b, L.pendant); p.R(7, 10 + b, 2, 2, L.pendant); p.P(7, 10 + b, '#e83c3c'); p.P(8, 11 + b, '#f4f4f4'); }
+    else if (side) { p.P(5, 9 + b, L.pendant); p.R(4, 10 + b, 2, 2, L.pendant); p.P(4, 10 + b, '#e83c3c'); }
+  }
+  if (L.beard) {
+    if (dir === 'down') { p.R(4, 8 + b, 8, 1, L.beard); p.R(5, 9 + b, 6, 1, L.beard); p.P(3, 7 + b, L.beard); p.P(12, 7 + b, L.beard); p.R(7, 8 + b, 2, 1, '#8a6a5a'); }
+    else if (side) { p.R(4, 8 + b, 5, 1, L.beard); p.R(5, 9 + b, 3, 1, L.beard); p.P(8, 7 + b, L.beard); }
+  }
+  if (L.camera) {
+    // big camera on a strap, lens out
+    if (dir === 'down') { p.P(5, 9 + b, L.camera); p.P(10, 9 + b, L.camera); p.R(5, 11 + b, 6, 3, L.camera); p.R(7, 11 + b, 2, 2, '#5a6a80'); p.P(7, 11 + b, '#c8ecff'); p.P(10, 11 + b, '#e83c3c'); }
+    else if (dir === 'up') p.R(5, 9 + b, 6, 1, L.camera);
+    else { p.R(5, 9 + b, 2, 1, L.camera); p.R(3, 11 + b, 4, 3, L.camera); p.R(2, 12 + b, 1, 1, '#5a6a80'); p.P(4, 11 + b, '#c8ecff'); }
+  }
+  if (L.map) {
+    // folded "official" detour map, held out
+    if (dir === 'down') { p.R(11, 11 + b, 4, 4, L.map); p.R(12, 12 + b, 2, 1, '#3c8ce8'); p.P(12, 13 + b, '#e83c3c'); p.P(13, 14 + b, '#4c9a54'); p.R(13, 11 + b, 1, 4, '#c8b898'); }
+    else if (side) { p.R(1, 11 + b, 4, 3, L.map); p.P(2, 12 + b, '#e83c3c'); p.P(3, 12 + b, '#3c8ce8'); p.R(3, 11 + b, 1, 3, '#c8b898'); }
+  }
+  if (L.rope) {
+    // coil of rope slung over a shoulder
+    const rd = L.ropeDark || L.rope;
+    if (dir === 'down') { p.R(1, 9 + b, 4, 5, L.rope); p.R(2, 10 + b, 2, 3, rd); p.P(2, 11 + b, L.rope); p.P(4, 14 + b, L.rope); }
+    else if (dir === 'up') { p.R(11, 9 + b, 4, 5, L.rope); p.R(12, 10 + b, 2, 3, rd); p.P(13, 11 + b, L.rope); }
+    else { p.R(9, 9 + b, 4, 5, L.rope); p.R(10, 10 + b, 2, 3, rd); p.P(11, 11 + b, L.rope); }
+  }
+  if (L.lantern) {
+    // a lit ship's lantern swinging from one hand
+    const fr = '#3a3a48';
+    if (dir === 'down') { p.P(13, 14 + b, fr); p.R(12, 15 + b, 3, 1, fr); p.R(12, 16 + b, 3, 2, L.lantern); p.P(13, 16 + b, '#fff6c8'); p.R(12, 18 + b, 3, 1, fr); }
+    else if (side) { p.R(2, 13 + b, 3, 1, fr); p.R(2, 14 + b, 3, 2, L.lantern); p.P(3, 14 + b, '#fff6c8'); p.R(2, 16 + b, 3, 1, fr); }
   }
 }
 
@@ -1421,7 +1685,65 @@ function drawSeal(p, L, dir, frame) {
   }
 }
 
-const CREATURES = { goose: drawGoose, raccoon: drawRaccoon, seal: drawSeal };
+// A lone traffic cone standing on the tile (story blocker): same image every way
+function drawCone(p, L) {
+  const o = L.vest, oL = '#ffa050', oD = L.vestDark, band = L.shirt;
+  p.R(2, 16, 12, 2, L.pants); p.R(2, 16, 12, 1, '#e86a28'); p.R(3, 18, 10, 1, '#8e3a10');   // square base
+  for (let y = 4; y < 16; y++) {
+    const half = 1 + Math.floor((y - 4) / 2.2);
+    p.R(8 - half, y, half * 2, 1, o); p.P(8 - half, y, oL); p.P(7 + half, y, oD);
+  }
+  p.R(7, 3, 2, 1, o);
+  p.R(5, 9, 6, 2, band); p.P(5, 9, '#ffffff'); p.R(10, 9, 1, 2, '#c8ccd4');               // reflective band
+  p.R(4, 13, 8, 1, band); p.R(11, 13, 1, 1, '#c8ccd4');
+}
+
+// The crew's little teal hatchback, roof box + surfboard on top.
+// down = front (headlights), up = rear (tail lights), left = side profile.
+function drawCar(p, L, dir) {
+  const body = L.vest, bodyL = '#4ccac0', bodyD = L.vestDark, glass = L.shirt, tyre = L.pants, chrome = L.belt;
+  const board = '#f4e8c8', boardS = '#f06848', box = '#3a3a48', boxL = '#5a5e6a';
+  if (dir === 'left') {
+    // wheels
+    p.R(1, 15, 4, 4, tyre); p.R(11, 15, 4, 4, tyre); p.R(2, 16, 2, 2, chrome); p.R(12, 16, 2, 2, chrome);
+    // body: short bonnet (left), tall cabin, chopped hatch (right)
+    p.R(0, 11, 16, 5, body); p.R(0, 11, 16, 1, bodyL); p.R(0, 15, 16, 1, bodyD);
+    p.R(3, 7, 12, 4, body); p.R(4, 6, 10, 1, body); p.P(2, 9, body); p.R(1, 10, 2, 1, body);
+    p.R(3, 8, 4, 3, glass); p.R(8, 8, 5, 3, glass); p.P(3, 8, '#ffffff'); p.R(7, 8, 1, 3, bodyD);
+    p.R(7, 12, 1, 3, bodyD); p.R(9, 13, 2, 1, chrome);                                     // door seam + handle
+    p.P(0, 12, '#fff6c8'); p.P(15, 12, '#e83c3c'); p.R(0, 14, 2, 1, chrome); p.R(14, 14, 2, 1, chrome);
+    // roof box + surfboard overhanging both ends
+    p.R(4, 4, 9, 2, box); p.R(4, 4, 9, 1, boxL);
+    p.R(0, 2, 16, 2, board); p.P(0, 3, '#e0d0a8'); p.R(1, 2, 14, 1, '#fffaf0'); p.R(3, 3, 10, 1, boardS);
+    p.R(5, 4, 1, 1, '#1a1a24'); p.R(11, 4, 1, 1, '#1a1a24');                                // straps
+    return;
+  }
+  const front = dir === 'down';
+  // wheels peeking out below the body
+  p.R(1, 16, 3, 3, tyre); p.R(12, 16, 3, 3, tyre);
+  // body + cabin
+  p.R(1, 10, 14, 7, body); p.R(1, 10, 14, 1, bodyL); p.R(1, 16, 14, 1, bodyD);
+  p.R(2, 6, 12, 4, body); p.R(3, 5, 10, 1, body);
+  p.R(3, 6, 10, 4, glass); p.R(3, 9, 10, 1, '#6aa8c8');
+  if (front) {
+    p.P(4, 6, '#ffffff'); p.P(5, 7, '#ffffff');
+    p.R(2, 12, 3, 2, '#fff6c8'); p.R(11, 12, 3, 2, '#fff6c8'); p.P(2, 12, '#ffffff'); p.P(11, 12, '#ffffff'); // headlights
+    p.R(6, 13, 4, 2, '#24242e'); p.R(7, 13, 2, 1, chrome);                                // grille + badge
+    p.R(1, 15, 14, 1, chrome);                                                             // bumper
+    p.R(0, 8, 2, 2, body); p.R(14, 8, 2, 2, body);                                         // wing mirrors
+  } else {
+    p.R(6, 7, 4, 1, '#9ad6f0'); p.P(8, 8, '#1a1a24');                                      // rear wiper
+    p.R(2, 11, 2, 3, '#e83c3c'); p.R(12, 11, 2, 3, '#e83c3c'); p.P(2, 11, '#ff8a80'); p.P(12, 11, '#ff8a80');
+    p.R(5, 13, 6, 2, '#f4f4f4'); p.R(6, 13, 4, 1, '#2a2a34');                              // number plate
+    p.R(1, 15, 14, 1, chrome); p.P(3, 17, '#5a5e6a');                                      // bumper + exhaust
+  }
+  // roof box + surfboard laid lengthwise down the middle
+  p.R(4, 2, 8, 3, box); p.R(4, 2, 8, 1, boxL);
+  p.R(6, 0, 4, 6, board); p.R(7, 0, 2, 6, boardS); p.R(6, 0, 1, 6, '#fffaf0');
+  p.R(4, 3, 8, 1, '#1a1a24');                                                              // strap
+}
+
+const CREATURES = { goose: drawGoose, raccoon: drawRaccoon, seal: drawSeal, cone: drawCone, car: drawCar };
 
 export function makeCharacterSheet(lookKey) {
   const L = LOOKS[lookKey] || LOOKS.youssef;
@@ -1454,6 +1776,27 @@ export function makePlane() {
     p.R(2, 7, 20, 3, '#f4f6fa'); p.R(19, 6, 4, 4, '#f4f6fa'); p.R(20, 7, 2, 1, '#2a4a8a');
     p.R(9, 2, 5, 5, '#d8dce6'); p.R(9, 10, 5, 5, '#d8dce6');
     p.R(1, 4, 3, 4, '#e84848'); p.R(4, 8, 14, 1, '#2f62b8');
+  });
+}
+
+// Chunky side-view teal hatchback (surfboard on the roof) for the road-trip Fly transition
+export function makeCar() {
+  return sprite(24, 16, (p) => {
+    const body = '#2aa8a0', bodyL = '#4ccac0', bodyD = '#1a7a74', glass = '#9ad6f0';
+    // surfboard strapped over a roof box, nose poking past the windscreen
+    p.R(1, 1, 22, 2, '#f4e8c8'); p.R(2, 1, 20, 1, '#fffaf0'); p.R(4, 2, 15, 1, '#f06848'); p.P(23, 2, '#e0d0a8');
+    p.R(7, 3, 10, 2, '#3a3a48'); p.R(7, 3, 10, 1, '#5a5e6a'); p.P(9, 3, '#1a1a24'); p.P(15, 3, '#1a1a24');
+    // cabin: upright hatch at the back (left), raked windscreen at the front (right)
+    p.R(3, 5, 14, 4, body); p.R(17, 6, 1, 3, body); p.R(18, 7, 1, 2, body);
+    p.R(4, 6, 5, 3, glass); p.R(10, 6, 6, 3, glass); p.R(16, 7, 1, 2, glass);
+    p.P(10, 6, '#ffffff'); p.P(11, 6, '#e8f6ff'); p.R(9, 6, 1, 3, bodyD);
+    // lower body
+    p.R(1, 9, 22, 4, body); p.R(1, 9, 22, 1, bodyL); p.R(1, 12, 22, 1, bodyD);
+    p.R(9, 10, 1, 2, bodyD); p.R(11, 10, 2, 1, '#c8ccd4');
+    p.R(22, 10, 2, 1, '#fff6c8'); p.R(0, 10, 1, 2, '#e83c3c');                       // head/tail lights
+    p.R(0, 12, 3, 1, '#c8ccd4'); p.R(21, 12, 3, 1, '#c8ccd4');                       // bumpers
+    // wheels
+    for (const x of [3, 16]) { p.R(x, 11, 5, 5, '#24242e'); p.R(x + 1, 12, 3, 3, '#c8ccd4'); p.P(x + 2, 13, '#5a5e6a'); }
   });
 }
 
@@ -1859,7 +2202,147 @@ const DUELIST_DRAW = {
     p.R(12, 7, 8, 2, '#1a1a24'); p.P(13 + f * 4, 7, '#6a8aa8');
     p.R(14, 10, 3, 1, skinD);
   },
+
+  // THE MAGNETIST — Keeper of Magnetic Hill: wild silver hair, brass goggles,
+  // a giant horseshoe magnet crackling, iron filings drifting up the field lines
+  magnetist(p, f) {
+    const red = '#e8383c', redL = '#ff6a6a', redD = '#b0202c', silver = '#d8dce6', silverD = '#9aa0aa';
+    const skin = '#f0c8a0', skinD = '#c89c74', hair = '#e8ecf4', hairD = '#b8bcc8', brass = '#e8b84a';
+    // field lines looping out from the poles (dotted, they crawl between frames)
+    for (let i = 0; i < 9; i++) {
+      if ((i + f) % 2) continue;
+      p.P(31 - ((i > 4 ? 8 - i : i) >> 2), 4 + i, '#7ab8e0');                     // field loop
+    }
+    // spark arcing between the tips
+    const spark = f ? [[23, 2], [24, 0], [26, 2], [27, 0]] : [[23, 0], [25, 2], [26, 0], [27, 2]];
+    for (let i = 0; i + 1 < spark.length; i++) line(p, spark[i][0], spark[i][1], spark[i + 1][0], spark[i + 1][1], '#ffe48a');
+    // iron filings drifting up toward it
+    for (const [x, y] of f ? [[29, 19], [26, 22]] : [[28, 21], [30, 17]]) p.R(x, y, 1, 2, '#5a5e6a');
+    // lab coat in deep magnet red with silver lapels
+    const coat = '#9a1e2e', coatL = '#b8303e', coatD = '#6a1220';
+    for (let y = 13; y <= 31; y++) {
+      const half = Math.min(10, 5 + Math.floor((y - 13) * 0.3));
+      p.R(15 - half, y, half * 2, 1, coat);
+      p.R(15 - half, y, 2, 1, coatL); p.R(15 + half - 2, y, 2, 1, coatD);
+    }
+    p.R(12, 13, 6, 18, silver); p.R(14, 13, 2, 18, '#f4f6fa');
+    p.R(11, 13, 1, 9, silverD); p.R(18, 13, 1, 9, silverD);
+    // compass pendant
+    p.P(13, 14, brass); p.P(16, 14, brass); p.R(13, 15, 4, 4, brass); p.R(14, 16, 2, 2, '#f4f0e0'); p.P(14, 16, '#e83c3c'); p.P(15, 17, '#3a3a48');
+    // arms: left flung out mid-explanation, right gripping the magnet
+    p.R(3, 14 - f, 4, 3, coat); p.R(3, 14 - f, 4, 1, coatL); p.R(1, 13 - f, 3, 3, skin); p.P(1, 12 - f, skin);
+    p.R(3, 16 - f, 1, 1, silver);
+    p.R(19, 16, 4, 3, coat); p.R(19, 18, 4, 1, silver);
+    // the giant horseshoe magnet held up, poles to the sky (dark rim keeps it off the coat)
+    const rim = '#2a1420';
+    p.R(20, 1, 5, 17, rim); p.R(26, 1, 5, 17, rim); p.R(20, 13, 11, 6, rim);
+    p.R(21, 4, 3, 10, red); p.R(27, 4, 3, 10, red); p.R(21, 4, 1, 10, redL); p.R(29, 4, 1, 10, redD);
+    p.R(22, 14, 7, 3, red); p.R(21, 13, 2, 2, red); p.R(28, 13, 2, 2, red); p.R(23, 16, 5, 1, redD); p.R(22, 14, 2, 1, redL);
+    p.R(21, 2, 3, 2, silver); p.R(27, 2, 3, 2, silver); p.P(21, 2, '#ffffff'); p.P(27, 2, '#ffffff'); p.P(23, 3, silverD); p.P(29, 3, silverD);
+    p.R(23, 16, 4, 3, skin); p.P(23, 18, skinD);                                 // fist round the bend
+    // head, goggles pushed up into an explosion of silver hair
+    duelHead(p, 11, 5, skin, skinD);
+    p.R(13, 10, 4, 1, '#9a6a50'); p.P(17, 9, '#9a6a50');                       // grin
+    p.R(9, 1, 12, 4, hair); p.R(8, 3, 2, 4, hair); p.R(20, 3, 2, 4, hair);
+    p.P(9, 0, hair); p.P(13, 0, hair); p.P(17, 0, hair); p.P(7, 2 + f, hair); p.P(22, 2 - f, hair); p.P(7, 6, hair); p.P(22, 6, hair);
+    p.R(10, 2, 2, 1, hairD); p.R(16, 1, 2, 1, hairD); p.P(9, 5, hairD); p.P(20, 5, hairD);
+    p.R(10, 4, 10, 1, '#5a3a24');
+    p.R(11, 3, 3, 3, brass); p.R(16, 3, 3, 3, brass); p.P(12, 4, '#9ad6f0'); p.P(17, 4, '#9ad6f0'); p.P(11, 3, '#fff0b0'); p.P(16, 3, '#fff0b0');
+  },
+
+  // OLD LANTERN — the Wreckers' leader: yellow sou'wester, navy coat, grey
+  // beard, a ship's lantern swinging out on its bail, fog rolling past
+  old_lantern(p, f) {
+    const navy = '#1e2a48', navyL = '#2e3e66', navyD = '#121a30', oil = '#f2c23e', oilL = '#ffe48a', oilD = '#c89a1c';
+    const skin = '#e8b890', skinD = '#c09068', beard = '#c0c0c8', beardD = '#8a8a94', frame = '#3a3a48';
+    // warm glow behind the lantern (faint, under the outline cut)
+    const lx = f ? 3 : 5;
+    p.R(lx - 3, 14, 12, 12, 'rgba(255,216,74,0.12)'); p.R(lx - 1, 16, 8, 8, 'rgba(255,216,74,0.14)');
+    // long navy oilskin coat
+    for (let y = 12; y <= 31; y++) {
+      const half = Math.min(10, 6 + Math.floor((y - 12) * 0.25));
+      p.R(16 - half, y, half * 2, 1, navy);
+      p.R(16 - half, y, 2, 1, navyL); p.R(16 + half - 2, y, 2, 1, navyD);
+    }
+    p.R(15, 16, 2, 15, navyD); for (let y = 18; y < 30; y += 4) p.P(13, y, '#c8a868');      // toggles
+    // right arm tucked; left arm out holding the lantern on its bail
+    p.R(22, 14, 3, 8, navy); p.R(22, 21, 3, 2, skin);
+    p.R(8, 14, 3, 5, navy); p.R(8, 18, 3, 2, skin);
+    line(p, 9, 19, lx + 2, 21, frame);
+    p.R(lx, 21, 5, 1, frame); p.R(lx + 1, 20, 3, 1, frame);                                 // cap
+    p.R(lx, 22, 5, 6, frame); p.R(lx + 1, 22, 3, 5, '#ffd84a'); p.R(lx + 2, 23, 1, 3, '#fff6c8'); p.R(lx, 28, 5, 1, frame);
+    // head: weathered face, grey beard, sou'wester with the neck flap
+    duelHead(p, 12, 6, skin, skinD);
+    p.R(13, 7, 2, 1, beardD); p.R(17, 7, 2, 1, beardD);                                    // bushy brows
+    p.R(11, 10, 10, 3, beard); p.R(12, 13, 8, 2, beard); p.R(14, 15, 4, 1, beard); p.R(14, 10, 4, 1, beardD);
+    p.R(14, 11, 4, 1, '#8a5a4a');
+    p.R(9, 9, 3, 6, oil); p.R(20, 9, 3, 6, oil); p.R(9, 14, 3, 1, oilD); p.R(20, 14, 3, 1, oilD); // flaps
+    p.R(11, 1, 10, 5, oil); p.R(12, 0, 8, 1, oil); p.R(12, 1, 4, 1, oilL); p.R(11, 4, 10, 1, oilD);
+    p.R(8, 5, 16, 2, oil); p.R(8, 6, 16, 1, oilD); p.P(8, 5, oilL);                           // brim
+    // fog wisps drifting across the hem
+    for (const [x, y, w] of f ? [[0, 25, 9], [20, 28, 11], [6, 30, 12]] : [[2, 26, 8], [22, 27, 10], [9, 30, 11]]) {
+      p.R(x, y, w, 1, 'rgba(220,228,236,0.75)'); p.R(x + 2, y - 1, w - 4, 1, 'rgba(220,228,236,0.5)');
+    }
+  },
+
+  // WRECKER DECKHAND — striped jersey, red toque, rope coil, a "borrowed" cone
+  wrecker(p, f) {
+    const navy = '#1e2a48', navyD = '#121a30', white = '#f4f4f4', red = '#a82a2a', redL = '#c84a4a', redD = '#7a1a1a';
+    const skin = '#d8a070', skinD = '#b07a4e', rope = '#d8c08a', ropeD = '#a8905a';
+    // legs + boots
+    p.R(11, 24, 4, 7, '#4a4a3a'); p.R(17, 24, 4, 7, '#4a4a3a'); p.R(10, 30, 5, 2, '#2a2a2a'); p.R(17, 30, 5, 2, '#2a2a2a');
+    // striped jersey
+    p.R(9, 12, 14, 12, navy);
+    for (let y = 13; y < 24; y += 3) p.R(9, y, 14, 1, white);
+    p.R(21, 12, 2, 12, navyD);
+    // rope coil over the left shoulder, a loose end trailing
+    ring(p, 9, 16, 4, rope); ring(p, 9, 16, 3, ropeD); ring(p, 9, 16, 2, rope);
+    line(p, 6, 19, 4, 26 + f, rope); p.P(4, 27 + f, ropeD);
+    // right arm hoisting a traffic cone
+    p.R(23, 13, 3, 6, navy); p.P(23, 15, white); p.P(24, 18, white); p.R(23, 18, 3, 2, skin);
+    const cy = 16 - f;
+    for (let y = 0; y < 12; y++) { const half = 1 + Math.floor(y / 3); p.R(26 - half, cy + y - 10, half * 2, 1, '#f07828'); }
+    p.R(23, cy - 4, 6, 2, white); p.R(22, cy + 1, 8, 2, '#c8501a');
+    // head: stubble, red toque
+    duelHead(p, 12, 5, skin, skinD);
+    p.R(12, 9, 8, 2, '#9a7458'); p.R(14, 9, 4, 1, '#7a4a3a');
+    p.R(11, 1, 10, 5, red); p.R(11, 4, 10, 2, redD); p.R(13, 2, 3, 1, redL); p.R(15, 0, 2, 1, red);
+    for (let x = 12; x < 21; x += 2) p.P(x, 5, red);
+    p.P(11, 7, '#4a2a1a'); p.P(20, 7, '#4a2a1a');
+  },
+
+  // LEAF-PEEPER — raising a big camera at the foliage, plaid scarf, a maple leaf falling
+  peeper(p, f) {
+    const olive = '#7a8a4a', oliveL = '#94a45e', oliveD = '#5a6a34', skin = '#e8b890', skinD = '#c09068';
+    const red = '#c83a2a', gold = '#e8c040', cam = '#2a2a34', camL = '#4a4a58';
+    // a falling maple leaf (drifts and flips)
+    const [lx, ly] = f ? [25, 9] : [27, 4];
+    const leaf = f ? '#e8702a' : '#c83a2a';
+    p.R(lx, ly, 3, 3, leaf); p.P(lx + 1, ly - 1, leaf); p.P(lx - 1, ly + 1, leaf); p.P(lx + 3, ly + 1, leaf); p.P(lx + 1, ly + 3, '#6a3e22');
+    p.P(3, 2 + f * 3, '#f2b43a'); p.P(29, 22 - f, '#e8702a');
+    // legs + boots
+    p.R(11, 24, 4, 7, '#3a4a6a'); p.R(17, 24, 4, 7, '#3a4a6a'); p.R(10, 30, 5, 2, '#6a3a1a'); p.R(17, 30, 5, 2, '#6a3a1a');
+    // olive field jacket with pockets
+    p.R(9, 13, 14, 11, olive); p.R(9, 13, 2, 11, oliveL); p.R(21, 13, 2, 11, oliveD);
+    p.R(11, 19, 4, 3, oliveD); p.R(17, 19, 4, 3, oliveD); p.R(15, 13, 2, 11, oliveD);
+    // plaid scarf: red with a gold weave, one tail hanging
+    p.R(10, 11, 12, 3, red); for (let x = 11; x < 22; x += 3) p.R(x, 11, 1, 3, gold); p.R(10, 12, 12, 1, '#8a2420');
+    p.R(18, 14, 3, 6, red); p.R(19, 14, 1, 6, gold); p.R(18, 17, 3, 1, '#8a2420');
+    // both arms up, camera at the eye (shutter press on frame 1)
+    p.R(6, 10, 4, 6, olive); p.R(22, 10, 4, 6, olive); p.R(22, 10, 4, 1, oliveL);
+    duelHead(p, 12, 4, skin, skinD);
+    p.R(9, 5, 14, 6, cam); p.R(9, 5, 14, 1, camL); p.R(11, 4, 4, 1, cam);                  // body + prism
+    p.R(13, 6, 6, 5, '#5a6a80'); p.R(14, 7, 4, 3, '#1a1a24'); p.P(14, 7, '#c8ecff');        // big lens
+    p.R(8, 7, 2, 3, skin); p.R(22, 7, 2, 3, skin);                                          // hands on the body
+    p.R(19, 4 - f, 2, 1, '#e83c3c');                                                        // shutter button
+    if (f) { p.P(16, 2, '#ffffff'); p.P(15, 1, '#fff6c8'); p.P(17, 1, '#fff6c8'); }         // flash glint
+    // bucket hat
+    p.R(12, 0, 8, 3, '#4a6a3a'); p.R(10, 3, 12, 1, '#34502a'); p.R(13, 0, 4, 1, '#6a8a54');
+  },
 };
+
+/** True if the id has a hand-drawn 32×32 battle sprite (else use makeTrainerBattleSprite). */
+export function hasDuelistSprite(id) { return !!DUELIST_DRAW[id]; }
 
 // ═══ LT. FINAL CALL — airport-police officer on a flickering departures screen ═══
 const FONT3 = {

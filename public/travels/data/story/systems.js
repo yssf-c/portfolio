@@ -19,6 +19,10 @@ export const FRIDGE_TEXT = {
   magnetsCount: '{have} of {total} magnets on the door',
   magnetMissing: 'An empty outline. Something belongs here.',
   magnetMissingPlanned: 'A cyan outline: a trip still to come.',
+  // Magnets the Collector took (the Empty Fridge; Chapter 3 brings them back)
+  magnetStolen: 'A clean square where the magnet hung, and a grey feather. You remember every one of these trips. The fridge does not.',
+  stolenLabel: 'TAKEN',
+  stolenOutline: '{city} · taken',
   ottawaOutline: 'An outline in the bottom corner, with no city under it.',
   ottawaOutlineDetail: 'You never noticed this one. There is no name written under it.',
   earnedBy: 'Earned by: {how}',
@@ -62,6 +66,9 @@ export const FRIDGE_TEXT = {
   // Keyboard help
   keysHelp: 'Arrows move · Enter picks · Tab switches · Esc closes',
 };
+
+// Stickerdex line for a sticker whose magnet the Collector holds (the Empty Fridge → Chapter 3)
+export const DEX_STOLEN_TEXT = 'Taken by the Collector. You still remember the trip; the magnet is gone.';
 
 export const MINIGAME_TEXT = {
   hint: 'HINT',

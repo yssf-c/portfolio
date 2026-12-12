@@ -161,12 +161,13 @@ export function resolveAtmosphere({ regionId = null, look = null, override = nul
     stars: !!a.stars,
     lightning: !!a.lightning,
     clouds: clamp01(num(a.clouds, 1)),
+    leaves: clamp01(num(a.leaves)),
   };
   if (interior) {
     // indoors: no weather, no outdoor grade; forced night/day still applies
     out.grade = null; out.gradeCss = null; out.wash = null; out.washCss = null; out.tint = null;
     out.overlayCss = null; out.tintCss = null;
-    out.rain = 0; out.mist = 0; out.fog = 0; out.sight = 0; out.stars = false; out.lightning = false; out.clouds = 0;
+    out.rain = 0; out.mist = 0; out.fog = 0; out.sight = 0; out.stars = false; out.lightning = false; out.clouds = 0; out.leaves = 0;
   }
   return out;
 }

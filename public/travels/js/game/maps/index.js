@@ -3,6 +3,8 @@
 //   world  the 384×208 overworld (js/game/world/)
 //   house     Youssef's House interior (./house.js)
 //   cn_tower  the CN Tower EdgeWalk ring, Toronto (./cntower.js)
+//   magnetic_hill  the Magnetist's slope, Moncton (./magnetic_hill.js)
+//   tide_cave the Hopewell seabed + Wreckers' cave (./tide_cave.js)
 // Add an interior: write maps/<id>.js returning finalizeWorld({...}) with
 // `doors` back out, give the overworld building `door: '<id>'`, and
 // register it below. Map ids are saved in state.pos.map / respawn.map
@@ -12,6 +14,8 @@
 import { buildWorld } from '../world.js';
 import { buildHouse } from './house.js';
 import { buildCnTower } from './cntower.js';
+import { buildMagneticHill } from './magnetic_hill.js';
+import { buildTideCave } from './tide_cave.js';
 
 /** Overworld tile in front of a building's door (centre bottom). */
 export function doorstep(b) {
@@ -29,6 +33,12 @@ export function buildMaps(world = buildWorld()) {
   if (tower) {
     maps.cn_tower = buildCnTower({ exit: doorstep(tower) });
     tower.doorTo = { map: 'cn_tower', ...maps.cn_tower.entry };
+  }
+  for (const [id, build] of [['magnetic_hill', buildMagneticHill], ['tide_cave', buildTideCave]]) {
+    const b = world.buildings.find((x) => x.door === id);
+    if (!b) continue;
+    maps[id] = build({ exit: doorstep(b) });
+    b.doorTo = { map: id, ...maps[id].entry };
   }
   return maps;
 }

@@ -38,9 +38,13 @@ export const G = {
   RUG: 27,       // interior rug
   DOORMAT: 28,   // interior exit mat
   GLASS: 29,     // CN Tower glass floor (walkable; the city far below)
+  SEABED: 30,    // Bay of Fundy ocean floor at low tide (wet ripples, walkable)
+  CAVE: 31,      // dark cave rock floor (tide cave, later the Caves of Hercules)
+  ASPHALT: 32,   // grey road with a dashed centre line (Magnetic Hill)
+  GRAVEL: 33,    // loose gravel shoulder (walkable; Magnetic Hill rolls you back)
 };
 
-export const G_COUNT = 30;
+export const G_COUNT = 34;
 
 // LADDER is solid on the base grid; the walker opens it with Clip-In.
 const SOLID_GROUND = new Set([
@@ -97,6 +101,12 @@ export const O = {
   DRIFTWOOD: 36,  // pile of dry driftwood / firewood
   SCREEN: 37,     // standing departures board on legs
   RAILING: 38,    // CN Tower glass safety railing / window
+  MAPLE: 39,      // sugar maple in autumn red (Québec, Montréal)
+  CONE: 40,       // orange traffic cone (the lying detour)
+  LUGGAGE: 41,    // stacked lost suitcases (the Wreckers' hoard)
+  LANTERN: 42,    // the false lantern on a post (Halifax fog)
+  MOOSE: 43,      // the roadside moose statue (the detour)
+  FRIDGE_BARE: 44, // sprite only: the house fridge after the Collector (drawn in place of FRIDGE)
 };
 
 // Every object blocks movement (gate objects are opened by the walker
@@ -110,6 +120,6 @@ export const GATE_OBJECTS = { [O.REDTAPE]: 'min_cut', [O.TURNSTILE]: 'ferry_pass
 export const GATE_GROUND = { [G.LADDER]: 'clip_in', [G.WATER]: 'surf' };
 
 // Tall objects are drawn y-sorted with characters
-export const TALL_OBJECTS = new Set([O.PINE, O.OAK, O.PALM, O.SNOWPINE, O.LAMP, O.SURFBOARD, O.UMBRELLA, O.OLIVE, O.HOOP, O.SHELF, O.FRIDGE, O.CEDAR, O.SCREEN]);
+export const TALL_OBJECTS = new Set([O.PINE, O.OAK, O.PALM, O.SNOWPINE, O.LAMP, O.SURFBOARD, O.UMBRELLA, O.OLIVE, O.HOOP, O.SHELF, O.FRIDGE, O.CEDAR, O.SCREEN, O.MAPLE, O.LANTERN, O.MOOSE]);
 
-export const LIGHT_OBJECTS = new Set([O.LAMP, O.BONFIRE]);
+export const LIGHT_OBJECTS = new Set([O.LAMP, O.BONFIRE, O.LANTERN]);

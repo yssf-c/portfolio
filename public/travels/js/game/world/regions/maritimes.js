@@ -24,13 +24,26 @@ export const region = {
         building(100, 16, 2, 2, 'stone', { variant: 1 });
         building(89, 21, 2, 2, 'stone', { variant: 1, name: 'Petit-Champlain', info: 'Rue du Petit-Champlain: the oldest shopping street in North America.' });
         building(99, 20, 2, 3, 'stone', { variant: 0 });
-        // Old-city ramparts with a gate where the road comes in
-        for (let x = 89; x <= 101; x++) if (x !== 94 && x !== 95 && x !== 96) setG(x, 26, G.WALL);
+        // Old-city ramparts all the way round, one narrow gate where the road comes in
+        for (let x = 88; x <= 102; x++) if (x !== 95) { setG(x, 26, G.WALL); h.obj(x, 26, O.NONE); }
+        for (let x = 88; x <= 102; x++) { setG(x, 11, G.WALL); h.obj(x, 11, O.NONE); }
+        for (let y = 11; y <= 26; y++) { setG(88, y, G.WALL); setG(102, y, G.WALL); h.obj(88, y, O.NONE); h.obj(102, y, O.NONE); }
         lamps([91, 16], [98, 24], [92, 24]);
         h.obj(97, 24, O.BENCH);
-        for (let y = 25; y <= 27; y++) setG(95, y, G.PATH); // the gate road
+        // October maples inside the walls
+        h.obj(90, 13, O.MAPLE); h.obj(100, 13, O.MAPLE); h.obj(89, 25, O.MAPLE); h.obj(101, 25, O.MAPLE);
+        // Lower Town below the gate: three doors to knock on (Chapter 2)
+        clearArea(89, 27, 101, 31, G.GRASS);
+        for (let y = 25; y <= 28; y++) { setG(95, y, G.PATH); h.obj(95, y, O.NONE); } // the gate road
+        building(90, 29, 2, 2, 'stone', { variant: 1, name: 'Rue Sous-le-Fort', knock: 1, info: 'A blue door in the Lower Town. Lace curtains, a cat on the sill.' });
+        building(93, 29, 2, 2, 'stone', { variant: 0, name: 'Rue du Cul-de-Sac', knock: 2, info: 'A red door with a brass knocker shaped like a maple leaf.' });
+        building(97, 29, 2, 2, 'stone', { variant: 1, name: 'Rue Champlain', knock: 3, info: 'A green door. Someone inside is practising the accordion.' });
+        h.obj(89, 27, O.MAPLE); h.obj(100, 27, O.MAPLE); h.obj(92, 31, O.MAPLE);
       },
-      signs: [{ x: 96, y: 25, title: 'QUÉBEC', text: 'QUÉBEC CITY.\nThe old walled city on the St. Lawrence. Château Frontenac ▲' }],
+      signs: [
+        { x: 96, y: 25, title: 'QUÉBEC', text: 'QUÉBEC CITY.\nThe old walled city on the St. Lawrence. Château Frontenac ▲' },
+        { x: 96, y: 28, title: 'QUÉBEC CITY', text: 'QUÉBEC CITY - Old walled city. Mind the copper roofs.' },
+      ],
       stickers: [{ id: 'quebec_city', x: 95, y: 19, area: 'Eastern Canada', clue: 'North across the river, behind old walls.' }],
       fly: { id: 'quebec_city', name: 'Québec City', group: 'CANADA', x: 95, y: 22 },
       zone: ['QUÉBEC CITY', 'QUÉBEC', 88, 11, 103, 27, 'CANADA'],
@@ -46,11 +59,14 @@ export const region = {
         building(92, 50, 2, 2, 'na', { variant: 3 });
         building(101, 50, 3, 3, 'na', { variant: 1, info: 'Aya\'s place — the kettle is always on for the crew.' });
         building(92, 56, 2, 2, 'na', { variant: 0 });
-        building(95, 50, 3, 2, 'na', { variant: 2, name: 'Magnetic Hill', info: 'Magnetic Hill: park in neutral and your car rolls UPHILL. Physics is on holiday.' });
+        building(95, 50, 3, 2, 'na', { variant: 2, name: 'Magnetic Hill', door: 'magnetic_hill', info: 'Magnetic Hill: park in neutral and your car rolls UPHILL. Physics is on holiday.' });
         lamps([94, 53], [103, 57]);
         obj(95, 57, O.BENCH);
       },
-      signs: [{ x: 93, y: 58, title: 'MONCTON', text: 'MONCTON, N.B.\nHopewell Rocks: the highest tides on Earth ▼' }],
+      signs: [
+        { x: 93, y: 58, title: 'MONCTON', text: 'MONCTON, N.B.\nHopewell Rocks: the highest tides on Earth ▼' },
+        { x: 98, y: 52, title: 'MAGNETIC HILL', text: 'MAGNETIC HILL - Put it in neutral. Watch which way is up.' },
+      ],
       npcs: [
         { id: 'aya', x: 100, y: 54, dir: 'down', sprite: 'friend', name: 'AYA', questId: 'maritime_road', flag: 'visit_aya', lines: [
           'YOUSSEF! You made it to Moncton — five friends, one car, and somehow everyone still talking!',
@@ -68,7 +84,10 @@ export const region = {
       build(h) {
         // Hopewell flowerpot rocks standing in the Fundy lagoon
         h.obj(95, 64, O.SEASTACK); h.obj(98, 63, O.SEASTACK); h.obj(101, 65, O.SEASTACK); h.obj(99, 65, O.SEASTACK);
+        // the stairs down the cliff to the seabed (Chapter 2's tide cave)
+        h.building(90, 63, 2, 2, 'stairs', { name: 'Seabed Stairs', door: 'tide_cave', info: 'Wooden stairs down the red cliff to the ocean floor. Mind the tide.' });
       },
+      signs: [{ x: 93, y: 67, title: 'BAY OF FUNDY', text: 'BAY OF FUNDY - Highest tides on Earth. Watch the waterline!' }],
       zone: ['HOPEWELL ROCKS', 'BAY OF FUNDY', 91, 61, 106, 67, 'CANADA'],
     },
     {
@@ -87,8 +106,15 @@ export const region = {
         obj(100, 80, O.SURFBOARD); obj(103, 80, O.SURFBOARD); obj(98, 80, O.UMBRELLA);
         lamps([94, 71], [104, 76], [99, 76]);
         obj(96, 76, O.BENCH);
+        // a spit of bare rock off the beach, and the false lantern on it
+        for (const x of [106, 107, 108, 109]) { h.setG(x, 79, G.SAND); h.obj(x, 79, O.NONE); }
+        h.setG(109, 80, G.REDROCK);
+        obj(109, 79, O.LANTERN);
       },
-      signs: [{ x: 93, y: 74, title: 'HALIFAX', text: 'HALIFAX, N.S.\nSurf beach ▼ · Lighthouse ▶ · Atlantic pier to Europe ▶' }],
+      signs: [
+        { x: 93, y: 74, title: 'HALIFAX', text: 'HALIFAX, N.S.\nSurf beach ▼ · Lighthouse ▶ · Atlantic pier to Europe ▶' },
+        { x: 101, y: 70, title: 'HALIFAX HARBOUR', text: 'HALIFAX HARBOUR - Two lights in the fog. Only one is real.' },
+      ],
       npcs: [
         { id: 'ferry', x: 106, y: 69, dir: 'down', sprite: 'captain', name: 'FERRY CAPTAIN', ferryIndex: 0, lines: [
           'Ahoy, traveller! The pier runs east across the Atlantic to Europe.',

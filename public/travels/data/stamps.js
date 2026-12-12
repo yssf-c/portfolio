@@ -14,7 +14,7 @@ export const STAMPS = [
   { n: 2, id: 'tide_warden', name: 'SWELL STAMP', keeper: 'Tide Warden', keeperId: 'tide_warden', town: 'Tofino', type: 'WAVE',
     puzzle: "The Locals' three tests", ability: 'surf', chapter: 'ch1', built: true, color: '#4cb8e4' },
   { n: 3, id: 'magnetist', name: 'POLARITY STAMP', keeper: 'The Magnetist', keeperId: 'magnetist', town: 'Moncton', type: 'GEAR',
-    puzzle: 'Magnetic Hill reverses your controls', ability: 'dowse', chapter: 'ch2', built: false, color: '#c45c3a' },
+    puzzle: 'Magnetic Hill reverses your controls', ability: 'dowse', chapter: 'ch2', built: true, color: '#c45c3a' },
   { n: 4, id: 'gale_captain', name: 'ATLANTIC STAMP', keeper: 'Gale Captain', keeperId: 'gale_captain', town: 'Halifax', type: 'WAVE',
     puzzle: 'Expose the false light through fog', ability: 'ferry_pass', chapter: 'ch2', built: true, color: '#4a7ad8' },
   { n: 5, id: 'canal_racer', name: 'CANAL STAMP', keeper: 'Canal Racer', keeperId: 'canal_racer', town: 'Amsterdam', type: 'SPEED',

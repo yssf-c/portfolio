@@ -173,6 +173,18 @@ describe("new tile codes", () => {
     assert.ok(TALL_OBJECTS.has(O.CEDAR)); assert.ok(TALL_OBJECTS.has(O.SCREEN));
     assert.ok(!TALL_OBJECTS.has(O.CAROUSEL)); assert.ok(!TALL_OBJECTS.has(O.DRIFTWOOD));
   });
+
+  test("chapter 2 grounds: exact ids, all walkable", () => {
+    assert.deepEqual([G.SEABED, G.CAVE, G.ASPHALT, G.GRAVEL], [30, 31, 32, 33]);
+    for (const g of [G.SEABED, G.CAVE, G.ASPHALT, G.GRAVEL]) assert.equal(groundSolid(g), false, `ground ${g} walkable`);
+  });
+
+  test("chapter 2 objects: exact ids, solid, tall where needed", () => {
+    assert.deepEqual([O.MAPLE, O.CONE, O.LUGGAGE, O.LANTERN, O.MOOSE], [39, 40, 41, 42, 43]);
+    for (const o of [O.MAPLE, O.CONE, O.LUGGAGE, O.LANTERN, O.MOOSE]) assert.ok(objectSolid(o));
+    for (const o of [O.MAPLE, O.LANTERN, O.MOOSE]) assert.ok(TALL_OBJECTS.has(o), `object ${o} is tall`);
+    assert.ok(!TALL_OBJECTS.has(O.CONE)); assert.ok(!TALL_OBJECTS.has(O.LUGGAGE));
+  });
 });
 
 describe("new art", () => {
@@ -226,9 +238,78 @@ describe("new art", () => {
     });
   });
 
+  const CH2_LOOKS = ["magnetist", "old_lantern", "tout", "resident", "wrecker", "peeper", "cone", "car"];
+  const CH2_DUELISTS = ["magnetist", "old_lantern", "wrecker", "peeper"];
+
+  test("chapter 2 looks build sheets; cone + car are creatures inside their frame", () => {
+    assert.equal(Sprites.LOOKS.cone.kind, "cone"); assert.equal(Sprites.LOOKS.car.kind, "car");
+    withStubDocument((made) => {
+      for (const k of CH2_LOOKS) {
+        made.length = 0;
+        const sheet = Sprites.makeCharacterSheet(k);
+        assert.equal(sheet.width, Sprites.CHAR_W * 3); assert.equal(sheet.height, Sprites.CHAR_H * 4);
+        const frames = made.filter((c) => c.width === Sprites.CHAR_W && c.height === Sprites.CHAR_H);
+        assert.equal(frames.length, 12, `${k}: 12 frames`);
+        for (const f of frames) {
+          assert.ok(f._ctx.rects.length > 5, `${k}: frame drawn`);
+          if (!Sprites.LOOKS[k].kind) continue; // humanoid hats may bob 1px above the frame (clipped), like the originals
+          for (const [x, y, w, h] of f._ctx.rects) {
+            assert.ok(x >= 0 && y >= 0 && x + w <= 16 && y + h <= 20, `${k}: rect ${x},${y},${w},${h} outside the frame`);
+          }
+        }
+      }
+    });
+  });
+
+  test("chapter 2 battle sprites, hasDuelistSprite, objects, grounds, stairs + car", () => {
+    withStubDocument(() => {
+      for (const id of CH2_DUELISTS) {
+        assert.equal(Sprites.hasDuelistSprite(id), true, id);
+        for (const f of [0, 1]) {
+          const c = Sprites.makeDuelistSprite(id, f);
+          assert.equal(c.width, 32); assert.equal(c.height, 32);
+          assert.ok(c._ctx.rects.length > 40, `${id} frame ${f} drawn (not the RIVAL FATE fallback)`);
+          for (const [x, y, w, h] of c._ctx.rects) assert.ok(x >= 0 && y >= 0 && x + w <= 32 && y + h <= 32, `${id}: rect ${x},${y},${w},${h} outside 32×32`);
+        }
+      }
+      for (const id of ["tout", "resident", "cone", "car", "rival_fate", "nope"]) assert.equal(Sprites.hasDuelistSprite(id), false, id);
+      const objs = Sprites.makeObjectSprites();
+      for (const o of [O.MAPLE, O.CONE, O.LUGGAGE, O.LANTERN, O.MOOSE]) {
+        assert.ok(objs[o], `object sprite ${o}`);
+        assert.ok(objs[o].width <= 16, `object ${o} fits a tile wide`);
+      }
+      assert.ok(objs[O.MAPLE].height >= objs[O.OAK].height, "the maple stands as tall as an oak");
+      assert.ok(objs[O.MOOSE].height > 16 && objs[O.LANTERN].height > 16, "moose + lantern are tall");
+      for (const g of [G.SEABED, G.CAVE, G.ASPHALT, G.GRAVEL]) for (const seed of [1, 777, 12345]) {
+        const c = stubCanvas(16, 16);
+        Sprites.drawGround(c._ctx, g, 0, 0, seed, seed & 1);
+        assert.ok(c._ctx.rects.length > 10, `ground ${g} drawn`);
+        assert.notEqual(c._ctx.rects[0][4], "#4aa2ec", `ground ${g} is not the water fallback`);
+        for (const [x, y, w, h] of c._ctx.rects) assert.ok(x >= 0 && y >= 0 && x + w <= 16 && y + h <= 16, `ground ${g}: rect ${x},${y},${w},${h} outside the tile`);
+      }
+      const st = Sprites.makeBuilding({ style: "stairs", w: 2, h: 2 });
+      assert.equal(st.canvas.width, 32); assert.equal(st.canvas.height, 32);
+      assert.ok(st.canvas._ctx.rects.length > 40, "stairs drawn (not the default box)");
+      const car = Sprites.makeCar();
+      assert.equal(car.width, 24); assert.equal(car.height, 16);
+    });
+  });
+
+  test("the fly overlay has a road-trip car mode", () => {
+    const fly = read("js", "ui", "fly.js");
+    assert.match(fly, /import \{ makeCar \} from '\.\.\/game\/sprites\.js';/);
+    assert.match(fly, /vehicle === 'car'/);
+    assert.match(fly, /is-road/);
+    const css = read("css", "game.css");
+    assert.match(css, /\.fly\.is-road \{/);
+    assert.match(css, /\.fly-plane\.is-car \{/);
+    assert.match(css, /prefers-reduced-motion: reduce\) \{\s*\/\* Road trip/);
+  });
+
   test("duel trainer battle sprites keep their ids in DUELIST_DRAW", () => {
     const src = read("js", "game", "sprites.js");
-    for (const id of NEW_DUELISTS) assert.match(src, new RegExp(`\\n  ${id}\\(p, f\\) \\{`), id);
+    for (const id of [...NEW_DUELISTS, ...CH2_DUELISTS]) assert.match(src, new RegExp(`\\n  ${id}\\(p, f\\) \\{`), id);
+    assert.match(src, /export function hasDuelistSprite\(id\) \{ return !!DUELIST_DRAW\[id\]; \}/);
     assert.match(src, /export function makeFinalCallScreen\(frame = 0\)/);
   });
 });

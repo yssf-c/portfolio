@@ -302,8 +302,9 @@ describe("story engine", () => {
       for (const r of [c.region, ...(c.opens || [])].filter(Boolean)) assert.ok(REGION_IDS.includes(r), `${c.id} region ${r}`);
       for (const s of c.stamps || []) assert.ok(STAMPS.some((x) => x.id === s), `${c.id} stamp ${s}`);
     }
-    // Phase 2 builds the Prologue, Chapter 1, the Delayed interlude and the Toronto side quest
-    assert.deepEqual(Object.keys(CHAPTER_MODULES), ["prologue", "ch1", "int1", "side_toronto"]);
+    // Phase 2 built the Prologue, Chapter 1, the Delayed interlude and the Toronto side quest;
+    // Phase 3a adds Chapter 2 and the Empty Fridge
+    assert.deepEqual(Object.keys(CHAPTER_MODULES), ["prologue", "ch1", "int1", "side_toronto", "ch2", "int2"]);
     for (const id of Object.keys(CHAPTER_MODULES)) assert.equal(CHAPTERS.find((c) => c.id === id).built, true, id);
   });
 

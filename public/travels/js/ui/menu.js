@@ -15,6 +15,7 @@ import { el, clear, ico, bidiTitle } from './dom.js';
 import { REGIONS, REGION_LABEL, stickerMemory, plannedTag } from '../game/stickers.js';
 import { fetchWeather, paintWeather } from './weather.js';
 import { buildLoadout } from '../game/combat.js';
+import { DEX_STOLEN_TEXT } from '../../data/story/systems.js';
 
 const TABS = [
   { id: 'dex', label: 'STICKERDEX', short: 'DEX', icon: '★' },
@@ -608,6 +609,7 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
       show && s.quest ? el('div', { class: 'dex-quest', text: `☞ ${s.quest}` }) : null,
       show ? el('p', { class: 'dex-memory', text: memory }) : el('p', { class: 'dex-memory', text: `CLUE: ${s.clue}` }),
       got ? el('div', { class: 'gold small', text: '★ Collected — in the Stickerdex' })
+        : state.isStolen?.(s.id) ? el('div', { class: 'small hint', text: DEX_STOLEN_TEXT })
         : locked ? el('div', { class: 'small hint', text: '🔒 Complete rehab & rebook for 2027 to collect this sticker' })
         : el('div', { class: 'small hint', text: dist === 0 ? 'It\'s right here!' : `Not collected yet · head ${compass(dx, dy)} · ~${plural(dist, 'tile')}` }),
       el('div', { class: 'dex-actions' },

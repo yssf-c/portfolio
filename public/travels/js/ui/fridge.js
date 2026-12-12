@@ -14,7 +14,7 @@
 
 import { el, clear } from './dom.js';
 import { FRIDGE_TEXT as T } from '../../data/story/systems.js';
-import { MAGNET_TABLE, MAGNET_MOVES } from '../../data/magnets.js';
+import { MAGNET_TABLE, MAGNET_MOVES, magnetTally } from '../../data/magnets.js';
 import { STAMPS } from '../../data/stamps.js';
 import { ABILITIES } from '../../data/abilities.js';
 import { stickerMemory } from '../game/stickers.js';
@@ -102,32 +102,35 @@ export function createFridge(root, { config, stickers = [], state, audio = { pla
       country: sticker?.country || extra?.country || '',
       planned: sticker?.status === 'planned',
       have: collected(row.id),
+      stolen: typeof state?.isStolen === 'function' && !!state.isStolen(row.id),
     };
   }
 
   function renderMagnets() {
     const byId = stickerById();
     const infos = MAGNET_TABLE.map((r) => magnetInfo(r, byId));
-    const have = infos.filter((m) => m.have).length;
+    const { have, total } = magnetTally(collected);
     const grid = el('div', { class: 'fr-magnets', role: 'list' });
     for (const m of infos) {
       const id = m.row.id;
       const ottawaHidden = id === 'ottawa' && !m.have;
-      const label = ottawaHidden ? T.ottawaOutline : m.have ? m.city : `${m.city} · ${m.planned ? T.magnetMissingPlanned : T.notYet}`;
-      const cls = ['fr-magnet', m.have ? 'is-have' : 'is-empty', !m.have && m.planned ? 'is-planned' : '', id === 'ottawa' ? 'is-ottawa' : '', selMagnet === id ? 'is-sel' : ''].filter(Boolean).join(' ');
+      const taken = !m.have && m.stolen;
+      const label = ottawaHidden ? T.ottawaOutline : m.have ? m.city : taken ? fmt(T.stolenOutline || '{city}', { city: m.city }) : `${m.city} · ${m.planned ? T.magnetMissingPlanned : T.notYet}`;
+      const cls = ['fr-magnet', m.have ? 'is-have' : 'is-empty', taken ? 'is-stolen' : '', !m.have && !taken && m.planned ? 'is-planned' : '', id === 'ottawa' ? 'is-ottawa' : '', selMagnet === id ? 'is-sel' : ''].filter(Boolean).join(' ');
       const face = m.have
         ? el('img', { src: `assets/${m.sticker?.image || `${id}.webp`}`, alt: '', loading: 'lazy', decoding: 'async', onerror: (e) => { e.target.replaceWith(el('span', { class: 'fr-magnet-fallback px', text: m.city.slice(0, 3).toUpperCase() })); } })
-        : el('span', { class: 'fr-outline', 'aria-hidden': 'true', text: T.outlineLabel });
+        : el('span', { class: 'fr-outline', 'aria-hidden': 'true', text: taken ? '' : T.outlineLabel });
       grid.append(el('div', { role: 'listitem', class: 'fr-magnet-cell' },
         el('button', {
           type: 'button', class: cls, 'aria-label': label, 'aria-pressed': selMagnet === id ? 'true' : 'false',
           dataset: { key: `mag:${id}`, nav: 'item' },
           onclick: () => { selMagnet = id; audio.play?.('select'); if (m.have) onPreview?.({ kind: 'magnet', id, sticker: m.sticker }); render(); },
         }, face, el('span', { class: 'fr-magnet-name', text: ottawaHidden ? '' : m.city }),
-        m.row.isNew && m.have ? el('span', { class: 'fr-new px', text: T.newMagnet }) : null)));
+        m.row.isNew && m.have ? el('span', { class: 'fr-new px', text: T.newMagnet }) : null,
+        taken ? el('span', { class: 'fr-taken px', 'aria-hidden': 'true', text: T.stolenLabel }) : null)));
     }
     body.append(
-      el('p', { class: 'fr-count px', text: fmt(T.magnetsCount, { have, total: MAGNET_TABLE.length }) }),
+      el('p', { class: 'fr-count px', text: fmt(T.magnetsCount, { have, total }) }),
       el('div', { class: 'fr-split' }, grid, magnetDetail(infos.find((m) => m.row.id === selMagnet))));
   }
 
@@ -144,6 +147,7 @@ export function createFridge(root, { config, stickers = [], state, audio = { pla
     const memory = m.sticker ? stickerMemory(m.sticker, { tripYear: String(state?.tripYear || '2026'), rebooked }) : extra?.memory || '';
     card.append(el('h3', { class: 'fr-detail-city px', text: m.city }), m.country ? el('p', { class: 'fr-dim', text: m.country }) : null);
     if (m.have) card.append(el('p', { class: 'fr-detail-text', text: memory }));
+    else if (m.stolen) card.append(el('p', { class: 'fr-detail-text', text: T.magnetStolen }));
     else card.append(el('p', { class: 'fr-detail-text fr-dim', text: m.planned ? T.magnetMissingPlanned : T.magnetMissing }));
     card.append(el('p', { class: 'fr-earned', text: fmt(T.earnedBy, { how: m.row.earnedBy }) }));
     const mv = MAGNET_MOVES[m.row.move];

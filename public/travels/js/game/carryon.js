@@ -32,7 +32,10 @@ export function carryOnOf(state) {
   };
 }
 
+// A magnet's move stays learned even while the Collector has the magnet
+// itself (state.knows: ever collected; state.has: on the fridge right now)
 function magnetCollected(state, id) {
+  if (fn(state?.knows)) return !!state.knows(id);
   if (fn(state?.has)) return !!state.has(id);
   return !!state?.collectedSet?.has?.(id);
 }

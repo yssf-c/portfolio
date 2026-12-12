@@ -35,14 +35,15 @@
 // effect / effects[] ('dazzle' | 'boost' | 'pierce' | 'guard'), chance
 // (effect probability), pp, priority, counter, escalate, powerRange [lo,hi],
 // fixed, drain, desperation, regen {hp,turns}, recharge, cleanse, ramp,
-// inflict ('delayed' | 'jetlag' | 'redtape'), inflictChance, desc, line.
+// inflict ('delayed' | 'jetlag' | 'redtape'), inflictChance, steal ('boost':
+// if the target is boosted, the boost moves to the user), desc, line.
 //
 // Events (all carry `kind`; `who` is 'player' | 'foe'):
 //   use {who, move, index}        a move goes off
 //   hit {who, target, damage, hp, crit, mult, eff, hitNo, hits, counter?}
 //   miss {who, move, reason: 'dazzled'}
 //   heal {who, amount, hp, source: 'move'|'drain'|'regen'|'passive'|'phase'}
-//   effect {who, target, effect: 'boost'|'guard'|'dazzle'|'cleanse'|'recharge'}
+//   effect {who, target, effect: 'boost'|'guard'|'dazzle'|'cleanse'|'recharge', stolen?}
 //   status {who, status, on: true|false, turns}
 //   queued {who, move}            DELAYED: the pick lands next turn
 //   blocked {who, move, reason: 'pp'|'redtape'}   refused pick (not a turn)
@@ -153,6 +154,7 @@ export function normalizeMove(m, i = 0) {
     ramp: Math.max(0, num(m?.ramp)),
     inflict: STATUSES.includes(m?.inflict) ? m.inflict : null,
     inflictChance: m?.inflictChance === undefined ? 1 : Math.max(0, Math.min(1, num(m.inflictChance, 1))),
+    steal: m?.steal === 'boost' ? 'boost' : null,
     desc: m?.desc ? String(m.desc) : '',
     line: m?.line ?? null,
   };
@@ -433,6 +435,12 @@ function act(b, who, i, events) {
     me.regen = { ...m.regen };
     events.push({ kind: 'status', who, status: 'regen', on: true, turns: m.regen.turns });
   }
+  if (m.steal === 'boost' && them.boost) {
+    them.boost = false;
+    events.push({ kind: 'status', who: foeKey, status: 'boost', on: false });
+    me.boost = true;
+    events.push({ kind: 'effect', who, target: who, effect: 'boost', stolen: true });
+  }
   const lucky = m.chance >= 1 || b.rng() < m.chance;
   for (const e of m.effects) {
     if (e === 'pierce') continue;
@@ -546,12 +554,15 @@ function foePlan(b) {
   const dmg = ms.map((m, k) => k).filter((k) => usable(k) && isAttack(ms[k]));
   const strongest = dmg.slice().sort((a, c) => est(ms[c]) - est(ms[a]))[0];
   if (strongest !== undefined && p.hp <= est(ms[strongest]) && !f.dazed) return strongest;
+  const thief = idx((m) => m.steal === 'boost');
+  if (thief >= 0 && p.boost && !f.dazed) return thief;
   const guard = idx((m) => m.effects.includes('guard') && !m.power);
   if (guard >= 0 && p.boost && !f.guard && b.lastFoe !== guard) return guard;
   const redundant = (m, k) => !isAttack(m) && (
     k === b.lastFoe
     || (m.effects.includes('guard') && f.guard)
     || (m.effects.includes('boost') && f.boost)
+    || (m.steal === 'boost' && !p.boost && !m.power)
     || (m.effects.includes('dazzle') && p.dazed)
     || (m.inflict && p.status[m.inflict] > 0)
     || (isHeal(m) && (f.hp >= f.max * 0.8 || !healsLeft)));
