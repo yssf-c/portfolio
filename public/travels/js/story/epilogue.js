@@ -65,9 +65,11 @@ async function benchScene(ui, c) {
   await ui.wait?.(700);
   await ui.say(T.late);
   await ui.say(T.seat);
+  ui.decor?.({ pass: P.bench });
   await ui.say(T.kept);
   await ui.wait?.(1400);
   c.setFlag('ep:bench');
+  ui.decor?.({ pass: null });
   await ui.wake?.();
   ui.camera?.(null);
   ui.atmosphere?.(null);
@@ -130,7 +132,7 @@ async function hoopScene(ui, c) {
     await ui.say(T.driveway);
     c.setFlag('ep:ball');
   }
-  const r = await ui.minigame('hoop', { cantMiss: true, need: 1 });
+  const r = await ui.minigame('hoop', { cantMiss: true, need: 1, quiet: true });
   if (!r?.won) { await ui.say(T.shotLater); return; }
   await ui.finalCard?.(T.finalCard);
   // free roam: home, the whole world open, every ability

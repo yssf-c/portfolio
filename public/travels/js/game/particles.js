@@ -23,9 +23,11 @@ const HEART_SMALL = ['X.X', 'XXX', '.X.'];
 const pick = (arr) => arr[(Math.random() * arr.length) | 0];
 
 export function createParticles() {
+  const motion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
   const list = [];
 
   function add(p) {
+    if (motion?.matches && ['dust', 'leaf', 'firefly', 'snow', 'petal', 'mist', 'ember', 'sand', 'confetti'].includes(p.type)) return;
     if (list.length >= MAX) list.shift();
     list.push({ vx: 0, vy: 0, g: 0, size: 1, age: 0, drag: 0, sway: 0, swayF: 0, phase: 0, ...p });
   }

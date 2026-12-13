@@ -4,7 +4,7 @@
 // fridge glowing at night. Drawn in world pixels with
 // fillRect only, in the game's procedural pixel style.
 //
-//   createDreamDecor({ player }) → decor
+//   createDreamDecor({ crossing }) → decor
 //   decor.set({ fridge?, ball?, fateAt? })   what to show right now
 //     fridge  the house fridge glows (a dream is waiting)
 //     ball    the ball still lies on the dark court (dream 5)
@@ -16,7 +16,8 @@
 //   (the far shore across the strait, swapped), arena (the ball).
 // ═══════════════════════════════════════════════
 
-import { COXBAY_ROWS, HOPEWELL_LIGHT, amsterdamGraph } from '../game/maps/dreams.js';
+import { fateBridge } from '../game/dreams.js';
+import { COXBAY_ROWS, HOPEWELL_LIGHT } from '../game/maps/dreams.js';
 import { NEWYORK_DREAM } from '../game/dreams.js';
 
 const TILE = 16;
@@ -48,15 +49,10 @@ function starSky(g, v, rows, t) {
   }
 }
 
-export function createDreamDecor({ player = () => null } = {}) {
+export function createDreamDecor({ crossing = () => null } = {}) {
   let opts = { fridge: false, ball: false };
-  const crossed = []; // Amsterdam: bridge tiles stepped on, in order
-  const amsGraph = amsterdamGraph();
-  const isBridge = (x, y) => amsGraph.bridges.some((b) => b.x === x && b.y === y);
-  let lastBridge = null;
-
   const decor = {
-    set(o = {}) { opts = { ...opts, ...o }; if (o.reset) { crossed.length = 0; lastBridge = null; } },
+    set(o = {}) { opts = { ...opts, ...o }; },
 
     ground(g, v, t) {
       if (v.map === 'house' && opts.fridge) {
@@ -94,13 +90,9 @@ export function createDreamDecor({ player = () => null } = {}) {
     figures(t, map) {
       if (map === 'dream_hopewell') return [{ id: 'dream_fate', look: 'fate', dir: 'down', x: HOPEWELL_LIGHT.x, y: HOPEWELL_LIGHT.y - 1, frame: 0 }];
       if (map === 'dream_amsterdam') {
-        const p = player();
-        if (p) {
-          const on = isBridge(p.x, p.y) ? `${p.x},${p.y}` : null;
-          if (on && on !== crossed[crossed.length - 1]) crossed.push(on);
-          if (!on && crossed.length) lastBridge = crossed[crossed.length - 1];
-        }
-        if (lastBridge) { const [x, y] = lastBridge.split(',').map(Number); return [{ id: 'dream_fate', look: 'fate', dir: 'down', x, y, frame: 0 }]; }
+        const st = crossing();
+        const last = st && fateBridge(st.graph, st.used);
+        if (last) return [{ id: 'dream_fate', look: 'fate', dir: 'down', ...last, frame: 0 }];
       }
       return [];
     },
@@ -139,6 +131,14 @@ export function createDreamDecor({ player = () => null } = {}) {
     },
 
     top(g, v, t) {
+      if (v.map === 'world' && opts.pass) {
+        const x = opts.pass.x * TILE + 3, y = opts.pass.y * TILE + 5;
+        rect(g, '#49302b', x, y + 1, 11, 6);
+        rect(g, '#f6da96', x, y, 11, 6);
+        rect(g, '#a04736', x, y, 11, 1);
+        rect(g, '#614039', x + 2, y + 3, 4, 1);
+        rect(g, '#b5814c', x + 8, y, 1, 6);
+      }
       if (v.map === 'dream_amsterdam') {
         // the canals run overhead: an upside-down canal with bicycles on it
         rect(g, '#1d5a6a', v.ox, v.oy, v.w, 18);

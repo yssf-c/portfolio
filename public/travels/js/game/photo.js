@@ -105,3 +105,9 @@ export function subjectsAt(spec, t = 0) {
   const guards = (spec.guards || []).map((g) => { const a = guardAt(g, t); return { id: g.id, kind: 'guard', x: a.x, y: a.y }; });
   return [...fixed, ...guards];
 }
+
+// The festival clock keeps its normal pace until the palm is the last shot.
+export function contestLight(previous, natural, left, elapsedMs) {
+  if (left.length !== 1 || !left[0].golden) return Math.min(1, natural);
+  return Math.max(previous, Math.min(GOLDEN, previous + GOLDEN * elapsedMs / 2000));
+}

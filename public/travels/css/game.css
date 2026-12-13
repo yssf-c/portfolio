@@ -1412,3 +1412,52 @@ body[data-mode]:not([data-mode="play"]) .quest-tracker { opacity: 0; pointer-eve
 .blackout.is-on { opacity: 1; pointer-events: auto; }
 .blackout.is-lifting { transition-duration: 1.4s; }
 @media (prefers-reduced-motion: reduce) { .blackout, .blackout.is-lifting { transition: none; } }
+
+/* Keep the playing surface continuous through the two Fate encounters. */
+.duel-arena.court .duel-sky {
+  background:
+    linear-gradient(#181a32 0 35%, #392940 35% 38%, transparent 38%),
+    linear-gradient(90deg, transparent 49.6%, #f4f0e8 49.6% 50.4%, transparent 50.4%),
+    repeating-linear-gradient(0deg,#805139 0 2px,#bc804d 2px 14px,#daaa70 14px 16px,#bd8859 16px 30px);
+  filter: brightness(.64);
+}
+.duel-arena.court .duel-sky::before, .duel-arena.summit .duel-sky::before {
+  inset: 0; width: auto; height: auto; clip-path: none; box-shadow: none;
+  background: repeating-linear-gradient(90deg,#302945 0 12px,transparent 12px 16px) 0 22% / 100% 6% no-repeat;
+}
+.duel-arena.summit .duel-sky {
+  background: linear-gradient(#576896,#bacce6 40%,#f4f6ff 40% 43%,#c2d4ed 43% 69%,#dce7f4 69%);
+}
+.duel-arena.summit .duel-sky::before {
+  background: #859abe;
+  clip-path: polygon(0 24%,12% 36%,26% 13%,41% 35%,48% 28%,58% 39%,74% 18%,89% 33%,100% 17%,100% 40%,0 40%);
+}
+.duel-arena.court .duel-sky::after { display: none; }
+.duel-arena.court .duel-plat, .duel-arena.summit .duel-plat {
+  background: radial-gradient(ellipse,#39294088 0 42%,transparent 43%);
+}
+body.overlay-focus .toast, body:not([data-mode="play"]) .toast { visibility: hidden; }
+body.field-focus .hud, body:not([data-mode="play"]) .hud { visibility: hidden; }
+body.field-camera[data-mode="play"] #btn-camera { visibility: visible; }
+
+@media (max-width: 700px) {
+  .stage .hud-br { display: none; }
+  .stage .hud-tr { left: auto; right: 8px; gap: 4px; flex-wrap: nowrap; }
+  .stage .hud-tl { top: max(10px, env(safe-area-inset-top)); left: 8px; }
+  .stage .trainer-pill { min-height: 44px; max-width: calc(100vw - 180px); }
+  .stage .quest-tracker.is-story:not([hidden]) { max-width: calc(100vw - 16px); min-height: 44px; }
+  .stage .quest-tracker.is-story .qt-name { font-size: 14px; }
+  #stage .hud-btn { min-width: 44px; min-height: 44px; padding: 0 6px; }
+  .stage #btn-camera { position: fixed; right: 12px; bottom: calc(140px + env(safe-area-inset-bottom)); }
+  .menu-head .hud-btn { width: 44px; height: 44px; padding: 0; justify-content: center; }
+  .menu-head .menu-title, .menu-head .hb-lbl { display: none; }
+}
+.field-focus .setpiece { top: max(12px, env(safe-area-inset-top)); bottom: auto; }
+.field-focus .sp-info { white-space: normal; font-size: 14px; }
+@media (prefers-reduced-motion: reduce) {
+  .duel-arena.is-shake, .duel-arena.is-phase, .duel-arena.is-crit .duel-redflash,
+  .duel-sky::after, .setpiece.is-shotclock.is-late .sp-info { animation: none; }
+}
+@media (min-height: 650px) {
+  .duel-moves .duel-desc { font-size: 14px; line-height: 1.35; }
+}

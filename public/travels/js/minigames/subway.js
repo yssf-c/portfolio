@@ -79,6 +79,7 @@ function draw(g, net, path, cursor, view) {
     const [lx, ly, align] = s.l || [7, 0, 'left'];
     g.textAlign = align;
     g.fillStyle = s.id === here ? '#f2c23e' : '#c8ccd4';
+    g.strokeStyle = '#0e1220'; g.lineWidth = 3; g.strokeText(s.name, s.x + lx, s.y + ly);
     g.fillText(s.name, s.x + lx, s.y + ly);
   }
   // the cart and Youssef
@@ -113,12 +114,13 @@ export async function run(ctx) {
   const canvas = el('canvas', { class: 'mg-canvas sw-canvas', width: W * 2, height: H * 2, role: 'img', 'aria-label': T.title });
   const stop = (e) => e.stopPropagation();
   const opts = el('div', { class: 'sw-opts', role: 'group', 'aria-label': T.next });
+  const cost = el('span', { class: 'sw-cost', 'aria-live': 'polite' });
   const routeEl = el('p', { class: 'sw-route', 'aria-live': 'polite' });
   const undoBtn = el('button', { type: 'button', class: 'mg-btn', text: T.undo, onpointerdown: stop, onclick: (e) => { e.stopPropagation(); undo(); } });
   const clearBtn = el('button', { type: 'button', class: 'mg-btn', text: T.clear, onpointerdown: stop, onclick: (e) => { e.stopPropagation(); reset(); } });
   const sayLine = el('span', { class: 'mg-say-line', text: T.ready });
   const say = el('p', { class: 'mg-say is-text' }, el('span', { class: 'mg-say-who px', text: T.speaker }), sayLine);
-  ctx.body.append(el('div', { class: 'mg-stack sw' }, canvas, el('div', { class: 'sw-row' }, el('span', { class: 'sw-label px', text: T.next }), opts), routeEl, el('div', { class: 'sw-row' }, undoBtn, clearBtn), say));
+  ctx.body.append(el('div', { class: 'mg-stack sw' }, canvas, el('div', { class: 'sw-row' }, el('span', { class: 'sw-label px', text: T.next }), opts), routeEl, el('div', { class: 'sw-row' }, cost, undoBtn, clearBtn), say));
   ctx.body.classList.add('is-ui');
   const g = canvas.getContext('2d');
   g.scale(2, 2);
@@ -141,6 +143,7 @@ export async function run(ctx) {
       type: 'button', class: `mg-btn sw-stop px${k === cursor ? ' is-cursor' : ''}`, text: names[id], onpointerdown: stop,
       onclick: (e) => { e.stopPropagation(); cursor = k; add(id); },
     })));
+    cost.textContent = T.clock(planMinutes(net, path));
     routeEl.textContent = path.map((id) => names[id]).join(' › ');
     undoBtn.disabled = path.length < 2;
     draw(g, net, path, cursor, view);

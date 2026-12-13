@@ -54,15 +54,16 @@ export const G = {
   ICE: 43,       // Jungfraujoch glacier ice: step on and you slide until something stops you
   MARBLE: 44,    // the Duomo's white marble roof slabs (also Sacré-Cœur's travertine)
   CLOUDS: 45,    // the sea of cloud below the Jungfraujoch plateau (solid)
+  SERVICE: 47,   // tunnel wall with a low conduit
   STEPS: 46,     // pale stone steps (Sacré-Cœur's five flights)
 };
 
-export const G_COUNT = 47;
+export const G_COUNT = 48;
 
 // LADDER is solid on the base grid; the walker opens it with Clip-In.
 const SOLID_GROUND = new Set([
   G.DEEP, G.WATER, G.MOUNTAIN, G.PEAK, G.CLIFF, G.REDROCK, G.WALL, G.WATERFALL,
-  G.INWALL, G.LADDER, G.GORGE, G.VOID, G.CLOUDS,
+  G.INWALL, G.SERVICE, G.LADDER, G.GORGE, G.VOID, G.CLOUDS,
 ]);
 
 export function groundSolid(g) {

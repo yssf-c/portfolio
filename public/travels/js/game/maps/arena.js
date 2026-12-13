@@ -251,10 +251,10 @@ export function buildArena() {
 
 export function buildTunnels() {
   const { w, h, ground, objects } = paint(TUNNEL_ROWS, {
-    I: [G.INWALL], '.': [G.CONCRETE], D: [G.CONCRETE], m: [G.DOORMAT], e: [G.DOORMAT],
+    I: [G.SERVICE], '.': [G.CONCRETE], D: [G.CONCRETE], m: [G.DOORMAT], e: [G.DOORMAT],
   });
   return finalizeWorld({
-    ...BASE, id: 'tunnels', name: T.tunnels, interior: true, outside: G.INWALL,
+    ...BASE, id: 'tunnels', name: T.tunnels, interior: true, outside: G.SERVICE,
     w, h, ground, objects, props: [],
     zones: zone(T.tunnels, T.tunnelsSub, w, h),
     doors: [

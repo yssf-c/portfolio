@@ -596,3 +596,9 @@ export const STORY_FOES = {
     },
   },
 };
+
+export const TURN_TEXT = {
+  queued: move => `Queued · ${move}`,
+  repeat: 'No repeat this turn',
+  empty: 'No PP left',
+};

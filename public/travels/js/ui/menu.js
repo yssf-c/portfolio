@@ -505,7 +505,7 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
       onclick: () => { peek = !peek; audio.play('cursor'); render(); },
     });
     const summary = el('div', { class: 'dex-summary' },
-      el('span', { class: 'dex-count px' }, ico('★'), storyOn() ? ` ${journal.magnets().have}/${journal.magnets().total}` : ` ${state.collectedCount}/${state.total}`),
+      el('span', { class: 'dex-count px' }, ico('★'), ` ${state.collectedCount}/${state.total}`),
       el('span', { class: 'gold', text: `Visited ${visited.have}/${visited.total}` }),
       el('span', { class: 'cyan', text: `${yr === '2027' ? 'Planned 2027' : 'Upcoming 2026'} ${planned.have}/${planned.total}` }),
       el('span', { class: 'muted', text: REGIONS.map((r) => { const p = state.regionProgress(r); return `${REGION_LABEL[r]} ${p.have}/${p.total}`; }).join(' · ') }),

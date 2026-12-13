@@ -135,3 +135,8 @@ export const moveForMagnet = (id) => {
   const m = magnetFor(id);
   return m ? MAGNET_MOVES[m.move] || null : null;
 };
+
+// Presentation only. Save data and completion always use the full table.
+export function visibleMagnets(has, home = false) {
+  return MAGNET_TABLE.filter(row => !row.isNew || has(row.id) || (home && row.id === 'ottawa'));
+}

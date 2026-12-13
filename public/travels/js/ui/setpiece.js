@@ -62,7 +62,7 @@ import { scClosed, scLeft, scSeconds, scRoom } from '../game/shotclock.js';
 import { gustPhase } from '../game/gusts.js';
 import { guardAt, coneTiles, beatOf, sightSolidOf } from '../game/stealth.js';
 import { createCrossing, crossArrive, crossReset, isRaised } from '../game/euler.js';
-import { viewfinder, aimFrame, judgeAny, subjectsAt, GOLDEN } from '../game/photo.js';
+import { contestLight, viewfinder, aimFrame, judgeAny, subjectsAt, GOLDEN } from '../game/photo.js';
 import { progress } from '../game/terrain.js';
 import { inLight, angleTo, norm, flashReady, flashLight } from '../game/visibility.js';
 import { HINT_AFTER, SKIP_AFTER } from '../minigames/frame.js';
@@ -291,6 +291,15 @@ export function createSetPieces({ engine, renderer, say, ask, audio, toast, el, 
             ctx.fillRect(br.x * 16 + 1, br.y * 16 + 1, 14, 14);
             return;
           }
+          if (v.map === 'dream_amsterdam') {
+            const x = br.x * 16, y = br.y * 16;
+            ctx.fillStyle = '#262337'; ctx.fillRect(x, y, 16, 16);
+            for (let n = 1; n < 16; n += 4) {
+              ctx.fillStyle = '#544357'; ctx.fillRect(x + 1, y + n, 14, 2);
+              ctx.fillStyle = '#ecd9b0'; ctx.fillRect(x + 7, y + n, 2, 2);
+            }
+            return;
+          }
           // raised: canal water under it, the deck tipped up on its hinge
           const px = br.x * 16, py = br.y * 16;
           ctx.fillStyle = '#2f6fb8'; ctx.fillRect(px, py, 16, 16);
@@ -432,9 +441,10 @@ export function createSetPieces({ engine, renderer, say, ask, audio, toast, el, 
         const f = frame();
         const x = f.x0 * 16, y = f.y0 * 16, w = (f.x1 - f.x0 + 1) * 16, h = (f.y1 - f.y0 + 1) * 16;
         ctx.fillStyle = 'rgba(255,228,138,0.10)'; ctx.fillRect(x, y, w, h);
-        ctx.fillStyle = '#ffe48a';
+        ctx.fillStyle = s.golden ? '#ffbf32' : '#ffe48a';
         const L = 6;
         for (const [cx, cy, sx, sy] of [[x, y, 1, 1], [x + w, y, -1, 1], [x, y + h, 1, -1], [x + w, y + h, -1, -1]]) {
+          if (s.golden) ctx.fillRect(cx - sx * 4, cy - sy * 4, 2, 2);
           ctx.fillRect(sx > 0 ? cx : cx - L, sy > 0 ? cy : cy - 2, L, 2);
           ctx.fillRect(sx > 0 ? cx : cx - 2, sy > 0 ? cy : cy - L, 2, L);
         }
@@ -600,7 +610,7 @@ export function createSetPieces({ engine, renderer, say, ask, audio, toast, el, 
       } else if (a.kind === 'shoot') {
         a.t += dt * 1000;
         if (a.spec.sunMs) {
-          a.light = Math.min(1, (a.spec.lightFrom || 0) + a.t / a.spec.sunMs);
+          a.light = contestLight(a.light, (a.spec.lightFrom || 0) + a.t / a.spec.sunMs, a.left, dt * 1000);
           meter(1 - a.light);
           if (!a.golden && a.light >= GOLDEN) { a.golden = true; if (a.T.golden) pop(a.T.golden, a.T.info ? a.T.info(a.left.length) : ''); }
           if (a.light >= 1) finish({ type: 'fail', reason: 'timeout' });

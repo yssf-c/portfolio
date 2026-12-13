@@ -1,3 +1,4 @@
+import { drawSight } from './sights.js';
 // ═══════════════════════════════════════════════
 // RENDERER — Crisp integer-scaled canvas renderer.
 //  1. static ground layer (pre-rendered in 32×32-tile chunks on demand,
@@ -347,10 +348,10 @@ export function createRenderer(canvas, initialWorld) {
 
     // 2b. timed terrain (a set piece's rising tide): covered tiles + a foam front
     if (terrainOverlay) drawTerrainOverlay(x0, y0, x1, y1, t);
-    const spView = spOverlay ? { x0, y0, x1, y1, ox, oy, w: cam.vw, h: cam.vh, tile: TILE } : null;
-    if (spOverlay?.ground) spOverlay.ground(ctx, spView, t);
+    const spView = spOverlay ? { map: world.id, x0, y0, x1, y1, ox, oy, w: cam.vw, h: cam.vh, tile: TILE } : null;
+    if (spOverlay?.ground) spOverlay.ground(ctx, spView, reducedMotion ? 0 : t);
     const dView = decor ? { x0, y0, x1, y1, ox, oy, w: cam.vw, h: cam.vh, tile: TILE, map: world.id } : null;
-    if (decor?.ground) decor.ground(ctx, dView, t);
+    if (decor?.ground) decor.ground(ctx, dView, reducedMotion ? 0 : t);
 
     // 3. y-sorted world
     const player = s.player;
@@ -473,30 +474,31 @@ export function createRenderer(canvas, initialWorld) {
     }
 
     // 3b. soft cloud shadows drifting over the daytime world
-    if (night < 0.65 && lv.clouds > 0.02) drawClouds(ox, oy, t);
+    if (night < 0.65 && lv.clouds > 0.02) drawClouds(ox, oy, reducedMotion ? 0 : t);
 
     // 4. particles
     s.particles.draw(ctx, { x: ox, y: oy, w: cam.vw, h: cam.vh });
-    if (decor?.air) decor.air(ctx, dView, t);
+    if (decor?.air) decor.air(ctx, dView, reducedMotion ? 0 : t);
 
     // 5. atmosphere + lighting: mist & fog, colour grade (region tint folded
     //    in), night, then rain / lightning / stars on top
     if (!world.interior) {
-      if (lv.mist > 0.01) drawMist(ox, oy, t);
+      if (lv.mist > 0.01) drawMist(ox, oy, reducedMotion ? 0 : t);
       if (lv.fog > 0.01) { ctx.globalAlpha = lv.fog * 0.45; ctx.fillStyle = FOG_CSS; ctx.fillRect(ox, oy, cam.vw, cam.vh); ctx.globalAlpha = 1; }
       if (lv.sightK > 0.01 && fogHole) drawSightFog(ox, oy, s.player);
     }
     drawGrade(ox, oy);
     if (night > 0.01 && !world.interior) drawNight(ox, oy, t, s);
     if (!world.interior) {
-      if (lv.stars > 0.01 && night > 0.3) drawStars(ox, oy, t);
-      drawRain(ox, oy, s.dt);
+      if (lv.stars > 0.01 && night > 0.3) drawStars(ox, oy, reducedMotion ? 0 : t);
+      if (atmoOverride) drawSight(ctx, atmoOverride, ox, oy, cam.vw, cam.vh, reducedMotion ? 0 : t);
+      drawRain(ox, oy, reducedMotion ? 0 : s.dt);
       if (atmo.lightning && !reducedMotion) drawLightning(ox, oy, s.dt);
     }
     if (world.dark) drawDark(ox, oy, s);
     if (vis) drawVisibility(ox, oy, s);
     if (spOverlay?.top) spOverlay.top(ctx, spView, t);
-    if (decor?.top) decor.top(ctx, dView, t);
+    if (decor?.top) decor.top(ctx, dView, reducedMotion ? 0 : t);
 
     // 6. duel badges + interact prompt (above the lighting so they read at night too)
     const defeated = s.defeatedDuelists || EMPTY_SET;
@@ -522,12 +524,17 @@ export function createRenderer(canvas, initialWorld) {
     const px = x * TILE, py = y * TILE;
     const loud = crowd > 1 && !reducedMotion;
     const up = loud && Math.sin(t * 7 + h * 20) > 0.2;
-    const bob = loud ? Math.round(Math.abs(Math.sin(t * 5 + h * 9))) : 0;
+    const bob = (x + y) % 2 + (loud ? Math.round(Math.abs(Math.sin(t * 5 + h * 9))) : 0);
     ctx.fillStyle = FAN_SHIRTS[Math.floor(h * 60) % FAN_SHIRTS.length];
     ctx.fillRect(px + 4, py + 2 - bob, 8, 7);
     ctx.fillStyle = FAN_SKIN[Math.floor(h * 97) % FAN_SKIN.length];
     ctx.fillRect(px + 5, py - 3 - bob, 6, 5);
     if (up) { ctx.fillRect(px + 2, py - 5 - bob, 2, 6); ctx.fillRect(px + 12, py - 5 - bob, 2, 6); }
+    if (h < 0.16) {
+      ctx.fillStyle = h < 0.08 ? '#f2c23e' : '#c44850';
+      ctx.fillRect(px + 3, py + 2 - bob, 10, 2);
+      ctx.fillRect(px + (h < 0.08 ? 4 : 10), py + 4 - bob, 2, 4);
+    }
     ctx.fillStyle = '#1a1410'; ctx.fillRect(px + 5, py - 3 - bob, 6, 1);
   }
 

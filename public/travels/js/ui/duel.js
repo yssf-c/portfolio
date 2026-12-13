@@ -25,6 +25,7 @@
 // ═══════════════════════════════════════════════
 
 import { el, clear } from './dom.js';
+import { TURN_TEXT } from '../../data/story/foes.js';
 import { VEIL_TEXT } from '../../data/story/ch4.js';
 import { BOOT_BATTLE_TEXT as BOOT } from '../../data/story/ch6.js';
 import {
@@ -417,6 +418,10 @@ export function createDuel(root, audio) {
         : effOf(i) === 'weak' ? `Weak against ${foeName || 'the foe'}`
           : effOf(i) === 'decoy' ? VEIL_TEXT.menuDecoy : effOf(i) === 'sees' ? VEIL_TEXT.menuSees : '');
       const details = moves.map((m, i) => {
+        const reason = info?.[i]?.reason;
+        if (reason === 'redtape') return TURN_TEXT.repeat;
+        if (reason === 'seated') return BOOT.seated;
+        if (reason === 'pp') return TURN_TEXT.empty;
         const d = m.power !== undefined ? moveDetail(m) : '';
         const bits = [ppOf(m, i), EFF_HINT[effOf(i)] || '', d].filter(Boolean);
         return bits.join(' · ');
@@ -436,8 +441,12 @@ export function createDuel(root, audio) {
           'aria-label': `${m.label}, ${m.type} move${effText(i) ? `. ${effText(i)}` : ''}${details[i] ? `. ${details[i]}` : ''}${why}`,
           'aria-disabled': spent ? 'true' : null,
           dataset: { move: m.id, eff },
-          onpointerenter: () => moveCursor(i, { focus: false }),
-          onclick: (e) => { e.stopPropagation(); pickNow(i); },
+          onpointerenter: e => { if (e.pointerType !== 'touch') moveCursor(i, { focus: false }); },
+          onclick: e => {
+            e.stopPropagation();
+            if (e.pointerType === 'touch' && beat?.active !== i) moveCursor(i);
+            else pickNow(i);
+          },
         },
         el('span', { class: 'duel-caret', 'aria-hidden': 'true', text: '▶' }),
         el('span', { class: 'duel-move-lbl px', text: m.label }),
@@ -451,8 +460,12 @@ export function createDuel(root, audio) {
           type: 'button', class: 'duel-move is-lucid',
           'aria-label': `${BOOT.lucidBtn}. ${BOOT.lucidDesc}`,
           dataset: { move: 'lucid' },
-          onpointerenter: () => moveCursor(i, { focus: false }),
-          onclick: (e) => { e.stopPropagation(); pickNow(i); },
+          onpointerenter: e => { if (e.pointerType !== 'touch') moveCursor(i, { focus: false }); },
+          onclick: e => {
+            e.stopPropagation();
+            if (e.pointerType === 'touch' && beat?.active !== i) moveCursor(i);
+            else pickNow(i);
+          },
         }, el('span', { class: 'duel-caret', 'aria-hidden': 'true', text: '▶' }), el('span', { class: 'duel-move-lbl px', text: BOOT.lucidBtn })));
       }
       ui.desc.hidden = !hasDetail;
@@ -539,7 +552,7 @@ export function createDuel(root, audio) {
     return { box, fill, bar, num: numEl, status, nameEl, typeEl, hp: max, max };
   }
 
-  function build({ playerName, level, rivalCanvas, playerCanvas, foe, me, passive, title, foePx }) {
+  function build({ playerName, level, rivalCanvas, playerCanvas, foe, me, passive, title, foePx, venue = '' }) {
     clear(root);
     const foeHud = hudBox('foe', foe.name, foe.level, foe.sub, foe.max, null, foe.type || null);
     const meHud = hudBox('player', playerName, level, null, me.max, passive);
@@ -549,7 +562,7 @@ export function createDuel(root, audio) {
     const foeMon = el('div', { class: 'duel-mon foe' }, foeSprite);
     const meMon = el('div', { class: 'duel-mon player' }, spriteFrom(playerCanvas, TRAINER_PX, 'duel-sprite'));
 
-    const arena = el('div', { class: 'duel-arena' },
+    const arena = el('div', { class: `duel-arena ${venue}` },
       el('span', { class: 'duel-sky', 'aria-hidden': 'true' }),
       el('span', { class: 'duel-plat foe', 'aria-hidden': 'true' }),
       el('span', { class: 'duel-plat player', 'aria-hidden': 'true' }),
@@ -798,7 +811,7 @@ export function createDuel(root, audio) {
     };
 
     async function play(events) {
-      for (const e of events) {
+      for (const [index, e] of events.entries()) {
         const who = e.who;
         const n = who ? nameOf(who) : '';
         switch (e.kind) {
@@ -820,17 +833,20 @@ export function createDuel(root, audio) {
               await flush();
               audio.play('hit');
               pulse(monOf(e.target), 'is-flash', 520);
-              await step(drainHp(e.target, e.hp, 560));
+              await step(drainHp(e.target, e.hp, 380));
               await step(say(`${n} struck back from behind the guard!`));
               break;
             }
             if (!cur || cur.who !== who) cur = { who, move: e.move, hits: 0, crits: 0, eff: 'neutral', guardNote: '' };
-            if (cur.hits > 0) await step(sleep(reducedMotion() ? 0 : 140));
+
             audio.play(e.crit ? 'critHit' : 'hit');
             pulse(monOf(e.target), 'is-flash', 520);
             if (e.crit) pulse(ui.arena, 'is-crit', 640);
             if (e.damage * e.hits >= ui[e.target].max * HEAVY_FRAC && (e.crit || who === 'foe')) pulse(ui.arena, 'is-shake', 560);
-            await step(drainHp(e.target, e.hp, 560));
+            const next = events[index + 1];
+            if (next?.kind !== 'hit' || next.counter || next.target !== e.target) {
+              await step(drainHp(e.target, e.hp, 380));
+            }
             cur.hits++;
             if (e.crit) cur.crits++;
             cur.eff = e.eff;
@@ -985,6 +1001,7 @@ export function createDuel(root, audio) {
             if (e.move.line) await step(say(lineOf(e.move, 'foe')));
             await snap;
             paintHp('player', e.stop);
+            await step(sleep(420));
             break;
           }
           case 'trait':
@@ -1044,7 +1061,9 @@ export function createDuel(root, audio) {
         // Escape's cautious move falls back to the first usable one once it's spent / taped
         const cautious = spent(o.cautious) ? Math.max(0, av.findIndex((a) => a.usable)) : o.cautious;
         const canLucid = lucidReady(b);
-        const i = await step(pick(o.moves, `What will ${P} do?`, cautious, lastPick, b.player.pp, av, b.foe.name, canLucid));
+        const queued = b.player.moves[b.player.queued];
+        const prompt = queued ? TURN_TEXT.queued(queued.label) : `What will ${P} do?`;
+        const i = await step(pick(o.moves, prompt, cautious, lastPick, b.player.pp, av, b.foe.name, canLucid));
         if (canLucid && i === o.moves.length) {
           const m = lucidPeek(b);
           audio.play('buff');
@@ -1167,7 +1186,7 @@ export function createDuel(root, audio) {
     };
     return open({
       ...opts,
-      title: 'Story battle',
+      title: 'Story battle', venue: 'court',
       foe: { name: FOE.name, level: FOE.level, sub: FOE.sub, max: 100, hp: 100 },
       me: { max: 100, hp: 100 },
       passive: null,
@@ -1232,7 +1251,7 @@ export function createDuel(root, audio) {
     o.cautious = safestIndex(o.moves, o.moves.length - 1);
     return open({
       playerName: o.playerName, level: o.level, playerCanvas, rivalCanvas: foeCanvas,
-      title: 'Battle',
+      title: 'Battle', venue: spec?.id === 'fate_2027' ? 'summit' : '',
       foe: { name: o.foe.name, level: o.foe.level, sub: o.foe.title, type: o.foe.type, max: b.foe.max, hp: b.foe.max },
       me: { max, hp: startHp },
       passive: o.passive,

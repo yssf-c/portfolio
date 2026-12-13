@@ -243,6 +243,17 @@ export function drawGround(ctx, g, px, py, seed, frame = 0) {
       for (let x = 4; x < 12; x += 2) p.R(x, 6, 1, 5, '#6a8a3a');
       break;
     }
+    case G.SERVICE: {
+      p.R(0, 0, 16, 16, '#34354b');
+      p.R(0, 0, 15, 8, '#42465c');
+      p.R(0, 10, 16, 4, '#1a1c33');
+      p.R(0, 10, 16, 2, '#777f92');
+      if (tileHash(seed, 2, 82) > 0.75) {
+        p.R(6, 9, 4, 5, '#25273d');
+        p.R(7, 9, 2, 4, '#9ba4af');
+      }
+      break;
+    }
     case G.INWALL: {
       p.R(0, 0, 16, 16, '#e8dcc4');
       p.R(0, 12, 16, 4, '#9a7048'); p.R(0, 12, 16, 1, '#b88a58');

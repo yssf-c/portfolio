@@ -246,7 +246,7 @@ export function createMinigameFrame(root, audio = { play() {} }) {
       }
       s.skip = doSkip;
 
-      function setStatus(str) { if (session === s) status.textContent = String(str ?? ''); }
+      function setStatus(str) { if (session === s) status.textContent = str === text.instructions ? '' : String(str ?? ''); }
       const sub = (set) => (fnc) => { set.add(fnc); return () => set.delete(fnc); };
       const sleep = (ms) => new Promise((res, rej) => {
         if (ctrl.signal.aborted) { rej(ctrl.signal.reason); return; }

@@ -14,7 +14,7 @@
 
 import { el, clear } from './dom.js';
 import { FRIDGE_TEXT as T } from '../../data/story/systems.js';
-import { MAGNET_TABLE, MAGNET_MOVES, magnetTally } from '../../data/magnets.js';
+import { visibleMagnets, MAGNET_MOVES } from '../../data/magnets.js';
 import { STAMPS } from '../../data/stamps.js';
 import { ABILITIES } from '../../data/abilities.js';
 import { stickerMemory } from '../game/stickers.js';
@@ -32,7 +32,7 @@ const typePill = (type) => el('span', { class: `ov-type t-${String(type || 'mixe
  *   onChangeCarryOn() — called after the carry-on is saved (state.setCarryOn)
  *   onPreview({kind:'magnet', id, sticker}) — optional, a collected magnet was opened
  */
-export function createFridge(root, { config, stickers = [], state, audio = { play() {} }, onChangeCarryOn, onPreview } = {}) {
+export function createFridge(root, { home = () => false, config, stickers = [], state, audio = { play() {} }, onChangeCarryOn, onPreview } = {}) {
   root.hidden = true;
   let isOpen = false;
   let tab = 'magnets';
@@ -108,8 +108,8 @@ export function createFridge(root, { config, stickers = [], state, audio = { pla
 
   function renderMagnets() {
     const byId = stickerById();
-    const infos = MAGNET_TABLE.map((r) => magnetInfo(r, byId));
-    const { have, total } = magnetTally(collected);
+    const infos = visibleMagnets(collected, home()).map((r) => magnetInfo(r, byId));
+    const have = infos.filter(m => m.have).length, total = infos.length;
     const grid = el('div', { class: 'fr-magnets', role: 'list' });
     for (const m of infos) {
       const id = m.row.id;

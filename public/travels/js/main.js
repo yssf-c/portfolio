@@ -163,6 +163,7 @@ const duel = createDuel($('#duel'), audio);
 const minigame = createMinigameFrame($('#minigame'), audio);
 // The fridge in Youssef's house: Stickerdex magnets · carry-on · passport
 const fridge = createFridge($('#fridge'), {
+  home: () => story?.currentId === 'epilogue' || story?.currentId === 'postgame',
   config, stickers, state, audio,
   onChangeCarryOn: () => menu.refresh(),
   // the fridge hands over { kind, id, sticker }; story-only magnets have no config sticker
@@ -298,7 +299,7 @@ function updateHud() {
   // Story mode: the same magnet count as the fridge door (data/magnets.js
   // magnetTally); the legacy campaign kept its 22-sticker count
   const dex = story && !story.legacy ? magnetTally((id) => state.has(id)) : { have: state.collectedCount, total: state.total };
-  $('#dex-count').textContent = `${dex.have}/${dex.total}`;
+  $('#dex-count').textContent = story && !story.legacy ? String(dex.have) : `${dex.have}/${dex.total}`;
   $('#btn-dex').classList.toggle('is-complete', dex.have === dex.total);
   updateStaminaBar();
   updatePillFace();
@@ -505,6 +506,15 @@ $('#btn-theme').addEventListener('click', () => {
   audio.play('select');
   showToast(t === 'night' ? '🌙' : '☀️', t === 'night' ? 'Night falls over the world…' : 'Good morning, traveller!', 1600);
 });
+// Keep the same controls, handlers and accessible names when the phone rotates.
+const compactHud = window.matchMedia('(max-width: 700px)');
+const utilities = [...document.querySelectorAll('.hud-tr #btn-music, .hud-tr #btn-sound, .hud-tr #btn-theme, .hud-tr .back')];
+function placeUtilities() {
+  if (compactHud.matches) $('.menu-head .menu-close').before(...utilities);
+  else $('.hud-tr').append(...utilities);
+}
+compactHud.addEventListener?.('change', placeUtilities);
+
 $('#btn-camera')?.addEventListener('click', () => { audio.unlock(); takePhoto(); });
 tracker?.addEventListener('click', () => openMenu('quests'));
 $('#btn-dex').addEventListener('click', () => openMenu('dex'));
@@ -2191,6 +2201,11 @@ const hooks = {
   // Set pieces: clock + tide (engine loop), click-walk refused on scrambled maps
   tick(dt, busy) {
     setPieces?.tick(dt, busy);
+    const layer = mode();
+    const field = !!setPieces?.active;
+    document.body.classList.toggle('field-camera', setPieces?.active?.kind === 'shoot' || !!setPieces?.active?.spec?.flash);
+    document.body.classList.toggle('field-focus', field || engineDreaming() || storyQuiet || cinemaOn);
+    document.body.classList.toggle('overlay-focus', field || layer !== 'play' || storyQuiet || engineDreaming());
     // Visibility pulses (the noon gun): a boom, and the story hears it
     const v = renderer.visibility;
     if (v?.pulses?.length) {
@@ -2501,6 +2516,8 @@ async function wildEncounter(creature) {
 }
 
 // Mirrors the UI mode on <body> so CSS can hide HUD bits under overlays
+placeUtilities();
+
 function syncMode() {
   const m = mode();
   if (document.body.dataset.mode !== m) document.body.dataset.mode = m;
@@ -2521,7 +2538,7 @@ function onFrame(now) {
 }
 
 let booted = false;
-const dreamDecor = createDreamDecor({ player: () => engine?.player || null });
+const dreamDecor = createDreamDecor({ crossing: () => setPieces?.active?.kind === 'bridges' ? setPieces.active.st : null });
 renderer.setDecor(dreamDecor);
 const engine = createEngine({
   world: startMap, state, renderer, particles, input, audio, hooks, blocked: () => mode() !== 'play', onFrame, walkerFor,

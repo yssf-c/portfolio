@@ -184,16 +184,16 @@ export async function run(ctx) {
       ctx.attempts.fail();
       ctx.audio?.play?.('back');
     }
-    ctx.setStatus(T.results[result]);
+    ctx.setStatus(opts.quiet ? '' : T.results[result]);
     await ctx.sleep(ctx.reducedMotion ? 500 : 900);
     s.netSway = false;
     s.meter = 0;
     s.ball = { ...BALL0 };
     if (s.made >= need) {
       ctx.attempts.succeed();
-      ctx.setStatus(T.win);
+      if (!opts.quiet) ctx.setStatus(T.win);
       phase = 'done';
-      await ctx.sleep(900);
+      if (!opts.quiet) await ctx.sleep(900);
       finish({ won: true, score: Math.max(0, 100 - (shots - s.made) * 10) });
       return;
     }

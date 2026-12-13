@@ -495,7 +495,7 @@
 .msq-padwrap[hidden] { display: none; }
 .msq-pick { margin: 0; font-size: 12px; color: var(--cream); }
 .msq-pad { display: grid; grid-template-columns: repeat(4, 48px); gap: 4px; }
-.minigame .msq-num { min-height: 36px; font-size: 10px; color: var(--cream); background: rgba(0, 0, 0, 0.35); border: 2px solid var(--panel-border); border-radius: 4px; cursor: pointer; }
+.minigame .msq-num { min-height: 44px; font-size: 10px; color: var(--cream); background: rgba(0, 0, 0, 0.35); border: 2px solid var(--panel-border); border-radius: 4px; cursor: pointer; }
 .minigame .msq-num:hover, .minigame .msq-num.is-cursor { border-color: var(--gold); color: var(--gold); }
 @media (max-width: 640px) {
   .msq-board { grid-template-columns: 26px repeat(4, minmax(0, 46px)) 26px; grid-auto-rows: minmax(0, 46px); }
@@ -557,3 +557,8 @@ body.is-cinema #minimap, body.is-cinema #touch { visibility: hidden; }
   .credits__line { font-size: 9px; }
   .credits__cardtext { font-size: 11px; }
 }
+
+@media (pointer: coarse) { .fr-keys, .fr-tab-key { display: none; } }
+.mg-instructions, .mg-status, .sw-route, .mg-say-line { font-size: 14px; line-height: 1.35; }
+.mg-btn, .fr-close, .mg-close { min-height: 44px; }
+.final-card__text { font: 400 clamp(12px, 1.6vw, 18px)/2 'Press Start 2P', monospace; max-width: 25em; }
