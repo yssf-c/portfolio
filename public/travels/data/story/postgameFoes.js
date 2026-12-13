@@ -45,19 +45,19 @@ export const POSTGAME_FOES = {
     ...STORY_FOES.director_standby,
     id: 'pg_standby', level: LEVEL, maxHp: 345, xp: 300, phases: undefined,
     moves: STORY_FOES.director_standby.moves.map((m) => (m.power ? { ...m, power: Math.round(m.power * 0.9) } : m)),
-    intro: 'DIRECTOR STANDBY: Friendly rules. Nobody misses a flight today.', // new
-    victoryLine: 'The gate agent calls the next row. DIRECTOR STANDBY is smiling.', // new
+    intro: 'DIRECTOR STANDBY: No ground stops this time. Just good timing.', // new
+    victoryLine: 'DIRECTOR STANDBY: On time, as usual. Have a safe flight, YOUSSEF.', // new
     defeatLine: 'DIRECTOR STANDBY: Good game. The gate stays open.', // new
     rematchLine: 'DIRECTOR STANDBY: Another? The next flight boards in ten.', // new
-    barks: [{ turn: 1, text: 'DIRECTOR STANDBY: Twenty-four seconds on the clock. Use them.' }], // new
+    barks: [{ turn: 1, text: 'DIRECTOR STANDBY: You really don\'t let a delay rattle you anymore.' }], // new
   },
 
   // The Collector on the road: no vault, no copies. His own moves, his own muddy shoes.
   pg_collector: {
     id: 'pg_collector', name: 'THE COLLECTOR', title: 'ON THE ROAD', type: 'MIXED', role: 'trainer',
     level: 26, maxHp: 300, xp: 380, sprite: 'collector',
-    intro: 'COLLECTOR: No catalogue. No vault. Just me and a rail pass. Don\'t laugh.', // new
-    victoryLine: 'COLLECTOR: Fine. FINE. The bakery was better than the vault.', // new
+    intro: 'COLLECTOR: Real moves this time. I actually walked the bridge. Don\'t laugh.', // new
+    victoryLine: 'COLLECTOR: Still lost. Fine. Recommend me a beach in Nice?', // new
     defeatLine: 'Out-walked by the Collector, of all people. Rest up in the Lower Town.', // new
     rematchLine: 'COLLECTOR: Again? My shoes are already ruined.', // new
     barks: [{ turn: 2, text: 'COLLECTOR: Rue du Petit-Champlain. Ha. I can NAME it.' }], // new
@@ -73,11 +73,11 @@ export const POSTGAME_FOES = {
   fate_2028: {
     ...STORY_FOES.fate_2027,
     id: 'fate_2028', title: "SUMMER '28", role: 'boss', level: 32, maxHp: 400, xp: 1200, beat: null,
-    intro: 'RIVAL FATE: No snap this time. Just the clock, and you.', // new
-    victoryLine: 'The hourglass tips over in the snow and stays there. Fate laughs, once.', // new
+    intro: 'RIVAL FATE: No hood. No excuses. Just pace.', // new
+    victoryLine: 'RIVAL FATE: Keep moving. The map is bigger than twenty-two cities.', // new
     defeatLine: 'Snow, silence, the station below. Fate is still on the plateau. So is next summer.', // new
     rematchLine: 'RIVAL FATE: Again. The clock is patient.', // new
-    barks: [{ hp: 0.5, text: 'RIVAL FATE: Still here. A year made you stubborn.' }], // new
+    barks: [{ hp: 0.5, text: 'RIVAL FATE: Faster than twenty-seven. Good.' }], // new
     countdown: { move: 'hourglass', turns: 3, repeat: true, label: 'HOURGLASS', only: true },
     moves: [
       { id: 'sand_fall', label: 'SAND FALL', type: 'FATE', power: 13, line: 'Sand pours down out of a clear sky.' },

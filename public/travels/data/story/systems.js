@@ -20,7 +20,7 @@ export const FRIDGE_TEXT = {
   magnetMissing: 'An empty outline. Something belongs here.',
   magnetMissingPlanned: 'A cyan outline: a trip still to come.',
   // Magnets the Collector took (the Empty Fridge; Chapter 3 brings them back)
-  magnetStolen: 'A clean square where the magnet hung, and a grey feather. You remember every one of these trips. The fridge does not.',
+  magnetStolen: 'A pale outline, and one grey feather. You remember the trip; the fridge does not.',
   stolenLabel: 'TAKEN',
   stolenOutline: '{city} · taken',
   ottawaOutline: 'An outline in the bottom corner, with no city under it.',
@@ -42,7 +42,7 @@ export const FRIDGE_TEXT = {
   autoLabel: 'AUTO-PACK',
   autoOn: 'ON',
   autoOff: 'OFF',
-  autoOnNote: 'Auto-pack follows your trip: arcs, postcards, rivals and snacks choose your four moves.',
+  autoOnNote: 'Auto-pack follows your trip: places, postcards, rivals and snacks choose your four moves.',
   autoOffNote: 'Packing by hand. Pick a slot, then a move to put in it.',
   slot: 'SLOT {n}',
   emptySlot: 'Empty',
@@ -87,7 +87,7 @@ export const HOOP_TEXT = {
   ready: 'Square up to the hoop.',
   charging: 'Rising…',
   hint: 'Let go when the meter touches the gold band at the top.',
-  skip: "Tower Ace texts: 'Just shoot. It's going in.'",
+  skip: "Let the arc do the work. In.",
   results: {
     swish: 'SWISH. Nothing but net.',
     'rim-in': 'Off the rim… and in!',
@@ -95,7 +95,7 @@ export const HOOP_TEXT = {
     short: 'Short. The ball barely reaches the rim.',
     long: 'Long. It clangs off the back of the board.',
   },
-  win: 'The net snaps. That one is going in the group chat.',
+  win: 'The net snaps. It drops clean.',
   lastTry: 'One shot left.',
   outOfShots: 'That was the shot. Some other day.',
 };

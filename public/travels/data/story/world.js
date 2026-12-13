@@ -12,7 +12,7 @@ export const HOUSE_TEXT = {
   desk: 'DESK',
   bed: 'BED',
   shelf: 'BOOKSHELF',
-  shelfText: 'Graph theory, a dog-eared Lonely Planet, and three chess books that all open to the Sicilian.',
+  shelfText: 'Graph theory, a dog-eared travel guide, and three chess books that all open to the Sicilian.',
   couch: 'COUCH',
   couchText: 'The couch where every trip gets planned. There is a dent exactly Youssef-shaped.',
   counter: 'KITCHEN COUNTER',
@@ -49,11 +49,11 @@ export const MONACO_TEXT = {
 };
 
 export const REST_TEXT = {
-  prompt: (name) => `${name}\nRest here? You'll heal fully, and this becomes the place you wake up if a battle goes badly.`,
+  prompt: (name) => `${name}\nRest here? Full HP, and you'll wake up here if a bout goes sideways.`,
   confirm: 'REST',
   cancel: 'NOT NOW',
-  rested: (name) => `Rested at ${name}. HP and stamina fully restored.`,
-  respawnSet: 'Respawn point saved.',
+  rested: (name) => `Rested at ${name}. Full HP and fresh legs.`,
+  respawnSet: 'Rest stop marked.',
   carryOn: 'PACK CARRY-ON',
   bed: 'You flop onto your own bed. Nothing beats it.',
 };
@@ -68,9 +68,9 @@ export const LOSS_TEXT = {
 
 export const GATE_TEXT = {
   sealed: {
-    newyork: 'NEW YORK — The road south is closed for now. (Opens in Chapter 5.)',
-    maritimes: 'The road east is still closed. The crew is loading the car — it opens with Chapter 2.',
-    default: 'This region is not open yet. The story will get you there.',
+    newyork: 'NEW YORK — Border road\'s closed for now. Save it for a weekend trip.',
+    maritimes: 'The road east is still closed. The crew hasn\'t finished loading the car.',
+    default: 'That road isn\'t open yet. Plenty ahead on the current route.',
   },
   // ability gates use data/abilities.js `blocked` lines; these are the "used" lines
   used: {

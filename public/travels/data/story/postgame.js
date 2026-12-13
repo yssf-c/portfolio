@@ -14,10 +14,10 @@
 
 export const POSTGAME_STORY_TEXT = {
   // The first quiet beat after the final card: one notice, a beat later
-  notice: ['NARRATOR: The world is still open. Old friends are back at their posts, and a few things only show up at night.'], // new
+  notice: ['NARRATOR: The world is open. Old friends are back at their posts, and a few sights wait for dark.'], // new
   atlas: [
     'PROF. ATLAS: Ah, YOUSSEF. Back from the long way round.', // new
-    'PROF. ATLAS: The Keepers are home again, and I hear someone is waiting at gate B22. Now... the night sky is worth a look, too.', // new
+    'PROF. ATLAS: The Keepers are home, and someone waits at Gate B22. Now... look up after dark, too.', // new
   ],
   later: 'NARRATOR: Maybe later.', // new
   rematch: ['REMATCH', 'NOT NOW'], // new
@@ -60,7 +60,7 @@ export const POSTGAME_STORY_TEXT = {
   cog: {
     guideUp: ['MOUNTAIN GUIDE: The cog runs to the top all summer. Up to the plateau?'], // new
     upChoices: ['RIDE UP', 'NOT NOW'], // new
-    up: 'COG RAILWAY TO THE JUNGFRAUJOCH...', // new (travel card)
+    up: 'COG RAILWAY TO JUNGFRAUJOCH...', // new (travel card)
     guideDown: ['MOUNTAIN GUIDE: Last car down leaves when you do. Ready?'], // new
     downChoices: ['RIDE DOWN', 'STAY'], // new
     down: 'COG RAILWAY DOWN TO INTERLAKEN...', // new (travel card)
@@ -92,7 +92,7 @@ export const POSTGAME_STORY_TEXT = {
     sahara: 'NARRATOR: No streetlamps for a hundred miles. The sky looks close enough to touch.', // notes
     dayAurora: 'NARRATOR: Just spruce and grey sky. Locals say the show starts after dark.', // new
     dayOrca: 'NARRATOR: Flat water, a few gulls. The harbour talk is that the big one surfaces at night.', // new
-    daySahara: 'NARRATOR: Heat and sand, and nothing else. Out here the show starts after dark.', // new
+    daySahara: 'NARRATOR: Heat shimmer and bare dunes. Wait until the lamps go out and the stars come down.', // new
     again: 'NARRATOR: Still there. You leave the camera in the bag this time.', // new
   },
 
@@ -129,7 +129,7 @@ export const JOURNAL_TEXT = {
   regionsHead: 'MASTERY STARS', // new
   regionsSub: 'Every photo spot, traveller and wild sighting in a region earns its star', // new
   regionSealed: 'not open yet', // new
-  regionNone: 'nothing to master here', // new
+  regionNone: 'just passing through', // new
   left: (p, t, s) => [p ? `${p} photo${p === 1 ? '' : 's'}` : '', t ? `${t} traveller${t === 1 ? '' : 's'}` : '', s ? `${s} sighting${s === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ') + ' to go', // new
   sightsHead: 'GREAT SIGHTS', // new
   sightsSub: 'Visible only at night', // new

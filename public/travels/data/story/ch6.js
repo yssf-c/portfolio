@@ -83,7 +83,7 @@ export const CH6_TEXT = {
   acePorch: ['Tower Ace stands on the porch holding an untorn Paris boarding pass.'],
   ace: ['TOWER ACE: I got as far as the gate. It\'s not a race if you\'re not in it.'],
   aceBoard: ['TOWER ACE: Clear the table. Where\'s that magnetic chess set?'],
-  chessSet: ['The travel chess set from the packing list. Forty-seven items, and this one finally gets used.'], // new
+  chessSet: ['The magnetic chess set from home. "Does nothing yet." Until tonight.'], // new
   chessAsk: 'Sit down to play?', // new
   chessChoices: ['PLAY', 'IN A MINUTE'], // new
   chessLater: ['TOWER ACE: Board\'s set. I\'ll wait.'], // new
@@ -231,7 +231,7 @@ export const DELAUNAY_TEXT = {
   keys: 'Pick an edge, then A (or tap) flips it.', // new
   status: (now, flips, left) => `SMALLEST ANGLE ${now}° · FLIPS ${flips} · ${left} LEFT`, // new
   cantFlip: 'That one can\'t flip: the four corners don\'t make a convex shape.', // new
-  wiped: 'Too many flips. LAB MATE wipes the board.', // new
+  wiped: 'Too many flips. Lab Mate wipes the board.', // new
   won: 'As large as it can be.', // new
   hint: 'LAB MATE (HINT): Spot the skinniest triangle. Flip its shared diagonal to widen the angle.',
   skip: 'LAB MATE: Want me to flip it? Watch.', // new

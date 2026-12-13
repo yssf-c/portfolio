@@ -12,7 +12,7 @@ export const CH2_TEXT = {
   vote: 'CREW: Five friends, one car, one playlist on repeat. Vote to skip?',
   voteChoices: ['SKIP IT', 'KEEP IT'],
   voteSkip: ['CREW: Motion denied. Track four stays.'],
-  voteKeep: ['CREW: Motion denied. Track four stays.', 'CREW: ...Nobody even asked you to agree, but thank you.'], // 2nd line new
+  voteKeep: ['CREW: Unanimous, then. Track four stays.', 'CREW: Wait — you actually voted to keep it? Respect.'], // 2nd line new
   drive: 'DRIVING TO MONTRÉAL…',
   arriveMontreal: [
     'Montréal. Maple leaves skate down the canal like they have somewhere to be.', // new
@@ -46,10 +46,10 @@ export const CH2_TEXT = {
   door2: ['RESIDENT: Bonjour! Try "S\'il vous plaît" with a smile.'],
   door3: ['RESIDENT: Bonjour! And "Merci bien" seals any door.'],
   doorAgain: ['RESIDENT: Bonjour encore! You know the words now.'], // new
-  doorOrder: ['Nobody answers yet. The LOCAL by the gate gave you a better idea first.'], // new
+  doorOrder: ['Nobody answers yet. Talk to the local by the gate first.'], // new
   tout: ['GATE TOUT: Official detour map! Twenty bucks. Nobody gets past the rampart without one.'],
-  toutWait: ['GATE TOUT: Map or no gate, pal.', 'A LOCAL by the road shakes their head at you. Talk to them first.'], // new
-  toutDoors: (n) => [`GATE TOUT: Map or no gate. (You have knocked on ${n} of 3 doors.)`], // new
+  toutWait: ['GATE TOUT: Map or no gate, pal.', 'A local by the road shakes their head at you. Talk to them first.'], // new
+  toutDoors: (n) => [`GATE TOUT: Still no map? Still no gate. (${n} of 3 greetings learned.)`], // new
   toutTry: 'GATE TOUT: So? You want through, or you want a map?', // new
   toutChoices: ['TALK TO HIM', 'NOT YET'],
   toutBackDoor: ['GATE TOUT: Hey! Nobody sneaks in the back way. Out you go - through MY gate.'], // new
@@ -64,7 +64,7 @@ export const CH2_TEXT = {
   detourLab: ['LAB MATE (TEXT): It\'s a cycle. Find the edge that isn\'t on it.'],
   detourWon: ['The overgrown lane spits the car out onto clean asphalt. MONCTON 12 KM.'], // new
   detourLater: ['CREW: Fine, we\'ll sit here and stare at the moose. Come back when you\'re ready.'], // new
-  wreckerChart: ['Taped to the last lying sign: a Wrecker\'s chart. A cave on the seabed at Hopewell Rocks, circled twice.'], // new
+  wreckerChart: ['Taped to the last sign: a Wrecker\'s chart. A seabed cave at Hopewell Rocks, circled twice.'], // new
 
   // ── Keeper 3: the Magnetist, Magnetic Hill ──
   hillInfo: ['Magnetic Hill: park in neutral and your car rolls UPHILL. Physics is on holiday.'], // owner text (building info)
@@ -91,7 +91,7 @@ export const CH2_TEXT = {
   ],
   ayaNew: [
     'AYA: The kettle\'s on. Sit. You look like a hill tried to eat you.', // new
-    'AYA: Hopewell Rocks? Just south of here. Tide\'s going out - you\'ve got a few hours on the ocean floor.', // new
+    'AYA: Hopewell Rocks? South of here. Tide\'s out — a few hours left on the ocean floor.', // new
   ],
   ayaHeal: ['Tea, a biscuit, a long sit. You feel completely restored.'], // new
   ayaAgain: ['AYA: Tide waits for nobody. Hopewell is just south of here.'], // new
@@ -123,7 +123,7 @@ export const CH2_TEXT = {
   tideBack: ['The tide is coming back in! The water is already at the cave mouth - run!'], // new (after a reload)
   tideWon: ['You grab the Wreckers\' manifest and sprint up the red rocks. MONCTON magnet earned!'],
   caveCalm: ['The sea has the cave now. Gulls are judging you from the stacks.'], // new
-  tideDry: ['You sit on the top stair, soaked, until your hands stop shaking. Somebody left a towel on the rail. HP restored.'], // new: a heal before Halifax
+  tideDry: ['You sit on the top stair, soaked, towel from the rail round your shoulders. HP restored.'], // new: a heal before Halifax
 
   // ── Halifax in fog: Old Lantern ──
   halifaxFog: ['Halifax. Fog thick as chowder. Somewhere out there, two lights blink.'], // new
@@ -131,7 +131,7 @@ export const CH2_TEXT = {
   noonGun: ['BOOM! The noon gun cracks the fog. The second lantern sits on bare rocks.'],
   lighthouseEarly: ['The lighthouse door is open, but which light is real? Wait for the noon gun first.'], // new
   lighthouseClimb: ['You climb the spiral stairs. The great lamp turns on its gears, and you take the handle.'], // new
-  beamGuide: ['Swing the beam left and right (or tap where it should shine), then signal with the A button when it lights the culprit.'], // new
+  beamGuide: ['Sweep the beam left and right (or tap to aim). Press the A button when it hits someone.'], // new
   beam: {
     title: 'THE REAL LIGHT',
     info: 'SWEEP THE PIER',
@@ -160,9 +160,9 @@ export const CH2_TEXT = {
   fogChowder: ['A harbour cook hands you a paper cup of chowder "for the lighthouse hero". HP restored.'], // new: a heal before the Keeper
 
   // ── Keeper 4: the Gale Captain ──
-  galeEarly: ['GALE CAPTAIN: Fog\'s too thick for a fair duel. Somebody\'s playing games with the harbour lights - find them.'], // new
+  galeEarly: ['GALE CAPTAIN: Fog\'s too thick for a duel. Somebody\'s messing with the lights — find them.'], // new
   gale: ['GALE CAPTAIN: You flushed out Old Lantern before I did? Well I\'ll be.'],
-  galeTide: ['GALE CAPTAIN: Been down to Hopewell yet? Nobody crosses MY Atlantic before they\'ve raced the Fundy tide.'], // new
+  galeTide: ['GALE CAPTAIN: Been to Hopewell yet? Nobody crosses MY Atlantic before racing Fundy\'s tide.'], // new
   galeStamp: ['GALE CAPTAIN: ATLANTIC STAMP\'s yours. That\'s your ferry pass to Lisbon.'],
   galeAgain: 'GALE CAPTAIN: Ready for the Atlantic?', // new
   galeChoices: ['DUEL', 'NOT YET'],

@@ -20,7 +20,7 @@ export const EPILOGUE_TEXT = {
     'NARRATOR: The fridge is full. Twenty-two cities, every outline covered.',
     'NARRATOR: Wait. One faint outline sits in the bottom corner, with no name under it.',
   ],
-  knock: ['NARRATOR: A knock at the front door. The crew, Tower Ace, and Prof. Atlas stand outside.'],
+  knock: ['NARRATOR: A knock at the front door. The crew, Tower Ace, Lab Mate, and Prof. Atlas stand outside.'],
   magnet: 'CREW: You never buy a magnet of where you live. So we made you one.',
   magnetDone: ['NARRATOR: OTTAWA magnet earned! Learned HOMEWARD BOUND.'],
   croissant: [
@@ -42,7 +42,7 @@ export const EPILOGUE_TEXT = {
   roam: ['NARRATOR: Home in Ottawa. The whole map is still out there, and the camera has plenty of battery.'], // new
   fridgeAfter: ['NARRATOR: Every outline covered. Ottawa in the bottom corner, where it was all along.'], // new
   crewAfter: ['LAB MATE: Q.E.D. Now go collect more data.'], // new
-  aceAfter: ['TOWER ACE: Rematch any time. I\'m not counting anymore. Five-zero.'], // new
+  aceAfter: ['TOWER ACE: Rematch any time. I\'m not counting anymore. Four-zero.'], // new
   atlasAfter: ['PROF. ATLAS: The world is still open. Go see it.'], // new
 };
 

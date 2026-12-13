@@ -16,7 +16,7 @@ const tally = (s) => {
 };
 
 export const INT3_TEXT = {
-  arrive: ['Ottawa in early summer. Long light, cut grass, the canal full of kayaks. Home, for a few days.'], // new
+  arrive: ['Ottawa, early summer. Long light, cut grass, kayaks on the canal. Home for a few days.'], // new
   door: ['Your front door. Locked, this time. You check twice anyway.'], // new
   fridge: ['NARRATOR: Fifteen magnets on the fridge. Seven cyan outlines left.'],
   fridgeCount: (n, left) => `NARRATOR: ${n} magnets on the fridge. ${left} cyan outlines left.`, // (the script's line, counted)

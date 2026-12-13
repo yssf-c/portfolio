@@ -24,7 +24,7 @@ export const CH5_TEXT = {
   flightLabel: 'OTTAWA → NEW YORK', // new
 
   // ── Tourist hour ──
-  arrive: ['Night falls on Manhattan. Every window is lit, every street hums, and the air smells like hot pretzels.'], // new
+  arrive: ['Night on Manhattan. Every window lit, every street humming, hot pretzels on the corner.'], // new
   sliceSign: ['SIGN: ONE-DOLLAR SLICE - Rest stop. Fold it down the middle.'],
   slice: ['You fold it down the middle. Grease runs to the elbow. Worth it.'], // new
   ace40: ['TOWER ACE: Forty minutes to tip-off! Hear there\'s one souvenir cart the Collector missed.'],
@@ -45,7 +45,7 @@ export const CH5_TEXT = {
   // ── Tip-off ──
   seatHint: ['Section 112. Your seats are on the aisle, two rows up from the floor.'], // new
   tipoff: ['NARRATOR: Section 112. Organ swelling, sneakers squeaking, twenty thousand voices loud.'],
-  tipoffBand: ['The band hits the horns on every home-team bucket. The whole row stands up, sits down, stands up again.'], // new
+  tipoffBand: ['Horns blast on every home-team bucket. The whole row jumps up, sits, jumps up again.'], // new
   possession: ['TOWER ACE: Possession fourteen. Home team\'s up four. Best weekend idea I ever had.'],
   possession2: ['TOWER ACE: Fifteen. Sixteen. They\'re running the same play twice and it\'s working.'], // new
   firstQuarter: [
@@ -56,17 +56,17 @@ export const CH5_TEXT = {
     'DIRECTOR STANDBY: For your comfort, the exits are locked.',
     'DIRECTOR STANDBY: Please remain seated. Indefinitely.',
   ],
-  groundStop: ['On every screen in the bowl, one word. On every phone in the row, the same word. Somewhere outside, every board in the square turns red with it.'], // new
+  groundStop: ['Every screen in the bowl turns red. Every phone in the row chimes. Two words, everywhere.'], // new
   boards: ['GROUND STOP. PARIS - CANCELLED.'], // new
   collectorSpot: ['TOWER ACE: Look up at the owner\'s box! That linen suit - it\'s the Collector!'],
   collector: ['COLLECTOR: My invoice is settled. Terrible seats anyway. Goodnight.'],
   collectorGone: ['The linen suit is gone before the screens come back. He never stays for anything.'], // new
   aceGo2: ['TOWER ACE: Come on! Control room\'s past the concourse. Let\'s get your flight back.'],
-  doorsLocked: ['The doors are locked. The crowd sits in the half dark, phones up, waiting for someone to tell them anything.'], // new
+  doorsLocked: ['The exits are locked. Twenty thousand people sit in the half-dark, lit only by phones.'], // new
   aceFollow: ['Tower Ace is right behind you.'], // new
 
   // ── The concourse: the ushers ──
-  concourse: ['The concourse is empty but for the smell of popcorn and three figures in usher blazers by the staff door.'], // new
+  concourse: ['Empty concourse, buttered popcorn smell, and three figures in usher blazers by the door.'], // new
   ushers: [
     'DEE: Now boarding: nobody, anywhere, tonight.',
     'LAY: Please remain in section 112 until next Tuesday.',
@@ -90,10 +90,10 @@ export const CH5_TEXT = {
   tunnelsLocked: ['The door back to the concourse has sealed behind you. The only way is forward.'], // new
 
   // ── The service tunnels: shot-clock rooms ──
-  tunnels: ['Concrete, pipes, and a red shot clock bolted over every door. Each door only opens from a switch inside its own room.'], // new
+  tunnels: ['Concrete, pipes, and a red shot clock above each door. Switches in each room open it.'], // new
   tunnelLab: ['LAB MATE (TEXT): Shortest path under a deadline. Ignore side rooms; hit switches on the line.'],
   tunnelAce: ['TOWER ACE: Clock\'s running! Twenty-four seconds to the catwalk door - move!'],
-  tunnelRule: ['Step on a switch plate to light it. When every lit plate in the room is green, the door opens. When the shot clock runs out, the buzzer sends you back to the room\'s door.'], // new
+  tunnelRule: ['Light every real switch plate to open the door. Hit zero and the buzzer resets the room.'], // new
   shot: {
     title: 'SERVICE TUNNELS',
     info: (room, total, sec) => `ROOM ${Math.min(room + 1, total)}/${total}  :${String(Math.max(0, sec)).padStart(2, '0')}`, // new
@@ -102,7 +102,7 @@ export const CH5_TEXT = {
     room: (i, total) => `Through! Room ${i + 1} of ${total}. Clock reset.`, // new
     buzzer: ['BZZZT. The shot clock hits zero and the door seals. Back to the start of the room.'], // new
     caught: ['BZZZT. Back to the start of the room.'], // new
-    hint: ['LAB MATE (HINT): Every plate you need is on the way between the doors; the side rooms are dead ends. Plates first, then the door. And run.'], // new
+    hint: ['LAB MATE (HINT): Every real plate sits on the main line. Skip side rooms. Plates, door, run.'], // new
     skipAsk: 'Let Tower Ace call out the switches?', // new
     retry: 'TRY AGAIN',
     skip: 'FOLLOW ACE',
@@ -115,7 +115,7 @@ export const CH5_TEXT = {
   console: ['Faders, monitors, a coffee gone cold. Every monitor shows the same word.'], // new
   boardLook: ['The scoreboard hangs over centre court, every face of it red.'], // new
   boardGreen: ['The scoreboard is green now. Nobody is looking at it.'], // new
-  catwalk: ['Steel grating, forty metres up. Far below, the court glows under the scoreboard, and a single figure stands at centre court.'], // new
+  catwalk: ['Steel grating, forty metres up. Far below, one lone figure waits on centre court.'], // new
   catwalkAce: ['TOWER ACE: That\'s her. Don\'t look down. Okay, I looked down. Control booth\'s at the end.'], // new
 
   // ── The control room: Lt. Final Call ──
@@ -125,7 +125,7 @@ export const CH5_TEXT = {
   boothLater: ['LT. FINAL CALL: Remain where you are. An announcement will follow.'], // new
   boothAgain: 'LT. FINAL CALL: This is a repeat announcement. Battle?', // new
   boothDown: ['LT. FINAL CALL: ...announcement cancelled. Gate override is... on centre court.'],
-  switchLocked: ['The master switch has a keyhole and a sticker: OVERRIDE AT GATE. The gate, apparently, is centre court.'], // new
+  switchLocked: ['Keyhole on the master switch. Sticker reads OVERRIDE AT GATE. Meaning centre court.'], // new
   boothAce: ['TOWER ACE: Centre court. Of course it is. Ladder\'s right there.'], // new
 
   // ── Centre court: Director Standby ──
@@ -255,7 +255,7 @@ export const SUBWAY_NET = {
 export const SUBWAY_TEXT = {
   id: 'subway',
   title: 'THE SUBWAY MAP',
-  instructions: 'Plan a round trip: the Arena to the souvenir cart at PARK SOUTH and back, in forty minutes or less. Pick each next stop; changing lines costs three minutes; the cart takes five.', // new
+  instructions: 'Plan a round trip from the Arena to PARK SOUTH and back in 40 minutes. Transfers cost 3 min; the cart takes 5.', // new
   hint: 'Blue local is 6 stops; red express skips 4. Transfer once at Midtown.',
   skip: 'A conductor leans out of the express. "Cart? Red to Midtown, blue one stop. Same back. Go."', // new
   speaker: 'LAB MATE (TEXT)',

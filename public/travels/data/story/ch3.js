@@ -18,7 +18,7 @@ export const CH3_TEXT = {
   ],
 
   // ── Amsterdam: every rack empty ──
-  arrive: ['Amsterdam. Bicycles everywhere, tulips everywhere. And every souvenir rack in the city is empty.'], // new (bible)
+  arrive: ['Amsterdam. Bikes everywhere, tulips everywhere. Every souvenir rack in town is empty.'], // new (bible)
   shopkeeper: [
     'SHOPKEEPER: Empty racks! A man in a linen suit bought every magnet in town last week.',
     'SHOPKEEPER: Didn\'t even ask what the canal was called. Just checked a list.',
@@ -29,7 +29,7 @@ export const CH3_TEXT = {
   // ── Keeper 5: the canal ring (Euler) ──
   ringSign: ['SIGN: JORDAAN CANAL RING - Cross every bridge exactly once to reach the lock.'],
   ringLab: ['LAB MATE (TEXT): Königsberg had no solution. Amsterdam does. Count the odd vertices.'],
-  ringRule: ['Seven bridges. Each drawbridge rises behind you once you cross it. Get stranded and the keeper lowers them all again.'], // new
+  ringRule: ['Seven bridges. Each rises behind you. Get stranded and the keeper lowers them all again.'], // new
   ringAsk: 'Cross the canal ring now?', // new
   ringChoices: ['CROSS THE BRIDGES', 'NOT YET'],
   ringLater: ['The bridges can wait. The bicycles cannot. Mind the red lane.'], // new
@@ -37,7 +37,7 @@ export const CH3_TEXT = {
     title: 'THE CANAL RING',
     info: (n, total) => `BRIDGES ${n}/${total}`,
     checkpoint: (n, total) => `Bridge ${n} of ${total} - it rises behind you.`, // new
-    stuck: ['Stranded. Every bridge off this bank is already up. The bridge keeper sighs and lowers them all again.'], // new
+    stuck: ['Stranded. Every bridge off this bank is up. The keeper sighs and lowers them all again.'], // new
     hint: ['LAB MATE (HINT): Start at a bank with an odd number of bridges. Never backtrack.'],
     skipAsk: 'CANAL RACER (FROM A BRIDGE): *TRING TRING!* Want me to ride the route? Follow my back wheel.', // new
     retry: 'TRY AGAIN',
@@ -52,7 +52,7 @@ export const CH3_TEXT = {
   stamp: ['CANAL STAMP earned! Bicycle unlocked, plus the AMSTERDAM magnet.'],
   racerMagnet: ['CANAL RACER: Last Amsterdam magnet in the city. Kept it in my saddlebag. Yours.'], // new (bible: her last Amsterdam magnet)
   racerPlan: [
-    'CANAL RACER: I ride south ahead of you. Find me at the Monaco harbour when it is time to leave fast.', // new
+    'CANAL RACER: I\'ll ride south ahead. Find me at Monaco harbour when you need a fast exit.', // new
     'Bicycle: double speed on roads and paths. Paris is south, down the North Sea Road.', // new
   ],
 
@@ -71,7 +71,7 @@ export const CH3_TEXT = {
   ace: ['TOWER ACE: Wait - nobody told me there was a race to the Riviera!'],
   aceAgain: 'TOWER ACE: Rematch under the tower? Loser still buys croissants.', // new
   aceChoices: ['RACE HIM', 'NOT YET'],
-  aceAfter: ['TOWER ACE: Croissants are on me. I counted. Obviously.'], // new
+  aceAfter: ['TOWER ACE: Two-zero to you. Croissants are on me. I\'m counting, obviously.'], // new
   aceLater: ['TOWER ACE: I\'ll be right here. Under 330 metres of iron. Counting.'], // new
 
   // ── Cannes: the red-carpet photo contest ──
@@ -80,7 +80,7 @@ export const CH3_TEXT = {
     'JUDGE: Welcome to La Croisette! First prize: one seat at the Monaco gala.',
     'JUDGE: Three frames on your camera. A yacht. A palm at golden hour. Someone not posing.',
   ],
-  shootGuide: ['Walk about and point the camera: the gold frame shows what goes in the shot. Snap with the A button or the camera button.'], // new
+  shootGuide: ['Frame the shot inside the gold brackets. Snap with the A button or the camera button.'], // new
   judgeAgain: 'JUDGE: A fresh roll? The sun is back at noon.', // new
   judgeChoices: ['ENTER', 'NOT YET'],
   shoot: {
@@ -105,7 +105,7 @@ export const CH3_TEXT = {
     skipAsk: 'JUDGE: Shall I choose three from your roll myself? Nobody need know.', // new
     retry: 'NEW ROLL',
     skip: 'LET HIM CHOOSE',
-    skipLines: ['The judge squints at your roll, mutters, and picks three. One of them is mostly thumb. He picks it anyway.'], // new
+    skipLines: ['The judge squints at your roll and picks three. One is mostly thumb. He picks it anyway.'], // new
   },
   judgeWon: ['JUDGE: Real light, zero staged smiles. The invitation - and CANNES magnet - are yours.'],
   invite: 'GALA INVITATION', // new
@@ -121,7 +121,7 @@ export const CH3_TEXT = {
     'From the top of Castle Hill you can see along the coast, right into the Monaco harbour.', // new
     'The Collector\'s yacht, moored at the end of a long pier. Two guards walk it.', // new
   ],
-  stakeoutGuide: ['Move the telephoto frame with the d-pad, or tap where to aim. Snap the handover, when both guards meet.'], // new
+  stakeoutGuide: ['Aim the telephoto frame, or tap a spot. Snap the handover when both guards meet.'], // new
   shots: {
     title: 'THE STAKEOUT',
     info: () => 'CATCH THE HANDOVER', // new
@@ -130,7 +130,7 @@ export const CH3_TEXT = {
       apart: 'One guard. The rotation needs both of them, at the handover.', // new
       cut: 'Lovely water. No guards in that frame.', // new
     },
-    timeout: ['The sun drops behind the hill and the pier lights come on. Tomorrow, then. You settle in again.'], // new
+    timeout: ['Sun drops behind the hill; pier lights come on. Tomorrow, then. You settle back in.'], // new
     hint: ['LAB MATE (HINT): They meet near the middle of the pier. Aim there first, then wait.'], // new
     skipAsk: 'COVE SNORKELER (TEXT): I watch those two every day. Want my notes?', // new
     retry: 'KEEP WATCHING',
@@ -140,7 +140,7 @@ export const CH3_TEXT = {
   stakeoutWon: ['Through the telephoto lens: two guards switch posts every twelve seconds.'],
   niceMagnet: ['You earned the NICE magnet!'],
   snorkelerMeet: ['COVE SNORKELER: Want to swim to that hull unseen? Meet me at Paloma Beach.'],
-  snorkelerEarly: ['COVE SNORKELER: Swim lessons? Sure. Watch the yacht from Castle Hill first, so you know what you\'re swimming to.'], // new
+  snorkelerEarly: ['COVE SNORKELER: Swim lessons? Watch the yacht from Castle Hill first so you know the target.'], // new
   paloma: ['COVE SNORKELER: Clear water, steady kick, stay under the jetty shadow. Easy.'],
   swimRule: ['Touch the three buoys and come back to the sand before your breath runs out.'], // new
   swimAgain: 'COVE SNORKELER: Again? Long kicks this time.', // new
@@ -172,7 +172,7 @@ export const CH3_TEXT = {
   valetGone: ['Carry-On waddles off down the hill with every valet key in Monaco. Nobody stops it.'], // new
 
   // ── Monaco, room 1: the casino floor ──
-  casino: ['The casino floor. Chandeliers, green felt, and a booking bot in a bow tie behind the guest list.'], // new
+  casino: ['The casino floor. Chandeliers, green felt, and a bot in a bow tie by the guest list.'], // new
   concierge: [
     'CONCIERGE-9: GREETINGS, GUEST. YOUR NAME IS NOT ON THE GALA LEDGER.',
     'CONCIERGE-9: ACCESS GRANTED ONLY UPON DEFEATING CONCIERGE-9 AT CHESS.',
@@ -214,7 +214,7 @@ export const CH3_TEXT = {
     skipAsk: 'COVE SNORKELER (TEXT): Want me to splash about off the stern and keep him busy?', // new
     retry: 'SWIM IT',
     skip: 'MAKE A SPLASH',
-    skipLines: ['A loud splash off the stern. The deckhand leans over the rail, and you walk straight up the gangway.'], // new
+    skipLines: ['A loud splash off the stern. The deckhand leans over the rail; you stroll up the gangway.'], // new
   },
   hull: ['You haul yourself up the hull and drip quietly onto the deck.'], // new
   vault: ['Thousands of magnets sit behind glass, alphabetised from A to Z. Untouched.'],
@@ -229,8 +229,8 @@ export const CH3_TEXT = {
   collectorAgain: 'COLLECTOR: Back to browse? Hands where I can catalogue them.', // new
   collectorChoices: ['FIGHT', 'NOT YET'],
   restored: [
-    'The glass case swings open. Seven magnets, still scratched: Vancouver, Nanaimo, Tofino, Montréal, Québec, Moncton, Halifax.', // new
-    'Behind you the vault door yawns open, and the sea breeze starts carrying the rest of the collection back toward the shops.', // new (bible)
+    'The case swings open. Vancouver to Halifax — all seven magnets, every scratch still there.', // new
+    'Behind you the vault yawns wide; sea breeze carries the rest back toward the shops.', // new (bible)
   ],
   collectorGone: ['The vault is empty. A single price tag flutters on the floor.'], // new
 
@@ -242,7 +242,7 @@ export const CH3_TEXT = {
     'Dusk turns the Promenade pink. One last bell ring along the water.',
     'CANAL RACER: *TRING TRING!*',
   ],
-  rideAgain: ['CANAL RACER: Nice is that way. Along the water. Take your time - nobody\'s chasing.'], // new
+  rideAgain: ['CANAL RACER: Nice is that way, along the water. No trams out here. Enjoy the coast.'], // new
 
   corridorBack: ['The casino door has locked behind you. Staff only, both ways.'], // new
   yachtAgain: ['The Collector\'s yacht, rocking gently. The deckhand is still watching the gangway.'], // new

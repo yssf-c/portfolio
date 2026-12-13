@@ -43,7 +43,7 @@ export const FRONTIER3_TEXT = {
   },
   atlas: [
     'PROF. ATLAS: The Amsterdam flight isn\'t boarding yet. Soon.', // new
-    'PROF. ATLAS: Until then, the Maritimes are open - and the Collector is not getting any further ahead of us than he is.', // new
+    'PROF. ATLAS: Until then, the Maritimes are open. The Collector isn\'t getting any further.', // new
   ],
   atlasAgain: ['PROF. ATLAS: Ticket in your pocket? Good. We board when the board says so.'], // new
   lab: ['LAB MATE: Q.E.D. when you\'re back. Bring croissants.'],

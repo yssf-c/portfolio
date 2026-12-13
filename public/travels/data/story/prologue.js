@@ -15,13 +15,13 @@ export const PROLOGUE_TEXT = {
   fridge: ['Twenty-two empty outlines. Every one of them a city you mean to stick here.'],
   fridgeAgain: ['Still empty. Not for long.'],
 
-  counter: ['Packing list on the counter: 47 items. Forty-four crossed off.', 'Three left to grab: trail runners by the shelf, the camera on the desk, the chess set on the table.'],
+  counter: ['Packing list on the counter: 47 items. Forty-four crossed off.', 'Three left: trail runners by the shelf, the camera on the desk, chess set on the table.'],
   counterDone: ['Item 47: Spare lens cap. Already clipped to the strap.', 'That\'s the list. All 47.'],
   runners: ['Item 45: Trail Runners. Hold the run button to run.'],
-  camera: ['Item 46: Your camera, battery full. Press the camera button at viewpoints to snap a postcard.'],
+  camera: ['Item 46: The A7III, battery full. Use the camera button at viewpoints for a postcard.'],
   chess: ['Travel chess set. Magnetic board. Does nothing yet.'],
   itemsLeft: (n) => `${n} more on the list.`,
-  notYet: ['The list says three more items first. Trail runners, camera, chess set.'],
+  notYet: ['Check the packing list. Trail runners, camera, and chess set aren\'t all in the bag yet.'],
 
   door: ['Out the door. Ottawa smells like cut grass and jet fuel.'],
 
@@ -83,8 +83,8 @@ export const PROLOGUE_TEXT = {
   ],
   boardAsk: 'Flight to Vancouver is boarding at Gate 4. Head west?',
   boardChoices: ['BOARD FLIGHT', 'WAIT A MINUTE'],
-  boardWait: ['Take your time. Gate 4 holds for you. Just talk to the terminal when you\'re ready.'],
-  squadEarly: ['SQUAD MATE: You fly out today? Go! When you\'re back, the CN Tower is waiting. Tower Ace says nobody beats his EdgeWalk time.'],
+  boardWait: ['No rush. Gate 4 holds for you. Head back to the terminal door when you\'re ready.'],
+  squadEarly: ['SQUAD MATE: Flying out today? Go! Come back and beat Ace\'s EdgeWalk time on the CN Tower.'],
   terminalEarly: ['OTTAWA AIR TERMINAL. Gate 4 boards later today. Atlas wanted to see you first.'],
 
   signs: {

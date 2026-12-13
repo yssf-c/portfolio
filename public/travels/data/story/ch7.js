@@ -136,7 +136,7 @@ export const CH7_TEXT = {
     info: (room, total) => `Ice field ${room} of ${total}. Slide until a rock stops you.`, // new
     back: ['NARRATOR: The ice carries you all the way back to the edge.'], // new
     stuck: ['NARRATOR: You slide into a drift with no way on. Back to the edge.'], // new
-    hint: ['LAB MATE: Ice tiles slide until a rock stops you. Work backwards from the exit.'],
+    hint: ['LAB MATE (TEXT): Ice tiles slide until a rock stops you. Work backwards from the exit.'],
     hintMove: (dir) => `NARRATOR: From the edge, the first push goes ${({ up: 'straight up the ice', down: 'back down', left: 'to the left', right: 'to the right' })[dir] || dir}.`, // new
     skipAsk: 'The guide offers a rope line across. Take it?', // new
     retry: 'TRY AGAIN', // new
@@ -161,19 +161,19 @@ export const CH7_TEXT = {
 /** The HUD line for each step (what to do next, never a key name). */
 export const CH7_STEPS = {
   platform: 'Dee and Lay are at the terminal gate', // new
-  sacre: 'Climb the Sacré-Cœur steps (north of the Eiffel Tower)', // new
+  sacre: 'Climb Sacré-Cœur, north of the Eiffel Tower', // new
   gm: 'Le Grand Maître, at the top of the steps', // new
   milan: 'Night train to Milan: the conductor on the boulevard', // new
   duomo: 'Climb onto the Duomo roof', // new
   ace: 'Tower Ace, under the Madonnina', // new
   como: 'Train to Lake Como: the conductor in the piazza', // new
   ferry: 'The ferry captain on the Como pier', // new
-  villas: 'Photograph the villas (the camera spots), then back to the ferry', // new
+  villas: 'Photograph the three villas, then return to the ferry', // new
   spezia: 'Train to La Spezia: the conductor on the lakefront', // new
   trail: 'The ranger at the start of the Cinque Terre trail', // new
   villages: 'Five villages, five old friends', // new
   alps: 'The mountain train from the last village', // new
-  guide: 'The mountain guide in Interlaken (the cog railway)', // new
+  guide: 'Meet the mountain guide at the cog railway', // new
   ice: 'Cross the ice plateau', // new
   fate: 'RIVAL FATE, at the top of Europe', // new
   down: 'The cog railway back down', // new
@@ -184,7 +184,7 @@ export const CH7_STEPS = {
 };
 
 export const CH7_LABELS = {
-  villa: (name) => `Photograph ${name} (the camera spot)`, // new
+  villa: (name) => `Photograph ${name}`, // new
   backToFerry: 'Back to the ferry captain', // new
   deck: 'The top deck', // new
   keeper: (name) => `${name}, in the next village`, // new

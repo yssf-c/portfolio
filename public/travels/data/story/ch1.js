@@ -35,7 +35,7 @@ export const CH1_TEXT = {
   board2: ['A surfboard circles Carousel 1 alone, wearing a "FRAGILE" sticker.', 'You lift it off on the second lap.'],
   board3: ['A harbour seal snores on the third board. It rolls off with a sigh.'],
   boardGot: (n) => `SURFBOARD ${n}/3 recovered!`,
-  boardsAll: ['All three boards. The crew will be at Cox Bay, past Cathedral Grove on the Pacific Rim Highway.'],
+  boardsAll: ['All three boards. The crew\'s at Cox Bay, past Cathedral Grove on the Pacific Rim Hwy.'],
   vendorAfter: ['VENDOR: Salmon pie, though. You sure?'],
   sealAfter: ['The seal opens one eye, decides you are not fish, and goes back to sleep.'],
   ferryAfter: ['Carousel 1 turns, empty. The FRAGILE sticker stayed behind.'],

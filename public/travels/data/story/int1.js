@@ -61,7 +61,7 @@ export const FRONTIER_TEXT = {
     'CREW: Till then? Fly back to Tofino. Lap the seawall. Bother Ace in Toronto. We\'ll honk.',
   ],
   crewAgain: ['CREW: Still loading. Track four is non-negotiable, by the way.'],
-  atlas: ['PROF. ATLAS: The road east will open. It always does. Go see the places you\'ve already been while you wait.'],
+  atlas: ['PROF. ATLAS: The road east always opens. Until then, revisit the roads you know.'],
   lab: ['LAB MATE: Q.E.D. when you\'re back. Bring croissants.'],
   sealed: 'The road east is still closed. The crew is loading the car.',
 };

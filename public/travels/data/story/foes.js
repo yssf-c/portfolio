@@ -204,7 +204,7 @@ export const STORY_FOES = {
     level: 15, maxHp: 204, xp: 300, sprite: 'tower_ace',
     intro: 'TOWER ACE: Under the Eiffel Tower! Best of one, loser buys croissants!',
     victoryLine: 'TOWER ACE: Okay, okay — you\'ve got a head for heights. See you at the top of the next skyline.',
-    defeatLine: 'TOWER ACE: Two-one to me! Grab a croissant on the bench and run it back.',
+    defeatLine: 'TOWER ACE: Point to me! Grab a croissant on the bench and run it back.',
     rematchLine: 'TOWER ACE: Again? Love it.',
     barks: [{ turn: 2, text: 'TOWER ACE: 330 metres of iron right above us. Don\'t blink!' }],
     moves: [
@@ -333,7 +333,7 @@ export const STORY_FOES = {
         ],
       },
     ],
-    phaseLines: [['LAY: Carry-On, not on the hardwood! They just waxed it!']], // new
+    phaseLines: [['LAY: Carry-On, off the velvet rope! That comes out of our blazers!']], // new
   },
 
   // The control room: Lt. Final Call. Delays, a cancelled boost, a long
