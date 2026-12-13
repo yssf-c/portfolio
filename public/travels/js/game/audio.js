@@ -1,28 +1,33 @@
 // ═══════════════════════════════════════════════
-// AUDIO — 8-bit chiptune SFX with the Web Audio
-// API. No audio files. The context is created
-// lazily on the first user gesture (autoplay
-// policies), and every call is a safe no-op
-// when audio is unavailable or muted.
+// AUDIO — chiptune SFX and the score, Web Audio only (no audio files). The
+// context is created lazily on the first user gesture (autoplay policies),
+// and every call is a safe no-op when audio is unavailable or muted.
 //
-// Also plays gentle looping 8-bit overworld BGM
-// per region (CANADA / EUROPE / ALPS / MOROCCO)
-// via a lookahead scheduler that only runs while
-// music is enabled, unmuted and the tab visible.
-// Each BGM run gets its own short-lived bus, so
-// stopping cuts every already-scheduled note and
-// rapid toggles can never double the melody. The
-// context is suspended while the tab is hidden.
+// The score (js/game/music/*: synth, score, sequencer, director,
+// controller; cues in data/music/) plays one cue per moment: a chapter's
+// tune, a place's, a duel's, a directed scene's or a deliberate silence.
+// Each run has its own short-lived bus, so stopping retires every
+// scheduled note and send, and rapid switching can never double a tune.
+// The scheduler runs only while something plays; the context is
+// suspended while the tab is hidden. Music never delays the game: nothing
+// here awaits.
 // ═══════════════════════════════════════════════
+
+import { createMaster } from './music/synth.js';
+import { createMusicController } from './music/controller.js';
+import { duelCue } from './music/director.js';
+import { CUES } from '../../data/music/index.js';
 
 let ctx = null;
 let master = null;
+let musicOut = null;
 let noiseBuf = null;
 let muted = false;
 const lastPlayed = new Map();
 
 const HAS_WINDOW = typeof window !== 'undefined';
 const HAS_DOCUMENT = typeof document !== 'undefined';
+const PHONE = HAS_WINDOW && (() => { try { return !!window.matchMedia?.('(pointer: coarse)').matches; } catch { return false; } })();
 
 function ensure() {
   if (ctx) return ctx;
@@ -31,9 +36,11 @@ function ensure() {
   if (!AC) return null;
   try {
     ctx = new AC();
-    master = ctx.createGain();
-    master.gain.value = muted ? 0 : MASTER_LEVEL;
-    master.connect(ctx.destination);
+    // master level (unchanged) → a transparent safety limiter → speakers
+    master = createMaster(ctx, muted ? 0 : MASTER_LEVEL).input;
+    musicOut = ctx.createGain();
+    musicOut.gain.value = 1;
+    musicOut.connect(master);
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 0.5, ctx.sampleRate);
     const d = noiseBuf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -60,7 +67,7 @@ function setMasterLevel(level) {
   }
 }
 
-/** Resume a suspended / interrupted (iOS) context, then (re)start the BGM. */
+/** Resume a suspended / interrupted (iOS) context, then let the music in. */
 function resumeThenStart() {
   if (!ctx) return;
   if (ctx.state === 'suspended' || ctx.state === 'interrupted') {
@@ -124,6 +131,10 @@ function melody(notes, { type = 'square', vol = 0.09, step = 0.11, bass = null }
 }
 
 const SOUNDS = {
+  // a stamp's fallback when the score can't play 37 · Fresh Ink
+  stamp: () => melody([[74], [81], [86, 3]], { type: 'triangle', step: 0.1, vol: 0.07, bass: [[50, 5]] }),
+  // a scored duel's entrance: a short noise swipe under the shutter
+  swipe: () => noise(ctx.currentTime, 0.28, { vol: 0.07, freq: 600, q: 0.6, sweep: 6 }),
   step: () => noise(ctx.currentTime, 0.03, { vol: 0.035, freq: 900, q: 0.8 }),
   bump: () => tone(110, ctx.currentTime, 0.08, { type: 'square', vol: 0.06, slide: 0.7 }),
   // Chapter 6: the walking boot's slow thud, and a footstep that lands heavier
@@ -289,249 +300,45 @@ const SOUNDS = {
   ),
 };
 
-// Long jingles briefly duck the BGM (seconds to hold it down)
+
+// Pitched SFX that would be a tune of their own: they never sneak through a
+// directed silence (the score's quiet windows own their tails)
+const TUNEFUL = new Set(['region', 'heal', 'levelUp', 'itemGet', 'victory', 'faint', 'questDone', 'master', 'questStart', 'stamp']);
+// Long jingles duck the score −14 dB for their length (seconds)
 const DUCK = {
   itemGet: 1.4, region: 1.8, master: 2.4, levelUp: 0.9, save: 0.6, questStart: 0.8, questDone: 1.6,
-  battleStart: 1.4, faint: 2.2, heal: 1.4, victory: 2.2,
+  battleStart: 0.4, faint: 2.2, heal: 1.4, victory: 2.2,
 };
-
-// ═══════════════════════════════════════════════
-// BGM — tiny looping motifs per region.
-// Notes are [midi, lengthInSteps]; 0 = rest.
-// Lead + bass totals must equal `steps`.
-// ═══════════════════════════════════════════════
-const MOTIFS = {
-  // Cosy C-major pentatonic hometown stroll
-  CANADA: {
-    step: 0.3, steps: 32, bar: 8,
-    lead: { type: 'triangle', vol: 0.05, gate: 0.85 },
-    bass: { vol: 0.045, gate: 0.8 },
-    leadNotes: [
-      [76], [79], [81, 2], [79], [76], [74, 2],
-      [72], [74], [76, 2], [79, 2], [76, 2],
-      [81], [79], [76, 2], [74], [76], [79, 2],
-      [81], [79], [76], [74], [72, 4],
-    ],
-    bassNotes: [
-      [48, 2], [55, 2], [48, 2], [55, 2],
-      [45, 2], [52, 2], [45, 2], [52, 2],
-      [41, 2], [48, 2], [41, 2], [48, 2],
-      [43, 2], [50, 2], [48, 4],
-    ],
-  },
-  // Jaunty G-major continental travel tune
-  EUROPE: {
-    step: 0.22, steps: 32, bar: 8,
-    lead: { type: 'square', vol: 0.03, gate: 0.7, double: 'triangle' },
-    bass: { vol: 0.042, gate: 0.6 },
-    leadNotes: [
-      [74], [71], [67], [71], [74, 2], [79, 2],
-      [78], [76], [74], [72], [71, 2], [69, 2],
-      [71], [72], [74], [76], [74], [71], [67, 2],
-      [69], [71], [72], [69], [67, 4],
-    ],
-    bassNotes: [
-      [43], [50], [43], [50], [43], [50], [43], [50],
-      [38], [45], [38], [45], [38], [45], [38], [45],
-      [36], [43], [36], [43], [36], [43], [36], [43],
-      [38], [45], [38], [45], [43], [50], [43], [50],
-    ],
-  },
-  // Crystalline D-major alpine music box
-  ALPS: {
-    step: 0.26, steps: 32, bar: 8,
-    lead: { type: 'triangle', vol: 0.045, gate: 0.55, chime: true },
-    bass: { vol: 0.04, gate: 0.95 },
-    leadNotes: [
-      [86], [81], [78], [81], [86], [88], [90, 2],
-      [88], [86], [83], [86], [81, 2], [78, 2],
-      [79], [83], [86], [91], [90], [88], [86, 2],
-      [88], [90], [88], [85], [86, 4],
-    ],
-    bassNotes: [[50, 8], [47, 8], [43, 8], [45, 4], [50, 4]],
-  },
-  // E Hijaz (Phrygian dominant): E F G# A B C D E — for Larache & Rabat
-  MOROCCO: {
-    step: 0.24, steps: 32, bar: 8,
-    lead: { type: 'square', vol: 0.03, gate: 0.8, double: 'triangle' },
-    bass: { vol: 0.048, gate: 0.7 },
-    perc: 'D..T.TD.', // dum / tek hand-drum pattern per bar
-    leadNotes: [
-      [64], [65], [68, 2], [69], [68], [65], [64],
-      [68], [69], [71, 2], [72], [71], [69], [68],
-      [71], [72], [74], [76], [77], [76], [74], [72],
-      [71], [69], [68], [69], [65, 2], [64, 2],
-    ],
-    bassNotes: [
-      [40, 2], [47], [40], [40, 2], [47, 2],
-      [40, 2], [47], [40], [40, 2], [47, 2],
-      [45, 2], [52], [45], [45, 2], [52, 2],
-      [40, 2], [47], [40], [41, 2], [40, 2],
-    ],
-  },
-  // Arena night (Chapter 5): a driving A-minor organ riff over a stomp-stomp-clap
-  ARENA: {
-    step: 0.15, steps: 32, bar: 8,
-    lead: { type: 'square', vol: 0.03, gate: 0.6, double: 'triangle' },
-    bass: { vol: 0.05, gate: 0.5 },
-    perc: 'D.D.T...',
-    leadNotes: [
-      [69], [0], [72], [76], [0], [74], [72], [69],
-      [67], [0], [69, 2], [0, 2], [64, 2],
-      [69], [0], [72], [76], [0], [79], [76], [74],
-      [72], [74], [76, 2], [0, 4],
-    ],
-    bassNotes: [
-      [45, 2], [45, 2], [57, 2], [45, 2],
-      [43, 2], [43, 2], [55, 2], [43, 2],
-      [41, 2], [41, 2], [53, 2], [41, 2],
-      [40, 2], [40, 2], [52, 2], [44, 2],
-    ],
-  },
-};
-
-// Flatten [note, len] lists into per-step event slots once at load
-function toSlots(notes, steps) {
-  const slots = new Array(steps).fill(null);
-  let i = 0;
-  for (const [n, len = 1] of notes) {
-    if (n && i < steps) slots[i] = { n, len, hz: NOTE(n) };
-    i += len;
-  }
-  return slots;
-}
-for (const m of Object.values(MOTIFS)) {
-  m.leadSlots = toSlots(m.leadNotes, m.steps);
-  m.bassSlots = toSlots(m.bassNotes, m.steps);
-}
-
-const MUSIC_LEVEL = 1;       // bus gain when playing (voices carry their own low vols)
-const TICK_MS = 150;         // scheduler wake-up interval
-const LOOKAHEAD = 0.4;       // seconds of notes scheduled ahead
+// Gameplay sounds that must read: −6 dB under them (25 ms in, 200 ms out)
+const SFX_DUCK = { gust: 0.8, whistle: 0.7, shutter: 0.12, hit: 0.15, critHit: 0.6, horn: 0.6, boom: 1.0 };
+// Score one-shots that replace pitched effects (34 win · 35 loss · 36 item · 37 stamp)
+const JINGLE = { itemGet: ['36', 1], stamp: ['37', 2] };
 
 let musicEnabled = true;
-let region = null;
-let pendingRegion = null;
-let musicBus = null;     // fresh per BGM run: musicBus → musicFilter → master
-let musicFilter = null;
-let timer = 0;
-let nextTime = 0;
-let stepIdx = 0;
-let duckUntil = 0;
-// Story hold (audio.hold): a motif the story pins over the map's music, or
-// 'SILENT' — silence as a cue. `wanted` is the map's own region meanwhile.
-let held = null;
-let wanted = null;
 
 function isHidden() {
   return HAS_DOCUMENT && document.visibilityState === 'hidden';
 }
-
 function canPlayMusic() {
-  return musicEnabled && !muted && held !== 'SILENT' && !!region && !!ctx && ctx.state === 'running' && !isHidden();
+  return musicEnabled && !muted && !!ctx && ctx.state === 'running' && !isHidden();
 }
 
-function ensureMusicBus() {
-  if (musicBus || !ctx) return musicBus;
-  try {
-    if (!musicFilter) {
-      // soft lowpass keeps squares mellow — cosy, never piercing
-      musicFilter = ctx.createBiquadFilter();
-      musicFilter.type = 'lowpass';
-      musicFilter.frequency.value = 3200;
-      musicFilter.Q.value = 0.3;
-      musicFilter.connect(master);
-    }
-    musicBus = ctx.createGain();
-    musicBus.gain.value = 0;
-    musicBus.connect(musicFilter);
-  } catch {
-    musicBus = null;
-  }
-  return musicBus;
-}
+const music = createMusicController({
+  ctx: () => ctx,
+  musicOut: () => musicOut,
+  jingleOut: () => master,
+  gate: canPlayMusic,
+  sfxGate: () => !muted && !!ctx && ctx.state === 'running' && !isHidden(),
+  budget: PHONE ? 8 : 12,
+});
 
-function rampBus(level, secs, bus = musicBus) {
-  if (!bus || !ctx) return;
-  const g = bus.gain, now = ctx.currentTime;
-  try {
-    g.cancelScheduledValues(now);
-    g.setValueAtTime(g.value, now);
-    g.linearRampToValueAtTime(level, now + secs);
-  } catch {
-    g.value = level;
-  }
-}
+function startMusic() { if (ctx) music.refresh(); }
+function stopMusic() { if (ctx) music.refresh(); }
 
-function scheduleStep(m, i, at) {
-  const L = m.leadSlots[i];
-  if (L) {
-    const dur = m.step * L.len * m.lead.gate;
-    tone(L.hz, at, dur, { type: m.lead.type, vol: m.lead.vol, attack: 0.01, dest: musicBus });
-    if (m.lead.double) tone(L.hz, at, dur, { type: m.lead.double, vol: m.lead.vol * 0.8, attack: 0.01, dest: musicBus });
-    if (m.lead.chime) tone(L.hz * 2, at, Math.min(dur, 0.12), { type: 'sine', vol: m.lead.vol * 0.3, dest: musicBus });
-  }
-  const B = m.bassSlots[i];
-  if (B) tone(B.hz, at, m.step * B.len * m.bass.gate, { type: 'triangle', vol: m.bass.vol, attack: 0.01, dest: musicBus });
-  if (m.perc) {
-    const c = m.perc[i % m.perc.length];
-    if (c === 'D') noise(at, 0.08, { vol: 0.03, freq: 220, q: 0.8, type: 'lowpass', dest: musicBus });
-    else if (c === 'T') noise(at, 0.03, { vol: 0.018, freq: 3200, q: 1.2, dest: musicBus });
-  }
-}
-
-function tick() {
-  if (!canPlayMusic()) { stopMusic(); return; }
-  const now = ctx.currentTime;
-  // tab throttling / hiccups: don't machine-gun a backlog of notes
-  if (nextTime < now - 0.05) nextTime = now + 0.05;
-  try {
-    while (nextTime < now + LOOKAHEAD) {
-      let m = MOTIFS[region];
-      // switch region at the next bar line for a smooth hand-off
-      if (pendingRegion && stepIdx % m.bar === 0) {
-        region = pendingRegion;
-        pendingRegion = null;
-        stepIdx = 0;
-        m = MOTIFS[region];
-      }
-      scheduleStep(m, stepIdx, nextTime);
-      nextTime += m.step;
-      stepIdx = (stepIdx + 1) % m.steps;
-    }
-  } catch { /* ignore audio glitches */ }
-  if (duckUntil && now >= duckUntil) { duckUntil = 0; rampBus(MUSIC_LEVEL, 0.5); }
-}
-
-function startMusic() {
-  if (timer || !canPlayMusic() || !ensureMusicBus()) return;
-  if (pendingRegion) { region = pendingRegion; pendingRegion = null; }
-  stepIdx = 0;
-  nextTime = ctx.currentTime + 0.1;
-  duckUntil = 0;
-  rampBus(MUSIC_LEVEL, 0.8);
-  timer = setInterval(tick, TICK_MS);
-  tick();
-}
-
-const BUS_FADE = 0.04; // seconds
-
-function stopMusic() {
-  if (timer) { clearInterval(timer); timer = 0; }
-  duckUntil = 0;
-  if (!musicBus || !ctx) return;
-  // Retire this run's bus: a quick fade, then disconnect it so every note
-  // it already scheduled goes silent. The next start builds a fresh bus.
-  const bus = musicBus;
-  musicBus = null;
-  rampBus(0, BUS_FADE, bus);
-  setTimeout(() => { try { bus.disconnect(); } catch { /* already gone */ } }, BUS_FADE * 1000 + 20);
-}
-
-function duck(secs) {
-  if (!timer || !musicBus) return;
-  rampBus(MUSIC_LEVEL * 0.2, 0.08);
-  duckUntil = Math.max(duckUntil, ctx.currentTime + secs);
+/** A directed silence or the duel's own quiet holds the stage right now. */
+function silentWindow() {
+  const st = music.state;
+  return st.duel === 'SILENT' || (st.hold === 'SILENT' && !st.duel);
 }
 
 if (HAS_DOCUMENT && typeof document.addEventListener === 'function') {
@@ -548,21 +355,21 @@ if (HAS_DOCUMENT && typeof document.addEventListener === 'function') {
   });
 }
 
-function applyRegion(key) {
-  if (timer) {
-    if (key === region) pendingRegion = null;
-    else pendingRegion = key;
-  } else {
-    region = key;
-    pendingRegion = null;
-    startMusic();
-  }
-}
+// Debug audition: ?cue=<id> (or <id>:<variant>) plays that cue from the first gesture
+let auditionCue = null;
+try { auditionCue = HAS_WINDOW ? new URLSearchParams(window.location?.search || '').get('cue') : null; } catch { auditionCue = null; }
+
+let dialogTimer = 0;
 
 export const audio = {
   unlock() {
     if (!ensure()) return;
     resumeThenStart();
+    if (auditionCue) {
+      const [id, v = null] = auditionCue.split(':');
+      auditionCue = null;
+      music.audition(id, v);
+    }
   },
   get muted() { return muted; },
   setMuted(m) {
@@ -573,40 +380,68 @@ export const audio = {
   get musicEnabled() { return musicEnabled; },
   setMusicEnabled(enabled) {
     musicEnabled = !!enabled;
-    if (musicEnabled) startMusic(); else stopMusic();
+    if (musicEnabled) resumeThenStart(); else stopMusic();
   },
-  get region() { return pendingRegion || region; },
-  /** @param {'CANADA'|'EUROPE'|'ALPS'|'MOROCCO'|'ARENA'} key */
-  setRegion(key) {
-    if (!MOTIFS[key]) return;
-    if (held) { wanted = key; return; }
-    applyRegion(key);
-  },
-  get held() { return held; },
+  /** The field cue request (js/game/music/director.js resolveField), a cue id or a legacy region name. */
+  get region() { return music.field ? (music.field.silent ? 'SILENT' : music.field.id) : null; },
+  setRegion(key) { music.setField(key); },
+  get held() { return music.held ? (music.held.silent ? 'SILENT' : music.held.id) : null; },
   /**
-   * Pin the music for a story beat: a motif key, 'SILENT' (the music stops,
-   * sound effects still play) or null to hand back to the map's region.
+   * Pin the music for a story beat: a cue id ('16', '11-tea', '38'),
+   * 'SILENT' (sound effects still play) or null to hand back to the field.
    */
-  hold(key) {
-    const next = key === 'SILENT' || MOTIFS[key] ? key : null;
-    if (next === held) return;
-    const prev = held;
-    if (!prev) wanted = pendingRegion || region;
-    held = next;
-    if (next === 'SILENT') { stopMusic(); return; }
-    if (next) { applyRegion(next); if (prev === 'SILENT') startMusic(); return; }
-    if (wanted) applyRegion(wanted);
-    if (prev === 'SILENT') startMusic();
+  hold(key, opts) { music.hold(key, opts); },
+  // ── duels (js/ui/duel.js) ──
+  /** A duel opens: its theme (by foe id) starts on the shutter reveal. */
+  duelStart(foeId, { scripted = false, shutter = 0.5 } = {}) {
+    ensure();
+    music.duelStart(duelCue(foeId, { scripted }), { shutter });
+  },
+  /** 'snap' (cut in 35 ms) · 'scar' (33 · Still Standing) · 'phase' (Standby thins). */
+  duelEvent(kind) { music.duelEvent(kind); },
+  /** The duel closed (win, loss, retry or interruption): the field comes back. */
+  duelEnd() { music.duelEnd(); },
+  /** Dialogue box open / closed: the score dips −5 dB (100 ms in, back 350 ms after close). */
+  dialog(open) {
+    clearTimeout(dialogTimer);
+    if (open) music.duck('dialog', -5, { attack: 0.1 });
+    else dialogTimer = setTimeout(() => music.unduck('dialog', { release: 0.35 }), 350);
   },
   play(name, minGapMs = 0) {
-    if (muted || !SOUNDS[name]) return;
+    if (muted || !SOUNDS[name] && !JINGLE[name]) return;
     if (!ensure() || ctx.state !== 'running') return;
     const now = performance.now();
     if (minGapMs && now - (lastPlayed.get(name) || 0) < minGapMs) return;
     lastPlayed.set(name, now);
     try {
+      if (music.inDuel && (name === 'victory' || name === 'faint')) {
+        // the score ends at the outcome, then the result jingle (34 · 35) unless the scene wants none
+        const ok = music.duelJingles;
+        music.duelOutcome();
+        if (name === 'victory' ? ok.win : ok.loss) music.jingle(name === 'victory' ? '34' : '35', { prio: 2 });
+        return;
+      }
+      if (TUNEFUL.has(name) && silentWindow()) return;
+      if (name === 'battleStart' && music.inDuel) {
+        // scored duels enter on the shutter with a short noise swipe, not a pitched intro
+        SOUNDS.swipe();
+        return;
+      }
+      if (JINGLE[name] && music.jingle(JINGLE[name][0], { prio: JINGLE[name][1] })) return;
+      if (!SOUNDS[name]) return;
       SOUNDS[name]();
-      if (DUCK[name]) duck(DUCK[name]);
+      // a chapter flight: the score fades down 350 ms in transit, back up 500 ms on arrival
+      if (name === 'fly') music.duck('transit', -60, { attack: 0.35, release: 0.5, seconds: 8 });
+      if (name === 'land') music.unduck('transit', { release: 0.5 });
+      if (DUCK[name]) music.duck(`sfx:${name}`, -14, { attack: 0.04, release: 0.45, seconds: DUCK[name] });
+      if (SFX_DUCK[name]) music.duck(`sfx:${name}`, -6, { attack: 0.025, release: 0.2, seconds: SFX_DUCK[name] });
     } catch { /* ignore audio glitches */ }
+  },
+  /** Debug: audition any cue by id, see what plays and why. */
+  music: {
+    play(id, variant = null) { audio.unlock(); return music.audition(String(id), variant); },
+    stop() { music.hold(null); },
+    list() { return Object.entries(CUES).map(([id, c]) => `${id} · ${c.title}${c.variants ? ` [${Object.keys(c.variants).join(', ')}]` : ''}`); },
+    get state() { return music.state; },
   },
 };

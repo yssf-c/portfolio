@@ -285,7 +285,9 @@ async function teaScene(ui, c) {
   if (f(c, 'c4:tea') || !f(c, 'c4:fish')) return false;
   await ui.say(T.teaStall);
   if (await ui.ask(T.teaAsk, T.teaChoices) !== 0) { await ui.say(T.teaLater); return true; }
+  ui.music?.('11-tea'); // music: TEA once, then 11's A again
   const r = await ui.minigame('teapour');
+  ui.music?.(null);
   if (!r?.won) return true;
   await ui.say(T.teaWon);
   await ui.magnet('larache_tea');

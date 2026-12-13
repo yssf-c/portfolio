@@ -29,9 +29,11 @@ async function doorScene(ui, c) {
 async function fridgeScene(ui, c) {
   if (f(c, 'i2:fridge')) { await ui.say(T.fridgeAgain); await ui.fridge(); return; }
   await ui.say(T.fridge);
+  ui.music?.('SILENT'); // music: stop on the steal, hold through the bare fridge
   ui.steal(STOLEN_BY_COLLECTOR);
   await ui.fridge();
   c.setFlag('i2:fridge');
+  ui.music?.(null); // music: the feather enters 06's B
   await ui.say(T.feather);
   await ui.say(T.card);
   c.setFlag('i2:clues');

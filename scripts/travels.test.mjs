@@ -1405,6 +1405,12 @@ describe("audio: safe start / stop / visibility", () => {
       createBiquadFilter() { const f = node({ type: "", frequency: param(), Q: param() }); log.filters.push(f); return f; }
       createBufferSource() { return node({ buffer: null, start() {}, stop() {} }); }
       createBuffer(_c, len) { const d = new Float32Array(len); return { getChannelData: () => d }; }
+      // the score's other nodes (room, echo, limiter, pan, organ / reed waves)
+      createConvolver() { return node({ buffer: null, normalize: true }); }
+      createDelay() { return node({ delayTime: param() }); }
+      createDynamicsCompressor() { return node({ threshold: param(), knee: param(), ratio: param(), attack: param(), release: param() }); }
+      createStereoPanner() { return node({ pan: param() }); }
+      createPeriodicWave() { return {}; }
       resume() { log.resumes++; this.state = "running"; return Promise.resolve(); }
       suspend() { log.suspends++; this.state = "suspended"; return Promise.resolve(); }
     }
@@ -1431,10 +1437,12 @@ describe("audio: safe start / stop / visibility", () => {
       assert.equal(log.resumes, 1);
       assert.equal(log.ctx.state, "running");
       const master = log.gains[0];
-      const filter = log.filters.find((f) => f.to === master);
-      assert.ok(filter, "music filter feeds the master bus");
-      const buses = () => log.gains.filter((g) => g.to === filter);
-      assert.equal(buses().length, 1, "one music bus while playing");
+      const musicOut = log.gains.find((g) => g.to === master);
+      assert.ok(musicOut, "the score feeds the master bus");
+      const duck = log.gains.find((g) => g.to === musicOut);
+      assert.ok(duck, "through one duck gain");
+      const buses = () => log.gains.filter((g) => g.to === duck);
+      assert.equal(buses().length, 1, "one music bus (run) while playing");
 
       for (let i = 0; i < 3; i++) { audio.setMusicEnabled(false); audio.setMusicEnabled(true); }
       assert.equal(buses().length, 4, "every restart builds a fresh bus");

@@ -243,7 +243,9 @@ async function clinicScene(ui, c) {
   if (today(c).id === 'w7' && !f(c, 'c6:setback')) { await ui.say(T.setback); c.setFlag('c6:setback'); }
   await ui.say(T[today(c).id === 'w7' && T[`${p.intro}Late`] ? `${p.intro}Late` : p.intro]);
   if (await ui.ask(T.physioAsk, T.physioChoices) !== 0) { await ui.say(T.physioLater); return; }
+  ui.music?.('15:physio'); // music: no beat under physio, quiet strings until control returns
   const r = await ui.minigame(p.game);
+  ui.music?.(null);
   if (!r?.won) { await ui.say(T.physioLater); return; }
   await ui.say(T[p.pass]);
   c.setFlag('c6:cap', p.cap);
@@ -300,6 +302,7 @@ async function rebookScene(ui, c) {
   if (!f(c, 'c6:agent')) { await ui.say(T.agentUniform); c.setFlag('c6:agent'); }
   await ui.say(T.agent);
   if (await ui.ask(T.rebookAsk, T.rebookChoices) !== 0) { await ui.say(T.rebookLater); return; }
+  ui.music?.('16'); // music: 16 · Window Seat, from the yellowed pass
   await ui.say(T.yellowed);
   c.setFlag('trip:2027'); // the trip becomes 2027 here, and only here
   ui.comeback?.('rebook_2027');

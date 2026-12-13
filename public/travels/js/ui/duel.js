@@ -986,6 +986,7 @@ export function createDuel(root, audio) {
             // Chapter 7: the 2026 ACHILLES SNAP, beat for beat (lunge, crit,
             // shake, flash, the bar draining toward where it went last
             // summer)... then the bar stops where the tendon holds
+            audio.duelEvent?.('snap'); // the score cuts in 35 ms and stays out through the drain
             await flush();
             cur = null;
             const snap = side(async () => {
@@ -1008,6 +1009,7 @@ export function createDuel(root, audio) {
             await flush();
             if (e.trait === 'scar_tissue') {
               audio.play('shield');
+              audio.duelEvent?.('scar'); // after the shield: 33 · Still Standing
               pulse(ui.meMon, 'duel-shield', 900);
               await step(say(e.line || BOOT.scar));
             }
@@ -1015,6 +1017,7 @@ export function createDuel(root, audio) {
           case 'phase': {
             await flush();
             audio.play('buff');
+            audio.duelEvent?.('phase');
             pulse(ui.foeMon, 'duel-buff', 900);
             pulse(ui.arena, 'is-phase', 900);
             ui.foe.nameEl.textContent = e.name;
@@ -1113,6 +1116,7 @@ export function createDuel(root, audio) {
 
   function finish(value) {
     if (!resolveRun) return;
+    audio.duelEnd?.(); // the field returns only after closing (win, loss, retry or interruption)
     const result = value !== undefined ? value : fallback ? fallback() : 'injured';
     token++;
     cancelAll();
@@ -1184,6 +1188,7 @@ export function createDuel(root, audio) {
       playerCanvas, rivalCanvas,
       moves: storyMoves(moves),
     };
+    audio.duelStart?.(null, { scripted: true }); // 31 · Not Yet: the silence is the cue
     return open({
       ...opts,
       title: 'Story battle', venue: 'court',
@@ -1249,6 +1254,7 @@ export function createDuel(root, audio) {
       },
     };
     o.cautious = safestIndex(o.moves, o.moves.length - 1);
+    audio.duelStart?.(o.foe.id, { shutter: reducedMotion() ? 0.05 : SHUTTER_MS / 1000 }); // its theme lands on the shutter reveal
     return open({
       playerName: o.playerName, level: o.level, playerCanvas, rivalCanvas: foeCanvas,
       title: 'Battle', venue: spec?.id === 'fate_2027' ? 'summit' : '',

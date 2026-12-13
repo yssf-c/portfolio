@@ -1,0 +1,55 @@
+// ═══════════════════════════════════════════════
+// MUSIC LEVELS — per-cue trims in dB, measured offline after the master
+// (K-weighted integrated loudness, OfflineAudioContext render of two
+// passes): field cues to −23 LUFS, duels and jingles to −22 (battles may
+// sit up to +2 dB hotter). Re-measure with the build report's
+// pw/music/measure.mjs after changing a cue's band.
+// ═══════════════════════════════════════════════
+
+export const TRIM_DB = {
+  '00': 2.3,
+  '01': 0.4,
+  '02': -0.8,
+  '03': 1.8,
+  '04': -1.1,
+  '05': -0.3,
+  '06': 2.7,
+  '07': 1.9,
+  '08': -0.5,
+  '09': 1.3,
+  '10': 0.8,
+  '11': 1.1,
+  '11-tea': 1,
+  '12': 0,
+  '13': -0.1,
+  '14': -0.4,
+  '15': 1.6,
+  '16': 1.3,
+  '17': 0.4,
+  '18': -0.5,
+  '19': 2.2,
+  '20': 2.5,
+  '21': 0.7,
+  '22': -0.9,
+  '23': 0.9,
+  '24': 1.4,
+  '25': 0.6,
+  '26': 1.7,
+  '27': -0.2,
+  '27-chess': 1.6,
+  '27-toronto': 0.9,
+  '28': 0.3,
+  '28-lantern': -1.3,
+  '29': 2.3,
+  '30': 1.4,
+  '30-dee': 0.4,
+  '32': 1.1,
+  '33': -0.1,
+  '34': 0.3,
+  '35': 1.2,
+  '36': 0.1,
+  '37': 3.2,
+  '38': -1.8,
+  '38-vamp': -0.9,
+  '39': -0.4,
+};

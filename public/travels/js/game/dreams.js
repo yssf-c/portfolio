@@ -68,9 +68,9 @@ export const NEWYORK_DREAM = Object.freeze({
 });
 
 export const DREAMS = Object.freeze({
-  coxbay: { id: 'coxbay', map: 'dream_coxbay', start: COXBAY_START, kind: 'run', spec: COXBAY_RUN, music: 'ALPS', preset: 'dream_coxbay', fate: { x: 40, y: 3, dot: true } },
-  hopewell: { id: 'hopewell', map: 'dream_hopewell', start: HOPEWELL_START, kind: 'run', spec: HOPEWELL_RUN, music: 'ALPS', preset: 'dream_hopewell', fate: { x: 7, y: 0 } },
-  amsterdam: { id: 'amsterdam', map: 'dream_amsterdam', start: AMSTERDAM_START, kind: 'bridges', spec: AMSTERDAM_BRIDGES, music: 'ALPS', preset: 'dream_amsterdam', fate: { next: true } },
+  coxbay: { id: 'coxbay', map: 'dream_coxbay', start: COXBAY_START, kind: 'run', spec: COXBAY_RUN, music: '17', preset: 'dream_coxbay', fate: { x: 40, y: 3, dot: true } },
+  hopewell: { id: 'hopewell', map: 'dream_hopewell', start: HOPEWELL_START, kind: 'run', spec: HOPEWELL_RUN, music: '18', preset: 'dream_hopewell', fate: { x: 7, y: 0 } },
+  amsterdam: { id: 'amsterdam', map: 'dream_amsterdam', start: AMSTERDAM_START, kind: 'bridges', spec: AMSTERDAM_BRIDGES, music: '19', preset: 'dream_amsterdam', fate: { next: true } },
   tangier: { id: 'tangier', map: 'dream_tangier', start: TANGIER_START, kind: 'run', spec: TANGIER_RUN, music: 'SILENT', preset: 'dream_tangier', follower: 'fate' },
   newyork: { id: 'newyork', map: 'arena', start: NEWYORK_DREAM.start, kind: 'walk', noRun: true, music: 'SILENT', preset: 'dream_newyork' },
 });

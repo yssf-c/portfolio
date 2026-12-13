@@ -16,6 +16,7 @@ import { createParticles } from './game/particles.js';
 import { createInput, isModifiedKey, isTypingTarget } from './game/input.js';
 import { createEngine } from './game/engine.js';
 import { audio } from './game/audio.js';
+import { resolveField } from './game/music/director.js';
 import { makeCharacterSheet, makePlane, makeRivalSprite, makeDuelistSprite, makeTrainerBattleSprite, hasDuelistSprite, CHAR_W, CHAR_H } from './game/sprites.js';
 import { TILE, G, O } from './game/tiles.js';
 import { buildMaps } from './game/maps/index.js';
@@ -442,7 +443,7 @@ function showBanner(zone, isNew, ms = 2600) {
 function showChapterBanner(id) {
   const ban = story.banner(id);
   if (!ban) return;
-  audio.play('region');
+  // no flourish: the chapter's own tune starts its A clean
   showBanner({ name: ban.name, sub: ban.sub || '', chapter: true }, false, 3600);
 }
 story.onEvent((type, p) => {
@@ -451,6 +452,7 @@ story.onEvent((type, p) => {
   // a new chapter never opens its first fight on the last chapter's leftover HP
   if (type === 'chapter' && p.next) state.restoreAll();
   if (type === 'chapter' || type === 'step') { if (engineReady) engine.refreshWalker(); updateQuestTracker(); }
+  if (engineReady && (type === 'flag' || type === 'step' || type === 'chapter')) audio.setRegion(musicRegionAt(engine.player.x, engine.player.y));
 });
 
 // The pixel SVG icons live in index.html; CSS shows the right one
@@ -756,22 +758,19 @@ function checkAutoQuests(opts) {
   }
 }
 
-// ── 8. Regional music ──
-const CITY_MUSIC = {
-  INTERLAKEN: 'ALPS', LUCERNE: 'ALPS', 'LAKE COMO': 'EUROPE', MILANO: 'EUROPE',
-  TANGIER: 'MOROCCO', LARACHE: 'MOROCCO', RABAT: 'MOROCCO',
-};
-const REGION_MUSIC = { 'SWISS ALPS': 'ALPS', MOROCCO: 'MOROCCO', 'WESTERN EUROPE': 'EUROPE', MEDITERRANEAN: 'EUROPE', 'NEW YORK': 'ARENA' };
+// ── 8. Music: the cue for this moment (js/game/music/director.js) ──
+// A fresh game opens on the title cue; Continue never does
+const MUSIC_FRESH = !story.legacy && !warp && !story.flag('story:begun');
 function musicRegionAt(x, y) {
-  // the Arena's interiors (Chapter 5) play the arena riff (the story silences it with audio.hold)
   const inner = engineReady ? engine.world : null;
-  if (inner && inner !== world && inner.region === 'newyork') return 'ARENA';
-  const city = world.cityZoneAt(x, y)?.name;
-  if (city && CITY_MUSIC[city]) return CITY_MUSIC[city];
-  const region = world.regionZoneAt(x, y)?.name;
-  if (region && REGION_MUSIC[region]) return REGION_MUSIC[region];
-  if (city === 'ATLANTIC PORT' || city === 'STRAIT OF GIBRALTAR') return 'EUROPE';
-  return 'CANADA';
+  const map = inner && inner !== world ? inner.id : 'world';
+  return resolveField({
+    chapter: story.currentId, flag: (k) => story.flag(k), map, x, y,
+    city: map === 'world' ? world.cityZoneAt(x, y)?.name || null : null,
+    region: map === 'world' ? world.regionAt?.(x, y) || null : inner?.region || null,
+    fresh: MUSIC_FRESH, legacy: story.legacy,
+    side: story.chapters.filter((c) => c.kind === 'side' && story.sideActive(c.id)).map((c) => c.id),
+  });
 }
 
 // ── 9. Bag ──
@@ -1070,7 +1069,7 @@ async function achillesDuel(sticker) {
   state.setInjuryStage('boot'); // HP 15, stamina ≤ 40, pins The Comeback
   const spot = world.clinicSpawn;
   engine.teleport(spot.x, spot.y, spot.dir); // facing DR. SAMI
-  audio.setRegion('CANADA');
+  audio.setRegion(musicRegionAt(engine.player.x, engine.player.y));
   updateHud();
   updateQuestTracker();
   menu.refresh();
@@ -1307,7 +1306,7 @@ async function earnStamp(keeperId) {
   if (!st || state.hasStamp(st.id)) return;
   state.addStamp(st.id);
   engine.refreshWalker();
-  audio.play('region');
+  audio.play('stamp');
   await dialogue.say(STAMP_TEXT.earned(st.name, abilityById(st.ability)?.name || null), 'PASSPORT');
 }
 
@@ -2060,10 +2059,10 @@ function createRuntime() {
       let photos = state.data.photos || [];
       try { photos = photos.map((p) => ({ ...p, thumb: p.thumb || state.photoThumb?.(p) || null })); } catch { /* frames fall back to magnets */ }
       const reel = buildReel({ photos, magnets, cityOf, lines: CREDITS_LINES, min: CREDITS_LINES.length, max: Math.max(24, CREDITS_LINES.length) });
-      // the credits are silent; afterwards the music is whatever the story held before
+      // 38 · The Seat I Kept plays only while the credits roll; then the story's own silence again (250 ms)
       const before = audio.held ?? null;
-      audio.hold?.('SILENT');
-      try { await creditsUi.roll(reel, { title: CREDITS_TITLE }); } finally { audio.hold?.(before); }
+      audio.hold?.('38');
+      try { await creditsUi.roll(reel, { title: CREDITS_TITLE }); } finally { audio.hold?.(before, { fade: 0.25 }); }
     },
     /** One line on black; the next press closes it. */
     finalCard: (text) => creditsUi.card(text),
@@ -2251,6 +2250,7 @@ const hooks = {
     if (g && k !== lastGateTile && GATE_TEXT.used[g] && !panel) showToast(abilityById(g)?.icon || '✓', GATE_TEXT.used[g], 1600);
     lastGateTile = g ? k : -1;
     if (w === world) {
+      audio.setRegion(musicRegionAt(x, y)); // story areas (the fog, the Grove) are not zones: check each step
       const town = world.townAt(x, y);
       if (town && town.id !== lastTown) {
         lastTown = town.id;
@@ -2656,6 +2656,7 @@ if (params.has('debug') || warpId) {
   Object.defineProperty(window, '__travels', {
     value: {
       world, maps, state, story, engine, renderer, menu, encounter, camera, duel, fridge, minigame, dialogue, fly, mode, takePhoto, advanceQuest, setPieces,
+      music: audio.music,
       buildLoadout: () => buildLoadout({ state, config }),
       carryOn: () => resolveCarryOn({ state, config }),
       campaignStep: () => getNextCampaignStep({ state, world, config }),

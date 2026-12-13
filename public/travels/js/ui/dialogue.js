@@ -82,6 +82,7 @@ export function createDialogue(root, audio) {
     clearTimeout(timer);
     root.hidden = true;
     root.classList.remove('is-open');
+    audio.dialog?.(false); // the score comes back up 350 ms after the box closes
     live.textContent = '';
     const r = resolve;
     resolve = null;
@@ -111,6 +112,7 @@ export function createDialogue(root, audio) {
     name.hidden = !speaker;
     root.hidden = false;
     root.classList.add('is-open');
+    audio.dialog?.(true); // the score dips −5 dB under the box
     openedAt = performance.now();
     showPage();
     return new Promise((r) => { resolve = r; });
