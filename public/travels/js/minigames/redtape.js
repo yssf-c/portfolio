@@ -12,7 +12,7 @@
 // ═══════════════════════════════════════════════
 
 import { el } from '../ui/dom.js';
-import { fmt } from './frame.js';
+import { fmt, pickLine } from './frame.js';
 import { REDTAPE_TEXT } from '../../data/story/minigames.js';
 
 export const meta = { id: 'redtape', title: REDTAPE_TEXT.title };
@@ -220,6 +220,7 @@ function draw(g, graph, v) {
  */
 export async function run(ctx) {
   const T = ctx.text || REDTAPE_TEXT;
+  let said = 0; // feedback pools (data) are taken in turn
   const opts = ctx.opts || {};
   const rounds = Array.isArray(opts.rounds) && opts.rounds.length ? opts.rounds : ROUNDS;
   const reduced = !!ctx.reducedMotion;
@@ -292,7 +293,7 @@ export async function run(ctx) {
         fails++;
         ctx.attempts.fail();
         ctx.audio?.play?.('back');
-        ctx.setStatus(verdict === 'over' ? T.overCut : T.tooMany);
+        ctx.setStatus(pickLine(verdict === 'over' ? T.overCut : T.tooMany, said++));
         view.flash = true; dirty = true;
         await ctx.sleep(reduced ? 900 : 1300);
         view.cut.clear(); view.flash = false;

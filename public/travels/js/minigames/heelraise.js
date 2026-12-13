@@ -6,6 +6,7 @@
 // ═══════════════════════════════════════════════
 
 import { el } from '../ui/dom.js';
+import { pickLine } from './frame.js';
 import { PHYSIO_TEXT } from '../../data/story/ch6.js';
 import { createRaises, raisesPress, raisesTick, beatTime, solveRaises, RAISES } from '../game/physio.js';
 import { W, H, drawRoom, text, px } from './physioview.js';
@@ -76,7 +77,7 @@ export async function run(ctx) {
     if (over || !t0) return;
     const r = raisesPress(st, now - t0);
     if (r === 'clean') { lift = 1; ctx.audio?.play?.('blip'); } else ctx.audio?.play?.('bump');
-    sayLine.textContent = T[r] || '';
+    sayLine.textContent = pickLine(T[r], r === 'clean' ? st.reps - 1 : st.misses - 1) || '';
     ctx.setStatus(T.status(st.reps, st.misses));
     settle().catch(() => {});
   });

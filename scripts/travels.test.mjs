@@ -3164,7 +3164,7 @@ describe("Wave 4B: battle balance & move copy", () => {
   test("battle intro + Rival Fate's turn 1 heal / prep line", () => {
     assert.match(DUEL, /`\$\{F\.name\} \(\$\{F\.title\}\) challenges you!`/);
     assert.doesNotMatch(DUEL, /wants to battle!`\)\);\n\n {6}for/, "no 'TITLE NAME wants to battle!' in battle()");
-    assert.match(DUEL, /if \(m1\.heal > 0 && !m1\.power\) \{[\s\S]*?steadied up for \$\{city\} — ready for anything!/);
+    assert.match(DUEL, /if \(m1\.heal > 0 && !m1\.power\) \{[\s\S]*?takes a breath\. \$\{city\} is one flight away\./);
   });
 
   test("boss victory lines praise without handing over the badge early", () => {

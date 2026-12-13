@@ -203,7 +203,7 @@ export const STORY_FOES = {
     id: 'ace_paris', name: 'TOWER ACE', title: 'SKYLINE RIVAL', type: 'SPEED', role: 'rival',
     level: 15, maxHp: 204, xp: 300, sprite: 'tower_ace',
     intro: 'TOWER ACE: Under the Eiffel Tower! Best of one, loser buys croissants!',
-    victoryLine: 'TOWER ACE: Okay, okay — you\'ve got a head for heights. See you at the top of the next skyline.',
+    victoryLine: 'TOWER ACE: Fine! Fine. Beaten under three hundred metres of iron. Croissants are on me.',
     defeatLine: 'TOWER ACE: Point to me! Grab a croissant on the bench and run it back.',
     rematchLine: 'TOWER ACE: Again? Love it.',
     barks: [{ turn: 2, text: 'TOWER ACE: 330 metres of iron right above us. Don\'t blink!' }],
@@ -349,7 +349,7 @@ export const STORY_FOES = {
     barks: [{ turn: 2, text: 'LT. FINAL CALL: Your turn has been delayed due to operational congestion.' }],
     moves: [
       { id: 'congestion', label: 'CONGESTION', type: 'DELAY', power: 14, inflict: 'delayed', line: 'Feedback screeches out of every speaker in the bowl.' }, // new
-      { id: 'involuntary', label: 'INVOLUNTARY CANCELLATION', type: 'DELAY', power: 12, strip: 'boost', line: 'A red stamp comes down: CANCELLED.' }, // new
+      { id: 'involuntary', label: 'AUTO-CANCEL', type: 'DELAY', power: 12, strip: 'boost', line: 'A red stamp comes down: CANCELLED.' }, // new
       { id: 'pa_blast', label: 'PA BLAST', type: 'GEAR', power: 22, line: 'LT. FINAL CALL leans into the microphone. Every speaker in the bowl goes off.' }, // new
       { id: 'last_call', label: 'LAST CALL', type: 'DELAY', power: 30, line: 'LT. FINAL CALL: This is the last and final call.' }, // new
     ],
@@ -415,7 +415,7 @@ export const STORY_FOES = {
     id: 'dr_sami', name: 'DR. SAMI', title: 'RETURN-TO-TRAVEL TEST', type: 'GRIT', role: 'boss',
     level: 23, maxHp: 324, xp: 480, sprite: 'dr_sami', trainerLook: 'doctor', // ~6 turns, ~90% first try (simulated, every style)
     intro: 'DR. SAMI: Return-to-travel test. Show me that calf holds up.',
-    victoryLine: 'DR. SAMI: Twelve-plus weeks and not one skipped session. You\'re cleared.',
+    victoryLine: 'DR. SAMI: Clean hop. Both sides match. You\'re cleared.',
     defeatLine: 'DR. SAMI: Not yet. Rest tonight. We go again tomorrow.', // new
     rematchLine: 'DR. SAMI: Again. Warm up first.', // new
     moves: [
@@ -458,12 +458,12 @@ export const STORY_FOES = {
     id: 'grand_maitre', name: 'LE GRAND MAITRE', title: 'SACRE-COEUR, SUNSET', type: 'GRAPH', role: 'rival',
     level: 23, maxHp: 286, xp: 420, sprite: 'cafe_regular', trainerLook: 'barista',
     intro: 'LE GRAND MAÎTRE: Sunset over Paris. Sicilian Defence. Show me your board.',
-    victoryLine: 'LE GRAND MAÎTRE: Magnifique! Take the PARIS magnet. Enjoy the view.',
+    victoryLine: 'LE GRAND MAÎTRE: Magnifique. You saw the fork coming. Take the PARIS magnet, and the view.',
     defeatLine: 'Back at the foot of the steps. The board is still set at the top.', // new
     rematchLine: 'LE GRAND MAÎTRE: Again. The sun is lower; play faster.', // new
     barks: [
       { turn: 2, text: 'LE GRAND MAÎTRE: Always watch the knight forks.' },
-      { hp: 0.5, text: 'LE GRAND MAÎTRE: Patient! You stopped rushing the middle game.' },
+      { hp: 0.5, text: 'LE GRAND MAÎTRE: Patient. You stopped rushing the middle game.' },
     ],
     moves: [
       { id: 'sicilian', label: 'SICILIAN DEFENCE', type: 'GRAPH', power: 27, line: 'c5. The oldest reply to the oldest question.' }, // new
@@ -566,7 +566,7 @@ export const STORY_FOES = {
   fate_2027: {
     id: 'fate_2027', name: 'RIVAL FATE', title: "SUMMER '27", type: 'FATE', role: 'boss',
     level: 27, maxHp: 380, xp: 900, sprite: 'rival_fate', memoryOf: 'rival_fate', quietWin: true,
-    intro: 'RIVAL FATE: Show me what a year taught you.', // new
+    intro: 'RIVAL FATE: A year. Do you stand any differently now?', // new
     victoryLine: 'The hourglass is empty. Nothing moves on the plateau.', // new
     defeatLine: 'Snow, silence, the station below. Fate has not moved from the summit.', // new
     rematchLine: 'RIVAL FATE: Again. Time is the one thing I have.', // new
@@ -582,8 +582,8 @@ export const STORY_FOES = {
     beat: {
       at: 0.5,
       move: { id: 'achilles_snap', label: 'ACHILLES SNAP', type: 'FATE', power: 0 },
-      lines: ['The screen shakes. HP drops... and stops.'],
-      held: 'SCAR TISSUE activated! The repaired tendon held!',
+      lines: ['The same crack, the same heel. Your strength drains... and stops.'],
+      held: 'SCAR TISSUE. The tendon pulls tight, and holds. You don\'t step back.',
       then: {
         line: 'RIVAL FATE: Still standing. Then finish it.', // new
         countdown: null, favour: null, weakTo: ['GRIT', 'SOUL'], foeHp: 0.3, // the snap cost the hourglass too

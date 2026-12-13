@@ -276,7 +276,7 @@ describe("battle: a foe built from the player's loadout", () => {
   test("the Chapter 3 foes keep their protected lines", () => {
     assert.ok(config.duelists.canal_racer.intro.includes("Red lane is MY lane. Three bridges, two canals, one winner. Go!"));
     assert.ok(STORY_FOES.canal_racer_ch3.victoryLine.includes("Respect, tourist. Real respect."));
-    assert.equal(STORY_FOES.ace_paris.victoryLine, "TOWER ACE: Okay, okay — you've got a head for heights. See you at the top of the next skyline.");
+    assert.equal(STORY_FOES.ace_paris.victoryLine, "TOWER ACE: Fine! Fine. Beaten under three hundred metres of iron. Croissants are on me.");
   });
 });
 

@@ -1407,14 +1407,14 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
             onclick: () => { state.deletePhoto(p.id); audio.play('back'); rerender(); },
           }) : null);
       }))
-      : el('p', { class: 'album-empty muted small', text: 'No candid shots yet — press C anywhere: a beach, a ferry, a wild marmot…' });
+      : el('p', { class: 'album-empty muted small', text: 'No candid shots yet. Use the camera anywhere: a beach, a ferry, a marmot…' });
 
     body.append(
       el('div', { class: 'album-top' },
         el('div', { class: 'dex-summary' },
           el('span', { class: 'dex-count px', text: `★ ${snapped}/${spots.length} Iconic Spots` }),
           el('span', { class: 'cyan', text: `✦ ${plural(candid.length, 'Candid Shot')}` })),
-        el('span', { class: 'small hint', text: 'Press C anywhere in the world to snap a postcard!' })),
+        el('span', { class: 'small hint', text: 'Use the camera anywhere in the world to snap a postcard.' })),
       el('section', { class: 'album-sec' },
         el('h3', { class: 'album-h px', text: 'ICONIC VIEWPOINTS' }), iconic),
       el('section', { class: 'album-sec' },

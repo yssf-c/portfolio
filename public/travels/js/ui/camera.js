@@ -88,7 +88,7 @@ export function createCamera(root, audio) {
         el('div', { class: 'pc-meta' },
           when ? el('span', { class: 'pc-stamp', text: when }) : null,
           !preview && xp > 0 ? el('span', { class: 'pc-xp px', text: `+${xp} XP` }) : null))),
-    el('div', { class: 'pc-hint px' }, ico('▼'), ' SPACE / TAP to continue'));
+    el('div', { class: 'pc-hint px' }, ico('▼'), ' Continue'));
 
     root.append(card);
     root.hidden = false;

@@ -78,6 +78,8 @@ export function createAttempts({ hintAfter = HINT_AFTER, skipAfter = SKIP_AFTER,
 }
 
 export const fmt = (s, vars = {}) => String(s ?? '').replace(/\{(\w+)\}/g, (_, k) => (k in vars ? String(vars[k]) : `{${k}}`));
+/** One line of feedback: a string as is; a pool (array) taken in turn, n = lines shown before. */
+export const pickLine = (v, n = 0) => (Array.isArray(v) ? v[((n % v.length) + v.length) % v.length] : v);
 
 const CONFIRM_KEYS = ['Space', 'Enter', 'NumpadEnter', 'KeyZ', 'KeyE'];
 const BACK_KEYS = ['Escape', 'KeyX'];

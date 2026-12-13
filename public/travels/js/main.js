@@ -233,7 +233,7 @@ const input = createInput({
     runToggle: () => {
       const on = !state.setting('autoRun');
       state.setting('autoRun', on);
-      showToast('👟', on ? 'Running Shoes: ON (hold Shift to walk)' : 'Running Shoes: OFF (hold Shift to run)', 1800);
+      showToast('👟', on ? 'Running shoes on.' : 'Running shoes off. Walking pace.', 1800);
     },
     tap: (cx, cy) => {
       const t = renderer.screenToTile(cx, cy);
@@ -405,7 +405,7 @@ function updateQuestTracker() {
   let name, step, label;
   if (!quest) {
     name = 'All Quests Complete! ★';
-    step = `${state.titles.length} titles earned · press Q`;
+    step = `${state.titles.length} titles earned · open Quests`;
     label = 'All side quests complete — open Quests';
   } else {
     const p = state.questProgress(id);
@@ -418,7 +418,7 @@ function updateQuestTracker() {
   const st = campaignStep;
   if (st && st.label) label = `${arcTag(st) || 'Campaign'}: ${st.label}. ${label}`;
   tracker.setAttribute('aria-label', label);
-  tracker.title = `${label} (Q)`;
+  tracker.title = label;
   tracker.classList.toggle('is-done', !quest); // ✓ instead of ○ once every quest is cleared
   tracker.hidden = false;
 }
@@ -888,9 +888,9 @@ let lastEncounter = 0;
 let lastTrailBump = 0;
 
 const REGION_DONE = {
-  CANADA: ['★ CANADA COMPLETE! ★', 'From Tofino\'s surf to Halifax\'s lighthouse — all 7 Canadian stickers are in the Stickerdex!', `Bonus: +${XP_REWARD.region} XP.`],
+  CANADA: ['★ CANADA COMPLETE! ★', 'From Tofino\'s surf to Halifax\'s lighthouse: all 7 Canadian stickers are on the fridge.', `Bonus: +${XP_REWARD.region} XP.`],
   EUROPE: ['★ EUROPE COMPLETE! ★', 'Canals, Alps, the Riviera and Andalusia — all 13 European stickers collected!', `Bonus: +${XP_REWARD.region} XP.`],
-  AFRICA: ['★ MOROCCO COMPLETE! ★', 'Larache and Rabat are both in the Stickerdex. Marhba!', `Bonus: +${XP_REWARD.region} XP.`],
+  AFRICA: ['★ MOROCCO COMPLETE! ★', 'Larache and Rabat, side by side on the fridge. Marhba!', `Bonus: +${XP_REWARD.region} XP.`],
 };
 
 // HP is a cozy travel stat: small knocks, never a game over (floor: 15 HP)
@@ -1026,10 +1026,10 @@ async function terminalVisit(b, name) {
   const left = stickers.filter((s) => s.status === 'planned' && !state.has(s.id)).length;
   await dialogue.say(left > 0 ? [
     `The Grand Continental is back on the board! ${left === 1 ? 'Your last cyan 2027 sticker is' : `${left} cyan 2027 stickers are`} unlocked — Paris, Milan, Lake Como, La Spezia, Interlaken, Lucerne and Rabat await.`,
-    'Press M to FLY there, or walk east to the pier. Go collect them, YOUSSEF!',
+    'Open the map to fly there, or walk east to the pier. Go and get them, YOUSSEF.',
   ] : [
     'The Grand Continental is back on the board — Paris, Milan, Lake Como, La Spezia, Interlaken, Lucerne and Rabat, Summer 2027!',
-    'Every cyan sticker is already in your Stickerdex. Now go live them, YOUSSEF — one careful step at a time.',
+    'Every cyan sticker is already on your fridge. Now go and live them, YOUSSEF. One careful step at a time.',
   ], 'OTTAWA AIR TERMINAL');
   menu.refresh();
 }
@@ -1098,7 +1098,7 @@ function arcDirections(arc) {
     const d = Number.isInteger(step.targetX) ? describeDirection(p.x, p.y, step.targetX, step.targetY) : null;
     lines.push(`Next waypoint: ${step.label}${d?.dir ? ` — ${d.dir.toLowerCase()}, ${d.dist} tiles from here` : ''}.`);
   }
-  if (fp) lines.push(`Press M to FLY to ${fp.name}, or follow the compass on your quest tracker!`);
+  if (fp) lines.push(`Open the map to fly to ${fp.name}, or follow the compass on your quest tracker.`);
   return lines;
 }
 
@@ -1219,7 +1219,7 @@ async function act4Gate() {
   await dialogue.say([
     `HOLD ON! Act IV: The Grand Continental (2026) unlocks once you clear all 3 travel arcs (${state.arcOrder.length}/3 cleared)!`,
     `Still to clear: ${left.join(' · ')}.`,
-    'Open Quests (Q) to pick an arc, or talk to PROF. ATLAS in Ottawa — your quest tracker compass will lead the way.',
+    'Open Quests to pick an arc, or talk to PROF. ATLAS in Ottawa. The compass on your quest tracker will lead the way.',
   ], 'PROF. ATLAS');
 }
 
@@ -1347,7 +1347,7 @@ async function duelistEncounter(d) {
 
   const choice = beaten
     ? await dialogue.ask([spec.rematchLine || `"Back for more?"`], ['REMATCH!', 'NOT NOW'], speaker)
-    : await dialogue.ask([spec.intro || `${name} wants to battle!`, `${name} · ${spec.title || 'TRAINER'} challenges you to a duel!`], ['ACCEPT DUEL!', 'NOT YET'], speaker);
+    : await dialogue.ask([spec.intro || `${name} wants a round.`, `${name} · ${spec.title || 'TRAINER'} challenges you to a duel!`], ['ACCEPT DUEL!', 'NOT YET'], speaker);
   if (choice !== 0) {
     await dialogue.say(beaten ? '"Anytime. I\'ll be right here."' : `"Take your time. ${name} doesn't go anywhere."`, speaker);
     return;
@@ -1430,7 +1430,7 @@ async function travellerEncounter(ref, { talked = false } = {}) {
     }
     engine.player.dir = opposite(t.dir);
   }
-  await dialogue.say(spec.introLines || [spec.intro || `${name} wants to battle!`], speaker);
+  await dialogue.say(spec.introLines || [spec.intro || `${name} wants a round.`], speaker);
   const res = await fightFoe(ref.id, spec, [makeTrainerBattleSprite(ref.sprite, 0), makeTrainerBattleSprite(ref.sprite, 1)]);
   if (t) { t.ox = 0; t.oy = 0; }
   if (!res || res.interrupted) return;
@@ -1610,8 +1610,8 @@ function baseNpcLines(npc) {
       if (!story.legacy) return STORY_RUNTIME_TEXT.atlasIdle;
       const n = state.collectedCount;
       let lines = npc.lines;
-      if (n === state.total) lines = [`YOUSSEF! A complete Stickerdex — ${state.total} out of ${state.total}! I'm speechless.`, 'Every city, every memory. Now… where to next?'];
-      else if (n > 0) lines = [`Ah, YOUSSEF! Your Stickerdex shows ${n}/${state.total} stickers. Splendid!`, ...npc.lines.slice(2)];
+      if (n === state.total) lines = [`YOUSSEF! ${state.total} out of ${state.total}. A full fridge. I'm speechless.`, 'Every city, every memory. Now… where to next?'];
+      else if (n > 0) lines = [`Ah, YOUSSEF! ${n} of ${state.total} stickers on the fridge. Splendid.`, ...npc.lines.slice(2)];
       const p = prog('ottawa_launch');
       if (!p.completed && p.nextStep && n > 0) lines = [...lines, `Your Ottawa Launchpad isn't finished yet: ${p.nextStep.label}.`];
       return lines;
@@ -1768,8 +1768,8 @@ async function finalCallScreen(lines, who = 'final_call') {
   try { await sayLines(lines); } finally { card?._stop?.(); card?.remove(); }
 }
 
-/** 'SPEAKER: text' lines → dialogue pages grouped by speaker. */
-const SPEAKER_RE = /^([A-Z][A-Z0-9 .'&()\-]{1,28}): (.+)$/;
+/** 'SPEAKER: text' lines → dialogue pages grouped by speaker (accented capitals too: CAFÉ REGULAR). */
+const SPEAKER_RE = /^(\p{Lu}[\p{Lu}0-9 .'&()\-]{1,28}): (.+)$/u;
 async function sayLines(lines) {
   const list = (Array.isArray(lines) ? lines : [lines]).filter(Boolean).map(String);
   let who = undefined, pages = [];
@@ -2149,9 +2149,9 @@ const hooks = {
     if (res.allComplete) {
       audio.play('master');
       await dialogue.say([
-        '🏆 STICKERDEX MASTER! 🏆',
+        '🏆 A FULL FRIDGE! 🏆',
         `All ${state.total} city stickers collected. YOUSSEF's travel journal is complete…`,
-        '…until the next trip. Thanks for exploring! Press M any time to revisit the world.',
+        '…until the next trip. Thanks for exploring! Open the map any time to go back.',
       ], 'PROF. ATLAS');
     }
     // The last sticker of an arc whose bosses are already beaten clears it
@@ -2602,13 +2602,13 @@ if (!story.legacy) {
     engine.withPause(() => dialogue.say(touchFirst ? [
       'Welcome to the TRAVEL JOURNAL overworld! I\'m PROF. ATLAS.',
       `YOUSSEF has stuck 22 CITY STICKERS around the world: GOLD for places visited, CYAN for the ${state.tripYear} trip.`,
-      'Walk with the D-pad or tap any tile, press A to talk, and B to toggle running. Go collect them all!',
+      'Walk with the D-pad or tap any tile. A talks, B toggles running. Every sticker is somewhere out there.',
       'Tap the CAMERA button to snap a postcard with the Sony A7III. Side quests and the FLY map live in MENU → Quests & Map.',
     ] : [
       'Welcome to the TRAVEL JOURNAL overworld! I\'m PROF. ATLAS.',
       `YOUSSEF has stuck 22 CITY STICKERS around the world: GOLD for places visited, CYAN for the ${state.tripYear} trip.`,
-      'Walk with WASD / arrows (or click a tile), SPACE to talk, M for the map & FLY. Go collect them all!',
-      'Side quests are tracked top-left (Q opens them). Press C anywhere to snap a postcard with the Sony A7III!',
+      'Click a tile to walk there, and step up to people and signs to talk. The controls are in the chip at the bottom.',
+      'Side quests are tracked top-left. Snap a postcard with the Sony A7III anywhere you like.',
     ], 'PROF. ATLAS').then(() => campaignBriefing({ full: true }))).then(() => state.setIntroSeen());
   }, 700);
 } else if (!warpId) { // a debug warp shows its own banner instead

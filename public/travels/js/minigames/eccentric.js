@@ -7,6 +7,7 @@
 // ═══════════════════════════════════════════════
 
 import { el } from '../ui/dom.js';
+import { pickLine } from './frame.js';
 import { PHYSIO_TEXT } from '../../data/story/ch6.js';
 import { createDrops, dropsStep, solveDrops, DROPS } from '../game/physio.js';
 import { W, H, drawRoom, text, meter, px } from './physioview.js';
@@ -57,7 +58,7 @@ export async function run(ctx) {
     if (st.status === 'won') {
       ctx.attempts.succeed();
       ctx.audio?.play?.('questDone');
-      sayLine.textContent = T.clean;
+      sayLine.textContent = pickLine(T.clean, rep - 1);
       await ctx.sleep(900);
       finish({ won: true, score: 100 });
       return;
@@ -76,7 +77,7 @@ export async function run(ctx) {
     last = now;
     if (!over) {
       dropsStep(st, dt, held);
-      if (st.rep !== rep) { rep = st.rep; ctx.audio?.play?.('blip'); sayLine.textContent = T.clean; ctx.setStatus(T.status(rep)); }
+      if (st.rep !== rep) { rep = st.rep; ctx.audio?.play?.('blip'); sayLine.textContent = pickLine(T.clean, rep - 1); ctx.setStatus(T.status(rep)); }
       if (st.status !== 'running') settle().catch(() => {});
     }
     draw(g, st, now, hintOn);

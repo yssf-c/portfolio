@@ -348,10 +348,11 @@ describe("the battle clock and CANCELLATION (js/game/battle.js)", () => {
     assert.match(duel, /case 'clock':/);
     assert.match(duel, /duel-clock/);
     assert.equal((duel.match(/audio\.play\('battleStart'\)/g) || []).length, 1);
-    assert.match(duel, /opts\.opening \|\| `The road to \$\{city\} shimmers… something is blocking the way!`/);
-    assert.match(duel, /SUMMER '26 GUARDIAN \$\{FOE\.name\} wants to battle!/);
-    assert.match(duel, /used ACHILLES SNAP!/);
-    assert.match(duel, /tried to push off…/);
+    assert.match(duel, /opts\.opening \|\| `The road to \$\{city\} goes quiet\. Someone is standing in it\.`/);
+    assert.match(duel, /`\$\{FOE\.name\} steps onto the court\.`/);
+    assert.doesNotMatch(duel, /wants to battle|super effective|blacked out|fainted/);
+    assert.match(duel, /goes for ACHILLES SNAP\./);
+    assert.match(duel, /tries to push off…/);
     assert.match(duel, /opts\.onOpener\?\.\(/);
   });
 });

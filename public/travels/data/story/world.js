@@ -12,13 +12,13 @@ export const HOUSE_TEXT = {
   desk: 'DESK',
   bed: 'BED',
   shelf: 'BOOKSHELF',
-  shelfText: 'Graph theory, a dog-eared travel guide, and three chess books that all open to the Sicilian.',
+  shelfText: 'Graph theory, a soft-spined travel guide, and three chess books that fall open at the Sicilian.',
   couch: 'COUCH',
-  couchText: 'The couch where every trip gets planned. There is a dent exactly Youssef-shaped.',
+  couchText: 'Where every trip gets planned. The left cushion has given up and become a seat-shaped dent.',
   counter: 'KITCHEN COUNTER',
   counterText: 'A jar of maple taffy and a kettle that has seen things.',
   table: 'TABLE',
-  tableText: 'The kitchen table. The travel chess set lives here between trips.',
+  tableText: 'The kitchen table. One coffee ring, one travel chess set, both permanent.',
   enter: "Youssef's House",
   leave: 'Back out to the driveway.',
 };
@@ -55,7 +55,7 @@ export const REST_TEXT = {
   rested: (name) => `Rested at ${name}. Full HP and fresh legs.`,
   respawnSet: 'Rest stop marked.',
   carryOn: 'PACK CARRY-ON',
-  bed: 'You flop onto your own bed. Nothing beats it.',
+  bed: 'Your own bed. No hotel on earth has ever beaten it.',
 };
 
 export const LOSS_TEXT = {
@@ -82,7 +82,7 @@ export const GATE_TEXT = {
 };
 
 export const FLY_TEXT = {
-  needAbility: 'You have not learned Fly yet.',
+  needAbility: 'You can\'t Fly yet. Prof. Atlas still has the map.',
   notVisited: (name) => `${name}: you have to walk into a town before you can fly there.`,
   noneVisited: 'Walk into a town first, then you can fly back to it.',
   locked: 'Not visited yet',
@@ -94,8 +94,8 @@ export const TRAVELLER_TEXT = {
 };
 
 export const ITEM_TEXT = {
-  found: (item) => `Found ${item}!`,
-  dowseHum: 'Your passport hums. Something is hidden nearby.',
+  found: (item) => `Tucked into your pack: ${item}.`,
+  dowseHum: 'Your passport hums in your pocket. Something is hidden nearby.',
   cacheLocked: (ability) => `Something glints behind here. You'd need ${ability} to reach it.`,
 };
 
@@ -116,21 +116,21 @@ export const LEGACY_TEXT = {
 export const STORY_RUNTIME_TEXT = {
   trackerKicker: 'NEXT',
   trackerAria: (chapter, next) => `${chapter}. Next: ${next}. Open Quests`,
-  magnet: (city, move) => `The ${city} magnet! It teaches ${move}. Pack it from the fridge.`,
+  magnet: (city, move) => `The ${city} magnet. It teaches ${move}; pack it from the fridge.`,
   learned: (move) => `New move learned: ${move}!`,
   flight: (town) => `FLYING TO ${town}…`,
-  minigameMissing: 'That one isn\'t ready yet — waved through for now.',
+  minigameMissing: 'That one isn\'t built yet. Waved through for now.',
   respawnSet: 'Rest stop updated.',
   noClickWalk: 'The pull scrambles every step in here: walk it one tile at a time.',
   drive: (town) => `DRIVING TO ${town}…`,
   // Phase 6 (new): Prof. Atlas between story beats; his pre-story welcome counts 22 stickers and names keys
   // Phase 6 (new): the story's magnet card (the pre-story card said STICKER / STICKERDEX)
-  magnetCard: (city) => `YOUSSEF got the ${String(city).toUpperCase()} MAGNET! It goes on the fridge door.`,
-  atlasIdle: ['Ah, YOUSSEF! The map, the fridge, your next stop: it is all in your journal. Off you go!'],
+  magnetCard: (city) => `The ${String(city).toUpperCase()} magnet. It goes on the fridge door.`,
+  atlasIdle: ['The map, the fridge, your next stop: it\'s all in your journal. Off you go.'],
 };
 
 export const WARP_TEXT = {
-  banner: (label) => `DEBUG WARP: ${label}. Progress here is not saved unless you keep it.`,
+  banner: (label) => `${label}. Progress here is not saved unless you keep it.`,
   keep: 'KEEP THIS SAVE',
   kept: 'Warp save kept. It is now your real save.',
   unknown: (id) => `Unknown warp "${id}".`,

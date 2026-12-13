@@ -52,13 +52,13 @@ export const SEAWALL_TEXT = {
   passed: 'Clean pass. One jogger behind you.',
   boxed: 'Boxed in behind a jogger. Change lanes!',
   hits: {
-    puddle: 'SPLASH. Puddle. Shoes are soaked.',
-    cyclist: 'Bell! A cyclist clips you.',
-    goose: 'HONK. The goose wins this round.',
+    puddle: ['SPLASH. Puddle. Shoes soaked through.', 'Puddle. Your socks will remember this.', 'Splash. The seawall wins that one.'],
+    cyclist: ['Bell! A cyclist clips your elbow.', 'Ring-ring. Too late. Clipped.', 'A bell, a blur, a sore elbow.'],
+    goose: ['HONK. The goose wins this round.', 'The goose holds its ground. You don\'t.', 'HONK. You lose a step and some dignity.'],
   },
-  goose: 'The goose is up to something...',
+  goose: 'The goose has seen you. It is planning something.',
   sunset: 'The sun touched the water. Lap not done.',
-  retry: 'Back to the start line. Again!',
+  retry: 'Back to the start line. The mist doesn\'t care.',
   win: 'Lap done with sun to spare. The seawall nods.',
   lanes: ['Water side', 'Middle', 'Park side'],
 };
@@ -112,19 +112,19 @@ export const WAX_TEXT = {
   skip: 'Local 1 grabs the wax. "Whatever. It will hold for today."',
   speaker: 'LOCAL 1',
   line: 'First: wax the deck in even circles. No blobs.',
-  ready: 'Cox Bay. Board on the sand. Wax in hand.',
+  ready: 'Cox Bay. Board on the sand. Wax in hand. Local 1 watching.',
   smooth: 'Smooth.',
   blobs: {
-    fast: 'Too fast. Blob.',
-    slow: 'Too slow. The wax drags into a blob.',
-    reverse: 'You reversed. Blob.',
-    skip: 'That skipped a side. Blob.',
-    uneven: 'Uneven beat. Blob.',
+    fast: ['Too fast. Blob.', 'Rushed it. Blob.', 'Slow down. That\'s a blob.'],
+    slow: ['Too slow. The wax drags into a blob.', 'Dragging. Blob.'],
+    reverse: ['You reversed. Blob.', 'Wrong way round. Blob.'],
+    skip: ['That skipped a side. Blob.', 'Missed a side. Blob.'],
+    uneven: ['Uneven beat. Blob.', 'Off the beat. Blob.'],
   },
   rest: 'Pause. Pick the circle back up.',
-  tooMany: 'Too many blobs. Scrape it off and start over.',
+  tooMany: ['Too many blobs. Scrape it off and start over.', 'Lumpy as gravel. Scrape it, start over.', 'That deck is a relief map now. Scrape and start over.'],
   coverage: 'Coat: {pct}%  Blobs: {b}/{max}',
-  win: 'Smooth coat. Fine. Go talk to the lookout.',
+  win: 'Smooth coat. Fine. Don\'t get excited. Go talk to the lookout.',
 };
 
 // ── Tofino, Local 2: read the sets ──
@@ -137,9 +137,9 @@ export const SETS_TEXT = {
   speaker: 'LOCAL 2',
   line: 'Second: watch the sets. Step to the sandbar between breaks.',
   ready: 'Stand on the beach. Watch the water first.',
-  incoming: 'Set incoming...',
+  incoming: 'Set coming in...',
   lull: 'Lull. Go!',
-  knocked: 'WHUMP. Knocked back to the beach.',
+  knocked: ['WHUMP. Knocked back to the beach.', 'Third wave, not the lull. Back to the sand.', 'Sneakers soaked. Local 2 doesn\'t even look up.', 'Mainland timing. The set wins. Again.'],
   steps: 'Steps: {n}/{total}',
   win: 'You actually waited for the lull. Respect.',
 };
@@ -151,7 +151,7 @@ export const REDTAPE_TEXT = {
   instructions: 'Snip tape so the CROWD cannot reach the GATE, in as few snips as possible. Tap a tape, or pick with left/right and press the A button.',
   hint: 'Look for the single narrow tape joining the two halves. Cut that edge.',
   hint2: 'Two tapes carry everything across the middle. Snip both, and nothing else.',
-  skip: 'An agent lifts the barrier. "Oh, you are on the delayed flight? Go ahead."',
+  skip: 'An agent lifts the barrier. "Oh, the delayed flight? Go ahead. It isn\'t going anywhere."',
   speaker: 'LAB MATE',
   lines: {
     intro: 'Hey! Look at how they wrapped the red tape around the terminal.',
@@ -164,8 +164,8 @@ export const REDTAPE_TEXT = {
   snips: 'Snips: {n}/{min}',
   snip: 'Snip.',
   unsnip: 'Taped back up.',
-  tooMany: 'Too many snips, and the crowd still gets through. Re-taped.',
-  overCut: 'Blocked, yes — but you snipped more tape than needed. Re-taped.',
+  tooMany: ['Too many snips, and the crowd still gets through. Re-taped.', 'Lots of snipping. Wrong tapes. The crowd squeezes past. Re-taped.', 'The crowd finds the tape you left. Re-taped.'],
+  overCut: ['Blocked, yes, but you snipped more tape than needed. Re-taped.', 'It holds. It also took one snip too many. Re-taped.', 'Blocked. Lab Mate counts the snips and sighs. Re-taped.'],
   roundWin: 'Clean cut. The tape drops.',
   reset: 'RE-TAPE',
   resetDone: 'Re-taped. Try again.',
@@ -187,8 +187,8 @@ export const EDGEWALK_TEXT = {
   warn: 'Flag snaps! Gust coming!',
   gust: 'GUST!',
   braced: 'Braced. Let it pass.',
-  wobble: 'Wobble! The gust shoves you back.',
-  walking: 'Walking the edge...',
+  wobble: ['Wobble! The gust shoves you back.', 'The wind leans on you. One step lost.', 'Gust. Harness taut, one step back.'],
+  walking: 'Walking the edge. Toy streetcars, far below...',
   lose: 'Still got the record! Shake out the knees and run it back.',
   win: "New record. Tower Ace stares at the clock. 'Run it back. Now.'",
 };
@@ -281,13 +281,13 @@ export const CAFE_TEXT = {
   skip: 'The Café Regular moves the pieces for you, slowly, explaining each one. You nod a lot.',
   speaker: 'CAFÉ REGULAR',
   lines: {
-    e4: 'Bonjour. I open: pawn to e4. Now you. The Sicilian, if you please.', // new
-    sicilianWrong: 'Non, non. Too quiet. The Sicilian is the c-pawn, two squares.', // new
-    sicilianRight: 'c5. Sharp. Now I play knight to f3.', // new
-    knight: 'Watch the knight. Tap every square it can jump to from f3.', // new
-    knightRight: 'Oui. That one.', // new
-    knightWrong: 'A knight never goes there. Two one way, one across. Start again.', // new
-    knightDone: 'Every square. The knight sees the whole board in L-shapes.', // new
+    e4: 'Bonjour. I open: pawn to e4. Now you. The Sicilian, if you please.',
+    sicilianWrong: 'Non, non. Too quiet. The Sicilian is the c-pawn, two squares.',
+    sicilianRight: 'c5. Sharp. Now I play knight to f3.',
+    knight: 'Watch the knight. Tap every square it can jump to from f3.',
+    knightRight: 'Oui. That one.',
+    knightWrong: 'A knight never lands there. Two one way, one across. Again.',
+    knightDone: 'Every square. Remember it: the knight sees the board in L-shapes. Bots forget.',
   },
   progress: 'Knight squares: {n}/{total}',
   done: 'Chapeau, mon ami.',
@@ -303,18 +303,18 @@ export const CONCIERGE_TEXT = {
   title: 'CONCIERGE-9',
   instructions: 'The bot moves first. After each of its moves, call it out if it is illegal, or play on with any move of yours.',
   hint: 'Knights jump in an L and may hop over pieces: that is legal. What no piece may do is leave the board.',
-  skip: 'Carry-On waddles past the table and honks at the bot until it apologises. The ledger updates itself.',
+  skip: 'Carry-On waddles past and honks at the bot until it apologises. The ledger updates itself.',
   speaker: 'CONCIERGE-9',
-  callChoice: 'CALL THE ILLEGAL MOVE', // editor's script
-  playChoice: 'PLAY ON', // editor's script
+  callChoice: 'CALL THE ILLEGAL MOVE',
+  playChoice: 'PLAY ON',
   bot: {
-    verified: 'MOVE VERIFIED. {move}.', // new (editor's status-prefix voice)
-    h9: 'MOVE VERIFIED. KNIGHT TO H9. EXECUTIVE REPOSITIONING.', // editor's script
+    verified: '{move}. Verified, with our compliments.',
+    h9: 'KNIGHT TO H9. A complimentary square, exclusively for Platinum guests.',
   },
-  yourMove: 'YOUR MOVE, GUEST.', // new
-  objection: 'MOVE VERIFIED. YOUR OBJECTION HAS BEEN NOTED. AND DECLINED.', // new: calling a legal move
-  playOn: 'THANK YOU FOR YOUR FLEXIBILITY. CHECKMATE IN ZERO.', // editor's script
-  called: 'ERROR. BOARD BOUNDARY EXCEEDED. RECLASSIFYING AS... GUEST ACCESS.', // editor's script
-  restart: 'NEW GAME. THE HOUSE MOVES FIRST.', // new
+  yourMove: 'Your move, valued guest.',
+  objection: 'That move was legal. Your objection is logged, and declined, with warmth.',
+  playOn: 'Thank you for your flexibility. Checkmate, in zero moves. Enjoy your stay.',
+  called: 'My apologies. The ninth file appears to be closed for renovation.',
+  restart: 'A fresh board, compliments of the house. The house moves first.',
   squareLabel: 'Square {sq}',
 };

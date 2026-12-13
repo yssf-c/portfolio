@@ -16,7 +16,7 @@
 // ═══════════════════════════════════════════════
 
 import { el } from '../ui/dom.js';
-import { fmt } from './frame.js';
+import { fmt, pickLine } from './frame.js';
 import { MAGICSQUARE_TEXT } from '../../data/story/ch4.js';
 import {
   FACADE, LINES, N, TARGET, puzzleGrid, lineSum, lineState, isFull, isSolved, forced, chainSolve,
@@ -42,6 +42,7 @@ export function misfits(grid, start = puzzleGrid()) {
  */
 export async function run(ctx) {
   const T = ctx.text || MAGICSQUARE_TEXT;
+  let said = 0; // feedback pools (data) are taken in turn
   const reduced = !!ctx.reducedMotion;
   const start = puzzleGrid(ctx.opts?.blanks);
   const grid = start.slice();
@@ -144,8 +145,9 @@ export async function run(ctx) {
     wrongs++;
     ctx.attempts.fail();
     ctx.audio?.play?.('back');
-    sayLine.textContent = T.wrong;
-    ctx.setStatus(T.wrong);
+    const wrongLine = pickLine(T.wrong, said++);
+    sayLine.textContent = wrongLine;
+    ctx.setStatus(wrongLine);
     const out = misfits(grid, start);
     out.forEach((i) => cells[i].classList.add('is-falling'));
     await ctx.sleep(reduced ? 500 : 1000);

@@ -35,8 +35,8 @@ export const region = {
         building(62, 43, 3, 3, 'campus', { name: 'uOttawa Graph Lab', action: 'uottawa', questId: 'ottawa_launch', flag: 'visit_uottawa',
           info: 'M.Sc. thesis on the whiteboard: "Minimum Feature Size in Proper Triangulations — a tight logarithmic bound." Next to it, algorithms TA office hours and his M.Sc. thesis draft open in Querno — the local LaTeX editor he built for Mac.' });
         building(76, 44, 3, 3, 'na', { variant: 3, name: 'Ottawa Air Terminal', action: 'terminal', questId: 'the_comeback', flag: 'rebook_2027', comeback: 'rebook_2027',
-          info: 'Departures board: AMSTERDAM · NICE · PARIS (2026). The HM02 FLY map takes you back to any town you\'ve walked into — press M.',
-          info2027: 'Departures board: PARIS · MILAN · LAKE COMO · LA SPEZIA · INTERLAKEN · LUCERNE · RABAT — SUMMER 2027. The Grand Continental is back on the board. The HM02 FLY map takes you back to any town you\'ve walked into — press M.' });
+          info: 'Departures board: AMSTERDAM · NICE · PARIS (2026). The fast-travel map flies you back to any town you\'ve walked into.',
+          info2027: 'Departures board: PARIS · MILAN · LAKE COMO · LA SPEZIA · INTERLAKEN · LUCERNE · RABAT — SUMMER 2027. The Grand Continental is back on the board. The fast-travel map flies you back to any town you\'ve walked into.' });
         obj(75, 44, O.SCREEN ?? O.LAMP); // the big departures screen (Lt. Final Call)
         building(73, 48, 2, 2, 'stone', { variant: 0, name: 'ByWard Market', info: 'ByWard Market: maple taffy on snow, BeaverTails, and the best people-watching in the capital.' });
         lamps([66, 38], [73, 38], [66, 46], [74, 46], [62, 47]);
@@ -58,10 +58,10 @@ export const region = {
         { id: 'prof', x: 68, y: 40, dir: 'down', sprite: 'guide', name: 'PROF. ATLAS', questId: 'ottawa_launch', lines: [
           'Ah, YOUSSEF! Welcome back to OTTAWA, your home town.',
           'The world is dotted with 22 CITY STICKERS — gold capsules for places you\'ve been, cyan ones for your 2026 trip.',
-          'Walk onto a capsule (or face it and press SPACE) to add it to your STICKERDEX.',
+          'Walk onto a capsule, or face it and talk to it, to put it on your fridge.',
           'Before you go: check the packing list at your house, then drop by the uOttawa Graph Lab just south of it.',
           'Routes run WEST to the Pacific and EAST to the Atlantic — and a pier crosses the ocean to Europe!',
-          'Tired legs? Hold SHIFT to run, or press M to FLY back to any town you\'ve already walked into. Now go — fill that Stickerdex!',
+          'Tired legs? Lace up and run, or open the map to fly back to any town you\'ve walked into. Now go and fill that fridge.',
         ] },
         // A fictional uOttawa graph-theory lab-mate (not a real person)
         { id: 'graph_colleague', x: 65, y: 45, dir: 'left', sprite: 'researcher', name: 'LAB MATE', questId: 'proper_triangulation', lines: [

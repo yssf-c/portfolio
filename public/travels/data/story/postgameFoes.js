@@ -7,8 +7,7 @@
 //   pg_standby        the friendly bout at gate B22 (soft: a loss costs nothing)
 //   pg_collector      the Collector with moves of his own now
 //   fate_2028         SUMMER '28, the optional superboss on the plateau
-// Lines marked // new are Phase 6's (the dialogue editor's to rewrite);
-// every other line is the Keeper's own (their rematch line is their intro).
+// A Keeper's rematch line is their intro.
 // ═══════════════════════════════════════════════
 
 import { STORY_FOES } from './foes.js';
@@ -45,27 +44,27 @@ export const POSTGAME_FOES = {
     ...STORY_FOES.director_standby,
     id: 'pg_standby', level: LEVEL, maxHp: 345, xp: 300, phases: undefined,
     moves: STORY_FOES.director_standby.moves.map((m) => (m.power ? { ...m, power: Math.round(m.power * 0.9) } : m)),
-    intro: 'DIRECTOR STANDBY: No ground stops this time. Just good timing.', // new
-    victoryLine: 'DIRECTOR STANDBY: On time, as usual. Have a safe flight, YOUSSEF.', // new
-    defeatLine: 'DIRECTOR STANDBY: Good game. The gate stays open.', // new
-    rematchLine: 'DIRECTOR STANDBY: Another? The next flight boards in ten.', // new
-    barks: [{ turn: 1, text: 'DIRECTOR STANDBY: You really don\'t let a delay rattle you anymore.' }], // new
+    intro: 'DIRECTOR STANDBY: No ground stops this time. Just good timing.',
+    victoryLine: 'DIRECTOR STANDBY: On time, as usual. Have a safe flight, YOUSSEF.',
+    defeatLine: 'DIRECTOR STANDBY: Good game. The gate stays open.',
+    rematchLine: 'DIRECTOR STANDBY: Another? The next flight boards in ten.',
+    barks: [{ turn: 1, text: 'DIRECTOR STANDBY: You really don\'t let a delay rattle you anymore.' }],
   },
 
   // The Collector on the road: no vault, no copies. His own moves, his own muddy shoes.
   pg_collector: {
     id: 'pg_collector', name: 'THE COLLECTOR', title: 'ON THE ROAD', type: 'MIXED', role: 'trainer',
     level: 26, maxHp: 300, xp: 380, sprite: 'collector',
-    intro: 'COLLECTOR: Real moves this time. I actually walked the bridge. Don\'t laugh.', // new
-    victoryLine: 'COLLECTOR: Still lost. Fine. Recommend me a beach in Nice?', // new
-    defeatLine: 'Out-walked by the Collector, of all people. Rest up in the Lower Town.', // new
-    rematchLine: 'COLLECTOR: Again? My shoes are already ruined.', // new
-    barks: [{ turn: 2, text: 'COLLECTOR: Rue du Petit-Champlain. Ha. I can NAME it.' }], // new
+    intro: 'COLLECTOR: Real moves this time. I walked the whole bridge. On foot. Don\'t laugh.',
+    victoryLine: 'COLLECTOR: Lost again. Fine. Recommend me a beach in Nice? One I have to walk to.',
+    defeatLine: 'Out-walked by the Collector, of all people. Rest up in the Lower Town.',
+    rematchLine: 'COLLECTOR: Again? My shoes are already ruined.',
+    barks: [{ turn: 2, text: 'COLLECTOR: Rue du Petit-Champlain. Ha. I can NAME it.' }],
     moves: [
-      { id: 'rail_pass', label: 'RAIL PASS', type: 'SPEED', power: 22, line: 'The Collector waves a rail pass like a warrant.' }, // new
-      { id: 'muddy_shoes', label: 'MUDDY SHOES', type: 'GRIT', power: 26, line: 'He stamps. Mud everywhere. He looks horrified.' }, // new
-      { id: 'street_names', label: 'STREET NAMES', type: 'GRAPH', power: 14, effect: 'dazzle', chance: 0.3, line: 'He recites every street he can name. It is a short list, said very loudly.' }, // new
-      { id: 'paper_bag', label: 'PAPER BAG', type: 'SOUL', power: 0, heal: 30, line: 'A pastry from the bakery on Rue du Petit-Champlain. He eats it slowly.' }, // new
+      { id: 'rail_pass', label: 'RAIL PASS', type: 'SPEED', power: 22, line: 'The Collector waves a rail pass like a search warrant.' },
+      { id: 'muddy_shoes', label: 'MUDDY SHOES', type: 'GRIT', power: 26, line: 'He stamps. Mud everywhere. He looks horrified.' },
+      { id: 'street_names', label: 'STREET NAMES', type: 'GRAPH', power: 14, effect: 'dazzle', chance: 0.3, line: 'He recites every street he can name. It is a short list, said very loudly.' },
+      { id: 'paper_bag', label: 'PAPER BAG', type: 'SOUL', power: 0, heal: 30, line: 'A pastry from the bakery on Rue du Petit-Champlain. He eats it slowly.' },
     ],
   },
 
@@ -73,11 +72,11 @@ export const POSTGAME_FOES = {
   fate_2028: {
     ...STORY_FOES.fate_2027,
     id: 'fate_2028', title: "SUMMER '28", role: 'boss', level: 32, maxHp: 400, xp: 1200, beat: null,
-    intro: 'RIVAL FATE: No hood. No excuses. Just pace.', // new
-    victoryLine: 'RIVAL FATE: Keep moving. The map is bigger than twenty-two cities.', // new
-    defeatLine: 'Snow, silence, the station below. Fate is still on the plateau. So is next summer.', // new
-    rematchLine: 'RIVAL FATE: Again. The clock is patient.', // new
-    barks: [{ hp: 0.5, text: 'RIVAL FATE: Faster than twenty-seven. Good.' }], // new
+    intro: 'RIVAL FATE: No hood this time. No boot. Just pace.',
+    victoryLine: 'RIVAL FATE: Keep moving. The map is bigger than twenty-two cities.',
+    defeatLine: 'Snow, silence, the station below. Fate is still on the plateau. So is next summer.',
+    rematchLine: 'RIVAL FATE: Again. The clock is patient.',
+    barks: [{ hp: 0.5, text: 'RIVAL FATE: Faster than twenty-seven. Good.' }],
     countdown: { move: 'hourglass', turns: 3, repeat: true, label: 'HOURGLASS', only: true },
     moves: [
       { id: 'sand_fall', label: 'SAND FALL', type: 'FATE', power: 13, line: 'Sand pours down out of a clear sky.' },

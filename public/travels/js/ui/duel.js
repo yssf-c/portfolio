@@ -53,20 +53,20 @@ const FOE = { name: 'RIVAL FATE', level: 26, sub: "SUMMER '26" };
 // Turn 1: confident pre-trip moves. Escape moves the cursor to `cautious`
 // (a second press picks it), so it never commits a move by accident.
 const MOVES_T1 = [
-  { id: 'flight', label: 'BOOK FLIGHT', type: 'AIR', line: (c) => `Tickets to ${c} are locked in! It's super effective!` },
-  { id: 'gear', label: 'PACK A7III', type: 'GEAR', line: () => `The A7III is charged and packed! It's super effective!` },
-  { id: 'route', label: 'PLOT ROUTE', type: 'GRAPH', line: () => `Every train and trail is mapped out! It's super effective!` },
-  { id: 'sprint', label: 'SPRINT AHEAD', type: 'SPEED', line: (c) => `YOUSSEF dashes toward ${c}! It's super effective!` },
+  { id: 'flight', label: 'BOOK FLIGHT', type: 'AIR', line: (c) => `Ticket confirmed. Window seat, straight through to ${c}.` },
+  { id: 'gear', label: 'PACK A7III', type: 'GEAR', line: () => `Batteries full, lens clean, strap over the shoulder.` },
+  { id: 'route', label: 'PLOT ROUTE', type: 'GRAPH', line: () => `Seven stops on the list. Every train timed to the minute.` },
+  { id: 'sprint', label: 'SPRINT AHEAD', type: 'SPEED', line: () => `First step off the baseline. Clean, fast, effortless.` },
 ];
 const CAUTIOUS_T1 = 2;
 const FRAME_MS = 400;       // the foe's two-frame idle flicker
 
 // Turn 3: injured moves — none of them can win this one.
 const MOVES_T3 = [
-  { id: 'push', label: 'PUSH THROUGH', type: 'GRIT', tried: (n) => `${n} tried to push off…` },
-  { id: 'stand', label: 'TRY TO STAND', type: 'GRIT', tried: (n) => `${n} tried to stand up…` },
-  { id: 'help', label: 'CALL FOR HELP', type: 'SOS', tried: (n) => `Help is on the way! ${n} tried one more step…` },
-  { id: 'defer', label: "DEFER TO '27", type: 'PLAN', tried: (n) => `${n} wanted one last step before planning for '27…` },
+  { id: 'push', label: 'PUSH THROUGH', type: 'GRIT', tried: (n) => `${n} tries to push off…` },
+  { id: 'stand', label: 'TRY TO STAND', type: 'GRIT', tried: (n) => `${n} tries to stand…` },
+  { id: 'help', label: 'CALL FOR HELP', type: 'SOS', tried: (n) => `${n} calls for help, then tries one more step…` },
+  { id: 'defer', label: "DEFER TO '27", type: 'PLAN', tried: (n) => `${n} wants one more step before thinking about '27…` },
 ];
 const CAUTIOUS_T3 = 3;
 
@@ -74,6 +74,9 @@ const CAUTIOUS_T3 = 3;
 const HEAVY_FRAC = 0.22;    // a hit this big (of max HP) shakes the screen
 const NO_PP_LINE = 'No uses left for this battle!';
 const RED_TAPE_LINE = 'RED TAPE! The same move twice in a row? Denied.';
+// Type-triangle reactions, taken in turn so a long fight never repeats one back to back
+const STRONG_LINES = ['Clean read! Right through the opening!', 'Caught them off-balance!', 'Right on the seam!'];
+const WEAK_LINES = ['They saw it coming. Barely a dent.', 'It barely lands. Wrong side of the triangle.', 'Shrugged off.'];
 const EFFECT_NOTE = {
   dazzle: 'Dazzles the foe: 45% chance its next attack misses!',
   boost: 'Powers up your next attack ×1.35!',
@@ -243,7 +246,7 @@ function storyMoves(moves) {
     const line = raw.line;
     m.line = typeof line === 'function' ? (c) => String(line(c))
       : line ? () => String(line)
-        : (c) => `${m.label} clears the road to ${c}! It's super effective!`;
+        : (c) => `${m.label}. The road to ${c} opens up.`;
     return m;
   });
   if (!list.length) return null;
@@ -666,28 +669,28 @@ export function createDuel(root, audio) {
       await intro(step);
 
       // Chapter 5 re-sets only this opening line (the dark court); the rest is unchanged
-      await step(say(opts.opening || `The road to ${city} shimmers… something is blocking the way!`));
-      await step(say(`SUMMER '26 GUARDIAN ${FOE.name} wants to battle!`));
+      await step(say(opts.opening || `The road to ${city} goes quiet. Someone is standing in it.`));
+      await step(say(`${FOE.name} steps onto the court.`));
 
       // ── Turn 1: the 4 earned Arc moves when given, else the classic set ──
       const moves1 = opts.moves || MOVES_T1;
       const cautious1 = opts.moves ? safestIndex(opts.moves, CAUTIOUS_T1) : CAUTIOUS_T1;
-      const i1 = await step(pick(moves1, `What will ${name} do?`, cautious1));
+      const i1 = await step(pick(moves1, `${name}'s move.`, cautious1));
       const m1 = moves1[i1];
       // Fate remembers the opener (Chapter 7 quotes it back)
       try { opts.onOpener?.({ id: m1.id, label: m1.label, type: m1.type }); } catch { /* a reporter never breaks the duel */ }
       if (m1.synergy) {
         audio.play('buff');
         pulse(ui.meMon, 'duel-buff', 900);
-        await step(say(`Arc synergy! ${name}'s whole journey powers up ${m1.label}!`, { auto: reducedMotion() ? 700 : 1300 }));
+        await step(say(`Arc synergy. Every road so far is behind ${m1.label}.`, { auto: reducedMotion() ? 700 : 1300 }));
       }
       if (m1.heal > 0 && !m1.power) {
         // A heal / non-damaging pick doesn't "hit" Rival Fate: it's a prep turn
         audio.play('buff');
         pulse(ui.meMon, 'duel-buff', 900);
-        await step(say(`${name} used ${m1.label}!`, { auto: reducedMotion() ? 700 : 1150 }));
-        await step(say(`${name} steadied up for ${city} — ready for anything!`));
-        await step(say(`${FOE.name} watches closely… and makes its move!`));
+        await step(say(`${name} goes for ${m1.label}.`, { auto: reducedMotion() ? 700 : 1150 }));
+        await step(say(`${name} takes a breath. ${city} is one flight away.`));
+        await step(say(`${FOE.name} watches. Then moves.`));
       } else {
         const attack = side(async () => {
           pulse(ui.meMon, 'is-lunge', 320);
@@ -696,10 +699,10 @@ export function createDuel(root, audio) {
           pulse(ui.foeMon, 'is-flash', 520);
           await step(drainHp('foe', 34, 800));
         });
-        await step(say(`${name} used ${m1.label}!`, { auto: reducedMotion() ? 700 : 1150 }));
+        await step(say(`${name} goes for ${m1.label}.`, { auto: reducedMotion() ? 700 : 1150 }));
         await step(say(m1.line(city)));
         await attack;
-        await step(say(`${FOE.name} is reeling… but it isn't done yet!`));
+        await step(say(`${FOE.name} gives a step of ground. Only one.`));
       }
 
       // ── Turn 2: ACHILLES SNAP ──
@@ -718,27 +721,28 @@ export function createDuel(root, audio) {
         }, reducedMotion() ? 0 : 600);
         await step(drain);
       });
-      await step(say(`${FOE.name} used ACHILLES SNAP!`, { auto: reducedMotion() ? 700 : 1350 }));
-      await step(say(`A sudden, sharp pop in ${name}'s heel… It's a critical hit!`));
+      await step(say(`${FOE.name} goes for ACHILLES SNAP.`, { auto: reducedMotion() ? 700 : 1350 }));
+      await step(say(`A crack like a broomstick breaking. You turn to see who kicked your heel.`));
       await snap;
       ui.player.status.hidden = false;
       ui.player.box.classList.add('is-injured');
-      await step(say(`${name} is INJURED! Every step toward ${city} hurts now…`));
+      await step(say(`Nobody there. The foot won't push. ${city} is very far away.`));
 
       // ── Turn 3 ──
-      const i3 = await step(pick(MOVES_T3, `What will ${name} do?`, CAUTIOUS_T3));
+      const i3 = await step(pick(MOVES_T3, `${name}'s move.`, CAUTIOUS_T3));
       const m3 = MOVES_T3[i3];
       pulse(ui.meMon, 'is-wobble', 700);
-      await step(say(`${name} used ${m3.label}!`, { auto: reducedMotion() ? 600 : 950 }));
+      await step(say(`${name} goes for ${m3.label}.`, { auto: reducedMotion() ? 600 : 950 }));
       const fall = drainHp('player', 0, 900);
       ui.meMon.classList.add('is-faint');
-      await step(say(`${m3.tried(name)} but the Achilles tendon gave out! The Summer 2026 run is over.`));
+      await step(say(`${m3.tried(name)} the heel gives nothing back. Summer 2026 is over.`));
       await step(fall);
+      await step(say(`Ace is down on the baseline beside you. "Don't move. I've got your bag."`));
 
       // ── Blackout ──
       audio.play('faint');
       root.classList.add('is-blackout');
-      await step(say(`${name} blacked out! Rushing back to OTTAWA for surgery…`, { auto: 2400 }));
+      await step(say(`Far above, final boarding for ${city}. ${name}'s next flight goes home to OTTAWA.`, { auto: 3200 }));
       await close(step, 'injured');
     } catch (e) {
       if (e !== CANCEL) { // never leave the player stuck behind a broken battle
@@ -759,6 +763,7 @@ export function createDuel(root, audio) {
     const nameOf = (who) => (who === 'player' ? P : b.foe.name);
     const monOf = (who) => (who === 'player' ? ui.meMon : ui.foeMon);
     const disp = { player: {}, foe: {} };
+    let effN = 0; // STRONG_LINES / WEAK_LINES rotation
 
     function syncStatus() {
       for (const who of ['player', 'foe']) {
@@ -790,23 +795,23 @@ export function createDuel(root, audio) {
       const flavour = lineOf(c.move, c.who);
       if (flavour) msgs.push(flavour);
       if (c.hits) {
-        if (c.crits) msgs.push(c.crits > 1 ? 'Critical hits!' : 'A critical hit!');
-        if (c.hits > 1) msgs.push(`Hit ${c.hits} times!`);
-        if (c.eff === 'strong') msgs.push("It's super effective!");
-        else if (c.eff === 'weak') msgs.push('It barely lands… wrong side of the triangle.');
+        if (c.crits) msgs.push(c.crits > 1 ? 'Two perfect hits!' : 'A perfect hit!');
+        if (c.hits > 1) msgs.push(`${c.hits} hits in a row!`);
+        if (c.eff === 'strong') msgs.push(STRONG_LINES[effN++ % STRONG_LINES.length]);
+        else if (c.eff === 'weak') msgs.push(WEAK_LINES[effN++ % WEAK_LINES.length]);
         if (c.guardNote) msgs.push(c.guardNote);
       }
       await sayAll(msgs);
     }
 
     const STATUS_ON = {
-      delayed: (n) => `${n} is DELAYED! Every move lands a turn late.`,
-      jetlag: (n) => `${n} has JET-LAG! Attacks are 25% weaker for 2 turns.`,
-      redtape: (n) => `${n} is tangled in RED TAPE! No using the same move twice in a row.`,
+      delayed: (n) => `${n} is DELAYED. Every move now lands a turn late.`,
+      jetlag: (n) => `${n} has JET-LAG. Attacks 25% weaker for 2 turns.`,
+      redtape: (n) => `${n} is tangled in RED TAPE. No same move twice in a row.`,
     };
     const STATUS_OFF = {
       delayed: (n) => `${n} is back on schedule!`,
-      jetlag: (n) => `${n} shook off the JET-LAG!`,
+      jetlag: (n) => `${n}'s body clock catches up. JET-LAG gone.`,
       redtape: (n) => `${n} cut through the RED TAPE!`,
     };
 
@@ -825,7 +830,7 @@ export function createDuel(root, audio) {
             }
             cur = { who, move: m, hits: 0, crits: 0, eff: 'neutral', guardNote: '' };
             if (m.power > 0 || m.fixed > 0 || m.powerRange) pulse(monOf(who), 'is-lunge', 320);
-            await step(say(`${who === 'player' ? '' : 'Foe '}${n} used ${m.label}!`, { auto: auto() }));
+            await step(say(`${n} goes for ${m.label}!`, { auto: auto() }));
             break;
           }
           case 'hit': {
@@ -860,7 +865,7 @@ export function createDuel(root, audio) {
               await step(say(VEIL_TEXT.decoy(e.move.label)));
               break;
             }
-            await step(say(`${n} is still dazzled… the attack missed!`));
+            await step(say(`${n} is still seeing spots. The swing goes wide.`));
             break;
           case 'status': {
             const s = e.status;
@@ -875,7 +880,7 @@ export function createDuel(root, audio) {
               await flush();
               audio.play('bump');
               pulse(monOf(who), 'is-wobble', 700);
-              await step(say(`${n}'s power-up was cancelled!`));
+              await step(say(`${n}'s wind-up goes nowhere. Power-up gone.`));
               break;
             }
             if (s === 'veil') {
@@ -896,7 +901,7 @@ export function createDuel(root, audio) {
             } else if (s === 'regen' && e.on) {
               await flush();
               audio.play('heal');
-              await step(say(`${n} will recover HP for ${e.turns} turns!`));
+              await step(say(`${n} settles in. HP comes back for ${e.turns} turns.`));
             }
             break;
           }
@@ -921,7 +926,7 @@ export function createDuel(root, audio) {
               audio.play('shutter');
               pulse(monOf(e.target), 'is-flash', 520);
               syncStatus();
-              await step(say(`${nameOf(e.target)} is dazzled! Its accuracy fell!`));
+              await step(say(`${nameOf(e.target)} is dazzled. The next swing could go wide.`));
             } else if (e.effect === 'veil') {
               disp[who].veil = true;
               audio.play('shield');
@@ -976,7 +981,7 @@ export function createDuel(root, audio) {
           case 'rest':
             await flush();
             pulse(monOf(who), 'is-wobble', 700);
-            await step(say(`${n} must recharge!`));
+            await step(say(`${n} is catching their breath.`));
             break;
           case 'line':
             await flush();
@@ -997,7 +1002,7 @@ export function createDuel(root, audio) {
               pulse(ui.meMon, 'is-flash', 560);
               await step(drainHp('player', e.to, 1000, e.stop));
             });
-            await step(say(`${b.foe.name} used ${e.move.label}!`, { auto: reducedMotion() ? 700 : 1350 }));
+            await step(say(`${b.foe.name} goes for ${e.move.label}.`, { auto: reducedMotion() ? 700 : 1350 }));
             if (e.move.line) await step(say(lineOf(e.move, 'foe')));
             await snap;
             paintHp('player', e.stop);
@@ -1062,7 +1067,7 @@ export function createDuel(root, audio) {
         const cautious = spent(o.cautious) ? Math.max(0, av.findIndex((a) => a.usable)) : o.cautious;
         const canLucid = lucidReady(b);
         const queued = b.player.moves[b.player.queued];
-        const prompt = queued ? TURN_TEXT.queued(queued.label) : `What will ${P} do?`;
+        const prompt = queued ? TURN_TEXT.queued(queued.label) : `${P}'s move.`;
         const i = await step(pick(o.moves, prompt, cautious, lastPick, b.player.pp, av, b.foe.name, canLucid));
         if (canLucid && i === o.moves.length) {
           const m = lucidPeek(b);
@@ -1088,19 +1093,19 @@ export function createDuel(root, audio) {
 
       if (battleOver(b) === 'won') {
         ui.foeMon.classList.add('is-faint');
-        await step(say(`Foe ${b.foe.name} fainted!`, { auto: reducedMotion() ? 700 : 1200 }));
+        await step(say(`${b.foe.name} is out of steam!`, { auto: reducedMotion() ? 700 : 1200 }));
         // quietWin (Chapter 7's Fate): no fanfare, the scene after says what matters
         if (!F.quietWin) {
           audio.play('victory');
           ui.arena.classList.add('is-victory');
         }
-        await step(say(F.victoryLine || `You defeated ${F.name}!`));
+        await step(say(F.victoryLine || `${F.name} calls it. Your round.`));
         if (F.afterDefeat && F.afterDefeat !== F.victoryLine) await step(say(F.afterDefeat));
       } else {
         ui.meMon.classList.add('is-faint');
         audio.play('faint');
         root.classList.add('is-blackout');
-        await step(say(F.defeatLine || `${P} took a breather to regroup!`));
+        await step(say(F.defeatLine || `${P} has to sit this one out.`));
       }
       await close(step, battleResult(b));
     } catch (e) {

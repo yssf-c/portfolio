@@ -71,6 +71,24 @@ describe("story text rules", () => {
     assert.ok(all.includes("Attention passengers. There are no passengers."));
   });
 
+  test("every speaker prefix in the story data gets a nameplate, accented names included", () => {
+    const src = readFileSync(join(ROOT, "js", "main.js"), "utf8");
+    const m = src.match(/const SPEAKER_RE = \/(.+)\/(\w*);/);
+    assert.ok(m, "SPEAKER_RE in main.js");
+    const re = new RegExp(m[1], m[2]);
+    assert.equal("CAFÉ REGULAR: Sit.".match(re)?.[1], "CAFÉ REGULAR");
+    assert.equal("LE GRAND MAÎTRE: Chapeau.".match(re)?.[1], "LE GRAND MAÎTRE");
+    assert.equal("DR. SAMI: Three seconds down.".match(re)?.[2], "Three seconds down.");
+    assert.equal("Paris: the light goes gold.".match(re), null, "a place name in narration is not a speaker");
+    const files = [...storyFiles.map((f) => join(STORY_DIR, f)), join(ROOT, "data", "foes.js")];
+    for (const f of files) {
+      for (const s of strings(readFileSync(f, "utf8"))) {
+        const head = s.match(/^([^a-z:]{2,29}): /);
+        if (head && /^[A-ZÀ-Þ]/.test(head[1])) assert.match(s, re, `${f}: no nameplate for "${s.slice(0, 50)}"`);
+      }
+    }
+  });
+
   test("story text lives in data/story: chapter logic files hold no long prose", () => {
     const dir = join(ROOT, "js", "story");
     for (const f of readdirSync(dir).filter((x) => x.endsWith(".js"))) {

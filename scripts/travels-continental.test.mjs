@@ -204,7 +204,7 @@ describe("RIVAL FATE, Summer '27 (fate.js)", () => {
     assert.equal(spec.countdown.turns, 3);
     assert.equal(spec.beat.at, 0.5);
     assert.equal(spec.beat.move.label, "ACHILLES SNAP");
-    assert.ok(spec.beat.held.endsWith("The repaired tendon held!"), "protected line");
+    assert.ok(spec.beat.held.startsWith("SCAR TISSUE. The tendon pulls tight, and holds."), "the held line");
     assert.deepEqual(spec.beat.then.weakTo, ["GRIT", "SOUL"]);
     assert.equal(spec.level, 27);
     assert.equal(beatStop(100, 100), Math.ceil(100 * SCAR_FLOOR));

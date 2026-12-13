@@ -11,7 +11,7 @@
 // ═══════════════════════════════════════════════
 
 import { el } from '../ui/dom.js';
-import { fmt } from './frame.js';
+import { fmt, pickLine } from './frame.js';
 import { WAX_TEXT } from '../../data/story/minigames.js';
 
 export const meta = { id: 'wax', title: WAX_TEXT.title, dpad: true };
@@ -160,6 +160,7 @@ function draw(g, v) {
  */
 export async function run(ctx) {
   const T = ctx.text || WAX_TEXT;
+  let said = 0; // feedback pools (data) are taken in turn
   const opts = ctx.opts || {};
   const reduced = !!ctx.reducedMotion;
   const mk = () => createWax({ strokes: opts.strokes || STROKES, maxBlobs: opts.maxBlobs ?? MAX_BLOBS });
@@ -209,7 +210,7 @@ export async function run(ctx) {
     } else if (isBlob(r)) {
       if (view.blobN < BLOB_CAP) { const b = view.blobs[view.blobN++]; b.x = view.cx + ((view.blobN * 7) % 19) - 9; b.y = 60 + ((view.blobN * 11) % 23) - 11; }
       ctx.audio?.play?.('back');
-      ctx.setStatus(`${T.blobs[r]} ${fmt(T.coverage, { pct: Math.round(coverage(w) * 100), b: w.blobs, max: w.maxBlobs })}`);
+      ctx.setStatus(`${pickLine(T.blobs[r], said++)} ${fmt(T.coverage, { pct: Math.round(coverage(w) * 100), b: w.blobs, max: w.maxBlobs })}`);
     } else if (r === 'rest') ctx.setStatus(T.rest);
     view.next = expectedNext(w) || (w.sense === 0 && w.last ? null : 'up');
     view.cov = coverage(w); view.blobCount = Math.min(w.blobs, w.maxBlobs);
@@ -228,7 +229,7 @@ export async function run(ctx) {
       return;
     }
     ctx.attempts.fail();
-    ctx.setStatus(T.tooMany);
+    ctx.setStatus(pickLine(T.tooMany, said++));
     await ctx.sleep(1500);
     w = mk();
     view.cells.fill(0); view.blobN = 0; view.cx = 40; view.puck = null; view.next = 'up'; view.cov = 0; view.blobCount = 0;
