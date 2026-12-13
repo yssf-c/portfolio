@@ -233,7 +233,7 @@ const input = createInput({
     runToggle: () => {
       const on = !state.setting('autoRun');
       state.setting('autoRun', on);
-      showToast('👟', on ? 'Running Shoes: ON (hold Shift to walk)' : 'Running Shoes: OFF (hold Shift to run)', 1800);
+      showToast('👟', on ? 'Running shoes on.' : 'Running shoes off. Walking pace.', 1800);
     },
     tap: (cx, cy) => {
       const t = renderer.screenToTile(cx, cy);
@@ -277,7 +277,7 @@ function updatePillFace() {
   const g = pillFace.getContext('2d');
   drawPillFace(g, shown);
   if (pillStatus) pillStatus.hidden = !injured || !shown;
-  $('#trainer-pill')?.setAttribute('aria-label', shown ? 'Open Trainer Card (injured: walking boot)' : 'Open Trainer Card');
+  $('#trainer-pill')?.setAttribute('aria-label', shown ? 'Open Travel Card (injured: walking boot)' : 'Open Travel Card');
 }
 
 /** The HUD face: registered HD art at the element's real density (its metadata, not 16×20), else the legacy frame. */
@@ -442,7 +442,7 @@ function updateQuestTracker() {
   let name, step, label;
   if (!quest) {
     name = 'All Quests Complete! ★';
-    step = `${state.titles.length} titles earned · press Q`;
+    step = `${state.titles.length} titles earned · open Quests`;
     label = 'All side quests complete — open Quests';
   } else {
     const p = state.questProgress(id);
@@ -455,7 +455,7 @@ function updateQuestTracker() {
   const st = campaignStep;
   if (st && st.label) label = `${arcTag(st) || 'Campaign'}: ${st.label}. ${label}`;
   tracker.setAttribute('aria-label', label);
-  tracker.title = `${label} (Q)`;
+  tracker.title = label;
   tracker.classList.toggle('is-done', !quest); // ✓ instead of ○ once every quest is cleared
   tracker.hidden = false;
 }
@@ -643,7 +643,7 @@ function saveGame() {
   state.setPos(p.x, p.y, p.dir, engine.world.id);
   const ok = state.save({ force: true });
   audio.play(ok ? 'save' : 'back');
-  showToast('💾', ok ? 'YOUSSEF saved the game!' : 'Saving is unavailable in this browser — progress lasts this session.', 2200, ok ? 'good' : '');
+  showToast('💾', ok ? 'Youssef saved the game!' : 'Saving is unavailable in this browser — progress lasts this session.', 2200, ok ? 'good' : '');
 }
 
 /** true when Fly can take Youssef to `fp`, else a short reason (menu lock chip). */
@@ -675,7 +675,7 @@ const playerTop = () => ({ x: engine.player.px + 8, y: engine.player.py });
 function levelUp(r) {
   if (!r?.leveledUp || storyQuiet) return;
   audio.play('levelUp');
-  showToast('⬆', `LEVEL UP! YOUSSEF is now LV ${r.level}!`, 2200, 'good');
+  showToast('⬆', `LEVEL UP! Youssef is now LV ${r.level}!`, 2200, 'good');
 }
 
 /** Heals / refuels with a little heart burst (buildings, tea, bag items). */
@@ -754,7 +754,7 @@ function announceQuest(questId, res, { quiet = false } = {}) {
     particles.confetti(p.x, p.y);
     engine.showEmote('music', 1.4);
     showToast('★', `QUEST COMPLETE: ${quest.name}!  +${res.xp} XP`, 3000, 'good');
-    if (res.titleUnlocked) showToast('🎖', `New title unlocked: “${res.titleUnlocked}” — equip it on your Trainer Card.`, 3000, 'good');
+    if (res.titleUnlocked) showToast('🎖', `New title unlocked: “${res.titleUnlocked}” — equip it on your Travel Card.`, 3000, 'good');
     levelUp(res);
   } else {
     const prog = state.questProgress(questId);
@@ -818,10 +818,10 @@ function useBagItem(itemId) {
   if (r.ok) {
     cozy('eat');
     const gains = [r.hpDelta ? `+${r.hpDelta} HP` : '', r.staminaDelta ? `+${r.staminaDelta} STA` : ''].filter(Boolean).join(' · ');
-    showToast(item.emoji || '🍽', `${item.useText || `YOUSSEF used the ${item.name}.`} ${gains}`, 2600, 'good');
+    showToast(item.emoji || '🍽', `${item.useText || `Youssef used the ${item.name}.`} ${gains}`, 2600, 'good');
   } else if (r.reason === 'full') {
     audio.play('bump');
-    showToast(item?.emoji || '🎒', 'YOUSSEF is already full of energy! Save it for later.', 2000);
+    showToast(item?.emoji || '🎒', 'Youssef is already full of energy! Save it for later.', 2000);
   } else if (r.reason === 'empty') {
     audio.play('bump');
     showToast(item?.emoji || '🎒', `No ${item?.name || 'items'} left — locals along the way might share some.`, 2200);
@@ -925,9 +925,9 @@ let lastEncounter = 0;
 let lastTrailBump = 0;
 
 const REGION_DONE = {
-  CANADA: ['★ CANADA COMPLETE! ★', 'From Tofino\'s surf to Halifax\'s lighthouse — all 7 Canadian stickers are in the Stickerdex!', `Bonus: +${XP_REWARD.region} XP.`],
+  CANADA: ['★ CANADA COMPLETE! ★', 'From Tofino\'s surf to Halifax\'s lighthouse: all 7 Canadian stickers are on the fridge.', `Bonus: +${XP_REWARD.region} XP.`],
   EUROPE: ['★ EUROPE COMPLETE! ★', 'Canals, Alps, the Riviera and Andalusia — all 13 European stickers collected!', `Bonus: +${XP_REWARD.region} XP.`],
-  AFRICA: ['★ MOROCCO COMPLETE! ★', 'Larache and Rabat are both in the Stickerdex. Marhba!', `Bonus: +${XP_REWARD.region} XP.`],
+  AFRICA: ['★ MOROCCO COMPLETE! ★', 'Larache and Rabat, side by side on the fridge. Marhba!', `Bonus: +${XP_REWARD.region} XP.`],
 };
 
 // HP is a cozy travel stat: small knocks, never a game over (floor: 15 HP)
@@ -991,7 +991,7 @@ async function clinicVisit(name = 'OTTAWA ORTHO CLINIC') {
   }
   if (stage === 'boot') {
     if (!state.isStepDone('the_comeback', 'rehab_rest')) {
-      await dialogue.say('Take it easy first, YOUSSEF! Head over to your house to rest and ice the Achilles, then come right back here for physio clearance.', name);
+      await dialogue.say('Rest first, Youssef. Home to ice the Achilles, then back here for physio.', name);
       return;
     }
     const choice = await dialogue.ask('Ready for your final physio check and to lose the walking boot?', ['YES, LET\'S GO', 'IN A MINUTE'], name);
@@ -1063,10 +1063,10 @@ async function terminalVisit(b, name) {
   const left = stickers.filter((s) => s.status === 'planned' && !state.has(s.id)).length;
   await dialogue.say(left > 0 ? [
     `The Grand Continental is back on the board! ${left === 1 ? 'Your last cyan 2027 sticker is' : `${left} cyan 2027 stickers are`} unlocked — Paris, Milan, Lake Como, La Spezia, Interlaken, Lucerne and Rabat await.`,
-    'Press M to FLY there, or walk east to the pier. Go collect them, YOUSSEF!',
+    'Open the map to fly there, or walk east to the pier. Go and get them, Youssef.',
   ] : [
     'The Grand Continental is back on the board — Paris, Milan, Lake Como, La Spezia, Interlaken, Lucerne and Rabat, Summer 2027!',
-    'Every cyan sticker is already in your Stickerdex. Now go live them, YOUSSEF — one careful step at a time.',
+    'Every cyan sticker is already on your fridge. Now go and live them, Youssef.',
   ], 'OTTAWA AIR TERMINAL');
   menu.refresh();
 }
@@ -1115,7 +1115,7 @@ async function achillesDuel(sticker) {
   await wait(300);
   const sami = world.npcs.find((n) => n.id === 'physio');
   await dialogue.say(sami?.bootLines?.length ? sami.bootLines : [
-    'Surgery went cleanly, YOUSSEF — full Achilles tendon repair and a walking boot.',
+    'Surgery went cleanly, Youssef — full Achilles tendon repair and a walking boot.',
     'Rest at home, clear physio here at the clinic, then rebook the flights for SUMMER 2027.',
   ], sami?.name || 'DR. SAMI');
   showToast('❖', 'New story quest: The Comeback (2026 → 2027)', 2800);
@@ -1135,7 +1135,7 @@ function arcDirections(arc) {
     const d = Number.isInteger(step.targetX) ? describeDirection(p.x, p.y, step.targetX, step.targetY) : null;
     lines.push(`Next waypoint: ${step.label}${d?.dir ? ` — ${d.dir.toLowerCase()}, ${d.dist} tiles from here` : ''}.`);
   }
-  if (fp) lines.push(`Press M to FLY to ${fp.name}, or follow the compass on your quest tracker!`);
+  if (fp) lines.push(`Open the map to fly to ${fp.name}, or follow the compass on your quest tracker.`);
   return lines;
 }
 
@@ -1181,7 +1181,7 @@ async function campaignBriefing({ full = false } = {}) {
     state.setFlag('atlas_briefed');
   } else {
     const left = openArcs().map((a) => a.short || a.name);
-    await dialogue.say(`Welcome back, YOUSSEF! ${cleared}/${campaignArcs.length} arcs cleared — still open: ${left.join(', ')}. Which route today?`, name);
+    await dialogue.say(`Welcome back, Youssef! ${cleared}/${campaignArcs.length} arcs cleared — still open: ${left.join(', ')}. Which route today?`, name);
   }
   const options = [...campaignArcs.map((a) => `${arcLabel(a)}${state.isArcCleared(a.id) ? ' ✓' : ''}`), 'KEEP EXPLORING'];
   const pick = await dialogue.ask('Which arc will you follow?', options, name);
@@ -1256,7 +1256,7 @@ async function act4Gate() {
   await dialogue.say([
     `HOLD ON! Act IV: The Grand Continental (2026) unlocks once you clear all 3 travel arcs (${state.arcOrder.length}/3 cleared)!`,
     `Still to clear: ${left.join(' · ')}.`,
-    'Open Quests (Q) to pick an arc, or talk to PROF. ATLAS in Ottawa — your quest tracker compass will lead the way.',
+    'Open Quests to pick an arc, or talk to PROF. ATLAS in Ottawa. The compass on your quest tracker will lead the way.',
   ], 'PROF. ATLAS');
 }
 
@@ -1358,7 +1358,7 @@ function syncBattleHp(remaining) {
 /** A visible duel trainer: challenge, the real battle, and its rewards. */
 async function duelistEncounter(d) {
   const spec = duelSpecs[d.id];
-  const name = spec?.name || d.name || 'TRAINER';
+  const name = spec?.name || d.name || 'TRAVELLER';
   if (!spec) { await dialogue.say(`${name} is warming up. Come back later!`, name); return; }
   const speaker = spec.title ? `${name} · ${spec.title}` : name;
   const beaten = state.hasDefeated(d.id);
@@ -1384,7 +1384,7 @@ async function duelistEncounter(d) {
 
   const choice = beaten
     ? await dialogue.ask([spec.rematchLine || `"Back for more?"`], ['REMATCH!', 'NOT NOW'], speaker)
-    : await dialogue.ask([spec.intro || `${name} wants to battle!`, `${name} · ${spec.title || 'TRAINER'} challenges you to a duel!`], ['ACCEPT DUEL!', 'NOT YET'], speaker);
+    : await dialogue.ask([spec.intro || `${name} wants a round.`, `${name} · ${spec.title || 'TRAVELLER'} challenges you to a duel!`], ['ACCEPT DUEL!', 'NOT YET'], speaker);
   if (choice !== 0) {
     await dialogue.say(beaten ? '"Anytime. I\'ll be right here."' : `"Take your time. ${name} doesn't go anywhere."`, speaker);
     return;
@@ -1467,7 +1467,7 @@ async function travellerEncounter(ref, { talked = false } = {}) {
     }
     engine.player.dir = opposite(t.dir);
   }
-  await dialogue.say(spec.introLines || [spec.intro || `${name} wants to battle!`], speaker);
+  await dialogue.say(spec.introLines || [spec.intro || `${name} wants a round.`], speaker);
   const res = await fightFoe(ref.id, spec, [makeTrainerBattleSprite(ref.sprite, 0), makeTrainerBattleSprite(ref.sprite, 1)]);
   if (t) { t.ox = 0; t.oy = 0; }
   if (!res || res.interrupted) return;
@@ -1501,7 +1501,7 @@ const BUILDING_ACTIONS = {
     if (choice === 0) {
       state.restoreAll();
       cozy('eat');
-      await dialogue.say('YOUSSEF made tea and stretched on the couch. HP and STA fully restored!', name);
+      await dialogue.say('Youssef made tea and stretched on the couch. HP and STA fully restored!', name);
     }
   },
 
@@ -1601,11 +1601,11 @@ const BUILDING_ACTIONS = {
 
 /** Quest-aware lines for a few key NPCs (falls back to their script). */
 const RECOVERY_CHEER = {
-  prof: 'And YOUSSEF — I heard about the Achilles. Surgery, a walking boot, and still you came back. Proud of you.',
-  paris_barista: 'Ah, and the ankle! A whole surgery, and still you come for Sacré-Cœur. Chapeau, mon ami.',
-  alpine: 'Your Achilles is healed? Good — but take the cogwheel train up. Save the tendon for the glacier walk.',
-  friend_ma: 'Hamdoulilah, the leg is healed! Your mother told the whole street about the surgery. Now walk slowly and enjoy it.',
-  rabat_storyteller: 'A tendon torn, a summer lost, a year of patience — and still you came. That is the best kind of story.',
+  prof: 'And Youssef. I heard about the Achilles. Good to see you on both feet.',
+  paris_barista: 'And the ankle? Good. Take the steps slowly. The view waits.',
+  alpine: 'Achilles healed? Good. Take the cogwheel train up and save the tendon for the glacier.',
+  friend_ma: 'Hamdoulilah, the leg is healed. Your mother told the whole street. Walk slowly anyway.',
+  rabat_storyteller: 'You came back for the tower. Sit. The tea is still hot.',
 };
 
 /** Re-date "2026" → "2027" once the trip has moved (the duel onward). */
@@ -1633,8 +1633,8 @@ function baseNpcLines(npc) {
       // The full post-surgery talk plays once, at the wake-up (achillesDuel)
       if (state.injuryStage === 'boot') {
         return state.isStepDone('the_comeback', 'rehab_rest')
-          ? ['Welcome back, YOUSSEF! Rested and iced? Let\'s see that heel.']
-          : ['Home first, YOUSSEF: rest, ice and elevate that Achilles at your house, then come back here for physio.'];
+          ? ['Welcome back, Youssef! Rested and iced? Let\'s see that heel.']
+          : ['Home first, Youssef. Rest, ice, elevate. Then back here for physio.'];
       }
       if (state.injuryStage === 'recovered') {
         return state.isStepDone('the_comeback', 'rebook_2027')
@@ -1647,8 +1647,8 @@ function baseNpcLines(npc) {
       if (!story.legacy) return STORY_RUNTIME_TEXT.atlasIdle;
       const n = state.collectedCount;
       let lines = npc.lines;
-      if (n === state.total) lines = [`YOUSSEF! A complete Stickerdex — ${state.total} out of ${state.total}! I'm speechless.`, 'Every city, every memory. Now… where to next?'];
-      else if (n > 0) lines = [`Ah, YOUSSEF! Your Stickerdex shows ${n}/${state.total} stickers. Splendid!`, ...npc.lines.slice(2)];
+      if (n === state.total) lines = [`Youssef! ${state.total} out of ${state.total}. A full fridge. I'm speechless.`, 'Every city, every memory. Now… where to next?'];
+      else if (n > 0) lines = [`Ah, Youssef! ${n} of ${state.total} stickers on the fridge. Splendid.`, ...npc.lines.slice(2)];
       const p = prog('ottawa_launch');
       if (!p.completed && p.nextStep && n > 0) lines = [...lines, `Your Ottawa Launchpad isn't finished yet: ${p.nextStep.label}.`];
       return lines;
@@ -1674,7 +1674,7 @@ function baseNpcLines(npc) {
       return npc.lines;
     }
     case 'captain_v':
-      if (state.isStepDone('pacific_crew', 'spot_orcas')) return ['Ahoy again! The pod\'s still out there by the whale rock.', 'Fish & chips are on me if you spot them breaching twice.'];
+      if (state.isStepDone('pacific_crew', 'spot_orcas')) return ['Back again. The pod\'s still out by the whale rock.', 'Fish & chips are on me if you spot them breaching twice.'];
       return [...npc.lines, 'THERE — off the whale rock! A whole pod of orcas, breaching in the sunset!'];
     case 'chef':
       if (state.hasFlag('gift_chef')) return ['¡Otra vez! The espetos are still sizzling. Five plates this time?', 'The strait is just south. Tangier, then Larache — follow the mint.'];
@@ -1805,8 +1805,8 @@ async function finalCallScreen(lines, who = 'final_call') {
   try { await sayLines(lines); } finally { card?._stop?.(); card?.remove(); }
 }
 
-/** 'SPEAKER: text' lines → dialogue pages grouped by speaker. */
-const SPEAKER_RE = /^([A-Z][A-Z0-9 .'&()\-]{1,28}): (.+)$/;
+/** 'SPEAKER: text' lines → dialogue pages grouped by speaker (accented capitals too: CAFÉ REGULAR). */
+const SPEAKER_RE = /^(\p{Lu}[\p{Lu}0-9 .'&()\-]{1,28}): (.+)$/u;
 async function sayLines(lines) {
   const list = (Array.isArray(lines) ? lines : [lines]).filter(Boolean).map(String);
   let who = undefined, pages = [];
@@ -2186,9 +2186,9 @@ const hooks = {
     if (res.allComplete) {
       audio.play('master');
       await dialogue.say([
-        '🏆 STICKERDEX MASTER! 🏆',
-        `All ${state.total} city stickers collected. YOUSSEF's travel journal is complete…`,
-        '…until the next trip. Thanks for exploring! Press M any time to revisit the world.',
+        '🏆 A FULL FRIDGE! 🏆',
+        `All ${state.total} city stickers collected. Youssef's travel journal is complete…`,
+        '…until the next trip. Thanks for exploring! Open the map any time to go back.',
       ], 'PROF. ATLAS');
     }
     // The last sticker of an arc whose bosses are already beaten clears it
@@ -2399,7 +2399,7 @@ const hooks = {
       const item = itemById.get(npc.giftItem);
       state.addItem(npc.giftItem, 1);
       audio.play('itemGet');
-      showToast(item.emoji || '🎁', `${npc.name} gave YOUSSEF a ${item.name}! (Bag)`, 2400, 'good');
+      showToast(item.emoji || '🎁', `${npc.name} gave Youssef a ${item.name}! (Bag)`, 2400, 'good');
     }
 
     // Prof. Atlas runs the campaign: the 3 arcs, any order, the arc picker
@@ -2667,14 +2667,14 @@ if (!story.legacy) {
   setTimeout(() => {
     engine.withPause(() => dialogue.say(touchFirst ? [
       'Welcome to the TRAVEL JOURNAL overworld! I\'m PROF. ATLAS.',
-      `YOUSSEF has stuck 22 CITY STICKERS around the world: GOLD for places visited, CYAN for the ${state.tripYear} trip.`,
-      'Walk with the D-pad or tap any tile, press A to talk, and B to toggle running. Go collect them all!',
+      `Youssef has stuck 22 CITY STICKERS around the world: GOLD for places visited, CYAN for the ${state.tripYear} trip.`,
+      'Walk with the D-pad or tap any tile. A talks, B toggles running. Every sticker is somewhere out there.',
       'Tap the CAMERA button to snap a postcard with the Sony A7III. Side quests and the FLY map live in MENU → Quests & Map.',
     ] : [
       'Welcome to the TRAVEL JOURNAL overworld! I\'m PROF. ATLAS.',
-      `YOUSSEF has stuck 22 CITY STICKERS around the world: GOLD for places visited, CYAN for the ${state.tripYear} trip.`,
-      'Walk with WASD / arrows (or click a tile), SPACE to talk, M for the map & FLY. Go collect them all!',
-      'Side quests are tracked top-left (Q opens them). Press C anywhere to snap a postcard with the Sony A7III!',
+      `Youssef has stuck 22 CITY STICKERS around the world: GOLD for places visited, CYAN for the ${state.tripYear} trip.`,
+      'Click a tile to walk there, and step up to people and signs to talk. The controls are in the chip at the bottom.',
+      'Side quests are tracked top-left. Snap a postcard with the Sony A7III anywhere you like.',
     ], 'PROF. ATLAS').then(() => campaignBriefing({ full: true }))).then(() => state.setIntroSeen());
   }, 700);
 } else if (!warpId) { // a debug warp shows its own banner instead

@@ -7,6 +7,7 @@
 
 import { el } from '../ui/dom.js';
 import { HOOP_TEXT } from '../../data/story/systems.js';
+import { pickLine } from './frame.js';
 
 export const meta = { id: 'hoop', title: HOOP_TEXT.title };
 export const TEXT = HOOP_TEXT;
@@ -184,7 +185,7 @@ export async function run(ctx) {
       ctx.attempts.fail();
       ctx.audio?.play?.('back');
     }
-    ctx.setStatus(opts.quiet ? '' : T.results[result]);
+    ctx.setStatus(opts.quiet ? '' : pickLine(T.results[result], shots - 1));
     await ctx.sleep(ctx.reducedMotion ? 500 : 900);
     s.netSway = false;
     s.meter = 0;

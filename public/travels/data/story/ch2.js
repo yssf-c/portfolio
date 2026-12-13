@@ -8,209 +8,209 @@
 
 export const CH2_TEXT = {
   // ── The car (Ottawa driveway → Montréal) ──
-  carIntro: ['The car is loaded. Mostly. Five friends, four coolers, zero maps.'], // new
+  carIntro: ['Car loaded. Mostly. Five friends, four coolers, zero maps.'],
   vote: 'CREW: Five friends, one car, one playlist on repeat. Vote to skip?',
   voteChoices: ['SKIP IT', 'KEEP IT'],
-  voteSkip: ['CREW: Motion denied. Track four stays.'],
-  voteKeep: ['CREW: Unanimous, then. Track four stays.', 'CREW: Wait — you actually voted to keep it? Respect.'], // 2nd line new
+  voteSkip: ['CREW: Motion denied. Track four stays. Track four always stays.'],
+  voteKeep: ['CREW: Unanimous, then. Track four stays.', 'CREW: Wait. You voted to KEEP it? Who are you?'],
   drive: 'DRIVING TO MONTRÉAL…',
   arriveMontreal: [
-    'Montréal. Maple leaves skate down the canal like they have somewhere to be.', // new
-    'CREW: First stop, bagels. Then Québec. Then the ocean. Go, go, go!', // new
+    'Montréal. Maple leaves skate down the canal like they have somewhere to be.',
+    'CREW: Bagels first. Then Québec. Then the ocean. Then, apparently, more bagels.',
   ],
-  crewWait: ['CREW: Car\'s parked by the basilica. Bring the bagels warm or don\'t come back.'], // new
+  crewWait: ['CREW: Car\'s parked by the basilica. Bring the bagels warm or don\'t come back.'],
 
   // ── Montréal: warm bagels over three bridges ──
-  baker: ['BAGEL BAKER: Salut Youssef! Sesame, straight from the wood fire. Deliver them warm!'],
+  baker: ['BAGEL BAKER: Salut, Youssef! Sesame, out of the wood oven. Get them there warm.', 'BAGEL BAKER: Cold bagel, wasted metro ticket. That\'s the rule.'],
   bagelsRule: ['Cross all three Lachine Canal bridges before the bagels cool.'],
-  bagelsWon: ['Still steaming. You earned the MONTRÉAL magnet!'],
+  bagelsWon: ['Still steaming. The MONTRÉAL magnet is yours.'],
   bagelsRun: {
     title: 'WARM BAGELS',
     info: (n, total) => `BRIDGES ${n}/${total}`,
     checkpoint: (n, total) => `Bridge ${n} of ${total}!`,
-    timeout: ['The bagels went cold. The baker sighs and slides a fresh bag across the counter.'], // new
-    caught: ['The bagels went cold. The baker sighs and slides a fresh bag across the counter.'],
-    hint: ['BAGEL BAKER: Over a bridge, back over the next one, over the last. Zig-zag, mon ami!'], // new
-    skipAsk: 'BAGEL BAKER: Want me to drive them over in my van instead?', // new
+    timeout: ['The bag stops steaming. The baker sighs and slides a fresh one across the counter.'],
+    caught: ['You lose your line on the bridge. By the time you find it, the bagels are cold.'],
+    hint: ['BAGEL BAKER: Over a bridge, back over the next, over the last. Zig-zag, mon ami.'],
+    skipAsk: 'BAGEL BAKER: Want me to run them over in the van?',
     retry: 'RUN AGAIN',
     skip: 'TAKE THE VAN',
-    skipLines: ['BAGEL BAKER: Hop in. Nobody needs to know.'], // new
+    skipLines: ['BAGEL BAKER: Hop in. Nobody needs to know.'],
   },
-  bagelsAgain: 'BAGEL BAKER: Fresh batch is out. Ready to run?', // new
+  bagelsAgain: 'BAGEL BAKER: Fresh batch is out. Ready to run?',
   bagelsChoices: ['RUN THEM OVER', 'NOT YET'],
-  crewBagels: ['CREW: Warm! Still warm! You are forgiven for everything.', 'CREW: Québec next. Up Route 138, through the old gate.'], // new
+  crewBagels: ['CREW: Warm! Still warm! You are forgiven for everything.', 'CREW: Hide two in the glovebox. They don\'t make it to Drummondville otherwise.', 'CREW: Québec next. Up the river, through the old gate.'],
 
   // ── Québec City ──
   local: ['LOCAL: Don\'t pay him. Knock on three doors, learn three greetings, walk right in.'],
   door1: ['RESIDENT: Bonjour! Always start with bonjour.'],
-  door2: ['RESIDENT: Bonjour! Try "S\'il vous plaît" with a smile.'],
-  door3: ['RESIDENT: Bonjour! And "Merci bien" seals any door.'],
-  doorAgain: ['RESIDENT: Bonjour encore! You know the words now.'], // new
-  doorOrder: ['Nobody answers yet. Talk to the local by the gate first.'], // new
+  door2: ['RESIDENT: Bonjour! Then "S\'il vous plaît", with a smile.'],
+  door3: ['RESIDENT: Bonjour! And "Merci bien" closes any deal.'],
+  doorAgain: ['RESIDENT: Bonjour encore. You know the words now.'],
+  doorOrder: ['Nobody answers yet. Talk to the local by the gate first.'],
   tout: ['GATE TOUT: Official detour map! Twenty bucks. Nobody gets past the rampart without one.'],
-  toutWait: ['GATE TOUT: Map or no gate, pal.', 'A local by the road shakes their head at you. Talk to them first.'], // new
-  toutDoors: (n) => [`GATE TOUT: Still no map? Still no gate. (${n} of 3 greetings learned.)`], // new
-  toutTry: 'GATE TOUT: So? You want through, or you want a map?', // new
+  toutWait: ['GATE TOUT: Map or no gate, pal.', 'A local by the road shakes their head at you. Talk to them first.'],
+  toutDoors: (n) => [`GATE TOUT: Still no map? Still no gate. (${n} of 3 greetings learned.)`],
+  toutTry: 'GATE TOUT: So? You want through, or you want a map?',
   toutChoices: ['TALK TO HIM', 'NOT YET'],
-  toutBackDoor: ['GATE TOUT: Hey! Nobody sneaks in the back way. Out you go - through MY gate.'], // new
-  gateWon: ['GATE TOUT: Wait - you actually speak to people here? Fine, go through.'],
-  quebecMagnet: ['Behind the stone walls, you earned the QUÉBEC CITY magnet!'],
-  crewQuebec: ['CREW: Now east. Moncton, then the ocean. The car\'s on the Maritime Road.'], // new
+  toutBackDoor: ['GATE TOUT: Hey! Nobody sneaks in the back way. Out you go. Through MY gate.'],
+  gateWon: ['GATE TOUT: Wait. You actually talk to people here? ...Fine. Go through.'],
+  quebecMagnet: ['Behind the stone walls: the QUÉBEC CITY magnet.'],
+  crewQuebec: ['CREW: Now east. Moncton, then the ocean. Car\'s on the Maritime Road.'],
 
   // ── The lying detour signs (Route 8) ──
-  notYet: ['CREW: Québec first! We promised the old walls a visit.'], // new
+  notYet: ['CREW: Québec first. We promised the old walls a visit.'],
   detourSign: ['SIGN: SCENIC SHORTCUT -> BEST LOBSTER ROLLS (ONLY $40!)'],
   detourMoose: ['CREW: Wait. Didn\'t we pass that exact moose statue twenty minutes ago?'],
   detourLab: ['LAB MATE (TEXT): It\'s a cycle. Find the edge that isn\'t on it.'],
-  detourWon: ['The overgrown lane spits the car out onto clean asphalt. MONCTON 12 KM.'], // new
-  detourLater: ['CREW: Fine, we\'ll sit here and stare at the moose. Come back when you\'re ready.'], // new
-  wreckerChart: ['Taped to the last sign: a Wrecker\'s chart. A seabed cave at Hopewell Rocks, circled twice.'], // new
+  detourWon: ['The overgrown lane spits the car out onto clean asphalt. MONCTON 12 KM.'],
+  detourLater: ['CREW: Fine. We\'ll sit here and stare at the moose. It stares back.'],
+  wreckerChart: ['Taped to the last sign: a Wrecker\'s chart. A seabed cave at Hopewell Rocks, circled twice.'],
 
   // ── Keeper 3: the Magnetist, Magnetic Hill ──
-  hillInfo: ['Magnetic Hill: park in neutral and your car rolls UPHILL. Physics is on holiday.'], // owner text (building info)
+  hillInfo: ['Magnetic Hill: park in neutral and your car rolls UPHILL. Physics is on holiday.'],
   hillEnter: ['LAB MATE (HINT): Controls are inverted here. Push opposite where you want to step.'],
-  hillGravel: ['The gravel shifts. The hill pulls you all the way back down. Funny hill.'], // new
-  hillHint: ['LAB MATE (HINT): Stay on the grey road. Pressing down climbs. Left goes right.'], // new
-  hillSkipAsk: 'CREW: Want a tow up the hill? We brought rope. Why did we bring rope?', // new
+  hillGravel: ['The gravel shifts. The hill pulls you all the way back down. Funny hill.'],
+  hillHint: ['LAB MATE (HINT): Stay on the grey road. Pressing down climbs. Left goes right.'],
+  hillSkipAsk: 'CREW: Want a tow up the hill? We brought rope. Why did we bring rope?',
   hillSkipChoices: ['ONE MORE TRY', 'TAKE THE TOW'],
-  hillTow: ['The crew hauls you up the hill on a tow rope. Dignified.'], // new
-  hillLater: ['The hill can wait. It is not going anywhere. Probably.'], // new
-  magnetist: ['MAGNETIST: Funny hill, isn\'t it? Everything pulls the wrong way if you let it.'],
-  magnetistWon: ['Dowse unlocked! Your passport hums near hidden things.'],
+  hillTow: ['The crew hauls you up the hill on a tow rope. Very dignified.'],
+  hillLater: ['The hill can wait. It isn\'t going anywhere. Probably.'],
+  magnetist: ['MAGNETIST: Neutral gear, hands off the wheel. If your brain complains, ignore it.', 'MAGNETIST: Everything here pulls the wrong way, if you let it.'],
+  magnetistWon: ['Dowse unlocked. Your passport hums near hidden things.'],
   magnetistWarn: [
-    'MAGNETIST: One warning, traveller. A man in linen was here buying up every magnet rack.',
-    'MAGNETIST: A magnet pulls you back to a place. Map enough of them and you map every route.',
-    'MAGNETIST: Someone wants that map to close every road. Go see Aya - her kettle\'s on.',
+    'MAGNETIST: A warning, traveller. A man in linen came through, buying every magnet rack.',
+    'MAGNETIST: A magnet pulls you back to a place. Collect enough and you hold every route.',
+    'MAGNETIST: Someone wants every route on one shelf. Go see Aya. Her kettle\'s on.',
   ],
-  magnetistAgain: ['MAGNETIST: Go see Aya. And keep your compass where I can\'t borrow it.'], // new
-  magnetistBeforeDetour: ['The doors are locked. The crew is still stuck behind a moose somewhere.'], // new
+  magnetistAgain: ['MAGNETIST: Go see Aya. And keep your compass where I can\'t borrow it.'],
+  magnetistBeforeDetour: ['The doors are locked. The crew is still stuck behind a moose somewhere.'],
 
   // ── Aya (Moncton) ──
   ayaKeep: [
-    'AYA: YOUSSEF! Five friends, one car, and somehow everyone still talking!',
+    'AYA: Youssef! Five friends, one car, and somehow everyone\'s still talking!',
   ],
   ayaNew: [
-    'AYA: The kettle\'s on. Sit. You look like a hill tried to eat you.', // new
-    'AYA: Hopewell Rocks? South of here. Tide\'s out — a few hours left on the ocean floor.', // new
+    'AYA: You drove all the way out and brought me no bagels? Bold. Sit down anyway.',
+    'AYA: Hopewell Rocks is south of here. Tide\'s out. You\'ve got a few hours on the ocean floor.',
   ],
-  ayaHeal: ['Tea, a biscuit, a long sit. You feel completely restored.'], // new
-  ayaAgain: ['AYA: Tide waits for nobody. Hopewell is just south of here.'], // new
-  ayaBeforeHill: ['AYA: YOUSSEF! Five friends, one car, and somehow everyone still talking!', 'AYA: Go roll up Magnetic Hill first. I\'ll put the kettle on.'], // 2nd line new
+  ayaHeal: ['Tea, a biscuit, a long sit. Aya refills your mug before you notice it\'s empty.'],
+  ayaAgain: ['AYA: The tide waits for nobody. Hopewell is just south. Text me when you\'re dry.'],
+  ayaBeforeHill: ['AYA: Youssef! Five friends, one car, and somehow everyone\'s still talking!', 'AYA: Go roll up Magnetic Hill first. I\'ll put the kettle on.'],
 
   // ── Hopewell Rocks: the tide cave ──
-  stairsEarly: ['The tide is still in. Water slaps the bottom step. Come back after Moncton.'], // new
+  stairsEarly: ['The tide is still in. Water slaps the bottom step. Come back after Moncton.'],
   stairsDown: ['A Wrecker\'s chart marks a cave on the seabed. The tide is already climbing.'],
   caveInside: ['Inside: stacked suitcases, lost cameras, and orange cones everywhere.'],
   caveWreckers: [
     'DEE: Now boarding: a scenic four-hour detour.',
-    'LAY: Please mind the rising tide and our cones. Wait - my boots are wet.',
+    'LAY: Please mind the rising tide and our cones. Wait. My boots are wet.',
     'CARRY-ON: HONK.',
   ],
-  caveAgain: 'DEE: Back for more? The tide isn\'t getting any lower.', // new
+  caveAgain: 'DEE: Back for more? The tide isn\'t getting any lower.',
   caveChoices: ['FIGHT', 'NOT YET'],
-  caveWon: ['LAY: The goose already swam out without us!', 'Water rushes in over the seabed. Run for the stairs!'], // 2nd line new
+  caveWon: ['LAY: Carry-On already swam out without us!', 'Water pours in across the seabed. Run for the stairs.'],
   tideRun: {
     title: 'THE FUNDY TIDE',
     info: () => 'RUN FOR THE STAIRS',
-    timeout: ['The tide catches your ankles and sweeps you back to the cave mouth.'], // new
-    caught: ['The tide catches your ankles and sweeps you back to the cave mouth.'], // new
-    hint: ['LAB MATE (TEXT): Gaps alternate sides. Commit to each gap early - the water won\'t wait.'], // new
-    skipAsk: 'CREW: We can see you from the cliff! Grab the rope?', // new
+    timeout: ['You waited one gap too long. The bay closes it, and pushes you back to the cave mouth.'],
+    caught: ['A wave of cold Fundy water takes your feet out from under you. Back to the cave mouth.'],
+    hint: ['LAB MATE (TEXT): Gaps alternate sides. Commit to each gap early. The water won\'t wait.'],
+    skipAsk: 'CREW: We can see you from the cliff! Grab the rope?',
     retry: 'RUN AGAIN',
     skip: 'GRAB THE ROPE',
-    skipLines: ['The crew hauls you up the cliff, dripping and laughing.'], // new
+    skipLines: ['The crew hauls you up the cliff, dripping and laughing.'],
   },
-  tideBack: ['The tide is coming back in! The water is already at the cave mouth - run!'], // new (after a reload)
-  tideWon: ['You grab the Wreckers\' manifest and sprint up the red rocks. MONCTON magnet earned!'],
-  caveCalm: ['The sea has the cave now. Gulls are judging you from the stacks.'], // new
-  tideDry: ['You sit on the top stair, soaked, towel from the rail round your shoulders. HP restored.'], // new: a heal before Halifax
+  tideBack: ['The tide is coming back in. The water is already at the cave mouth. Run.'],
+  tideWon: ['You grab the Wreckers\' manifest and sprint up the red rocks. The MONCTON magnet is yours.'],
+  caveCalm: ['The sea has the cave now. Gulls are judging you from the stacks.'],
+  tideDry: ['You sit on the top stair, soaked, a towel from the rail round your shoulders. HP restored.'],
 
   // ── Halifax in fog: Old Lantern ──
-  halifaxFog: ['Halifax. Fog thick as chowder. Somewhere out there, two lights blink.'], // new
+  halifaxFog: ['Halifax. Harbour fog so thick you can taste the salt. Out past the pier, two lights blink.'],
   fogHint: ['LAB MATE (HINT): Wait for the Citadel noon gun. It clears the fog for one beat.'],
-  noonGun: ['BOOM! The noon gun cracks the fog. The second lantern sits on bare rocks.'],
-  lighthouseEarly: ['The lighthouse door is open, but which light is real? Wait for the noon gun first.'], // new
-  lighthouseClimb: ['You climb the spiral stairs. The great lamp turns on its gears, and you take the handle.'], // new
-  beamGuide: ['Sweep the beam left and right (or tap to aim). Press the A button when it hits someone.'], // new
+  noonGun: ['BOOM. The noon gun cracks the fog open. The second lantern sits on bare rocks.'],
+  lighthouseEarly: ['The lighthouse door is open, but which light is real? Wait for the noon gun first.'],
+  lighthouseClimb: ['You climb the spiral stairs. The great lamp turns on its gears. You take the handle.'],
+  beamGuide: ['Sweep the beam left and right (or tap to aim). Press the A button when it hits someone.'],
   beam: {
     title: 'THE REAL LIGHT',
     info: 'SWEEP THE PIER',
     nothing: 'Just fog.',
-    timeout: ['The lamp gutters - its oil runs dry. You top it up and start again.'], // new
+    timeout: ['The lamp gutters. Oil\'s gone. You top it up and start again.'],
     decoy: {
-      cone: ['A Wreckers\' cone. It does not blink. It is a cone.'], // new
-      lantern: ['The false lantern on its rocks. Light on light, nobody home.'], // new
-      trap: ['A lobster trap. Forty dollars, probably.'], // new
-      default: ['Nothing there but fog.'], // new
+      cone: ['A Wreckers\' cone. It does not blink. It is a cone.'],
+      lantern: ['The false lantern on its rocks. Light on light, nobody home.'],
+      trap: ['A lobster trap. Forty dollars, probably.'],
+      default: ['Nothing there but fog.'],
     },
-    hint: ['LAB MATE (TEXT): Someone hiding blinks when the light hits them. Watch the pier, past the turnstile.'], // new
-    skipAsk: 'GALE CAPTAIN (FROM BELOW): Want me to fire a flare over the pier?', // new
+    hint: ['LAB MATE (TEXT): Someone hiding blinks when the light hits them. Watch the pier, past the turnstile.'],
+    skipAsk: 'GALE CAPTAIN (FROM BELOW): Want me to fire a flare over the pier?',
     retry: 'KEEP LOOKING',
     skip: 'FIRE THE FLARE',
-    skipLines: ['A red flare arcs over the harbour and lands at the end of the pier. Someone yelps.'], // new
+    skipLines: ['A red flare arcs over the harbour and lands at the end of the pier. Someone yelps.'],
   },
-  beamWon: ['You swing the real lighthouse beam across the pier. A hooded figure blinks.'],
+  beamWon: ['You swing the real beam across the pier. A figure in a hood blinks.', 'Past the end of the pier, someone else is standing very still. Then they aren\'t.'],
   lantern: [
-    'OLD LANTERN: Now hold on, friend! Just guiding folk to a lovely forty-dollar roll.',
-    'OLD LANTERN: Hospitality, that\'s all! Nobody leaves the Maritimes empty-handed.',
+    'OLD LANTERN: Hold on, now. I was only guiding folk to a lovely forty-dollar roll.',
+    'OLD LANTERN: Fog belongs to them that know the buoys. That\'s all. Hospitality.',
   ],
-  lanternAgain: 'OLD LANTERN: Back for another detour, friend?', // new
+  lanternAgain: 'OLD LANTERN: Back for another detour, friend?',
   lanternChoices: ['FIGHT', 'NOT YET'],
-  fogLifts: ['The fog peels back off the harbour like a lid. Somewhere, a gull applauds.'], // new
-  fogChowder: ['A harbour cook hands you a paper cup of chowder "for the lighthouse hero". HP restored.'], // new: a heal before the Keeper
+  fogLifts: ['The fog peels off the harbour like a lid. The gulls immediately complain.'],
+  fogChowder: ['A harbour cook hands you a paper cup of chowder "for the lighthouse hero". HP restored.'],
 
   // ── Keeper 4: the Gale Captain ──
-  galeEarly: ['GALE CAPTAIN: Fog\'s too thick for a duel. Somebody\'s messing with the lights — find them.'], // new
-  gale: ['GALE CAPTAIN: You flushed out Old Lantern before I did? Well I\'ll be.'],
-  galeTide: ['GALE CAPTAIN: Been to Hopewell yet? Nobody crosses MY Atlantic before racing Fundy\'s tide.'], // new
-  galeStamp: ['GALE CAPTAIN: ATLANTIC STAMP\'s yours. That\'s your ferry pass to Lisbon.'],
-  galeAgain: 'GALE CAPTAIN: Ready for the Atlantic?', // new
+  galeEarly: ['GALE CAPTAIN: Fog\'s too thick for a duel. Somebody\'s playing with the lights. Find them.'],
+  gale: ['GALE CAPTAIN: You flushed out Old Lantern before I did? Fair enough. Show me your footing.'],
+  galeTide: ['GALE CAPTAIN: Been to Hopewell yet? Fundy moves the whole bay twice a day. Go see it first.'],
+  galeStamp: ['GALE CAPTAIN: The ATLANTIC STAMP\'s yours. That\'s your ferry pass to Lisbon.'],
+  galeAgain: 'GALE CAPTAIN: Ready for the Atlantic?',
   galeChoices: ['DUEL', 'NOT YET'],
 
   // ── Memory: Halifax surf ──
   surf: [
-    'The fog lifts. Gale Captain slides a battered board across the sand.',
+    'The fog lifts. The Gale Captain slides a battered board across the sand.',
     'GALE CAPTAIN: Three tries. Don\'t look at your feet.',
   ],
-  surfPaddle: 'The set is rolling in.', // new
+  surfPaddle: 'The set is rolling in.',
   surfChoices: ['PADDLE', 'PADDLE HARDER', 'POP UP'],
-  surfRide: ['Wipeout one. Wipeout two. On three, you pop up and ride it clean.'],
-  surfMagnet: ['You paddle straight back out for a second session. HALIFAX magnet earned!'],
+  surfRide: ['Wipeout one. Wipeout two. On three, you pop up and ride it all the way in.'],
+  surfMagnet: ['You paddle straight back out for a second session. The HALIFAX magnet is yours.'],
 
   // ── The drive home ──
   driveHome: 'CREW: Eight hours back to Ottawa. Gas station stop. You\'re buying.',
-  snackChoices: ['DILL PICKLE CHIPS', 'MAPLE COOKIES', 'QUESTIONABLE HOT DOG'],
+  snackChoices: ['DILL PICKLE CHIPS', 'MAPLE COOKIES', 'GAS-STATION HOT DOG'],
   snack: [
-    ['CREW: Correct choice. You keep aux privileges until Québec.'],
+    ['CREW: Correct. You keep the aux cord until Québec.'],
     ['CREW: Gone in ten minutes. Worth every crumb.'],
     ['CREW: Bold. All windows down for the next hundred kilometres.'],
   ],
   driveOttawa: 'DRIVING HOME TO OTTAWA…',
 
   // ── Misc ──
-  ferryClosed: ['FERRY CAPTAIN: The Lisbon run\'s laid up for the season, friend. Come back when you\'ve a ticket east.'], // new
-  crewRoad: ['CREW: Moncton is that way. Past the moose. Do not trust the moose.'], // new
+  ferryClosed: ['FERRY CAPTAIN: The Lisbon run\'s laid up for now, friend. Come back with a ticket east.'],
+  crewRoad: ['CREW: Moncton is that way. Past the moose. Do not trust the moose.'],
 };
 
 export const CH2_STEPS = {
-  depart: 'Get in the car in the driveway',
-  bagels: 'Grab warm bagels at the Montréal bakery',
+  depart: 'Get in the car',
+  bagels: 'Get warm bagels in Montréal',
   quebec: 'Get through the Québec City gate',
-  detour: 'Drive the Maritime Road east to Moncton',
-  magnetist: 'Climb Magnetic Hill to the Magnetist',
+  detour: 'Drive the Maritime Road east',
+  magnetist: 'Climb Magnetic Hill',
   aya: 'Visit Aya in Moncton',
-  tide: 'Find the Wreckers\' cave at Hopewell Rocks',
-  lantern: 'Find the real light in the Halifax fog',
+  tide: 'Find the cave at Hopewell Rocks',
+  lantern: 'Find the real light in the fog',
   gale: 'Duel the Gale Captain',
   home: 'Ride home to Ottawa',
 };
 
 export const CH2_LABELS = {
-  quebecLocal: 'Talk to the local below the Québec gate',
+  quebecLocal: 'Talk to the local by the gate',
   quebecDoors: (n) => `Knock on Lower Town doors (${n}/3)`,
   quebecTout: 'Get past the gate tout',
-  crewBagels: 'Bring the bagels to the crew by the basilica',
-  noonGun: 'Wait for the Citadel noon gun',
-  lighthouse: 'Climb the lighthouse and sweep the beam',
+  crewBagels: 'Bring the crew the bagels',
+  noonGun: 'Wait for the noon gun',
+  lighthouse: 'Climb up and sweep the beam',
   surf: 'Meet the Gale Captain on the beach',
 };

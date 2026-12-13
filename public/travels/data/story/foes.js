@@ -21,7 +21,7 @@ export const STORY_FOES = {
   lab_mate: {
     id: 'lab_mate', name: 'LAB MATE', title: 'GRAPH LAB', type: 'GRAPH', role: 'tutorial',
     level: 3, maxHp: 67, xp: 40, sprite: 'lab_mate',
-    intro: 'LAB MATE: Practice bout? Winner gets bragging rights. Loser brings croissants.',
+    intro: 'LAB MATE: Whiteboard checked. Now run the proof live.',
     victoryLine: 'LAB MATE: Q.E.D. Clean proof! Now go collect data. And bring croissants.',
     defeatLine: 'LAB MATE: Counter-example found. Run it again — the proof is sound, the execution wasn\'t.',
     rematchLine: 'LAB MATE: Back for the second draft?',
@@ -85,7 +85,7 @@ export const STORY_FOES = {
   bar_judge: {
     id: 'bar_judge', name: 'BAR JUDGE', title: 'NANAIMO TASTING TRAIL', type: 'SOUL', role: 'keeper',
     level: 8, maxHp: 110, xp: 220, sprite: 'bar_judge',
-    intro: 'BAR JUDGE: Good palate. Let\'s see if you handle a heavy custard layer.',
+    intro: 'BAR JUDGE: Good palate. Now get through a proper custard layer.',
     victoryLine: 'BAR JUDGE: 9.5 out of 10. Clean finish. Take the NANAIMO stamp and magnet.',
     defeatLine: 'BAR JUDGE: Underbaked. Rest up and come back with a plan.',
     rematchLine: 'BAR JUDGE: Second tasting. I am still not impressed. Yet.',
@@ -141,7 +141,7 @@ export const STORY_FOES = {
     barks: [{ turn: 3, text: 'MAGNETIST: Everything pulls the wrong way if you let it.' }],
     moves: [
       { id: 'iron_filings', label: 'IRON FILINGS', type: 'GEAR', power: 21, line: 'A whirl of iron filings rattles off your jacket!' },
-      { id: 'polarity_flip', label: 'POLARITY FLIP', type: 'GEAR', power: 0, steal: 'boost', line: 'MAGNETIST: Nice boost! Mind if I reverse the poles and borrow it?' },
+      { id: 'polarity_flip', label: 'POLARITY FLIP', type: 'GEAR', power: 0, steal: 'boost', line: 'MAGNETIST: Nice boost. Let\'s flip the poles and borrow it.' },
       { id: 'compass_spin', label: 'COMPASS SPIN', type: 'GEAR', power: 13, effect: 'dazzle', chance: 0.35, line: 'Your compass spins. North is... over there? No.' },
       { id: 'uphill_roll', label: 'UPHILL ROLL', type: 'GRIT', power: 27, line: 'A parked car rolls UPHILL, straight at you!' },
     ],
@@ -203,7 +203,7 @@ export const STORY_FOES = {
     id: 'ace_paris', name: 'TOWER ACE', title: 'SKYLINE RIVAL', type: 'SPEED', role: 'rival',
     level: 15, maxHp: 204, xp: 300, sprite: 'tower_ace',
     intro: 'TOWER ACE: Under the Eiffel Tower! Best of one, loser buys croissants!',
-    victoryLine: 'TOWER ACE: Okay, okay — you\'ve got a head for heights. See you at the top of the next skyline.',
+    victoryLine: 'TOWER ACE: Fine! Fine. Beaten under three hundred metres of iron. Croissants are on me.',
     defeatLine: 'TOWER ACE: Point to me! Grab a croissant on the bench and run it back.',
     rematchLine: 'TOWER ACE: Again? Love it.',
     barks: [{ turn: 2, text: 'TOWER ACE: 330 metres of iron right above us. Don\'t blink!' }],
@@ -318,7 +318,7 @@ export const STORY_FOES = {
     rematchLine: 'LAY: Please return to section 112. Or don\'t. Honestly, we\'re not sure.', // new
     barks: [{ turn: 2, text: 'LAY: Wait, is that the kid from Vancouver AND Monaco? Small world!' }],
     moves: [
-      { id: 'hold_seat', label: 'REMAIN SEATED', type: 'DELAY', power: 14, inflict: 'delayed', line: 'DEE: Please remain seated until the next announcement. There is no next announcement.' }, // new
+      { id: 'hold_seat', label: 'REMAIN SEATED', type: 'DELAY', power: 14, inflict: 'delayed', line: 'DEE: Remain seated until the next announcement. There is no next announcement.' }, // new
       { id: 'no_ticket', label: 'NO-TICKET', type: 'GRAPH', power: 13, inflict: 'redtape', line: 'LAY: That ticket is valid. That is the problem.' }, // new
       { id: 'flashlight', label: 'USHER TORCH', type: 'GEAR', power: 11, effect: 'dazzle', chance: 0.35, line: 'A torch beam right in the eyes. Aisle etiquette!' }, // new
       { id: 'gate_change', label: 'GATE CHANGE', type: 'DELAY', power: 23, line: 'DEE: Gate change! Section 112 is now section 3,000!' }, // new
@@ -341,7 +341,7 @@ export const STORY_FOES = {
   final_call: {
     id: 'final_call', name: 'LT. FINAL CALL', title: 'BROADCAST BOOTH', type: 'DELAY', role: 'boss',
     level: 20, maxHp: 189, xp: 420, sprite: 'final_call',
-    intro: 'LT. FINAL CALL: Final call for YOUSSEF. Proceeding to involuntary cancellation.',
+    intro: 'LT. FINAL CALL: Final call for Youssef. Proceeding to involuntary cancellation.',
     victoryLine: 'LT. FINAL CALL: ...announcement cancelled. Gate override is... on centre court.',
     defeatLine: 'Escorted down from the booth. Grab a pretzel at the concession stand and climb back up.', // new
     rematchLine: 'LT. FINAL CALL: This is a repeat announcement.', // new
@@ -349,7 +349,7 @@ export const STORY_FOES = {
     barks: [{ turn: 2, text: 'LT. FINAL CALL: Your turn has been delayed due to operational congestion.' }],
     moves: [
       { id: 'congestion', label: 'CONGESTION', type: 'DELAY', power: 14, inflict: 'delayed', line: 'Feedback screeches out of every speaker in the bowl.' }, // new
-      { id: 'involuntary', label: 'INVOLUNTARY CANCELLATION', type: 'DELAY', power: 12, strip: 'boost', line: 'A red stamp comes down: CANCELLED.' }, // new
+      { id: 'involuntary', label: 'AUTO-CANCEL', type: 'DELAY', power: 12, strip: 'boost', line: 'A red stamp comes down: CANCELLED.' }, // new
       { id: 'pa_blast', label: 'PA BLAST', type: 'GEAR', power: 22, line: 'LT. FINAL CALL leans into the microphone. Every speaker in the bowl goes off.' }, // new
       { id: 'last_call', label: 'LAST CALL', type: 'DELAY', power: 30, line: 'LT. FINAL CALL: This is the last and final call.' }, // new
     ],
@@ -365,7 +365,7 @@ export const STORY_FOES = {
     level: 20, maxHp: 260, xp: 600, sprite: 'standby',
     intro: 'DIRECTOR STANDBY: Please stow your expectations. This flight will not depart.',
     victoryLine: 'The shot clock stops. The scoreboard flickers.', // new (her admission plays after the battle)
-    defeatLine: 'Held at the gate. The concession stand is still open. Catch your breath and walk back down.', // new
+    defeatLine: 'Held at the gate. Catch your breath at the stand and walk back down.', // new
     rematchLine: 'DIRECTOR STANDBY: Again. If you must.', // new
     countdown: { move: 'final_boarding', turns: 3, repeat: true, label: 'FINAL BOARDING CALL', only: true },
     barks: [{ turn: 1, text: 'DIRECTOR STANDBY: Twenty-four seconds on the clock. Every plan expires.' }],
@@ -415,7 +415,7 @@ export const STORY_FOES = {
     id: 'dr_sami', name: 'DR. SAMI', title: 'RETURN-TO-TRAVEL TEST', type: 'GRIT', role: 'boss',
     level: 23, maxHp: 324, xp: 480, sprite: 'dr_sami', trainerLook: 'doctor', // ~6 turns, ~90% first try (simulated, every style)
     intro: 'DR. SAMI: Return-to-travel test. Show me that calf holds up.',
-    victoryLine: 'DR. SAMI: Twelve-plus weeks and not one skipped session. You\'re cleared.',
+    victoryLine: 'DR. SAMI: Clean hop. Both sides match. You\'re cleared.',
     defeatLine: 'DR. SAMI: Not yet. Rest tonight. We go again tomorrow.', // new
     rematchLine: 'DR. SAMI: Again. Warm up first.', // new
     moves: [
@@ -455,15 +455,15 @@ export const STORY_FOES = {
   // The top of the steps at sunset: the Café Regular, now Le Grand Maître.
   // GRAPH: SPEED blitzes it; DELAY is weak into it.
   grand_maitre: {
-    id: 'grand_maitre', name: 'LE GRAND MAITRE', title: 'SACRE-COEUR, SUNSET', type: 'GRAPH', role: 'rival',
+    id: 'grand_maitre', name: 'LE GRAND MAÎTRE', title: 'SACRÉ-CŒUR, SUNSET', type: 'GRAPH', role: 'rival',
     level: 23, maxHp: 286, xp: 420, sprite: 'cafe_regular', trainerLook: 'barista',
     intro: 'LE GRAND MAÎTRE: Sunset over Paris. Sicilian Defence. Show me your board.',
-    victoryLine: 'LE GRAND MAÎTRE: Magnifique! Take the PARIS magnet. Enjoy the view.',
+    victoryLine: 'LE GRAND MAÎTRE: Magnifique. You saw the fork coming. Take the PARIS magnet, and the view.',
     defeatLine: 'Back at the foot of the steps. The board is still set at the top.', // new
     rematchLine: 'LE GRAND MAÎTRE: Again. The sun is lower; play faster.', // new
     barks: [
       { turn: 2, text: 'LE GRAND MAÎTRE: Always watch the knight forks.' },
-      { hp: 0.5, text: 'LE GRAND MAÎTRE: Patient! You stopped rushing the middle game.' },
+      { hp: 0.5, text: 'LE GRAND MAÎTRE: Patient. You stopped rushing the middle game.' },
     ],
     moves: [
       { id: 'sicilian', label: 'SICILIAN DEFENCE', type: 'GRAPH', power: 27, line: 'c5. The oldest reply to the oldest question.' }, // new
@@ -566,7 +566,7 @@ export const STORY_FOES = {
   fate_2027: {
     id: 'fate_2027', name: 'RIVAL FATE', title: "SUMMER '27", type: 'FATE', role: 'boss',
     level: 27, maxHp: 380, xp: 900, sprite: 'rival_fate', memoryOf: 'rival_fate', quietWin: true,
-    intro: 'RIVAL FATE: Show me what a year taught you.', // new
+    intro: 'RIVAL FATE: A year. Do you stand any differently now?', // new
     victoryLine: 'The hourglass is empty. Nothing moves on the plateau.', // new
     defeatLine: 'Snow, silence, the station below. Fate has not moved from the summit.', // new
     rematchLine: 'RIVAL FATE: Again. Time is the one thing I have.', // new
@@ -582,8 +582,8 @@ export const STORY_FOES = {
     beat: {
       at: 0.5,
       move: { id: 'achilles_snap', label: 'ACHILLES SNAP', type: 'FATE', power: 0 },
-      lines: ['The screen shakes. HP drops... and stops.'],
-      held: 'SCAR TISSUE activated! The repaired tendon held!',
+      lines: ['The same crack, the same heel. Your strength drains... and stops.'],
+      held: 'SCAR TISSUE. The tendon pulls tight, and holds. You don\'t step back.',
       then: {
         line: 'RIVAL FATE: Still standing. Then finish it.', // new
         countdown: null, favour: null, weakTo: ['GRIT', 'SOUL'], foeHp: 0.3, // the snap cost the hourglass too

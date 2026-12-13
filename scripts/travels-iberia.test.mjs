@@ -371,7 +371,7 @@ describe("the synergy forge (the Night Before)", () => {
     const f = forgeSynergy("road", { pacific: { photos: 1 }, med: { photos: 4 } });
     assert.equal(f.key, "atlantic>med>pacific");
     assert.equal(f.why[0], INT3_TEXT.why.style("road", "atlantic"));
-    assert.match(f.why[1], /Mediterranean \(4 photos\)/);
+    assert.equal(f.why[1], "Then the Mediterranean — 4 photos — before the Pacific.");
     const unforged = buildLoadout({ state: { story: { flags: { "story:begun": true } }, collected: [] }, config });
     assert.equal(unforged.synergy, null, "no synergy before the Night Before");
     const forged = buildLoadout({ state: { story: { flags: { "story:begun": true, synergy_key: f.key } }, collected: [] }, config });
@@ -512,21 +512,21 @@ describe("Chapter 4 text", () => {
   });
 
   test("the script's protected lines are verbatim", () => {
-    assert.equal(CH4_TEXT.arrive[0], "NARRATOR: Golden hour hangs low over terracotta roofs. A figure in indigo watches from above.");
-    assert.equal(CH4_TEXT.glance[0], "NARRATOR: You glance away. The signpost now points backwards. The rooftop is empty.");
+    assert.equal(CH4_TEXT.arrive[0], "Golden hour, low over terracotta roofs. On one of them, a figure in indigo is watching you.");
+    assert.equal(CH4_TEXT.glance[0], "You glance away. Look back: the signpost points the wrong way, and the roof is empty.");
     assert.equal(CH4_TEXT.caminitoSign[0], "SIGN: CAMINITO DEL REY - One tile wide. Hold to clip in when the wind howls.");
     assert.equal(CH4_TEXT.gorge.hint[0], "LAB MATE (HINT): Listen for the whistle. Clip in on the gust, walk on the lull.");
-    assert.equal(CH4_TEXT.painted[0], "NARRATOR: You rest, step outside, and look back. Just a painted blue door on solid stone.");
+    assert.equal(CH4_TEXT.painted[0], "You rest, step outside, and look back. Just a blue door, painted on solid stone.");
     assert.equal(CH4_TEXT.cave.hint[0], "LAB MATE (HINT): Flash at each fork, count the steps, follow the sound of surf.");
     assert.equal(CH4_TEXT.kasbahLab[0], "LAB MATE (TEXT): It's a directed loop with one exit. Follow a local signal, not the walls.");
     assert.deepEqual(CH4_TEXT.hassan, [
-      "ATLAS MIRAGE: Wait before you go. Look south past the sandstorm, toward Rabat.",
+      "ATLAS MIRAGE: Before you go. Look south, past the sandstorm. Toward Rabat.",
       "ATLAS MIRAGE: Thirty years ago, a cartographer sat by the Hassan Tower every sunset.",
-      "ATLAS MIRAGE: One full year he waited for a flight that was cancelled at the gate.",
-      "ATLAS MIRAGE: Funny old friend of mine. Still keeps her seat warm, I think.",
+      "ATLAS MIRAGE: A whole year he waited, for someone whose flight was cancelled at the gate.",
+      "ATLAS MIRAGE: Funny old friend of mine. Still keeps a seat warm for her, I think.",
     ]);
-    assert.equal(CH4_TEXT.sandstorm[0], "NARRATOR: Thick sand blocks the road south to Rabat. Not yet.");
-    assert.equal(INT3_TEXT.board[0], "NARRATOR: Departure board: PARIS - ON TIME - 6 DAYS.");
+    assert.equal(CH4_TEXT.sandstorm[0], "A wall of sand across the road south to Rabat. You can taste it from here. Not yet.");
+    assert.equal(INT3_TEXT.board[0], "Departure board: PARIS - ON TIME - 6 DAYS.");
     assert.equal(STORY_FOES.el_arquitecto.victoryLine, "EL ARQUITECTO: True lines. Take the BARCELONA stamp and magnet.");
     assert.equal(STORY_FOES.gorge_guardian_ch4.barks[0].text, "GORGE GUARDIAN: Don't look down. Eyes on the cable.");
     assert.equal(STORY_FOES.gorge_guardian_ch4.victoryLine, config.duelists.gorge_guardian.victoryLine);

@@ -909,7 +909,7 @@ describe("Phase 2: Prologue → Chapter 1 → Delayed, played on foot through th
     // ── INTERLUDE: DELAYED ──
     assert.equal(d.story.currentId, "int1");
     assert.equal(d.map.id, "house");
-    assert.ok(d.said.includes("Vancouver, Nanaimo, Tofino. Three magnets snap onto the fridge with a clack."));
+    assert.ok(d.said.includes("Vancouver. Nanaimo. Tofino. Each magnet pulls the last inch out of your fingers. Clack."));
     await outOfHouse(d);
     await go(d, 145, 81);
     assert.ok(d.story.flag("i:market"));
@@ -922,7 +922,7 @@ describe("Phase 2: Prologue → Chapter 1 → Delayed, played on foot through th
     // ── Chapter 2 is built: the car leaves the driveway straight away ──
     assert.equal(d.story.currentId, "ch2");
     assert.equal(d.story.frontier, false);
-    assert.ok(d.said.includes("CREW: Motion denied. Track four stays."), "the playlist vote");
+    assert.ok(d.said.includes("CREW: Motion denied. Track four stays. Track four always stays."), "the playlist vote");
     assert.ok(d.log.includes("banner:ch2"));
     assert.equal(world.townAt(d.pos.x, d.pos.y)?.id, "montreal", "the car drops the crew in Montréal");
     assert.equal(d.story.regionState("maritimes"), "open", "the road east opens");
@@ -1019,7 +1019,7 @@ describe("Phase 3a: Chapter 2 → the Empty Fridge, on foot through the story", 
       await d.talk("c2_crew");
     }
     assert.ok(d.said.includes("CREW: Five friends, one car, one playlist on repeat. Vote to skip?"));
-    assert.ok(d.said.includes("CREW: Motion denied. Track four stays."));
+    assert.ok(d.said.includes("CREW: Motion denied. Track four stays. Track four always stays."));
     assert.ok(d.log.includes("banner:ch2"));
     assert.equal(world.townAt(d.pos.x, d.pos.y)?.id, "montreal");
     assert.equal(d.story.areaAt("world", d.pos.x, d.pos.y)?.atmosphere, "autumn", "Montréal in October");
@@ -1032,7 +1032,7 @@ describe("Phase 3a: Chapter 2 → the Empty Fridge, on foot through the story", 
 
     // ── the Maritime Road refuses until Québec is done ──
     await go(d, 195, 91);
-    assert.ok(d.said.includes("CREW: Québec first! We promised the old walls a visit."));
+    assert.ok(d.said.includes("CREW: Québec first. We promised the old walls a visit."));
     assert.ok(!d.story.flag("c2:detour"));
 
     // ── Québec: the tout, three doors, three phrases ──
@@ -1044,10 +1044,10 @@ describe("Phase 3a: Chapter 2 → the Empty Fridge, on foot through the story", 
     await d.talk("c2_tout");
     assert.ok(!d.story.flag("c2:quebec"), "no doors knocked: no gate");
     for (const name of ["Rue Sous-le-Fort", "Rue du Cul-de-Sac", "Rue Champlain"]) await d.talk(name);
-    assert.ok(d.said.includes("RESIDENT: Bonjour! And \"Merci bien\" seals any door."));
+    assert.ok(d.said.includes("RESIDENT: Bonjour! And \"Merci bien\" closes any deal."));
     await d.talk("c2_tout");
     assert.ok(d.log.includes("minigame:phrases"));
-    assert.ok(d.said.includes("GATE TOUT: Wait - you actually speak to people here? Fine, go through."));
+    assert.ok(d.said.includes("GATE TOUT: Wait. You actually talk to people here? ...Fine. Go through."));
     assert.ok(d.state.has("quebec_city"), "QUÉBEC CITY magnet");
     assert.ok(d.canWalkTo(world.flyPointById("quebec_city").x, world.flyPointById("quebec_city").y), "inside the walls");
 
@@ -1080,12 +1080,12 @@ describe("Phase 3a: Chapter 2 → the Empty Fridge, on foot through the story", 
       await goAvoiding(d, 6, 2, gravel);
     }
     assert.ok(d.state.hasStamp("magnetist") && d.story.hasAbility("dowse"), "POLARITY STAMP → Dowse");
-    assert.ok(d.said.includes("MAGNETIST: One warning, traveller. A man in linen was here buying up every magnet rack."));
+    assert.ok(d.said.includes("MAGNETIST: A warning, traveller. A man in linen came through, buying every magnet rack."));
     assert.equal(d.map, world, "back out on the hill road");
 
     // ── Aya ──
     await d.talk("aya");
-    assert.ok(d.said.includes("AYA: YOUSSEF! Five friends, one car, and somehow everyone still talking!"));
+    assert.ok(d.said.includes("AYA: Youssef! Five friends, one car, and somehow everyone's still talking!"));
     assert.ok(d.story.flag("c2:aya"));
 
     // ── Hopewell: the tide cave ──
@@ -1112,14 +1112,14 @@ describe("Phase 3a: Chapter 2 → the Empty Fridge, on foot through the story", 
     await d.talk("lighthouse");
     assert.ok(!d.story.flag("c2:beam"), "the noon gun first");
     await d.story.dispatch("pulse", "noon_gun"); await d.settle();
-    assert.ok(d.said.includes("BOOM! The noon gun cracks the fog. The second lantern sits on bare rocks."));
+    assert.ok(d.said.includes("BOOM. The noon gun cracks the fog open. The second lantern sits on bare rocks."));
     for (let k = 0; k < 8 && !d.story.flag("c2:lantern"); k++) {
       if (d.map.id !== "world" || world.townAt(d.pos.x, d.pos.y)?.id !== "halifax") await go(d, hal.x, hal.y);
       d.answers.push(0);
       await d.talk("lighthouse");
     }
     assert.ok(d.log.includes("beam:won"));
-    assert.ok(d.said.includes("OLD LANTERN: Now hold on, friend! Just guiding folk to a lovely forty-dollar roll."));
+    assert.ok(d.said.includes("OLD LANTERN: Hold on, now. I was only guiding folk to a lovely forty-dollar roll."));
     assert.equal(d.story.areaAt("world", hal.x, hal.y), null, "the fog lifts");
 
     // ── the Gale Captain → the first wave → the drive home ──
@@ -1129,9 +1129,9 @@ describe("Phase 3a: Chapter 2 → the Empty Fridge, on foot through the story", 
       await duelist(d, "gale_captain");
     }
     assert.ok(d.state.hasStamp("gale_captain") && d.story.hasAbility("ferry_pass"));
-    assert.ok(d.said.includes("GALE CAPTAIN: ATLANTIC STAMP's yours. That's your ferry pass to Lisbon."));
+    assert.ok(d.said.includes("GALE CAPTAIN: The ATLANTIC STAMP's yours. That's your ferry pass to Lisbon."));
     assert.ok(d.state.has("halifax"), "HALIFAX magnet");
-    assert.ok(d.said.includes("CREW: Gone in ten minutes. Worth every crumb.") || d.said.some((l) => l.startsWith("CREW: Correct choice") || l.startsWith("CREW: Bold.")), "the snack stop");
+    assert.ok(d.said.includes("CREW: Gone in ten minutes. Worth every crumb.") || d.said.some((l) => l.startsWith("CREW: Correct.") || l.startsWith("CREW: Bold.")), "the snack stop");
     assert.ok(d.story.isComplete("ch2"), "Chapter 2 done");
     assert.equal(d.state.collectedCount, startMagnets + 4, "four Chapter 2 magnets");
 
@@ -1140,7 +1140,7 @@ describe("Phase 3a: Chapter 2 → the Empty Fridge, on foot through the story", 
     assert.ok(d.log.includes("banner:int2"));
     const house = world.buildings.find((b) => b.door === "house");
     d.door(house); await d.settle();
-    assert.ok(d.said.includes("The front door is ajar. The kitchen light is off."));
+    assert.ok(d.said.includes("The key turns, but the deadbolt doesn't click. It was never locked."));
     assert.equal(d.map.id, "house");
     const before = { count: d.state.collectedCount, moves: resolveCarryOn({ state: d.state, config }).moves.map((m) => m.id) };
     await d.talk("fridge");
@@ -1151,11 +1151,11 @@ describe("Phase 3a: Chapter 2 → the Empty Fridge, on foot through the story", 
       assert.ok(d.state.knows(id) && d.state.isStolen(id), `${id}: stolen, still remembered`);
     }
     assert.deepEqual(resolveCarryOn({ state: d.state, config }).moves.map((m) => m.id), before.moves, "learned moves stay usable");
-    assert.ok(d.said.includes('Taped to the door on heavy cream stock: "Acquired for the collection. C."'));
-    assert.ok(d.said.includes("On the floor: one grey-and-white goose feather."));
+    assert.ok(d.said.includes('"Seven pieces, acquired for the collection. The kilometres were not required. C."'));
+    assert.ok(d.said.includes("On the floor by the fridge: one grey-and-white goose feather."));
     await d.talk("i2_lab");
-    assert.ok(d.said.includes("LAB MATE: Thought so. He took the magnets. He can't take the trips."));
-    assert.ok(d.said.includes("PROF. ATLAS: Go get your fridge back, YOUSSEF."));
+    assert.ok(d.said.includes("LAB MATE: Thought so. He took the labels, not the graph. Every move is still there."));
+    assert.ok(d.said.includes("PROF. ATLAS: Then go and get them back, Youssef."));
     assert.ok(d.story.isComplete("int2"));
 
     // ── Chapter 3 is built (Phase 3b): Atlas waits at the terminal ──
@@ -1177,7 +1177,7 @@ describe("Phase 3a: Chapter 2 → the Empty Fridge, on foot through the story", 
     const r = d.story.resume();
     assert.ok(r, "the tide comes back in");
     await r; await d.settle();
-    assert.ok(d.said.includes("The tide is coming back in! The water is already at the cave mouth - run!"));
+    assert.ok(d.said.includes("The tide is coming back in. The water is already at the cave mouth. Run."));
     assert.ok(d.state.has("moncton") && d.story.flag("c2:tide"));
   });
 
@@ -1461,7 +1461,7 @@ describe("Phase 3c: Chapter 4 — Iberia and the Strait, then the Night Before",
     fights.gorge = await fightUntil(d, "c4:gorge", "malaga", async () => { await d.talk("c4_guardian"); });
     assert.ok(d.state.hasStamp(stampByKeeper("gorge_guardian").id) && d.story.hasAbility("clip_in"), "GORGE STAMP: Clip-In");
     assert.ok(d.state.has("malaga"));
-    assert.ok(config.duelists.gorge_guardian.intro.includes("One hundred metres of nothing below these planks."), "protected line");
+    assert.ok(config.duelists.gorge_guardian.intro.includes("A hundred metres of air below."), "the Guardian's line");
 
     // ── Nerja: the kayak, the falls ──
     await d.talk("c4_hire");
@@ -1533,7 +1533,7 @@ describe("Phase 3c: Chapter 4 — Iberia and the Strait, then the Night Before",
     }
     await go(d, KASBAH.wall.x0 + 2, KASBAH.wall.y1);
     assert.ok(has(d, T4.wall));
-    assert.ok(config.duelists.atlas_mirage.intro.includes("Two continents, fourteen kilometres of sea. Which shore is real, traveller?"), "protected line");
+    assert.ok(config.duelists.atlas_mirage.intro.includes("Two continents, fourteen kilometres. Which is real?"), "the Mirage's line");
     fights.mirage = await fightUntil(d, "c4:mirage", "tangier", async () => { if (d.map === world) await d.talk("Tangier Kasbah"); else await d.talk("c4_atlas_wall"); });
     assert.ok(d.state.hasStamp(stampByKeeper("atlas_mirage").id), "the eighth stamp");
     assert.ok(has(d, T4.passport) && has(d, T4.hassan) && has(d, T4.sandstorm));

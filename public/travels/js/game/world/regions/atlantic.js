@@ -17,12 +17,12 @@ export const region = {
     ['ATLANTIC ISLE', 'MID-ATLANTIC', 221, 124, 239, 143, null],
   ],
   signs: [
-    { x: 227, y: 141, title: 'ATLANTIC ISLE', text: 'MID-ATLANTIC REST STOP.\nWest: Halifax · East: Lisbon & Europe. Mind the waves!' },
+    { x: 227, y: 141, title: 'ATLANTIC ISLE', text: 'MID-ATLANTIC ISLE.\nWest: Halifax · East: Lisbon. Halfway across the grey.' },
   ],
   // Moored ferries: interacting from the pier offers a crossing
   ferries: [
-    { x: 216, y: 145, to: { x: 250, y: 124, dir: 'right' }, dest: 'EUROPE', prompt: 'Board the ferry and sail east to Europe?' },
-    { x: 244, y: 124, to: { x: 210, y: 147, dir: 'left' }, dest: 'HALIFAX', prompt: 'Board the ferry and sail west to Halifax?' },
+    { x: 216, y: 145, to: { x: 250, y: 124, dir: 'right' }, dest: 'EUROPE', prompt: 'Sail east to Europe?' },
+    { x: 244, y: 124, to: { x: 210, y: 147, dir: 'left' }, dest: 'HALIFAX', prompt: 'Sail west to Halifax?' },
   ],
   routes: [
     { id: 'route_10', num: 10, name: 'ATLANTIC PIER', from: 'halifax', to: 'port', pier: true,

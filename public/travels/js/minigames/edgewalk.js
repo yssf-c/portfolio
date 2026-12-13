@@ -11,7 +11,7 @@
 // ═══════════════════════════════════════════════
 
 import { el } from '../ui/dom.js';
-import { fmt } from './frame.js';
+import { fmt, pickLine } from './frame.js';
 import { seededRng } from '../game/battle.js';
 import { EDGEWALK_TEXT } from '../../data/story/minigames.js';
 
@@ -181,6 +181,7 @@ function draw(g, sim, v) {
  */
 export async function run(ctx) {
   const T = ctx.text || EDGEWALK_TEXT;
+  let said = 0; // feedback pools (data) are taken in turn
   const opts = ctx.opts || {};
   const parMs = opts.parMs || PAR_MS;
   const baseSeed = opts.seed ?? 1;
@@ -245,7 +246,7 @@ export async function run(ctx) {
         else ctx.setStatus(T.walking);
         lastPhase = sim.phase;
       }
-      if (sim.wobbled) { ctx.setStatus(T.wobble); ctx.audio?.play?.('back'); }
+      if (sim.wobbled) { ctx.setStatus(pickLine(T.wobble, said++)); ctx.audio?.play?.('back'); }
       // ran past Ace's time: no point finishing the lap
       if (!sim.done && sim.t > parMs) { sim.done = true; sim.won = false; sim.finishMs = sim.t; }
       if (sim.done) end().catch(() => {});

@@ -496,7 +496,7 @@ describe("multi-phase foes & hooks", () => {
     assert.equal(ph.name, "CARRY-ON");
     assert.equal(ph.type, "SPEED");
     assert.equal(ph.line, "CARRY-ON: HONK.");
-    assert.ok(ev.some((e) => e.kind === "line" && e.text === "DEE: Goose, NOW!"), "phaseLines");
+    assert.ok(ev.some((e) => e.kind === "line" && e.text === "DEE: Carry-On, show him the sizer!"), "phaseLines");
     assert.equal(b.foe.type, "SPEED");
     assert.ok(b.foe.moves.some((m) => m.id === "honk"));
     // never twice

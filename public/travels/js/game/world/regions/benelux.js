@@ -20,7 +20,7 @@ export const region = {
         plaza(149, 5, 165, 14);
         for (const y of [6, 9, 12]) rect(149, y, 165, y, water);   // Heren-, Keizers- & Prinsengracht
         rect(149, 6, 149, 12, water); rect(165, 6, 165, 12, water); // the ring's ends
-        building(150, 3, 2, 2, 'dutch', { variant: 0, info: 'Narrow canal houses lean together like old friends.' });
+        building(150, 3, 2, 2, 'dutch', { variant: 0, info: 'Narrow canal houses, all leaning slightly forward, as if listening.' });
         building(152, 3, 2, 2, 'dutch', { variant: 1 });
         building(159, 3, 2, 2, 'dutch', { variant: 2 });
         building(161, 3, 2, 2, 'dutch', { variant: 3 });
@@ -30,7 +30,7 @@ export const region = {
         building(163, 7, 2, 2, 'dutch', { variant: 2 });
         building(151, 13, 2, 2, 'dutch', { variant: 2 });
         building(162, 13, 2, 2, 'dutch', { variant: 1 });
-        building(146, 9, 2, 2, 'windmill', { name: 'Windmill', info: 'A windmill turning slowly over the tulip fields.' });
+        building(146, 9, 2, 2, 'windmill', { name: 'Windmill', info: 'A windmill, turning slowly. The tulip fields keep very straight lines.' });
         rect(139, 4, 148, 14, (x, y) => {
           if (isLand(x, y) && (x + y) % 2 === 0 && !(x >= 146 && x <= 147 && y >= 9 && y <= 10)) { setG(x, y, G.TULIPS); setO(x, y, O.NONE); }
         });
@@ -43,14 +43,14 @@ export const region = {
         obj(159, 14, O.BENCH);
       },
       signs: [
-        { x: 148, y: 16, title: 'AMSTERDAM', text: 'AMSTERDAM.\nThe Jordaan canals ▲. Watch out for bicycles!' },
+        { x: 148, y: 16, title: 'AMSTERDAM', text: 'AMSTERDAM.\nJordaan canals ▲. Stay out of the red lane.' },
         { x: 156, y: 5, title: 'JORDAAN', text: 'JORDAAN CANAL RING.\nSeven drawbridges between the canal houses.' },
       ],
       npcs: [
         { id: 'amsterdam_rider', x: 154, y: 8, dir: 'right', sprite: 'cyclist', name: 'CANAL CYCLIST', giftItem: 'stroopwafel', lines: [
-          '*TRING TRING!* Watch out — Jordaan bikes have right of way, and they know it.',
-          'First time on the canals? Rule one: never stand in the red lane. Rule two: always carry stroopwafels.',
-          'Here, have one fresh off the market griddle. Set it on your coffee so the caramel melts!',
+          '*TRING TRING!* Jordaan bikes have right of way. They know it.',
+          'First time on the canals? Rule one: not the red lane. Rule two: carry stroopwafels.',
+          'Here, fresh off the market griddle. Rest it on your coffee cup so the caramel goes soft.',
         ] },
       ],
       duelists: [{ id: 'canal_racer', x: 161, y: 10, dir: 'left', sprite: 'duelist_racer', name: 'CANAL RACER', title: 'JORDAAN SPRINT', arc: 'med', role: 'rival' }],

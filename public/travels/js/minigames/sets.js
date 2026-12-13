@@ -11,7 +11,7 @@
 // ═══════════════════════════════════════════════
 
 import { el } from '../ui/dom.js';
-import { fmt } from './frame.js';
+import { fmt, pickLine } from './frame.js';
 import { SETS_TEXT } from '../../data/story/minigames.js';
 
 export const meta = { id: 'sets', title: SETS_TEXT.title };
@@ -175,6 +175,7 @@ function draw(g, sim, v) {
  */
 export async function run(ctx) {
   const T = ctx.text || SETS_TEXT;
+  let said = 0; // feedback pools (data) are taken in turn
   const opts = ctx.opts || {};
   const reduced = !!ctx.reducedMotion;
   const sim = createSets(opts.seed ?? 1);
@@ -217,7 +218,7 @@ export async function run(ctx) {
       if (sim.knocked) {
         ctx.attempts.fail();
         ctx.audio?.play?.('back');
-        ctx.setStatus(T.knocked);
+        ctx.setStatus(pickLine(T.knocked, said++));
         view.tumble = 700;
       }
       if (sim.done) win().catch(() => {});

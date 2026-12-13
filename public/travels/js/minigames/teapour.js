@@ -9,6 +9,7 @@
 // ═══════════════════════════════════════════════
 
 import { el } from '../ui/dom.js';
+import { pickLine } from './frame.js';
 import { TEAPOUR_TEXT } from '../../data/story/ch4.js';
 
 export const meta = { id: 'teapour', title: TEAPOUR_TEXT.title, hold: true };
@@ -136,6 +137,7 @@ function draw(g, p, v) {
 /** Resolves { won, score } once a glass is poured with a good head (fails go round again). */
 export async function run(ctx) {
   const T = ctx.text || TEAPOUR_TEXT;
+  let said = 0; // feedback pools (data) are taken in turn
   const canvas = el('canvas', { class: 'mg-canvas tp-canvas', width: W * 2, height: H * 2, role: 'img', 'aria-label': T.title });
   const sayLine = el('span', { class: 'mg-say-line', text: T.ready });
   const say = el('p', { class: 'mg-say' }, el('span', { class: 'mg-say-who px', text: T.speaker }), sayLine);
@@ -170,7 +172,7 @@ export async function run(ctx) {
     }
     ctx.attempts.fail();
     ctx.audio?.play?.('bump');
-    sayLine.textContent = r === 'splash' ? T.splash : T.flat;
+    sayLine.textContent = pickLine(r === 'splash' ? T.splash : T.flat, said++);
     await ctx.sleep(2200);
     p = createPour();
     started = false; over = false; held = false;

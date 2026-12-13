@@ -204,7 +204,7 @@ describe("RIVAL FATE, Summer '27 (fate.js)", () => {
     assert.equal(spec.countdown.turns, 3);
     assert.equal(spec.beat.at, 0.5);
     assert.equal(spec.beat.move.label, "ACHILLES SNAP");
-    assert.ok(spec.beat.held.endsWith("The repaired tendon held!"), "protected line");
+    assert.ok(spec.beat.held.startsWith("SCAR TISSUE. The tendon pulls tight, and holds."), "the held line");
     assert.deepEqual(spec.beat.then.weakTo, ["GRIT", "SOUL"]);
     assert.equal(spec.level, 27);
     assert.equal(beatStop(100, 100), Math.ceil(100 * SCAR_FLOOR));
@@ -313,7 +313,7 @@ describe("Chapter 7 and the Epilogue as data", () => {
     assert.equal(TE.kept, "PROF. ATLAS: I kept it.");
     assert.ok(TE.magnet.includes("You never buy a magnet of where you live."));
     assert.equal(TE.finalCard, "Some stories are worth finishing late.");
-    assert.ok(T7.storyteller.join(" ").includes("A tendon torn, a summer lost, a year of patience — and still you came. That is the best kind of story."));
+    assert.deepEqual(T7.storyteller, ["STORYTELLER: مرحبا بيك يا يوسف", "STORYTELLER: You made it. Come sit a minute."]);
   });
 
   test("narration never names a key; no new brand names", () => {

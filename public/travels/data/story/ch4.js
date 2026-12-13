@@ -14,226 +14,227 @@
 
 export const CH4_TEXT = {
   // ── Nice: the train ──
-  start: ['The train to Barcelona is boarding on the Nice platform.'], // new
+  start: ['Train to Barcelona, boarding on the Nice platform.'],
   racer: [
-    'CANAL RACER: There\'s your train. Barcelona by golden hour, if the driver feels like it.', // new
-    'CANAL RACER: Seven magnets, one fridge, zero list. Tot ziens, tourist!', // (Phase 3b frontier line)
+    'CANAL RACER: There\'s your train. Barcelona by golden hour, if the driver feels like it.',
+    'CANAL RACER: Seven magnets, one fridge, zero list. Tot ziens, tourist!',
   ],
-  trainAsk: 'Board the train to Barcelona?', // new
+  trainAsk: 'Board the train to Barcelona?',
   trainChoices: ['ALL ABOARD', 'NOT YET'],
-  trainLater: ['CANAL RACER: It leaves when it leaves. *TRING TRING!*'], // new
-  trainLabel: 'NICE → BARCELONA', // new
-  ride: ['Bay after bay slides past the glass. Nobody is chasing anyone. Light goes long and gold.'], // new
+  trainLater: ['CANAL RACER: It leaves when it leaves. *TRING TRING!*'],
+  trainLabel: 'NICE → BARCELONA',
+  ride: ['Bay after bay slides past the glass. Nobody is chasing anyone. Light goes long and gold.'],
 
   // ── Barcelona: arrival + the first sighting ──
-  arrive: ['NARRATOR: Golden hour hangs low over terracotta roofs. A figure in indigo watches from above.'],
-  glance: ['NARRATOR: You glance away. The signpost now points backwards. The rooftop is empty.'],
-  signSwapped: ['SIGN: BARCELONA. ◀ Bunkers del Carmel · Camí de Ronda ▼', 'That pointed the other way a minute ago. The Basílica hasn\'t moved, at least.'], // new
-  signBack: ['The signpost points the right way again. As if it always had.'], // new
+  arrive: ['Golden hour, low over terracotta roofs. On one of them, a figure in indigo is watching you.'],
+  glance: ['You glance away. Look back: the signpost points the wrong way, and the roof is empty.'],
+  signSwapped: ['SIGN: BARCELONA. ◀ Bunkers del Carmel · Camí de Ronda ▼', 'That pointed the other way a minute ago. The Basílica hasn\'t moved, at least.'],
+  signBack: ['The signpost points the right way again. As if it always had.'],
 
   // ── Keeper 6: El Arquitecto and the façade ──
   arq: [
-    'EL ARQUITECTO: You came by train. Good. Trains teach patience.', // new
-    'EL ARQUITECTO: My façade has a square carved in it. Sixteen stones. Some have fallen out.', // new
+    'EL ARQUITECTO: You came by train. Good. Trains teach patience.',
+    'EL ARQUITECTO: More than a century of scaffolding, and still nobody rushes a keystone.',
+    'EL ARQUITECTO: There is a square carved in my façade. Sixteen stones. Some have fallen out.',
   ],
   squareSign: ['SIGN: BASÍLICA FAÇADE - Four by four. Every row, column, and diagonal sums to 33.'],
   squareLab: ['LAB MATE (TEXT): Find the row with three numbers first. Subtract from 33. Chain it.'],
-  squareAsk: 'Carve the missing stones?', // new
+  squareAsk: 'Carve the missing stones?',
   squareChoices: ['PICK UP THE CHISEL', 'NOT YET'],
-  squareLater: ['EL ARQUITECTO: The stones have waited a century. They can wait for you.'], // new
+  squareLater: ['EL ARQUITECTO: The stones have waited a century. They can wait for you.'],
   squareWon: ['EL ARQUITECTO: Thirty-three, in every line. Stone respects patience.'],
-  arqFight: ['EL ARQUITECTO: Now. A building is a fight with gravity that never ends. Shall we?'], // new
-  arqAgain: 'EL ARQUITECTO: The scaffolding is up. Again?', // new
+  arqFight: ['EL ARQUITECTO: Now. A building is a fight with gravity that never ends. Shall we?'],
+  arqAgain: 'EL ARQUITECTO: The scaffolding is up. Again?',
   arqChoices: ['BRACE YOURSELF', 'LATER'],
-  triangulate: ['NARRATOR: Triangulate unlocked! Your minimap now pins the nearest unfound sight.'],
-  arqAfter: ['EL ARQUITECTO: The locals picnic at the Bunkers at golden hour. Go. Buildings are better from above.'], // new
-  arqDone: ['EL ARQUITECTO: Still unfinished. Still standing. That is the whole trick.'], // new
+  triangulate: ['Triangulate unlocked. Your minimap now pins the nearest unfound sight.'],
+  arqAfter: ['EL ARQUITECTO: The locals picnic at the Bunkers at golden hour. Go. Buildings are better from above.'],
+  arqDone: ['EL ARQUITECTO: Still unfinished. Still standing. That is the whole trick.'],
 
   // ── The Bunkers del Carmel picnic ──
-  bunkersEarly: ['BUNKERS LOCAL: Golden hour is better earned. Fix the old man\'s façade first.'], // new
-  bunkersUp: ['BUNKERS LOCAL: You fixed the façade? Then you have earned the best seat in the city. Come up.'], // new
+  bunkersEarly: ['BUNKERS LOCAL: Up here now? The concrete\'s an oven. Fix the old man\'s façade first.'],
+  bunkersUp: ['BUNKERS LOCAL: You fixed the façade? Then you\'ve earned the best seat in the city. Come up.'],
   picnic: [
-    'Tomato bread, olives, cold water passed hand to hand. The whole city goes amber below.', // new
-    'Somewhere down there a crane turns on the Basílica. Nobody up here is checking a list.', // new
+    'Tomato bread, olives, cold water passed hand to hand. The whole city goes amber below.',
+    'Somewhere down there a crane turns on the Basílica. Nobody up here is checking a list.',
   ],
-  bunkersAfter: ['BUNKERS LOCAL: Málaga next? Find the Gorge Guardian on the Caminito. Tell him it still creaks.'], // new
+  bunkersAfter: ['BUNKERS LOCAL: Málaga next? Find the Gorge Guardian on the Caminito. Tell him it still creaks.'],
 
   // ── Keeper 7: the Gorge Guardian and the Caminito del Rey ──
-  guardianEarly: ['GORGE GUARDIAN: The Caminito is not going anywhere. Neither am I. Finish Barcelona first.'], // new
-  guardian: ['GORGE GUARDIAN: A walker from the coast. The Caminito is inland. I will take you up.'], // new
+  guardianEarly: ['GORGE GUARDIAN: The Caminito is not going anywhere. Neither am I. Finish Barcelona first.'],
+  guardian: ['GORGE GUARDIAN: A walker from the coast. The Caminito is inland. I\'ll take you up.', 'GORGE GUARDIAN: Clip in before you look down. The gorge is pretty. The floor is not.'],
   caminitoSign: ['SIGN: CAMINITO DEL REY - One tile wide. Hold to clip in when the wind howls.'],
   caminitoRule: [
-    'GORGE GUARDIAN: Borrowed harness. Hold the A button to clip in: safe, but you stay put.', // new
-    'GORGE GUARDIAN: Hear the whistle, clip in for the gust. Walk the lull. Ledges stay safe.', // new
+    'GORGE GUARDIAN: Borrowed harness. Hold the A button to clip in: safe, but you stay put.',
+    'GORGE GUARDIAN: Hear the whistle, clip in for the gust. Walk the lull. Ledges stay safe.',
   ],
-  caminitoAsk: 'Walk the planks?', // new
+  caminitoAsk: 'Walk the planks?',
   caminitoChoices: ['CLIP IN AND GO', 'NOT YET'],
-  caminitoLater: ['GORGE GUARDIAN: The planks will wait. The wind will not stop.'], // new
+  caminitoLater: ['GORGE GUARDIAN: The planks will wait. The wind will not stop.'],
   gorge: {
     title: 'CAMINITO DEL REY',
-    info: (n, total) => `ANCHORS ${n}/${total}`, // new
-    checkpoint: (n, total) => `Anchor ${n} of ${total}. Out of the wind.`, // new
-    wind: { calm: 'Calm. Walk.', warn: 'A whistle down the gorge...', gust: 'GUST! Hold the A button!' }, // new
-    blown: ['The gust catches you mid-step. The harness snaps taut and swings you back to the anchor.'], // new
-    caught: ['The gust catches you mid-step. The harness snaps taut and swings you back to the anchor.'], // new
+    info: (n, total) => `ANCHORS ${n}/${total}`,
+    checkpoint: (n, total) => `Anchor ${n} of ${total}. Out of the wind.`,
+    wind: { calm: 'Calm. Walk.', warn: 'A whistle down the gorge...', gust: 'GUST! Hold the A button!' },
+    blown: ['The gust catches you mid-step. The harness snaps taut and swings you back to the anchor.'],
+    caught: ['Your boot finds air between two planks. The harness holds. Back to the anchor.'],
     hint: ['LAB MATE (HINT): Listen for the whistle. Clip in on the gust, walk on the lull.'],
-    skipAsk: 'Let the Gorge Guardian walk you across on a short rope?', // new
+    skipAsk: 'Let the Gorge Guardian walk you across on a short rope?',
     retry: 'TRY AGAIN',
     skip: 'TAKE THE ROPE',
-    skipLines: ['GORGE GUARDIAN: Step where I step. Clip when I clip. There.'], // new
+    skipLines: ['GORGE GUARDIAN: Step where I step. Clip when I clip. There.'],
   },
-  acrossGorge: ['NARRATOR: Across the gorge, on an impossible ledge, indigo and saffron. You blink. Bare rock.'], // new
-  guardianEnd: ['GORGE GUARDIAN: Steady on the planks. Let\'s see that balance in a real bout.'], // new
-  guardianAgain: 'GORGE GUARDIAN: Clip in. Again?', // new
+  acrossGorge: ['Across the gorge, on an impossible ledge: indigo and saffron. You blink. Bare rock.'],
+  guardianEnd: ['GORGE GUARDIAN: Steady hands on the wire. Most people grip it white the whole way. Now, a bout.'],
+  guardianAgain: 'GORGE GUARDIAN: Clip in. Again?',
   guardianChoices: ['ON THE CABLE', 'LATER'],
-  gorgeStamp: ['NARRATOR: GORGE STAMP earned! Clip-In unlocked, plus the MÁLAGA magnet.'],
-  guardianAfter: ['GORGE GUARDIAN: Nerja\'s down the coast. Rent a kayak. The Maro falls only face the sea.'], // new
-  guardianDone: ['GORGE GUARDIAN: Go on. The strait is waiting.'], // new
+  gorgeStamp: ['GORGE STAMP. Clip-In unlocked, and the MÁLAGA magnet.'],
+  guardianAfter: ['GORGE GUARDIAN: Nerja\'s down the coast. Rent a kayak. The Maro falls only face the sea.'],
+  guardianDone: ['GORGE GUARDIAN: Go on. The strait is waiting.'],
 
   // ── Nerja: the kayak to the Maro waterfall ──
-  kayakEarly: ['KAYAK HIRE: Kayaks are for after the gorge. Everyone says so. I say so.'], // new
-  kayak: ['KAYAK HIRE: One kayak, one paddle, one waterfall. Follow the buoys round the cliffs to Maro.'], // new
-  kayakAsk: 'Paddle to the Maro waterfall?', // new
+  kayakEarly: ['KAYAK HIRE: Cove\'s choppy this morning. Walk the gorge first. The sea will calm down by then.'],
+  kayak: ['KAYAK HIRE: One kayak, one paddle, one waterfall. Follow the buoys round the cliffs to Maro.'],
+  kayakAsk: 'Paddle to the Maro waterfall?',
   kayakChoices: ['PADDLE OUT', 'NOT YET'],
-  kayakLater: ['KAYAK HIRE: The sea will still be here. Probably.'], // new
-  kayakStart: ['NARRATOR: Sea spray cold on your knees. The Maro waterfall pours straight into the sea.'],
+  kayakLater: ['KAYAK HIRE: The sea will still be here. Probably.'],
+  kayakStart: ['Sea spray cold on your knees. Ahead, the Maro waterfall pours straight into the sea.'],
   kayakRun: {
     title: 'TO THE MARO FALLS',
-    info: (n, total) => `BUOYS ${n}/${total}`, // new
-    checkpoint: (n, total) => (n < total ? `Buoy ${n} of ${total}. On round the stacks.` : 'Last buoy. Now the falls.'), // new
-    caught: ['A wave turns you round. Back to the beach.'], // new (no fail in this run)
-    hint: ['Follow the red buoys, then paddle under the falls.'], // new
-    skipAsk: 'Ride in behind a fishing boat?', // new
+    info: (n, total) => `BUOYS ${n}/${total}`,
+    checkpoint: (n, total) => (n < total ? `Buoy ${n} of ${total}. On round the stacks.` : 'Last buoy. Now the falls.'),
+    caught: ['A wave turns you round. Back to the beach.'],
+    hint: ['Follow the red buoys, then paddle under the falls.'],
+    skipAsk: 'Ride in behind a fishing boat?',
     retry: 'KEEP PADDLING',
     skip: 'FOLLOW THE BOAT',
-    skipLines: ['A fishing boat putters past and waves you into its wake.'], // new
+    skipLines: ['A fishing boat putters past and waves you into its wake.'],
   },
-  fallsMagnet: ['NARRATOR: Tucked behind the curtain of water: the NERJA magnet.'],
-  cliffFigure: ['NARRATOR: High above the falls, a figure in indigo and saffron waves. Spray lifts. Empty cliff.'], // new
-  paddleBack: ['Back on Nerja beach, arms aching. Frigiliana sits up the hill: white lanes, blue doors.'], // new
-  kayakDone: ['KAYAK HIRE: You found it? Behind the water? Most people just take a photo.'], // new
+  fallsMagnet: ['Tucked behind the curtain of water: the NERJA magnet.'],
+  cliffFigure: ['High above the falls, a figure in indigo and saffron waves. The spray lifts. Empty cliff.'],
+  paddleBack: ['Back on Nerja beach, arms aching. Frigiliana sits up the hill: white lanes, blue doors.'],
+  kayakDone: ['KAYAK HIRE: You found it? Behind the water? Most people just take a photo.'],
 
   // ── Frigiliana: the blue doors ──
-  frigiliana: ['NARRATOR: Up in Frigiliana, every white lane has blue doors. Behind one, a tea house hums.'],
+  frigiliana: ['Up in Frigiliana, every white lane has blue doors. Behind one of them, a tea house hums.'],
   doors: {
-    sea: ['A blue door the colour of the sea at noon. Locked. A cat sleeps on the step.'], // new
-    sky: ['A blue door the colour of the sky at dusk. Washing hangs above it. No answer.'], // new
-    corn: ['A blue door the colour of cornflowers. A note on it says BACK AFTER THE SIESTA.'], // new
-    tile: ['A blue door the colour of a Tangier tile. Somebody inside is practising the guitar.'], // new
-    deep: ['A blue door the colour of deep water. Behind it, an old radio has the football on.'], // new
+    sea: ['A blue door the colour of the sea at noon. Locked. A cat sleeps on the step.'],
+    sky: ['A blue door the colour of the sky at dusk. Washing hangs above it. No answer.'],
+    corn: ['A blue door the colour of cornflowers. A note on it says BACK AFTER THE SIESTA.'],
+    tile: ['A blue door the colour of a Tangier tile. Somebody inside is practising the guitar.'],
+    deep: ['A blue door the colour of deep water. Behind it, an old radio has the football on.'],
   },
-  doorHint: ['One door is darker than the rest: indigo, with a saffron knocker. Mint drifts from under it.'], // new
-  doorOpens: ['Down the lane, the indigo door swings open on its own. Mint steam curls out.'], // new
+  doorHint: ['One door is darker than the rest: indigo, with a saffron knocker. Mint drifts from under it.'],
+  doorOpens: ['Down the lane, the indigo door swings open on its own. Mint steam curls out.'],
   teaHouse: [
-    'The door opens untouched. Brass lamps, cushions, mint tea already poured. Nobody inside.', // new
-    'You sit. The tea is exactly right. Time does something soft and slow.', // new
+    'The door opens untouched. Brass lamps, cushions, mint tea already poured. Nobody inside.',
+    'You sit. The tea is exactly right. Time does something soft and slow.',
   ],
-  painted: ['NARRATOR: You rest, step outside, and look back. Just a painted blue door on solid stone.'],
-  chalk: ['On the step: a sprig of mint, and a chalk arrow pointing south. Across the sea.'], // new
-  paintedAgain: ['A blue door, painted on solid stone. Very convincing. Very painted.'], // new
+  painted: ['You rest, step outside, and look back. Just a blue door, painted on solid stone.'],
+  chalk: ['On the step: a sprig of mint, and a chalk arrow pointing south. Across the sea.'],
+  paintedAgain: ['A blue door, painted on solid stone. Very convincing. Very painted.'],
 
   // ── Across the strait: Tangier at noon ──
-  tangier: ['Tangier. Fourteen kilometres from Europe. At noon, the Kasbah walls glare bright white.'], // new
-  gateShut: ['The Kasbah gate is shut. Up on the wall, a figure in indigo and saffron, shading his eyes.'], // new
+  tangier: ['Tangier. Fourteen kilometres from Europe. At noon the Kasbah walls are white enough to hurt.'],
+  gateShut: ['The Kasbah gate is shut. Up on the wall, a figure in indigo and saffron, shading his eyes.'],
   gate: ['ATLAS MIRAGE: Two continents below, and you arrive at noon? Too bright. Come back at dusk.'],
-  gateAgain: ['The Kasbah gate is shut. The sun is still high.'], // new
+  gateAgain: ['The Kasbah gate is shut. The sun is still high.'],
 
   // ── Larache: the memory with Old Friend ──
-  friend: ['OLD FRIEND: Marhba, YOUSSEF! Come south to Larache while the sun drops.'],
-  walkSouth: ['The coast road south. Two hours of talk that feel like ten minutes.'], // new
-  walkLabel: 'TANGIER → LARACHE', // new
+  friend: ['OLD FRIEND: Marhba, Youssef. You took the long way across the strait. Good.', 'OLD FRIEND: Come south to Larache while the sun drops. The short way never has a story in it.'],
+  walkSouth: ['The coast road south. Two hours of talk that feel like ten minutes.'],
+  walkLabel: 'TANGIER → LARACHE',
   fish: ['OLD FRIEND: Grilled fish at the port first. Then you pour the atay yourself.'],
-  fishEat: ['Grilled sardines, bread, salt, lemon. Boats knock the jetty. Nobody checks a clock.'], // new
+  fishEat: ['Grilled sardines, bread, salt, lemon. Boats knock the jetty. Nobody checks a clock.'],
   teaStall: ['OLD FRIEND: Hold to lift the pot. Height makes the foam. Don\'t splash your shoes!'],
-  teaAsk: 'Pour the atay?', // new
+  teaAsk: 'Pour the atay?',
   teaChoices: ['LIFT THE POT', 'NOT YET'],
-  teaLater: ['OLD FRIEND: The tea can steep. So can you.'], // new
+  teaLater: ['OLD FRIEND: The tea can steep. So can you.'],
   teaWon: ['OLD FRIEND: Perfect foam! That\'s Larache. Take the magnet off the tray.'],
-  laracheMagnet: ['NARRATOR: LARACHE magnet earned! Time moves differently here.'],
-  friendNorth: ['OLD FRIEND: Head north before dark. Visit the Caves of Hercules — the sea glows through the rock.'], // new
-  friendDone: ['OLD FRIEND: Go on, go on. Tangier at dusk. I will keep a glass warm.'], // new
+  laracheMagnet: ['The LARACHE magnet, warm from the tray. Time moves differently here.'],
+  friendNorth: ['OLD FRIEND: North before dark. The Caves of Hercules. The sea glows through the rock.'],
+  friendDone: ['OLD FRIEND: Go on, go on. Tangier at dusk. I\'ll keep a glass warm.'],
 
   // ── The Caves of Hercules ──
-  caveEarly: ['Caves of Hercules. Cool air from the dark. Later — Old Friend is waiting down the coast.'], // new
-  caveEnter: ['NARRATOR: Pitch dark inside the sea cave. Your camera flash lights three tiles at a time.'],
-  caveRule: ['Flash with the A button or the camera button. Step in a tide pool and you reset to the fork.'], // new
+  caveEarly: ['Caves of Hercules. Cool air breathing out of the dark. Later: Old Friend is waiting.'],
+  caveEnter: ['Pitch dark inside the sea cave. Your camera flash lights three steps at a time.'],
+  caveRule: ['Flash with the A button or the camera button. Step in a tide pool and you reset to the fork.'],
   cave: {
     title: 'CAVES OF HERCULES',
-    info: (n, total) => `FORKS ${n}/${total}`, // new
-    checkpoint: (n, total) => `Fork ${n} of ${total}. Dry rock.`, // new
-    fell: ['Splash! A tide pool, knee-deep and freezing. You wade back to the last fork.'], // new
-    caught: ['Splash! A tide pool, knee-deep and freezing. You wade back to the last fork.'], // new
+    info: (n, total) => `FORKS ${n}/${total}`,
+    checkpoint: (n, total) => `Fork ${n} of ${total}. Dry rock.`,
+    fell: ['Splash. A tide pool, knee-deep and freezing. You wade back to the last fork.'],
+    caught: ['The dark turns you round. When the flash fires, you\'re back at the last fork.'],
     hint: ['LAB MATE (HINT): Flash at each fork, count the steps, follow the sound of surf.'],
-    skipAsk: 'Follow the fisherman\'s lantern instead?', // new
+    skipAsk: 'Follow the fisherman\'s lantern instead?',
     retry: 'TRY AGAIN',
     skip: 'FOLLOW THE LANTERN',
-    skipLines: ['A fisherman with a lantern steps out of the dark. "This way." He knows every pool by name.'], // new
+    skipLines: ['A fisherman with a lantern steps out of the dark. "This way." He knows every pool by name.'],
   },
-  africa: ['NARRATOR: Ahead, the Atlantic glows blue through an opening shaped just like Africa.'],
-  caveOut: ['Back in open air, the sun has dropped. The Kasbah walls have turned from white to rose.'], // new
-  caveDone: ['The Caves of Hercules. The sea is still breathing in and out of the rock.'], // new
+  africa: ['Ahead, the Atlantic glows blue through an opening shaped like Africa.'],
+  caveOut: ['Back in open air, the sun has dropped. The Kasbah walls have turned from white to rose.'],
+  caveDone: ['The Caves of Hercules. The sea is still breathing in and out of the rock.'],
 
   // ── Keeper 8: the Kasbah at dusk ──
-  kasbahEarly: ['The Kasbah gate is shut. Not yet dusk.'], // new
-  dusk: ['NARRATOR: Dusk settles on the Kasbah. Every lane loops back to the gate.'],
+  kasbahEarly: ['The Kasbah gate is shut. Not yet dusk.'],
+  dusk: ['Dusk settles on the Kasbah. Every lane loops back to the gate.'],
   kasbahLab: ['LAB MATE (TEXT): It\'s a directed loop with one exit. Follow a local signal, not the walls.'],
-  cue: ['NARRATOR: Warm mint steam drifts left. A medina cat trots straight toward it.'],
-  cue2: ['The steam curls right. The cat goes with it.'], // new
-  cue3: ['Steam again, drifting right. The cat is already on its way.'], // new
-  loop: ['The lane bends, and bends, and opens onto... the Kasbah gate. Again.'], // new
-  loopAgain: ['Back at the gate. The cat is sitting by the steam, washing a paw.'], // new
-  loopHint: ['A kettle steams at every turn. Follow the mint steam — the cat always takes the real lane.'], // new
-  loopSkipAsk: 'Follow the boy selling mint up to the wall?', // new
+  cue: ['Mint steam drifts left from a kettle. A medina cat trots straight toward it.'],
+  cue2: ['The steam curls right. The cat goes with it.'],
+  cue3: ['Steam again, drifting right. The cat is already on its way.'],
+  loop: ['The lane bends, and bends, and opens onto... the Kasbah gate. Again.'],
+  loopAgain: ['Back at the gate. The cat is sitting by the steam, washing a paw.'],
+  loopHint: ['A kettle steams at every turn. Follow the mint steam. The cat always takes the real lane.'],
+  loopSkipAsk: 'Follow the boy selling mint up to the wall?',
   loopSkipChoices: ['FIND IT MYSELF', 'FOLLOW HIM'],
-  loopSkip: ['A boy carrying mint grins and runs ahead. Left, right, right, up the steps. "The wall!"'], // new
-  wall: ['Up on the Kasbah wall, both shores in view: Spain gold on the horizon, Africa underfoot.'], // new
-  mirageAgain: 'ATLAS MIRAGE: The sun is lower now. Again?', // new
+  loopSkip: ['A boy carrying mint grins and runs ahead. Left, right, right, up the steps. "The wall!"'],
+  wall: ['Up on the Kasbah wall, both shores in view: Spain gold on the horizon, Africa underfoot.'],
+  mirageAgain: 'ATLAS MIRAGE: The sun is lower now. Again?',
   mirageChoices: ['SEE CLEARLY', 'LATER'],
-  passport: ['NARRATOR: Eighth stamp earned! Your passport is full.'],
+  passport: ['The eighth stamp. Your passport is full.'],
   hassan: [
-    'ATLAS MIRAGE: Wait before you go. Look south past the sandstorm, toward Rabat.',
+    'ATLAS MIRAGE: Before you go. Look south, past the sandstorm. Toward Rabat.',
     'ATLAS MIRAGE: Thirty years ago, a cartographer sat by the Hassan Tower every sunset.',
-    'ATLAS MIRAGE: One full year he waited for a flight that was cancelled at the gate.',
-    'ATLAS MIRAGE: Funny old friend of mine. Still keeps her seat warm, I think.',
+    'ATLAS MIRAGE: A whole year he waited, for someone whose flight was cancelled at the gate.',
+    'ATLAS MIRAGE: Funny old friend of mine. Still keeps a seat warm for her, I think.',
   ],
-  prayer: ['The call to prayer starts somewhere below. Atlas Mirage watches the south until it ends.'], // new
-  sandstorm: ['NARRATOR: Thick sand blocks the road south to Rabat. Not yet.'],
-  sandAgain: ['Thick sand blocks the road south to Rabat. Not yet.'], // (the script's line, again)
-  mirageDone: ['ATLAS MIRAGE: Both shores are real. Go home, traveller. Rest. The road keeps.'], // new
+  prayer: ['The call to prayer starts somewhere below. Atlas Mirage watches the south until it ends.'],
+  sandstorm: ['A wall of sand across the road south to Rabat. You can taste it from here. Not yet.'],
+  sandAgain: ['Still sand. Still not yet.'],
+  mirageDone: ['ATLAS MIRAGE: Both shores are real. Go home, traveller. Rest. The road keeps.'],
 
   // ── Misc ──
-  ferryClosed: ['FERRY CAPTAIN: Lisbon run\'s still laid up. Take the train, friend, everyone does.'], // new
+  ferryClosed: ['FERRY CAPTAIN: Lisbon run\'s still laid up. Take the train, friend. Everyone does.'],
 };
 
 export const CH4_STEPS = {
-  train: 'Take the train from Nice to Barcelona',
-  facade: 'Solve the façade of the Basílica',
+  train: 'Take the train to Barcelona',
+  facade: 'Solve the Basílica façade',
   arquitecto: 'Face El Arquitecto',
   bunkers: 'Picnic at the Bunkers del Carmel',
-  gorge: 'Walk the Caminito del Rey, Málaga',
-  kayak: 'Kayak to the Maro waterfall, Nerja',
+  gorge: 'Walk the Caminito del Rey',
+  kayak: 'Kayak to the Maro waterfall',
   frigiliana: 'Find the tea house in Frigiliana',
-  gate: 'Cross the strait to the Tangier Kasbah',
-  fish: 'Go south to Larache with Old Friend',
-  tea: 'Pour the atay at the Larache tea stall',
-  cave: 'Explore the Caves of Hercules, Tangier',
+  gate: 'Cross the strait to Tangier',
+  fish: 'Go south to Larache',
+  tea: 'Pour the atay in Larache',
+  cave: 'Explore the Caves of Hercules',
   kasbah: 'Climb the Kasbah at dusk',
   south: 'Look south from the wall',
 };
 
 export const CH4_LABELS = {
-  racer: 'Meet the Canal Racer on the Nice platform',
+  racer: 'Meet the Canal Racer in Nice',
   arq: 'Meet El Arquitecto at the Basílica',
-  bunkers: 'Find the Bunkers local in Barcelona',
+  bunkers: 'Find the Bunkers local',
   guardian: 'Meet the Gorge Guardian in Málaga',
   planks: 'Cross the planks',
-  kayakHire: 'Find the kayak hire on Nerja beach',
+  kayakHire: 'Find the kayak hire on the beach',
   frigiliana: 'Up the steps to Frigiliana',
   teaHouse: 'Find the figure\'s blue door',
   tangier: 'Cross the Strait Bridge to Tangier',
-  friend: 'Talk to Old Friend at the Kasbah gate',
-  fish: 'Eat at the Larache port with Old Friend',
-  cave: 'Back north to the Caves of Hercules',
+  friend: 'Find Old Friend by the Kasbah gate',
+  fish: 'Eat at the Larache port',
+  cave: 'North to the Caves of Hercules',
   kasbah: 'Through the Kasbah gate at dusk',
   wall: 'Find the way up to the wall',
 };
@@ -255,15 +256,15 @@ export const CH4_MAP_TEXT = {
 // ── El Arquitecto's façade (js/minigames/magicsquare.js) ──
 export const MAGICSQUARE_TEXT = {
   id: 'magicsquare',
-  title: 'THE BASILICA FAÇADE', // (the pixel font has no Í)
-  instructions: 'Fill the empty stones so every row, column and diagonal makes 33. Pick a stone, then its number. Line sums show at the edges.', // new
+  title: 'THE BASILICA FAÇADE',
+  instructions: 'Make 33 in every row, column and diagonal.',
   hint: 'Find the row with three numbers first. Subtract from 33. Chain it.',
-  skip: 'El Arquitecto taps the stones with his set square, one by one. "Like this. And this."', // new
+  skip: 'El Arquitecto taps the stones with his set square, one by one. "Like this. And this."',
   speaker: 'EL ARQUITECTO',
-  ready: 'Sixteen stones. Some have fallen. Thirty-three in every line.', // new
-  pick: 'Which number for this stone?', // new
-  placed: (n) => `Carved: ${n}.`, // new
-  wrong: 'Not every line makes 33. The stones that do not fit fall out again.', // new
+  ready: 'Sixteen stones. Some have fallen. Thirty-three in every line.',
+  pick: 'Pick a number for the lit stone.',
+  placed: (n) => `Carved: ${n}.`,
+  wrong: ['Not every line makes 33. The stones that don\'t fit fall out again.', 'One line is off. The loose stones drop out.', 'Stone doesn\'t guess. Add each line again.'],
   win: 'Thirty-three, in every line. Stone respects patience.',
   clear: 'CLEAR',
   numbers: 'NUMBERS',
@@ -273,26 +274,26 @@ export const MAGICSQUARE_TEXT = {
 export const TEAPOUR_TEXT = {
   id: 'teapour',
   title: 'THE ATAY POUR',
-  instructions: 'Hold the A button (or hold the glass) to lift the pot; let go to lower it. Stay in the green: high enough to foam, low enough not to splash.', // new
-  hint: 'Little lifts. Hold until the pot reaches the green, let go, hold again.', // new
-  skip: 'Old Friend takes the pot. "Watch the wrist, not the glass." A perfect head of foam.', // new
+  instructions: 'Hold the A button (or hold the glass) to lift the pot; let go to lower it. Stay in the green: high enough to foam, low enough not to splash.',
+  hint: 'Little lifts. Hold until the pot reaches the green, let go, hold again.',
+  skip: 'Old Friend takes the pot. "Watch the wrist, not the glass." A perfect head of foam.',
   speaker: 'OLD FRIEND',
-  ready: 'The glass is waiting. Lift when you are ready.', // new
-  pouring: 'Steady... watch the foam.', // new
+  ready: 'The glass is waiting. Lift when you\'re ready.',
+  pouring: 'Steady... watch the foam.',
   win: 'Perfect foam! That\'s Larache. Take the magnet off the tray.',
-  splash: 'Your shoes! Lower, lower. Again.', // new
-  flat: 'Flat as the sea at dawn. Higher! Again.', // new
-  again: 'Fresh glass. Go on.', // new
+  splash: ['Your shoes! Lower, lower. Again.', 'Whoa. Easy on your sneakers.', 'Tea on the tray, tea on the floor. Lower.'],
+  flat: ['Flat as the sea at dawn. Higher! Again.', 'Too low. That\'s tea with no crown.', 'Higher wrist, steadier stream.'],
+  again: 'Fresh glass. Go on.',
   pot: 'POT',
   foam: 'FOAM',
 };
 
 // ── MIRAGE VEIL in battle (js/ui/duel.js) ──
 export const VEIL_TEXT = {
-  on: (n) => `${n} splits into two shimmering shapes! Only a camera move can tell which is real.`, // new
-  decoy: (label) => `${label} passed straight through a mirage!`, // new
-  seen: (n) => `Click! The lens sees which shadow is real. The veil around ${n} breaks!`, // new
-  fade: (n) => `The heat settles. ${n}'s double fades.`, // new
-  menuDecoy: 'Would hit the decoy', // new
-  menuSees: 'A camera move sees through the veil', // new
+  on: (n) => `${n} splits into two shimmering shapes! Only a camera move can tell which is real.`,
+  decoy: (label) => `${label} passed straight through a mirage!`,
+  seen: (n) => `Click! The lens sees which shadow is real. The veil around ${n} breaks!`,
+  fade: (n) => `The heat settles. ${n}'s double fades.`,
+  menuDecoy: 'Would hit the decoy',
+  menuSees: 'A camera move sees through the veil',
 };

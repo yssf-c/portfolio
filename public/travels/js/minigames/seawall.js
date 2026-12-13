@@ -9,7 +9,7 @@
 // ═══════════════════════════════════════════════
 
 import { el } from '../ui/dom.js';
-import { fmt } from './frame.js';
+import { fmt, pickLine } from './frame.js';
 import { seededRng } from '../game/battle.js';
 import { SEAWALL_TEXT } from '../../data/story/minigames.js';
 
@@ -269,6 +269,7 @@ function draw(g, sim, v) {
  */
 export async function run(ctx) {
   const T = ctx.text || SEAWALL_TEXT;
+  let said = 0; // feedback pools (data) are taken in turn
   const opts = ctx.opts || {};
   const baseSeed = opts.seed ?? 1;
   const sunsetMs = opts.sunsetMs || SUNSET_MS;
@@ -339,7 +340,7 @@ export async function run(ctx) {
       step(sim, dt, input);
       input.left = false; input.right = false;
       view.step = ((sim.d / 3) | 0) % 2;
-      if (sim.lastHit) { ctx.setStatus(T.hits[sim.lastHit]); ctx.audio?.play?.('back'); msgUntil = now + 1500; }
+      if (sim.lastHit) { ctx.setStatus(pickLine(T.hits[sim.lastHit], said++)); ctx.audio?.play?.('back'); msgUntil = now + 1500; }
       else if (sim.passed !== lastPassed) { lastPassed = sim.passed; ctx.setStatus(`${T.passed} ${fmt(T.joggers, { n: sim.passed })}`); msgUntil = now + 1800; }
       else if (sim.boxed && now > msgUntil) { ctx.setStatus(T.boxed); msgUntil = now + 1200; }
       if (sim.done) over().catch(() => {});

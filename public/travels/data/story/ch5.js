@@ -1,11 +1,8 @@
 // ═══════════════════════════════════════════════
 // CHAPTER 5 · NEW YORK — AT THE BUZZER — every line.
 // Lines are 'SPEAKER: text' (no speaker = narrator).
-// Editor's script (neon-script-notes, "Chapter 5: New
-// York - At the Buzzer") lines are verbatim; lines
-// marked "new" fill the gaps between its beats. The
-// ushers', Lt. Final Call's and Director Standby's
-// battle lines live in data/story/foes.js (verbatim).
+// The ushers', Lt. Final Call's and Director
+// Standby's battle lines live in data/story/foes.js.
 // Standby never uses an exclamation mark. No jokes
 // after her admission. Narration never names a key.
 // Real teams, players and arenas stay unnamed: "the
@@ -16,187 +13,187 @@
 export const CH5_TEXT = {
   // ── Ottawa: off to New York ──
   aceGo: [
-    'TOWER ACE: Bag packed? Good. Flight\'s boarding, and I\'m in the window seat.', // new
+    'TOWER ACE: Bag packed? Good. Flight\'s boarding, and the window seat is legally mine.',
   ],
-  goAsk: 'Fly to New York with Tower Ace?', // new
+  goAsk: 'Fly to New York with Tower Ace?',
   goChoices: ['LET\'S GO', 'ONE MINUTE'],
-  goLater: ['TOWER ACE: One minute. Then I\'m eating your peanuts.'], // new
-  flightLabel: 'OTTAWA → NEW YORK', // new
+  goLater: ['TOWER ACE: One minute. After that, your pretzels are mine.'],
+  flightLabel: 'OTTAWA → NEW YORK',
 
   // ── Tourist hour ──
-  arrive: ['Night on Manhattan. Every window lit, every street humming, hot pretzels on the corner.'], // new
+  arrive: ['Manhattan at night. Every window lit, steam from the grates, pretzels on every corner.'],
   sliceSign: ['SIGN: ONE-DOLLAR SLICE - Rest stop. Fold it down the middle.'],
-  slice: ['You fold it down the middle. Grease runs to the elbow. Worth it.'], // new
-  ace40: ['TOWER ACE: Forty minutes to tip-off! Hear there\'s one souvenir cart the Collector missed.'],
-  aceSubway: ['TOWER ACE: Subway\'s right there. I\'ll hold our place outside the Arena. Don\'t be late.'], // new
+  slice: ['You fold it down the middle. Grease runs to your elbow. Worth it.'],
+  ace40: ['TOWER ACE: Forty minutes to tip-off! And word is there\'s one souvenir cart the Collector missed.'],
+  aceSubway: ['TOWER ACE: Subway\'s right there. I\'ll hold our place outside the Arena. Don\'t be late.'],
   lab: ['LAB MATE (TEXT): It\'s Dijkstra. Take the express.'],
-  subwayAsk: 'Plan the ride to the souvenir cart and back?', // new
+  subwayAsk: 'Plan the ride to the souvenir cart and back?',
   subwayChoices: ['READ THE MAP', 'NOT YET'],
-  subwayLater: ['The subway map waits at the top of the stairs. The clock does not.'], // new
-  subwayDone: ['The trains rattle on underneath the street. You have what you came for.'], // new
-  cartEarly: ['A souvenir cart, shuttered for now. A sign on the umbrella: BACK AFTER THE NEXT TRAIN.'], // new
-  vendor: ['VENDOR: Last New York magnet on the island. Kid in linen walked right past me.'],
-  magnet: ['NARRATOR: NEW YORK magnet earned! Learned BUZZER BEATER.'],
-  back: ['Back up the stairs with minutes to spare. Tower Ace is waving two tickets at the Arena doors.'], // new
-  aceDoors: ['TOWER ACE: Cutting it close! I love it. Section 112, let\'s go.'], // new
-  arenaEarly: ['TOWER ACE: Tickets are scanned at the door, and I\'m not going in without a magnet hunter. Cart first!'], // new
-  vendorAfter: ['VENDOR: That was the last one. Kid in linen\'s gonna be mad.'], // new
+  subwayLater: ['The subway map is at the top of the stairs. The tip-off clock is everywhere.'],
+  subwayDone: ['The trains rattle on under the street. You have what you came for.'],
+  cartEarly: ['A souvenir cart, shuttered for now. A sign on the umbrella: BACK AFTER THE NEXT TRAIN.'],
+  vendor: ['VENDOR: Last New York magnet on the island. Linen-suit guy walked right past it. Didn\'t even look.'],
+  magnet: ['The NEW YORK magnet. And a new move: BUZZER BEATER.'],
+  back: ['Back up the stairs with minutes to spare. Ace is waving two tickets at the Arena doors.'],
+  aceDoors: ['TOWER ACE: Cutting it close! Love it. Section 112, go go go.'],
+  arenaEarly: ['TOWER ACE: I\'m not walking in there without a magnet hunter. Cart first!'],
+  vendorAfter: ['VENDOR: That was the last one. Linen suit\'s gonna be furious.'],
 
   // ── Tip-off ──
-  seatHint: ['Section 112. Your seats are on the aisle, two rows up from the floor.'], // new
-  tipoff: ['NARRATOR: Section 112. Organ swelling, sneakers squeaking, twenty thousand voices loud.'],
-  tipoffBand: ['Horns blast on every home-team bucket. The whole row jumps up, sits, jumps up again.'], // new
+  seatHint: ['Section 112. Your seats are on the aisle, two rows up from the floor.'],
+  tipoff: ['Section 112. Organ swelling, sneakers squeaking, twenty thousand people all talking at once.'],
+  tipoffBand: ['Horns blast on every home-team bucket. The whole row jumps up, sits, jumps up again.'],
   possession: ['TOWER ACE: Possession fourteen. Home team\'s up four. Best weekend idea I ever had.'],
-  possession2: ['TOWER ACE: Fifteen. Sixteen. They\'re running the same play twice and it\'s working.'], // new
+  possession2: ['TOWER ACE: They just ran the same play twice. It worked twice. I\'m stealing it.'],
   firstQuarter: [
-    'NARRATOR: Suddenly every jumbotron in the arena cuts to black. Then a soft chime.',
+    'Every screen in the Arena cuts to black. Then a soft two-note chime, the kind airports use.',
   ],
   standbyScreen: [
-    'DIRECTOR STANDBY: Good evening. All departures worldwide are now on ground stop.',
+    'DIRECTOR STANDBY: Good evening. All departures, worldwide, are now on ground stop.',
     'DIRECTOR STANDBY: For your comfort, the exits are locked.',
     'DIRECTOR STANDBY: Please remain seated. Indefinitely.',
   ],
-  groundStop: ['Every screen in the bowl turns red. Every phone in the row chimes. Two words, everywhere.'], // new
-  boards: ['GROUND STOP. PARIS - CANCELLED.'], // new
-  collectorSpot: ['TOWER ACE: Look up at the owner\'s box! That linen suit - it\'s the Collector!'],
-  collector: ['COLLECTOR: My invoice is settled. Terrible seats anyway. Goodnight.'],
-  collectorGone: ['The linen suit is gone before the screens come back. He never stays for anything.'], // new
-  aceGo2: ['TOWER ACE: Come on! Control room\'s past the concourse. Let\'s get your flight back.'],
-  doorsLocked: ['The exits are locked. Twenty thousand people sit in the half-dark, lit only by phones.'], // new
-  aceFollow: ['Tower Ace is right behind you.'], // new
+  groundStop: ['The screens go red, bank by bank. Every phone in the row lights up. Same two words.'],
+  boards: ['GROUND STOP. Under it, the departures roll past and flip, row by row. PARIS - CANCELLED.'],
+  collectorSpot: ['TOWER ACE: The owner\'s box. Linen suit. That\'s the Collector!'],
+  collector: ['COLLECTOR: My invoice is settled. Dreadful sightlines anyway. Goodnight.'],
+  collectorGone: ['The linen suit is gone before the screens come back. He never stays for the second half.'],
+  aceGo2: ['TOWER ACE: Come on. Control room\'s past the concourse. We\'re getting your flight back.'],
+  doorsLocked: ['The exits are locked. Twenty thousand people in the half-dark, faces lit blue by phones.'],
+  aceFollow: ['Tower Ace is right behind you.'],
 
   // ── The concourse: the ushers ──
-  concourse: ['Empty concourse, buttered popcorn smell, and three figures in usher blazers by the door.'], // new
+  concourse: ['An empty concourse. The PA hums with nothing to say. Three usher blazers by the staff door.'],
   ushers: [
     'DEE: Now boarding: nobody, anywhere, tonight.',
-    'LAY: Please remain in section 112 until next Tuesday.',
-    'CARRY-ON: HONK.',
+    'LAY: Please remain in section 112 until next Tuesday. Or the one after.',
+    'CARRY-ON: *stares at your bag, then at the sizer, then at your bag*',
   ],
-  ushersAsk: 'The ushers are blocking the staff door. Battle them?', // new
+  ushersAsk: 'The ushers are blocking the staff door. Battle them?',
   ushersChoices: ['TICKETS, PLEASE', 'NOT YET'],
-  ushersLater: ['DEE: Take your time! We have all night. Literally. That is the policy.'], // new
-  ushersAgain: 'DEE: Back for more? Please show your no-ticket.', // new
+  ushersLater: ['DEE: Take your time! We have all night. Literally. It\'s in the policy.'],
+  ushersAgain: 'DEE: Back again? Please present your no-ticket.',
   ushersDown: [
     'DEE: Gate change! All staff to Terminal B!',
     'LAY: We\'re in a basketball arena, Dee! There\'s no Terminal B!',
     'CARRY-ON: *drops lanyard on the floor, walks cleanly out the side door*',
   ],
-  lanyard: ['A tiny staff lanyard lies on the floor. The staff door is open.'], // new
-  staffDoorShut: ['STAFF ONLY. Three ushers are standing in the way.'], // new
-  stand: ['A warm pretzel from the concession stand. Back on your feet.'], // new (the concourse rest stop)
-  standEarly: ['The concession stand smells like butter and salt. The line is twenty people long.'], // new
-  merch: ['Home-team jerseys, foam fingers, a bobblehead of nobody in particular.'], // new
-  streetLocked: ['The street doors are chained from the outside. Every exit sign is dark.'], // new
-  tunnelsLocked: ['The door back to the concourse has sealed behind you. The only way is forward.'], // new
+  lanyard: ['A tiny staff lanyard on the floor. Goose-sized. The staff door swings open.'],
+  staffDoorShut: ['STAFF ONLY. Three ushers in the way, all smiling.'],
+  stand: ['A warm pretzel from the concession stand. Back on your feet.'],
+  standEarly: ['The concession stand smells like butter and salt. The line is twenty deep and not moving.'],
+  merch: ['Home-team jerseys, foam fingers, a bobblehead of nobody in particular.'],
+  streetLocked: ['The street doors are chained from outside. Every exit sign is dark.'],
+  tunnelsLocked: ['The door to the concourse has sealed behind you. Forward, then.'],
 
   // ── The service tunnels: shot-clock rooms ──
-  tunnels: ['Concrete, pipes, and a red shot clock above each door. Switches in each room open it.'], // new
+  tunnels: ['Concrete, pipes, a red shot clock over every door. Switch plates in each room open the next.'],
   tunnelLab: ['LAB MATE (TEXT): Shortest path under a deadline. Ignore side rooms; hit switches on the line.'],
-  tunnelAce: ['TOWER ACE: Clock\'s running! Twenty-four seconds to the catwalk door - move!'],
-  tunnelRule: ['Light every real switch plate to open the door. Hit zero and the buzzer resets the room.'], // new
+  tunnelAce: ['TOWER ACE: Clock\'s running! Twenty-four seconds a room. Move!'],
+  tunnelRule: ['Light every real switch plate to open the door. Hit zero and the room resets.'],
   shot: {
     title: 'SERVICE TUNNELS',
-    info: (room, total, sec) => `ROOM ${Math.min(room + 1, total)}/${total}  :${String(Math.max(0, sec)).padStart(2, '0')}`, // new
-    switchOn: (n, total) => `Switch ${n} of ${total}. Click.`, // new
-    decoy: 'Click. Nothing happens. A side room.', // new
-    room: (i, total) => `Through! Room ${i + 1} of ${total}. Clock reset.`, // new
-    buzzer: ['BZZZT. The shot clock hits zero and the door seals. Back to the start of the room.'], // new
-    caught: ['BZZZT. Back to the start of the room.'], // new
-    hint: ['LAB MATE (HINT): Every real plate sits on the main line. Skip side rooms. Plates, door, run.'], // new
-    skipAsk: 'Let Tower Ace call out the switches?', // new
+    info: (room, total, sec) => `ROOM ${Math.min(room + 1, total)}/${total}  :${String(Math.max(0, sec)).padStart(2, '0')}`,
+    switchOn: (n, total) => `Switch ${n} of ${total}. Click.`,
+    decoy: 'Click. Nothing happens. A side room.',
+    room: (i, total) => `Through! Room ${i + 1} of ${total}. Clock reset.`,
+    buzzer: ['BZZZT. The shot clock hits zero and the door seals. Back to the start of the room.'],
+    caught: ['A side-room door slams behind you. By the time it opens, the clock has reset.'],
+    hint: ['LAB MATE (HINT): Every real plate sits on the main line. Skip side rooms. Plates, door, run.'],
+    skipAsk: 'Let Tower Ace call out the switches?',
     retry: 'TRY AGAIN',
     skip: 'FOLLOW ACE',
-    skipLines: ['TOWER ACE: Left plate! Now the door! Go, go, go!', 'He counts every second out loud. You make it with one to spare.'], // new
+    skipLines: ['TOWER ACE: Left plate! Now the door! Go, go, go!', 'He counts every second out loud, badly. You make it with one to spare.'],
   },
-  tunnelsDone: ['The last door rolls up onto a steel ladder. Above it: the catwalk.'], // new
-  tunnelsBack: ['The tunnel doors are all open now. The shot clocks read 00.'], // new
+  tunnelsDone: ['The last door rolls up on a steel ladder. Above it, the catwalk.'],
+  tunnelsBack: ['The tunnel doors all hang open now. Every shot clock reads 00.'],
 
   // ── The catwalk ──
-  console: ['Faders, monitors, a coffee gone cold. Every monitor shows the same word.'], // new
-  boardLook: ['The scoreboard hangs over centre court, every face of it red.'], // new
-  boardGreen: ['The scoreboard is green now. Nobody is looking at it.'], // new
-  catwalk: ['Steel grating, forty metres up. Far below, one lone figure waits on centre court.'], // new
-  catwalkAce: ['TOWER ACE: That\'s her. Don\'t look down. Okay, I looked down. Control booth\'s at the end.'], // new
+  console: ['Faders, monitors, a coffee gone cold. Every monitor shows the same two words.'],
+  boardLook: ['The scoreboard hangs over centre court, red on all four faces.'],
+  boardGreen: ['The scoreboard is green now. Nobody is looking at it.'],
+  catwalk: ['Steel grating, forty metres up. Far below, one figure on centre court, perfectly still.'],
+  catwalkAce: ['TOWER ACE: That\'s her. Don\'t look down. Okay, I looked down. Booth\'s at the end.'],
 
   // ── The control room: Lt. Final Call ──
-  booth: ['LT. FINAL CALL: Attention passengers. Unauthorized entry in broadcast booth.'],
-  boothAsk: 'Lt. Final Call stands between you and the master switch. Battle?', // new
+  booth: ['LT. FINAL CALL: Attention! Unauthorised entry in the booth! Boarding is closing! Closed!'],
+  boothAsk: 'Lt. Final Call is between you and the master switch. Battle?',
   boothChoices: ['BOARD NOW', 'NOT YET'],
-  boothLater: ['LT. FINAL CALL: Remain where you are. An announcement will follow.'], // new
-  boothAgain: 'LT. FINAL CALL: This is a repeat announcement. Battle?', // new
+  boothLater: ['LT. FINAL CALL: Remain where you are! An announcement will follow! Shortly! Possibly!'],
+  boothAgain: 'LT. FINAL CALL: This is a repeat announcement! Battle?',
   boothDown: ['LT. FINAL CALL: ...announcement cancelled. Gate override is... on centre court.'],
-  switchLocked: ['Keyhole on the master switch. Sticker reads OVERRIDE AT GATE. Meaning centre court.'], // new
-  boothAce: ['TOWER ACE: Centre court. Of course it is. Ladder\'s right there.'], // new
+  switchLocked: ['A keyhole in the master switch. Sticker: OVERRIDE AT GATE. Here, the gate is centre court.'],
+  boothAce: ['TOWER ACE: Centre court. Of course it is. Ladder\'s right there.'],
 
   // ── Centre court: Director Standby ──
-  court: ['NARRATOR: You step onto the hardwood under the glowing scoreboard. Standby waits alone.'],
+  court: ['You step onto the hardwood under the red scoreboard. Standby is waiting alone, hands folded.'],
   standby: [
-    'DIRECTOR STANDBY: You ran across an arena just to keep a boarding pass.',
+    'DIRECTOR STANDBY: You ran across an arena to keep a boarding pass.',
     'DIRECTOR STANDBY: A trip never taken can never be cancelled. I am doing them a kindness.',
   ],
-  standbyAsk: 'Face Director Standby?', // new
+  standbyAsk: 'Face Director Standby?',
   standbyChoices: ['FACE HER', 'NOT YET'],
-  standbyLater: ['DIRECTOR STANDBY: Take your time. Everyone does.'], // new
-  standbyAgain: 'DIRECTOR STANDBY: Again. If you must.', // new
-  standbyAce: ['TOWER ACE: I\'m right here. Shot clock\'s on her side, so play the clock.'], // new (before the fight)
+  standbyLater: ['DIRECTOR STANDBY: Take your time. Everyone does.'],
+  standbyAgain: 'DIRECTOR STANDBY: Again. If you must.',
+  standbyAce: ['TOWER ACE: I\'m right here. The clock\'s on her side, so play the clock.'],
   defeat: [
-    'NARRATOR: The buzzer sounds. Slowly, the arena doors unlatch. The crowd files out.',
-    'NARRATOR: Standby looks up at the dark scoreboard. Her voice is very small.',
+    'The buzzer. One by one, the Arena doors unlatch. The crowd files out, blinking.',
+    'Standby looks up at the dark scoreboard. When she speaks, her voice is very small.',
     'DIRECTOR STANDBY: Gate B22. Rabat. Thirty years ago.',
     'DIRECTOR STANDBY: They cancelled it at the door, and I never rebooked.',
-    'NARRATOR: She walks to the control booth alone and flips the master switch.',
-    'NARRATOR: Every board on Earth blinks green. PARIS - ON TIME.',
+    'She walks to the control booth alone and turns the key.',
+    'Every board on Earth blinks green. PARIS - ON TIME.',
   ],
 
   // ── The quiet beat ──
   quiet: [
-    'NARRATOR: Midnight. The stands are empty. Staff roll cables along the far baseline.',
-    'NARRATOR: The scoreboard resets to 00:00. Flight back to Ottawa isn\'t until morning.',
-    'NARRATOR: Ace scoops up a stray game ball by the bench and bounces it once.',
+    'Midnight. The stands are empty. Staff roll cables along the far baseline.',
+    'The scoreboard resets to 00:00. The flight home isn\'t until morning.',
+    'Ace scoops a stray ball off the bench and bounces it once. The sound fills the building.',
     'TOWER ACE: First to eleven. Then we fly.',
   ],
-  ball: ['A game ball, scuffed, still warm from somebody\'s hands.'], // new
-  playAsk: 'First to eleven?', // new
+  ball: ['A game ball, scuffed, still warm from somebody\'s hands. Court dust in the grooves.'],
+  playAsk: 'First to eleven?',
   playChoices: ['CHECK IT UP', 'IN A MINUTE'],
-  playLater: ['TOWER ACE: Take your minute. The court\'s not going anywhere.'], // new
-  prompt: ['NARRATOR: Hold to rise. Release at the top of the arc.'],
-  aceResume: (me, ace) => [`TOWER ACE: ${me} - ${ace}. Your ball.`], // new
-  tenAll: ['TOWER ACE: Ten all. Game point. Show me what you\'ve got!'],
+  playLater: ['TOWER ACE: Take your minute. The court\'s not going anywhere. Neither is your losing record.'],
+  prompt: ['Hold to rise. Let go at the top.'],
+  aceResume: (me, ace) => [`TOWER ACE: ${me} - ${ace}. Your ball.`],
+  tenAll: ['TOWER ACE: Ten all. Your ball.'],
   gamePoint: [
-    'NARRATOR: You plant your back foot and rise for the shot.',
-    'NARRATOR: The arena lights go out, one bank at a time.',
-    'NARRATOR: On the scoreboard, a golden hourglass turns over.',
-    'NARRATOR: RIVAL FATE stands at half court.',
+    'You plant your back foot and rise for the shot.',
+    'The lights go out, one bank at a time.',
+    'On the scoreboard, a golden hourglass turns over.',
+    'RIVAL FATE is standing at half court. You did not hear it arrive.',
   ],
   // the re-staged duel: only its opening narration changes (js/ui/duel.js run({ opening }))
   duelOpening: 'The court goes silent. Something is standing between you and Paris.',
 
   // ── The clinic: wake-up (short and plain) ──
   wake: [
-    'DR. SAMI: Easy, you\'re awake - welcome back, YOUSSEF.',
-    'DR. SAMI: You ruptured your Achilles tendon. Surgery went cleanly.',
-    'DR. SAMI: Walking boot stays on. No running. Summer 2026 is off.',
+    'DR. SAMI: Easy, Youssef. You\'re in Ottawa.',
+    'DR. SAMI: You tore your Achilles. The surgery went well.',
+    'DR. SAMI: Keep the boot on. No running. The trip will have to wait.',
   ],
 };
 
 export const CH5_STEPS = {
-  fly: 'Fly to New York with Tower Ace',
-  cart: 'Find the souvenir cart the Collector missed',
-  tipoff: 'Take your seats in section 112',
-  ushers: 'Get past the ushers on the concourse',
-  tunnels: 'Cross the service tunnels before the buzzer',
+  fly: 'Fly to New York with Ace',
+  cart: 'Find the last souvenir cart',
+  tipoff: 'Find your seats in section 112',
+  ushers: 'Get past the concourse ushers',
+  tunnels: 'Beat the clock in the tunnels',
   booth: 'Take the control room',
-  standby: 'Face Director Standby at centre court',
-  eleven: 'One game with Ace. First to eleven',
+  standby: 'Face Director Standby',
+  eleven: 'First to eleven with Ace',
   fate: 'Game point',
 };
 
 export const CH5_LABELS = {
-  ace: 'Meet Tower Ace at the Ottawa Air Terminal',
-  ace40: 'Talk to Tower Ace outside the Arena',
-  subway: 'Take the subway to the souvenir cart',
+  ace: 'Meet Tower Ace at the terminal',
+  ace40: 'Find Tower Ace outside the Arena',
+  subway: 'Take the subway to the cart',
   cart: 'Find the souvenir cart',
-  back: 'Back to the Arena before tip-off',
+  back: 'Back to the Arena by tip-off',
   seats: 'Find your seats in section 112',
   concourse: 'Out to the concourse',
   ushers: 'The ushers by the staff door',
@@ -219,11 +216,11 @@ export const CH5_MAP_TEXT = {
 // World signs / people in New York (js/game/world/regions/newyork.js)
 export const CH5_WORLD_TEXT = {
   slice: { title: 'ONE-DOLLAR SLICE', text: 'ONE-DOLLAR SLICE - Rest stop. Fold it down the middle.' },
-  arena: { title: 'THE ARENA', text: 'THE ARENA. Tonight: the home team. Doors at seven.' }, // new
-  subway: { title: 'SUBWAY', text: 'SUBWAY. Uptown & Downtown. The map is at the top of the stairs.' }, // new
-  stateLine: 'NEW YORK STATE LINE. Manhattan straight ahead.', // new (Phase 1 sign, now open)
-  arenaDoor: 'The Arena', // building name
-  pretzel: ['A pretzel cart steams on the corner. The man inside is watching the game on a tiny screen.'], // new
+  arena: { title: 'THE ARENA', text: 'THE ARENA. Tonight: the home team. Doors at seven. No re-entry.' },
+  subway: { title: 'SUBWAY', text: 'SUBWAY. Uptown & Downtown. The map is at the top of the stairs.' },
+  stateLine: 'NEW YORK STATE LINE. Manhattan straight ahead.',
+  arenaDoor: 'The Arena',
+  pretzel: ['A pretzel cart steams on the corner. Inside, the vendor watches the game on a tiny phone.'],
 };
 
 // ── The subway map (js/minigames/subway.js, js/game/subway.js) ──
@@ -255,51 +252,51 @@ export const SUBWAY_NET = {
 export const SUBWAY_TEXT = {
   id: 'subway',
   title: 'THE SUBWAY MAP',
-  instructions: 'Plan a round trip from the Arena to PARK SOUTH and back in 40 minutes. Transfers cost 3 min; the cart takes 5.', // new
+  instructions: 'Plan a round trip from the Arena to PARK SOUTH and back in 40 minutes. Transfers cost 3 min; the cart takes 5.',
   hint: 'Blue local is 6 stops; red express skips 4. Transfer once at Midtown.',
-  skip: 'A conductor leans out of the express. "Cart? Red to Midtown, blue one stop. Same back. Go."', // new
+  skip: 'A conductor leans out of the express. "Cart? Red to Midtown, blue one stop up. Same back. Go."',
   speaker: 'LAB MATE (TEXT)',
   ready: 'It\'s Dijkstra. Take the express.',
-  next: 'NEXT STOP', // new
-  undo: 'BACK ONE', // new
-  clear: 'START OVER', // new
-  go: 'RIDE IT', // new
-  clock: (m) => `${m} MIN`, // new
-  budget: (b) => `TIP-OFF IN ${b} MIN`, // new
-  via: (line) => `via ${line}`, // new
-  late: (m) => `That's ${m} minutes. Tip-off would be long gone. Try a faster way.`, // new
-  noCart: 'That trip never reaches the cart at PARK SOUTH.', // new
-  notHome: 'You still have to get back to the Arena before tip-off.', // new
-  win: (m) => `${m} minutes, door to door. The express it is.`, // new
+  next: 'NEXT STOP',
+  undo: 'BACK ONE',
+  clear: 'START OVER',
+  go: 'RIDE IT',
+  clock: (m) => `${m} MIN`,
+  budget: (b) => `TIP-OFF IN ${b} MIN`,
+  via: (line) => `via ${line}`,
+  late: (m) => `That's ${m} minutes. You'd miss the whole first half. Find a faster way.`,
+  noCart: 'That trip never reaches the cart at PARK SOUTH.',
+  notHome: 'You still have to get back to the Arena before tip-off.',
+  win: (m) => `${m} minutes, door to door. Express both ways.`,
 };
 
 // ── One game with Ace (js/minigames/shootaround.js) ──
 export const SHOOT_TEXT = {
   id: 'shootaround',
   title: 'FIRST TO ELEVEN',
-  instructions: 'Hold to rise. Release at the top of the arc. Ace shoots after you. First to eleven.', // (the script's prompt) + new
-  hint: 'Count it: rise, top, let go. The ball leaves your hands right as you stop going up.', // new
-  skip: 'Ace feeds you the ball, and the ball keeps finding the net.', // new
+  instructions: 'Hold to rise. Release at the top of the arc. Ace shoots after you. First to eleven.',
+  hint: 'Count it: rise, top, let go. The ball leaves your hands right as you stop going up.',
+  skip: 'Ace feeds you the ball, trash-talking every pass, and it keeps finding the net.',
   speaker: 'TOWER ACE',
-  ready: 'Your ball. Check.', // new
+  ready: 'Your ball. Check it up.',
   you: 'YOU',
   ace: 'ACE',
-  spots: ['ELBOW', 'WING', 'TOP OF THE KEY', 'CORNER', 'BASELINE'], // new
-  made: ['Bucket.', 'Nothing but net.', 'Count it.', 'Rattled in.'], // new
-  missed: { early: 'Short. You let go on the way up.', late: 'Long. You held it on the way down.', rim: 'In and out.', travel: 'You came down with it.' }, // new
-  aceMade: ['Ace: bucket.', 'Ace from the wing: good.', 'Ace banks it in.'], // new
-  aceMissed: ['Ace: off the rim.', 'Ace: short.'], // new
-  tenAll: 'Ten all. Game point.', // new
+  spots: ['ELBOW', 'WING', 'TOP OF THE KEY', 'CORNER', 'BASELINE'],
+  made: ['Bucket.', 'Nothing but net.', 'Count it.', 'Rattled in. Still counts.'],
+  missed: { early: 'Short. You let go on the way up.', late: 'Long. You held it on the way down.', rim: 'In and out. Rude.', travel: 'You came down with it. Ace calls travel, loudly.' },
+  aceMade: ['Ace: bucket.', 'Ace from the wing: good.', 'Ace banks it in and calls glass after.', 'Ace swears that one was a three.'],
+  aceMissed: ['Ace: off the rim.', 'Ace: short.', 'Ace: airball. He blames the air conditioning.'],
+  tenAll: 'Ten all. Your ball.',
 };
 
 // ── The stopping point: Chapter 6 isn't built yet ──
 export const FRONTIER6_TEXT = {
   tracker: {
     title: 'CHAPTER 6 · THE COMEBACK',
-    text: 'Walking boot on. Fourteen weeks to go. The next part of the story isn\'t written yet.', // new
+    text: 'Walking boot on. Fourteen weeks to go. The next part of the story isn\'t written yet.',
   },
-  sami: ['DR. SAMI: One step at a time, YOUSSEF. Go home and rest. I\'ll see you for physio.'], // new
-  arena: ['The Arena is dark. Chains on the doors. The season goes on without you.'], // new
-  terminal: ['The departures board is still green. You are not on any of the flights.'], // new
-  run: ['The heel says no.'], // new
+  sami: ['DR. SAMI: Go home and rest, Youssef. I\'ll see you for physio.'],
+  arena: ['The Arena is dark. Chains on the doors. The season goes on without you.'],
+  terminal: ['The departures board is green again. You are not on any of the flights.'],
+  run: ['The heel says no.'],
 };

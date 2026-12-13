@@ -124,7 +124,7 @@ export function createEncounter(root, audio) {
     el('div', { class: 'enc-stage', 'aria-hidden': 'true' }, habitat(), art),
     el('h2', { class: 'enc-name', id: titleId, text: name }),
     creature?.intro ? el('p', { class: 'enc-intro', text: creature.intro }) : null,
-    el('div', { class: 'enc-choices', role: 'radiogroup', 'aria-label': `What will YOUSSEF do?` }, btns),
+    el('div', { class: 'enc-choices', role: 'radiogroup', 'aria-label': `YOUSSEF's move` }, btns),
     el('div', { class: 'enc-hint', text: '◀ ▶ choose · SPACE pick · ESC wave' }));
 
     root.append(card);

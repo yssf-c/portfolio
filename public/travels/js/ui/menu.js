@@ -21,11 +21,11 @@ import { withGameAchievements } from '../game/journal.js';
 import { lookFrameCanvas } from '../game/sprites.js';
 
 const TABS = [
-  { id: 'dex', label: 'STICKERDEX', short: 'DEX', icon: '★' },
+  { id: 'dex', label: 'FRIDGE', short: 'FRIDGE', icon: '★' },
   { id: 'map', label: 'MAP & FLY', short: 'MAP', icon: '✈' },
   { id: 'quests', label: 'QUESTS', short: 'QUESTS', icon: '❖' },
   { id: 'photos', label: 'POSTCARDS', short: 'PHOTOS', icon: '📷' },
-  { id: 'trainer', label: 'TRAINER', short: 'TRAINER', icon: '☺' },
+  { id: 'trainer', label: 'TRAVEL CARD', short: 'CARD', icon: '☺' },
 ];
 
 // Original 24-grid icons for the case rail (dom.js ICONS)
@@ -437,7 +437,7 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
       'aria-pressed': dexView === id ? 'true' : 'false', text,
       onclick: () => { if (dexView !== id) { dexView = id; audio.play('cursor'); render(); } },
     });
-    return el('div', { class: 'dex-switch seg', role: 'group', 'aria-label': 'Stickerdex view' },
+    return el('div', { class: 'dex-switch seg', role: 'group', 'aria-label': 'Fridge and Field Guide' },
       btn('stickers', 'STICKERS'), btn('guide', `FIELD GUIDE (${seen}/${wild.length})`));
   }
 
@@ -587,7 +587,7 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
       el('div', { class: 'muted', text: show ? `${s.country} · ${REGION_LABEL[s.region]} · ${s.area}` : `${REGION_LABEL[s.region]} · ${s.area}` }),
       show && s.quest ? el('div', { class: 'dex-quest', text: `☞ ${s.quest}` }) : null,
       show ? el('p', { class: 'dex-memory', text: memory }) : el('p', { class: 'dex-memory', text: `CLUE: ${s.clue}` }),
-      got ? el('div', { class: 'gold small', text: '★ Collected — in the Stickerdex' })
+      got ? el('div', { class: 'gold small', text: '★ On the fridge' })
         : state.isStolen?.(s.id) ? el('div', { class: 'small hint', text: DEX_STOLEN_TEXT })
         : locked ? el('div', { class: 'small hint', text: '🔒 Complete rehab & rebook for 2027 to collect this sticker' })
         : el('div', { class: 'small hint', text: dist === 0 ? 'It\'s right here!' : `Not collected yet · head ${compass(dx, dy)} · ~${plural(dist, 'tile')}` }),
@@ -1358,14 +1358,14 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
             onclick: () => { state.deletePhoto(p.id); audio.play('back'); rerender(); },
           }, svgIcon(ICONS.close)) : null);
       }))
-      : el('p', { class: 'album-empty muted small', text: 'No candid shots yet — press C anywhere: a beach, a ferry, a wild marmot…' });
+      : el('p', { class: 'album-empty muted small', text: 'No candid shots yet. Use the camera anywhere: a beach, a ferry, a marmot…' });
 
     body.append(
       el('div', { class: 'album-top' },
         el('div', { class: 'dex-summary' },
           el('span', { class: 'dex-count px', text: `★ ${snapped}/${spots.length} Iconic Spots` }),
           el('span', { class: 'cyan', text: `✦ ${plural(candid.length, 'Candid Shot')}` })),
-        el('span', { class: 'small hint hint-keys', text: 'Press C anywhere in the world to snap a postcard!' })),
+        el('span', { class: 'small hint', text: 'Use the camera anywhere in the world to snap a postcard.' })),
       el('section', { class: 'album-sec' },
         el('h3', { class: 'album-h px', text: 'ICONIC VIEWPOINTS' }), iconic),
       el('section', { class: 'album-sec' },

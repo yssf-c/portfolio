@@ -1235,7 +1235,7 @@ export function createGameState({
         { icon: '🕌', name: 'Morocco Complete', description: 'Collect both Moroccan stickers', unlocked: r('AFRICA') },
         { icon: '🌿', name: 'Grass Whisperer', description: 'Find 10 tall-grass encounters', unlocked: data.encounters.length >= 10 },
         { icon: '🧭', name: 'Pathfinder', description: 'Discover 20 towns & regions', unlocked: data.discovered.length >= 20 },
-        { icon: '🏆', name: 'Stickerdex Master', description: `Collect all ${stickers.length} stickers`, unlocked: data.collected.length === stickers.length },
+        { icon: '🏆', name: 'Full Fridge', description: `Collect all ${stickers.length} stickers`, unlocked: data.collected.length === stickers.length },
         { icon: '📷', name: 'A7III Shutterbug', description: 'Snap all 6 iconic photo spots', unlocked: snappedSet.size >= 6 || questDone('a7iii_roll') },
         { icon: '📜', name: 'Quest Finisher', description: 'Complete 3 overworld side quests', unlocked: data.completedQuests.length >= 3 },
         { icon: '🔺', name: 'Graph Theorist', description: 'Complete Proper Triangulation', unlocked: questDone('proper_triangulation') },
