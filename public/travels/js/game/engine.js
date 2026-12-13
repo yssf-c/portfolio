@@ -156,6 +156,7 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
   let control = null;           // set piece steering (a beam): gets the held direction instead of Youssef
                                 // ({ walk: true }: Youssef still walks; only A goes to control.press)
   let focus = null;             // camera target other than Youssef ({ px, py }) — set pieces
+  const motion = { moving: false, dx: 0, dy: 0 }; // reused camera-lead input (no per-frame allocation)
 
   const busy = () => paused > 0 || blocked();
 
@@ -595,9 +596,10 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
 
     // Timed set pieces (tide races, fog walks) advance only while the game is free
     hooks.tick?.(dt, busy());
-    renderer.follow(focus ? focus.px : player.px, focus ? focus.py : player.py, dt);
-    // Idle frames build the next ground chunk ahead of the camera
-    if (!player.moving) renderer.prewarm?.(player.px, player.py);
+    // The camera leads the walk (not a set piece's focus): direction of travel this step
+    motion.moving = !focus && player.moving && !player.sliding;
+    motion.dx = DELTA[player.dir][0]; motion.dy = DELTA[player.dir][1];
+    renderer.follow(focus ? focus.px : player.px, focus ? focus.py : player.py, dt, false, motion);
   }
 
   // "Press A" bubble over whatever interactive thing Youssef is idly facing,
@@ -615,9 +617,11 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
     raf = 0;
     if (!running) return;
     // rAF timestamps can precede the performance.now() taken at start
-    const dt = Math.max(0, Math.min(0.05, (now - last) / 1000 || 0));
+    const interval = now - last;
+    const dt = Math.max(0, Math.min(0.05, interval / 1000 || 0));
     last = Math.max(last, now);
     raf = requestAnimationFrame(frame);
+    const work0 = performance.now();
     try {
       update(dt);
       renderer.render({
@@ -630,6 +634,10 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
         emote: emote ? emote.kind : null,
         prompt: emote ? null : interactPrompt(),
       });
+      // HD budget: frame interval + CPU work feed the automatic tier fallback;
+      // then up to 1.5 ms of speculative ground building ahead of the walk
+      renderer.reportFrame?.(interval, performance.now() - work0, !paused);
+      renderer.prewarm?.(player.px, player.py);
       onFrame?.(now, time);
     } catch (err) {
       console.error('[travels] frame error', err);

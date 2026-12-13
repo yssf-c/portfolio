@@ -16,7 +16,7 @@ import { createParticles } from './game/particles.js';
 import { createInput, isModifiedKey, isTypingTarget } from './game/input.js';
 import { createEngine } from './game/engine.js';
 import { audio } from './game/audio.js';
-import { makeCharacterSheet, makePlane, makeRivalSprite, makeDuelistSprite, makeTrainerBattleSprite, hasDuelistSprite, CHAR_W, CHAR_H } from './game/sprites.js';
+import { makeCharacterSheet, makePlane, makeRivalSprite, makeDuelistSprite, makeTrainerBattleSprite, hasDuelistSprite, CHAR_W, CHAR_H, lookFrameCanvas } from './game/sprites.js';
 import { TILE, G, O } from './game/tiles.js';
 import { buildMaps } from './game/maps/index.js';
 import { createWalker, gateAbility } from './game/abilities.js';
@@ -256,6 +256,9 @@ const engineDreaming = () => { try { return !!engine?.dreaming; } catch { return
 
 /** One standing frame of Youssef as a tiny 16×20 canvas (row: 0 down · 1 up · 2 left · 3 right). */
 function playerFrameCanvas(sheet = playerSheet, row = 0) {
+  // HD: registered art for the look (people.js) replaces the 16×20 copy, with its metadata
+  const hd = lookFrameCanvas(sheet === playerBootSheet ? 'youssef_boot' : 'youssef', ['down', 'up', 'left', 'right'][row] || 'down', 0);
+  if (hd.hd) return hd;
   const c = document.createElement('canvas');
   c.width = CHAR_W; c.height = CHAR_H;
   c.getContext('2d').drawImage(sheet, 0, row * CHAR_H, CHAR_W, CHAR_H, 0, 0, CHAR_W, CHAR_H);
@@ -272,10 +275,26 @@ function updatePillFace() {
   if (shown === lastInjured) return;
   lastInjured = shown;
   const g = pillFace.getContext('2d');
-  g.clearRect(0, 0, pillFace.width, pillFace.height);
-  g.drawImage(currentSheet(), 0, 0, CHAR_W, CHAR_H, 0, 0, CHAR_W, CHAR_H);
+  drawPillFace(g, shown);
   if (pillStatus) pillStatus.hidden = !injured || !shown;
   $('#trainer-pill')?.setAttribute('aria-label', shown ? 'Open Trainer Card (injured: walking boot)' : 'Open Trainer Card');
+}
+
+/** The HUD face: registered HD art at the element's real density (its metadata, not 16×20), else the legacy frame. */
+function drawPillFace(g, booted) {
+  const fc = lookFrameCanvas(booted ? 'youssef_boot' : 'youssef', 'down', 0);
+  if (fc.hd) {
+    const r = pillFace.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+    pillFace.width = Math.max(16, Math.round((r.width || 16) * d)); pillFace.height = Math.max(20, Math.round((r.height || 20) * d));
+    pillFace.style.imageRendering = 'auto';
+    const sc = Math.min(pillFace.width / fc.width, pillFace.height / fc.height);
+    g.imageSmoothingEnabled = true;
+    g.clearRect(0, 0, pillFace.width, pillFace.height);
+    g.drawImage(fc, (pillFace.width - fc.width * sc) / 2, pillFace.height - fc.height * sc, fc.width * sc, fc.height * sc);
+    return;
+  }
+  g.clearRect(0, 0, pillFace.width, pillFace.height);
+  g.drawImage(currentSheet(), 0, 0, CHAR_W, CHAR_H, 0, 0, CHAR_W, CHAR_H);
 }
 
 // Live stamina gauge: the DOM is only touched when the rounded % changes
@@ -306,6 +325,24 @@ function updateHud() {
 }
 state.onChange(updateHud);
 updateHud();
+
+// §7: HP shown temporarily on damage (the pill's .is-hurt strip, 2.4 s)
+const pillHp = $('#pill-hp');
+let lastHp = state.hp;
+let hurtTimer = 0;
+function paintHp() {
+  if (!pillHp) return;
+  pillHp.style.width = `${Math.round((state.hp / (state.maxHp || 100)) * 100)}%`;
+  if (state.hp < lastHp) {
+    const pill = $('#trainer-pill');
+    pill?.classList.add('is-hurt');
+    clearTimeout(hurtTimer);
+    hurtTimer = setTimeout(() => pill?.classList.remove('is-hurt'), 2400);
+  }
+  lastHp = state.hp;
+}
+state.onChange(paintHp);
+paintHp();
 
 // HUD quest tracker: campaign arc + compass, active quest + its next step
 const tracker = $('#quest-tracker');
@@ -426,7 +463,7 @@ state.onChange(updateQuestTracker);
 updateQuestTracker();
 
 let bannerTimer = 0;
-function showBanner(zone, isNew, ms = 2600) {
+function showBanner(zone, isNew, ms = 1410) { // §7 imprint: 160 in (CSS) + 1250 hold
   const b = $('#zone-banner');
   b.querySelector('.zb-name').textContent = zone.name;
   b.querySelector('.zb-sub').textContent = isNew ? `${zone.sub} · NEW!` : (zone.sub || '');
@@ -509,9 +546,9 @@ $('#btn-theme').addEventListener('click', () => {
 // Keep the same controls, handlers and accessible names when the phone rotates.
 const compactHud = window.matchMedia('(max-width: 700px)');
 const utilities = [...document.querySelectorAll('.hud-tr #btn-music, .hud-tr #btn-sound, .hud-tr #btn-theme, .hud-tr .back')];
+// §7 roaming: only Map + Menu stay on the field; the utilities always live in the case head
 function placeUtilities() {
-  if (compactHud.matches) $('.menu-head .menu-close').before(...utilities);
-  else $('.hud-tr').append(...utilities);
+  $('.menu-head .menu-close').before(...utilities);
 }
 compactHud.addEventListener?.('change', placeUtilities);
 
@@ -2520,7 +2557,33 @@ placeUtilities();
 
 function syncMode() {
   const m = mode();
-  if (document.body.dataset.mode !== m) document.body.dataset.mode = m;
+  if (document.body.dataset.mode !== m) { document.body.dataset.mode = m; updatePlayArea(m); setTimeout(() => updatePlayArea(), 220); } // again once the layer has slid in
+}
+
+// ── HD camera framing (§1 Framing 4): the play area left after safe insets,
+// the HUD, the touch controls and an open speech box; the travel lead holds
+// still in speech and puzzles. Measured on mode changes and resizes only.
+const insetProbe = document.createElement('div');
+insetProbe.setAttribute('aria-hidden', 'true');
+insetProbe.style.cssText = 'position:fixed;inset:0;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
+document.body.appendChild(insetProbe);
+// Simulated safe-area insets for captures (__travels.hd.insets({ top: 47, bottom: 34 })).
+let simInsets = null;
+function updatePlayArea(m = mode()) {
+  const cs = getComputedStyle(insetProbe);
+  const px = (v) => parseFloat(v) || 0;
+  const r = { top: px(cs.paddingTop), right: px(cs.paddingRight), bottom: px(cs.paddingBottom), left: px(cs.paddingLeft) };
+  if (simInsets) for (const k in simInsets) r[k] = Math.max(r[k] || 0, simInsets[k] || 0);
+  const touch = $('#touch');
+  const touchOn = !!touch && touch.offsetParent !== null && getComputedStyle(touch).display !== 'none';
+  if (touchOn) { r.top += 108; r.bottom += 176; }
+  if (m === 'dialog') {
+    const box = $('#dialogue')?.getBoundingClientRect();
+    const vh = window.visualViewport?.height || window.innerHeight;
+    if (box && box.height > 0) r.bottom = Math.max(r.bottom, vh - box.top + 8);
+  }
+  renderer.setPlayArea(r);
+  renderer.setLeadFrozen?.(m !== 'play');
 }
 
 // Runs after each engine frame on the engine's single rAF loop, which
@@ -2564,10 +2627,13 @@ hooks.mapChanged(startMap);
 
 // ── 12. Resize / save lifecycle ──
 let resizeRaf = 0;
-window.addEventListener('resize', () => {
+const onResize = () => {
   cancelAnimationFrame(resizeRaf);
-  resizeRaf = requestAnimationFrame(() => renderer.resize());
-});
+  resizeRaf = requestAnimationFrame(() => { renderer.resize(); updatePlayArea(); });
+};
+window.addEventListener('resize', onResize);
+window.visualViewport?.addEventListener('resize', onResize); // keyboard / browser chrome / inset changes
+updatePlayArea();
 const persist = () => { const p = engine.player; state.setPos(p.x, p.y, p.dir, engine.world.id); state.save(); };
 setInterval(persist, 8000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') persist(); });
@@ -2663,6 +2729,16 @@ if (params.has('debug') || warpId) {
       registerWarp,
       regionStates: () => story.regionStates(),
       REGION_STATES,
+      // HD pipeline: status, fallback coverage, debug tint, tier, framing (see contracts.md)
+      hd: {
+        status: () => renderer.hd,
+        inventory: () => renderer.fallbackInventory(),
+        debug: (flags) => renderer.setHdDebug(flags),
+        setTier: (n) => renderer.setTier(n),
+        clientToWorld: (x, y) => renderer.clientToWorld(x, y),
+        worldToClient: (x, y) => renderer.worldToClient(x, y),
+        insets: (r) => { simInsets = r || null; updatePlayArea(); return renderer.playArea; },
+      },
     },
     configurable: true,
   });

@@ -1,0 +1,6 @@
+/* ═══════════════════════════════════════════════
+   field.css — owned by Owner E (weather and field)
+   Field overlays: set pieces, aim bounds, cones, beams, dream handoff.
+   Scoped to .setpiece, field challenge strips and other field overlays. Read tokens from tokens.css and components
+   from interface-kit.md; linked only by index.html (Owner F).
+   ═══════════════════════════════════════════════ */

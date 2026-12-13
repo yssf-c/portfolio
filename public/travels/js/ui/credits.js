@@ -54,7 +54,7 @@ export function createCredits({ audio = null, reducedMotion = () => false } = {}
       box.className = 'credits__frame is-card';
       box.replaceChildren();
       const t = document.createElement('p');
-      t.className = 'credits__cardtext px';
+      t.className = 'credits__cardtext';
       t.textContent = f.title || '';
       box.append(t);
     };
@@ -82,7 +82,7 @@ export function createCredits({ audio = null, reducedMotion = () => false } = {}
     const stage = document.createElement('div');
     stage.className = 'credits__stage';
     const line = document.createElement('p');
-    line.className = 'credits__line px';
+    line.className = 'credits__line';
     line.setAttribute('aria-live', 'polite');
     root.append(stage, line);
     void root.offsetWidth;

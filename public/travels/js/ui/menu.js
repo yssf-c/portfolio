@@ -11,13 +11,14 @@
 //     equipment, stats, skills, feats, weather, save)
 // ═══════════════════════════════════════════════
 
-import { el, clear, ico, bidiTitle } from './dom.js';
+import { el, clear, ico, bidiTitle, svgIcon, ICONS } from './dom.js';
 import { REGIONS, REGION_LABEL, stickerMemory, plannedTag } from '../game/stickers.js';
 import { fetchWeather, paintWeather } from './weather.js';
 import { buildLoadout } from '../game/combat.js';
 import { DEX_STOLEN_TEXT } from '../../data/story/systems.js';
 import { JOURNAL_TEXT as JT, GREAT_SIGHT_PAGES, REGION_NAMES, POSTGAME_STORY_TEXT, ACHIEVEMENT_ICONS } from '../../data/story/postgame.js';
 import { withGameAchievements } from '../game/journal.js';
+import { lookFrameCanvas } from '../game/sprites.js';
 
 const TABS = [
   { id: 'dex', label: 'STICKERDEX', short: 'DEX', icon: '★' },
@@ -26,6 +27,9 @@ const TABS = [
   { id: 'photos', label: 'POSTCARDS', short: 'PHOTOS', icon: '📷' },
   { id: 'trainer', label: 'TRAINER', short: 'TRAINER', icon: '☺' },
 ];
+
+// Original 24-grid icons for the case rail (dom.js ICONS)
+const TAB_ICONS = { dex: ICONS.magnet, map: ICONS.map, quests: ICONS.journal, photos: ICONS.photo, trainer: ICONS.person };
 
 const norm = (s) => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z]/g, '');
 
@@ -110,8 +114,8 @@ export function haversineKm([lon1, lat1], [lon2, lat2]) {
   return Math.round(2 * 6371 * Math.asin(Math.min(1, Math.sqrt(a))));
 }
 
-// Three Mercator viewports. `w` is the canvas resolution (chunky pixels,
-// upscaled with image-rendering: pixelated); the height follows the projection.
+// Three Mercator viewports. `w` is the logical width the pins, arcs and
+// labels are placed in; the canvas backing is drawn at a multiple of it.
 const GEO_VIEWS = [
   { key: 'world', label: 'WORLD', lon: [-138, 26], lat: [24, 64], w: 360, grid: 10, sep: 5, shift: 4, compact: true },
   { key: 'canada', label: 'CANADA', lon: [-132, -56], lat: [40, 56], w: 336, grid: 5, sep: 8, shift: 6 },
@@ -134,145 +138,91 @@ function viewGeom(v) {
 
 const currentTheme = () => (typeof document !== 'undefined' && document.documentElement.getAttribute('data-theme') === 'day' ? 'day' : 'night');
 
-const GEO_PALETTE = {
-  night: {
-    deep: '#0d2550', mid: '#143a74', shallow: '#21579e', shore: '#3d80c4', grid: '#2a5a96', gridDeep: '#1a3a6c',
-    coast: '#10141e', land: '#4e8f44', landAlt: '#447f3c', north: '#6a8e6c', northAlt: '#5e8062',
-    forest: '#2b663a', forestAlt: '#21522e', jungle: '#2a7438', jungleAlt: '#1f5e2c',
-    desert: '#d4b06a', desertAlt: '#c09a54', savanna: '#b4a85a', savannaAlt: '#9e944c',
-    tundra: '#bcc8cc', tundraAlt: '#a6b4ba', mountain: '#856a52', mountainAlt: '#a88a6e', peak: '#e8ecf4',
-  },
+const geoCache = new Map();
+
+// HD cartography: water, land and biome colours from the HD ground materials
+const GEO_HD = {
   day: {
-    deep: '#4a8cd0', mid: '#62a2dc', shallow: '#86bee8', shore: '#a8d6f2', grid: '#9ac8ec', gridDeep: '#6aa8de',
-    coast: '#2a3440', land: '#84c46a', landAlt: '#76b45e', north: '#9ec09a', northAlt: '#90b28c',
-    forest: '#4a945a', forestAlt: '#3e824c', jungle: '#46a056', jungleAlt: '#3a8a48',
-    desert: '#ecd08e', desertAlt: '#dcbc76', savanna: '#d0c47a', savannaAlt: '#bcb06a',
-    tundra: '#dfe8ea', tundraAlt: '#ccd8dc', mountain: '#a6866a', mountainAlt: '#c4a486', peak: '#ffffff',
+    sea0: '#2D6FA6', sea1: '#20558E', shelf: '#49A9C4', shore: '#7FD3D0', grid: 'rgba(255, 253, 242, 0.16)', coast: 'rgba(20, 44, 70, 0.55)',
+    land: '#91CF67', north: '#A9CFA0', forest: '#4F9A57', jungle: '#3E9A5A', desert: '#E9C98A', savanna: '#CDC27A',
+    tundra: '#DCE6E4', mountain: '#B89A7C', lake: '#3C8FBF',
+  },
+  night: {
+    sea0: '#0E2A48', sea1: '#0B1D30', shelf: '#1D4F73', shore: '#2F7891', grid: 'rgba(197, 219, 226, 0.1)', coast: 'rgba(4, 12, 22, 0.7)',
+    land: '#4C8A52', north: '#5F8270', forest: '#2F6A48', jungle: '#2C6C48', desert: '#A88E5C', savanna: '#8E8A56',
+    tundra: '#8EA2A6', mountain: '#7E6A5A', lake: '#1E5A86',
   },
 };
 const BIOMES = ['savanna', 'desert', 'jungle', 'forest', 'tundra', 'mountain']; // later = drawn on top
 
-const hexRgb = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
-const pxHash = (x, y) => {
-  let h = (x * 374761393 + y * 668265263) | 0;
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-};
-
-const geoCache = new Map();
+/** Backing scale for the map canvas: crisp at the size it is shown, capped. */
+const geoScale = () => Math.max(2, Math.min(6, Math.ceil(((typeof window !== 'undefined' && window.devicePixelRatio) || 1) * 2.4)));
 
 /**
- * Retro-cartography canvas for one viewport: dithered ocean depth bands and a
- * lat/lon graticule, land from config.continents (minus config.lakes), biome shading from
- * config.terrain, crisp dark coastlines. Cached per (view, theme).
+ * The geographic map for one viewport, drawn as antialiased vector shapes at
+ * `k`× the view's logical size: one flat sea and a quiet
+ * graticule, land from config.continents (lakes cut back out), biome
+ * shading from config.terrain, a fine coastline. Cached per (view, theme, k).
  */
-function renderGeoCanvas(config, view, theme = currentTheme()) {
-  const key = `${view.key}:${theme}`;
+function renderGeoCanvas(config, view, theme = currentTheme(), k = geoScale()) {
+  const key = `${view.key}:${theme}:${k}`;
   const hit = geoCache.get(key);
   if (hit) return hit;
   const g = viewGeom(view);
   const { W, H } = g;
-  const N = W * H;
-  const scratch = document.createElement('canvas');
-  scratch.width = W; scratch.height = H;
-  const sctx = scratch.getContext('2d', { willReadFrequently: true });
-
-  // Rasterise polygons into a hard-edged 0/1 mask (antialiasing thresholded away)
-  // (`holes` — lakes — are cut back out of the filled polygons)
-  const rasterize = (polys, holes = []) => {
-    sctx.clearRect(0, 0, W, H);
-    sctx.fillStyle = '#fff';
-    const fillAll = (list) => {
-      for (const poly of list) {
-        if (!Array.isArray(poly) || poly.length < 3) continue;
-        sctx.beginPath();
-        poly.forEach((pt, i) => { const { x, y } = g.project(pt); if (i) sctx.lineTo(x, y); else sctx.moveTo(x, y); });
-        sctx.closePath();
-        sctx.fill();
-      }
-    };
-    fillAll(polys);
-    if (holes.length) {
-      sctx.globalCompositeOperation = 'destination-out';
-      fillAll(holes);
-      sctx.globalCompositeOperation = 'source-over';
+  const pal = GEO_HD[theme] || GEO_HD.night;
+  const mk = () => { const c = document.createElement('canvas'); c.width = Math.round(W * k); c.height = Math.round(H * k); const x = c.getContext('2d'); x.scale(k, k); return [c, x]; };
+  const pathOf = (polys) => {
+    const p = new Path2D();
+    for (const poly of polys) {
+      if (!Array.isArray(poly) || poly.length < 3) continue;
+      poly.forEach((pt, i) => { const { x, y } = g.project(pt); if (i) p.lineTo(x, y); else p.moveTo(x, y); });
+      p.closePath();
     }
-    const d = sctx.getImageData(0, 0, W, H).data;
-    const m = new Uint8Array(N);
-    for (let i = 0; i < N; i++) m[i] = d[i * 4 + 3] >= 128 ? 1 : 0;
-    return m;
+    return p;
   };
+  const landPath = pathOf(config.continents || []);
+  const lakePath = pathOf(config.lakes || []);
 
-  const land = rasterize(config.continents || [], config.lakes || []);
-  const biome = new Uint8Array(N);
-  BIOMES.forEach((type, bi) => {
+  const [c, ctx] = mk();
+  // One flat sea and a quiet graticule (no gradient, no shelf bands)
+  ctx.fillStyle = pal.sea0;
+  ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = pal.grid; ctx.lineWidth = 0.5;
+  ctx.beginPath();
+  for (let lon = Math.ceil(view.lon[0] / view.grid) * view.grid; lon <= view.lon[1]; lon += view.grid) { const x = g.project([lon, 0]).x; ctx.moveTo(x, 0); ctx.lineTo(x, H); }
+  for (let lat = Math.ceil(view.lat[0] / view.grid) * view.grid; lat <= view.lat[1]; lat += view.grid) { const y = g.project([0, lat]).y; ctx.moveTo(0, y); ctx.lineTo(W, y); }
+  ctx.stroke();
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+
+  // Land on its own layer: base, the cold north, biomes clipped to land, lakes cut out
+  const [lc, lctx] = mk();
+  lctx.fillStyle = pal.land;
+  lctx.fill(landPath);
+  lctx.globalCompositeOperation = 'source-atop';
+  const north = g.project([0, 57]).y;
+  if (north > 0) { lctx.fillStyle = pal.north; lctx.fillRect(0, 0, W, north); }
+  BIOMES.forEach((type) => {
     const polys = (config.terrain || []).filter((z) => z.type === type).map((z) => z.poly);
     if (!polys.length) return;
-    const m = rasterize(polys);
-    for (let i = 0; i < N; i++) if (m[i] && land[i]) biome[i] = bi + 1;
+    lctx.fillStyle = pal[type];
+    lctx.globalAlpha = type === 'mountain' ? 0.45 : 1; // ranges are long thin zones: a tint, not a stripe
+    lctx.fill(pathOf(polys));
   });
+  lctx.globalAlpha = 1;
+  // lakes are cut back out of the land
+  lctx.globalCompositeOperation = 'destination-out';
+  lctx.fill(lakePath);
+  lctx.globalCompositeOperation = 'source-over';
+  ctx.drawImage(lc, 0, 0, W, H);
 
-  // Distance (in pixels, capped) from each water pixel to the nearest land
-  const CAP = 14;
-  const dist = new Uint8Array(N).fill(CAP);
-  const queue = new Int32Array(N);
-  let qh = 0, qt = 0;
-  for (let i = 0; i < N; i++) if (land[i]) { dist[i] = 0; queue[qt++] = i; }
-  // 4-neighbour BFS, no per-pixel allocation
-  const relax = (j, nd) => { if (dist[j] > nd) { dist[j] = nd; queue[qt++] = j; } };
-  while (qh < qt) {
-    const i = queue[qh++], x = i % W, nd = dist[i] + 1;
-    if (nd >= CAP) continue;
-    if (x > 0) relax(i - 1, nd);
-    if (x < W - 1) relax(i + 1, nd);
-    if (i >= W) relax(i - W, nd);
-    if (i + W < N) relax(i + W, nd);
-  }
-
-  const pal = Object.fromEntries(Object.entries(GEO_PALETTE[theme] || GEO_PALETTE.night).map(([k, v]) => [k, hexRgb(v)]));
-  // Graticule lines (every `grid` degrees) — ocean only, dotted
-  const gridX = new Set(), gridY = new Set();
-  for (let lon = Math.ceil(view.lon[0] / view.grid) * view.grid; lon <= view.lon[1]; lon += view.grid) gridX.add(Math.round(g.project([lon, 0]).x));
-  for (let lat = Math.ceil(view.lat[0] / view.grid) * view.grid; lat <= view.lat[1]; lat += view.grid) gridY.add(Math.round(g.project([0, lat]).y));
-  const rowLat = Array.from({ length: H }, (_, y) => g.latAt(y + 0.5));
-
-  const img = sctx.createImageData(W, H);
-  const out = img.data;
-  for (let y = 0; y < H; y++) {
-    for (let x = 0; x < W; x++) {
-      const i = y * W + x;
-      const h = pxHash(x, y);
-      const chk = (x + y) & 1;
-      let col;
-      if (land[i]) {
-        const coast = (x > 0 && !land[i - 1]) || (x < W - 1 && !land[i + 1]) || (y > 0 && !land[i - W]) || (y < H - 1 && !land[i + W]);
-        if (coast) col = pal.coast;
-        else {
-          const b = BIOMES[biome[i] - 1];
-          if (b === 'mountain') col = h > 0.9 && rowLat[y] > 42 ? pal.peak : h > 0.55 ? pal.mountainAlt : pal.mountain;
-          else if (b) col = h < 0.22 ? pal[`${b}Alt`] : pal[b];
-          else if (rowLat[y] > 57) col = h < 0.22 ? pal.northAlt : pal.north;
-          else col = h < 0.18 ? pal.landAlt : pal.land;
-        }
-      } else {
-        const d = dist[i];
-        // Depth bands with a checkerboard dither on each band edge
-        col = d <= 1 ? pal.shore
-          : d === 2 ? (chk ? pal.shore : pal.shallow)
-            : d <= 4 ? pal.shallow
-              : d === 5 ? (chk ? pal.shallow : pal.mid)
-                : d <= 9 ? pal.mid
-                  : d === 10 ? (chk ? pal.mid : pal.deep)
-                    : pal.deep;
-        if ((gridX.has(x) || gridY.has(y)) && chk && d > 1) col = d >= 10 ? pal.gridDeep : pal.grid;
-      }
-      const o = i * 4;
-      out[o] = col[0]; out[o + 1] = col[1]; out[o + 2] = col[2]; out[o + 3] = 255;
-    }
-  }
-  const c = document.createElement('canvas');
-  c.width = W; c.height = H;
-  c.getContext('2d').putImageData(img, 0, 0);
+  // Lakes keep a lighter fresh-water tone; a fine coastline over everything
+  ctx.fillStyle = pal.lake; ctx.globalAlpha = 0.55;
+  ctx.fill(lakePath);
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = pal.coast; ctx.lineWidth = 0.6;
+  ctx.stroke(landPath);
+  ctx.stroke(lakePath);
   geoCache.set(key, c);
   return c;
 }
@@ -394,16 +344,19 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
         root.querySelector(`[data-tab="${n.id}"]`)?.focus();
       }
     },
-  }, el('span', { class: 'menu-tab-ico', 'aria-hidden': 'true', text: t.icon }),
+  }, el('span', { class: 'menu-tab-ico', 'aria-hidden': 'true' }, TAB_ICONS[t.id] ? svgIcon(TAB_ICONS[t.id]) : t.icon),
   el('span', { class: 'menu-tab-lbl', 'aria-hidden': 'true', text: t.label }),
   el('span', { class: 'menu-tab-short', 'aria-hidden': 'true', text: t.short })));
 
   const body = el('section', { class: 'menu-body', id: 'menu-body', role: 'tabpanel', tabindex: '-1' });
-  const closeBtn = el('button', { class: 'menu-close', type: 'button', 'aria-label': 'Close menu', text: '✕', onclick: () => close() });
+  const closeBtn = el('button', { class: 'menu-close', type: 'button', 'aria-label': 'Close menu' }, svgIcon(ICONS.close));
+  // Phones: level, HP and magnets sit in the case's first row (no HUD footer there)
+  const statusRow = el('div', { class: 'menu-status' });
   const panel = el('div', { class: 'menu-panel', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Start menu' },
     el('header', { class: 'menu-head' },
-      el('div', { class: 'menu-title' }, el('span', { class: 'px', text: 'START' }), bidiTitle(config.site.title, 'menu-sub')),
+      el('div', { class: 'menu-title' }, bidiTitle(config.site.title, 'menu-sub')),
       closeBtn),
+    statusRow,
     el('nav', { class: 'menu-tabs', role: 'tablist', 'aria-label': 'Journal sections' }, tabBtns),
     body,
   );
@@ -767,10 +720,9 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
       class: 'map-wrap',
       style: { aspectRatio: `${W} / ${H}`, ...(view.maxW ? { width: '100%', maxWidth: view.maxW, justifySelf: 'center' } : {}) },
     });
-    const mapImg = el('canvas', { class: 'map-canvas', width: W, height: H, role: 'img', 'aria-label': `${view.label} map` });
-    const mctx = mapImg.getContext('2d');
-    mctx.imageSmoothingEnabled = false;
-    mctx.drawImage(renderGeoCanvas(config, view), 0, 0);
+    const geo = renderGeoCanvas(config, view);
+    const mapImg = el('canvas', { class: 'map-canvas', width: geo.width, height: geo.height, role: 'img', 'aria-label': `${view.label} map` });
+    mapImg.getContext('2d').drawImage(geo, 0, 0);
 
     // ── Pin positions: true [lon, lat], gently de-cluttered ──
     const placed = declutter(world.flyPoints.map((f) => {
@@ -1291,7 +1243,7 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
       'aria-label': s.has ? `${s.name}: ${s.keeper}, ${s.town}` : `Stamp ${s.n}: not earned yet`,
       title: s.has ? `${s.name} · ${s.keeper} · ${s.town}` : `#${s.n} · ???`,
     },
-    el('span', { class: 'badge-ico', 'aria-hidden': 'true', text: s.has ? '🛂' : '·' }),
+    el('span', { class: 'badge-ico', 'aria-hidden': 'true', text: String(s.n) }),
     el('span', { class: 'badge-name', text: s.has ? s.name : `#${s.n}` }))));
   }
 
@@ -1383,8 +1335,7 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
       }
       return el('div', { class: 'album-card is-locked', role: 'group', 'aria-label': `Unsnapped viewpoint in ${s.city}` },
         el('span', { class: 'album-frame vf', 'aria-hidden': 'true' },
-          el('span', { class: 'vf-c tl' }), el('span', { class: 'vf-c tr' }), el('span', { class: 'vf-c bl' }), el('span', { class: 'vf-c br' }),
-          el('span', { class: 'vf-q px', text: '???' }),
+          el('span', { class: 'vf-q' }, svgIcon(ICONS.camera)),
           el('span', { class: 'album-no px', text: `${i + 1}/${spots.length}` })),
         el('span', { class: 'album-title px muted', text: '???' }),
         el('span', { class: 'album-city', text: `☞ ${s.city}` }),
@@ -1403,9 +1354,9 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
           el('span', { class: 'album-title px', text: String(name).toUpperCase() }),
           el('span', { class: 'album-city', text: `☞ ${p.city || p.zone || 'Somewhere wild'}` })),
           state.deletePhoto ? el('button', {
-            type: 'button', class: 'album-del', 'aria-label': `Delete snapshot: ${name}`, title: 'Delete snapshot', text: '✕',
+            type: 'button', class: 'album-del', 'aria-label': `Delete snapshot: ${name}`, title: 'Delete snapshot',
             onclick: () => { state.deletePhoto(p.id); audio.play('back'); rerender(); },
-          }) : null);
+          }, svgIcon(ICONS.close)) : null);
       }))
       : el('p', { class: 'album-empty muted small', text: 'No candid shots yet — press C anywhere: a beach, a ferry, a wild marmot…' });
 
@@ -1414,7 +1365,7 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
         el('div', { class: 'dex-summary' },
           el('span', { class: 'dex-count px', text: `★ ${snapped}/${spots.length} Iconic Spots` }),
           el('span', { class: 'cyan', text: `✦ ${plural(candid.length, 'Candid Shot')}` })),
-        el('span', { class: 'small hint', text: 'Press C anywhere in the world to snap a postcard!' })),
+        el('span', { class: 'small hint hint-keys', text: 'Press C anywhere in the world to snap a postcard!' })),
       el('section', { class: 'album-sec' },
         el('h3', { class: 'album-h px', text: 'ICONIC VIEWPOINTS' }), iconic),
       el('section', { class: 'album-sec' },
@@ -1453,7 +1404,7 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
       : null;
 
     const card = el('div', { class: 'tc-card' },
-      el('div', { class: 'tc-face', title: `${c.name} ${c.emoji}` }, portrait ? portrait() : el('span', { 'aria-hidden': 'true', text: c.emoji })),
+      el('div', { class: 'tc-face', title: `${c.name} ${c.emoji}` }, cardSprite() || el('span', { 'aria-hidden': 'true', text: c.emoji })),
       el('div', { class: 'tc-id' },
         el('div', { class: 'tc-name' }, el('span', { class: 'px', text: c.name }), c.nameArabic ? el('span', { class: 'arabic', lang: 'ar', dir: 'rtl', text: c.nameArabic }) : null),
         el('div', { class: 'muted small', text: c.class }),
@@ -1596,8 +1547,33 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
         section('SAVE DATA', resetWrap))));
   }
 
+  function paintStatus() {
+    const lv = state.levelInfo?.level;
+    const mag = storyOn() ? journal.magnets() : { have: state.collectedCount, total: state.total };
+    clear(statusRow);
+    if (Number.isFinite(lv)) statusRow.append(el('span', { class: 'ms-item' }, el('b', { text: `Lv ${lv}` })));
+    if (Number.isFinite(state.hp) && Number.isFinite(state.maxHp)) {
+      statusRow.append(el('span', { class: 'ms-item ms-hp' }, el('span', { class: 'ms-k', text: 'HP' }),
+        el('span', { class: 'ui-meter ms-meter' }, el('i', { style: { width: `${Math.round((state.hp / state.maxHp) * 100)}%` } })),
+        el('b', { text: `${state.hp}/${state.maxHp}` })));
+    }
+    if (mag && Number.isFinite(mag.have)) statusRow.append(el('span', { class: 'ms-item' }, svgIcon(ICONS.magnet), el('b', { text: `${mag.have}/${mag.total}` })));
+  }
+
+  // The case card sprite: registered HD art at 128 raster when the look has
+  // it (contracts §9 F4), else main.js's legacy frame
+  function cardSprite() {
+    const look = state.injuryStage === 'boot' ? 'youssef_boot' : 'youssef';
+    try {
+      const c = lookFrameCanvas(look, 'down', 0, { raster: 128 });
+      if (c?.hd) { c.className = 'tc-sprite is-hd'; c.setAttribute('aria-hidden', 'true'); return c; }
+    } catch { /* fall back below */ }
+    return portrait ? portrait() : null;
+  }
+
   function open(which = tab) {
     lastFocus = document.activeElement;
+    paintStatus();
     root.hidden = false;
     requestAnimationFrame(() => root.classList.add('is-open'));
     audio.play('select');
@@ -1614,7 +1590,15 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
     mapObserver = null;
     tooltip.hidden = true;
     if (sound) audio.play('back');
-    if (lastFocus && lastFocus.focus) lastFocus.focus({ preventScroll: true });
+    restoreFocus(lastFocus);
+  }
+
+  // The HUD opener is hidden until the body mode flips back to play, so
+  // retry for a few frames until it can take focus again
+  function restoreFocus(target, tries = 6) {
+    if (!target?.focus || !target.isConnected) return;
+    target.focus({ preventScroll: true });
+    if (document.activeElement !== target && tries > 0 && root.hidden) requestAnimationFrame(() => restoreFocus(target, tries - 1));
   }
 
   // Lightweight focus trap: Tab / Shift+Tab cycle inside the menu dialog

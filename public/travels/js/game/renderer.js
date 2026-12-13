@@ -1,12 +1,20 @@
 import { drawSight } from './sights.js';
 // ═══════════════════════════════════════════════
-// RENDERER — Crisp integer-scaled canvas renderer.
-//  1. static ground layer (pre-rendered in 32×32-tile chunks on demand,
-//     LRU-cached, so the 384×208 world never needs one giant canvas)
-//  2. animated tiles (water glints, tall grass, falls)
-//  3. y-sorted objects, buildings, characters
-//  4. particles
-//  5. atmosphere (mist, fog, colour grade) + day/night lighting + rain
+// RENDERER — HD 2D canvas renderer (art direction §1, §2).
+// The simulation stays on the 16-unit logical grid (L); art is authored at
+// 64 A per tile and placed through surfaces that carry logical bounds and a
+// pivot (js/game/art/core.js). One shared world transform (exact scale,
+// translation rounded once to a device pixel) serves drawing, taps and
+// projected overlays alike. Smoothing on; no integer zoom.
+//  1. ground: 8×8-tile chunks rasterised at 64 (48 low tier) per tile,
+//     LRU-cached by bytes, blitted on shared device-pixel boundaries
+//  2. animated ground (water glints, tall grass, falls)
+//  3. ground shadows: contact ovals + cast silhouettes along the sun vector
+//  4. y-sorted objects, buildings, characters (feet-sorted)
+//  5. particles · atmosphere (grade, night mask at ¼ res, emissive cores) · weather
+//  6. gameplay cues (badges, prompt) above the lighting
+// Anything without new art is drawn from the legacy pixel sprite through
+// the same pipeline (right size, place and order), flagged as fallback.
 // ═══════════════════════════════════════════════
 
 import { G, O, TILE, TALL_OBJECTS } from './tiles.js';
@@ -16,8 +24,27 @@ import { beamAngle, veilAt } from './visibility.js';
 import * as Sprites from './sprites.js';
 import {
   makeCanvas, drawGround, drawEdges, makeWaterGlints, makeObjectSprites, makeCapsule,
-  makeSign, makeFerry, makeBuilding, makeCharacterSheet, CHAR_W, CHAR_H, DIRS,
+  makeSign, makeFerry, makeBuilding, makeCharacterSheet, CHAR_W, CHAR_H, DIRS, LOOKS,
 } from './sprites.js';
+import * as Art from './art/core.js';
+import {
+  A_PER_TILE, A_PER_L, CHUNK_TILES, LruCache, MiB, BUDGET, chunkCanvasSide, chunksForView,
+  newCanvas, legacySurface, drawSurface, silhouetteOf, bake, scene, debug as hdDebug, noteFallback,
+  artGround, artEdges, artObject, artBuilding, artLook, artVehicle, artCue, artLight, artLightSource,
+  makeTileContext, registryVersion, poseColumn, hooks as artHooks, CONTACT, CAST, SUN, SUN_LENGTH,
+} from './art/core.js';
+// Art modules register on import (one per owner; see contracts.md)
+import './art/terrain.js';
+import './art/shores.js';
+import './art/plants.js';
+import './art/props.js';
+import './art/buildings.js';
+import './art/transit.js';
+import './art/people.js';
+import './art/animals.js';
+import './art/portraits.js';
+import './art/duelists.js';
+import './art/light.js';
 
 const WATER_OBJECTS = new Set([O.BOAT, O.YACHT, O.WHALE, O.SEASTACK]);
 const O_BONFIRE = O.BONFIRE ?? 20;
@@ -45,8 +72,6 @@ const FOG_RGB = [176, 194, 190];
 const FOG_CSS = 'rgb(176,194,190)';
 const MIST_SPACING = 38;     // world px between mist bands
 const STAR_N = 64;
-const CHUNK = 32;            // tiles per ground chunk side
-const MAX_CHUNKS = 28;       // ~28 MB of 512×512 chunks at most
 
 // Pixel glyphs (row strings, 'X' = on)
 const EMOTE_QUESTION = ['.XXXX.', 'XX..XX', '....XX', '..XXX.', '..XX..', '......', '..XX..'];
@@ -61,58 +86,251 @@ const DUEL_BLADES = ['X.....X', '.X...X.', '..X.X..', '...X...', '..X.X..', '...
 const DUEL_HILTS = ['.......', '.......', '.......', '.......', '.......', 'XX...XX', 'X.....X'];
 const DUEL_CHECK = ['.....X', '....XX', 'X..XX.', 'XXXX..', '.XX...'];
 
+const DIR_ROW = { down: 0, up: 1, left: 2, right: 3 };
+const SHADOW_MAX = 512;      // casters per frame (preallocated)
+const EMISSIVE_MAX = 256;    // emissive surfaces per frame
+const POOL_MAX = 16;         // warm light pools per frame
+const SPEC_BUDGET_MS = 1.5;  // speculative chunk work per frame
+const FALLBACK_TINT = 'rgba(255,0,200,0.28)';
+const PERSON_CONTACT = [14, 5]; // A radii under a walker (§2: 0.52 / 0.15 of base width)
+
 export function createRenderer(canvas, initialWorld) {
   const ctx = canvas.getContext('2d', { alpha: false });
   let world = initialWorld;
   let W = world.w * TILE, H = world.h * TILE;
+  // The world buffer can sit below device density (§1 Framing 2): let the
+  // browser interpolate it, never pixel-double it
+  if (canvas.style) canvas.style.imageRendering = 'auto';
 
-  // ── Static ground layer: chunk cache ──
-  // Each chunk is CHUNK×CHUNK tiles drawn once (ground + shore/path edges)
-  // and kept in a small LRU, so only the chunks around the camera exist.
-  let chunks = new Map(); // key → { canvas, used }
-  let chunkClock = 0;
+  // ── Debug + tier switches: ?hd=tint,list,noshadow,nolight · ?tier=0..3 (locks the tier) ──
+  const params = typeof location !== 'undefined' && location.search ? new URLSearchParams(location.search) : null;
+  const hdFlags = ((params && params.get('hd')) || '').split(',');
+  if (hdFlags.includes('tint')) hdDebug.tint = true;
+  if (hdFlags.includes('list')) hdDebug.list = true;
+  if (hdFlags.includes('noshadow')) hdDebug.noShadows = true;
+  if (hdFlags.includes('nolight')) hdDebug.noLight = true;
+  const frozen = hdFlags.find((f) => f.startsWith('freeze='));
+  if (frozen) hdDebug.freeze = Number(frozen.slice(7)) || 0;
+  const tierParam = params && params.get('tier');
+  const tiers = Art.createTierController(tierParam != null ? Number(tierParam) || 0 : 0, { locked: tierParam != null });
+  const applyTier = () => {
+    const T = Art.TIERS[tiers.tier];
+    scene.tier = T.id; scene.decor = T.decor; scene.reflections = T.reflections;
+    scene.groundRaster = T.groundRaster;
+  };
+  applyTier();
+
+  // ── Static ground: 8×8-tile chunks at the ground raster, one byte-budget LRU ──
+  // Keys are numbers (no per-frame strings): world serial, raster, chunk x/y.
+  const groundCache = new LruCache(BUDGET.ground);
+  const worldSerials = new WeakMap();
+  let worldSerial = 0, wid = 0;
+  const ckey = (cx, cy) => ((wid * 2 + (scene.groundRaster === 48 ? 1 : 0)) * 64 + cy) * 64 + cx;
+  let frameNo = 0;
+  const pinVisible = (k) => { const c = groundCache.peek(k); return !!c && c.seen === frameNo; };
+  let tileCtx = makeTileContext(world);
+  let edgeList = [], edgeVer = -1;
+  let job = null; // speculative chunk being built a row at a time
   let terrainOverlay = null;   // set piece: { covers(x, y), color? }
-  let spOverlay = null;
+  let spOverlay = null;        // set piece drawing: { ground(ctx, view, t), figures(t), top(ctx, view, t) }
   // Chapter 6: a story's own scenery layer (the dreams' skies, the fridge's
   // glow): { ground, figures, air, top } like a set piece's, never cleared by one
   let decor = null;
   let board = null;            // the Arena scoreboard face (setBoard), null = the sprite's own
-  let crowd = 0;               // the Arena crowd on the seats: 0 empty · 1 seated · 2 on its feet        // set piece drawing: { ground(ctx, view, t), figures(t), top(ctx, view, t) }
+  let crowd = 0;               // the Arena crowd on the seats: 0 empty · 1 seated · 2 on its feet
   let vis = null;              // set piece: visibility spec (fog / dark + lights)
-  function buildChunk(cx, cy) {
-    const tw = Math.min(CHUNK, world.w - cx * CHUNK), th = Math.min(CHUNK, world.h - cy * CHUNK);
-    const [c, cctx] = makeCanvas(tw * TILE, th * TILE);
-    cctx.save();
-    cctx.translate(-cx * CHUNK * TILE, -cy * CHUNK * TILE);
-    for (let y = cy * CHUNK; y < cy * CHUNK + th; y++) for (let x = cx * CHUNK; x < cx * CHUNK + tw; x++) {
-      drawGround(cctx, world.groundAt(x, y), x * TILE, y * TILE, (x * 73856093) ^ (y * 19349663), 0);
-    }
-    for (let y = cy * CHUNK; y < cy * CHUNK + th; y++) for (let x = cx * CHUNK; x < cx * CHUNK + tw; x++) drawEdges(cctx, world, x, y);
-    cctx.restore();
-    return c;
+  const vc = { cx0: 0, cy0: 0, cx1: -1, cy1: -1 }; // visible chunk range
+  function edgePasses() {
+    if (edgeVer === registryVersion()) return edgeList;
+    const list = [];
+    for (let g = 0; g < 64; g++) { const a = artGround(g); if (a && a.edge) list.push({ priority: a.priority, ground: g, draw: a.edge, applies: null }); }
+    for (const e of artEdges().values()) list.push({ priority: e.priority, ground: -1, draw: e.draw, applies: e.applies });
+    list.sort((a, b) => a.priority - b.priority);
+    edgeList = list; edgeVer = registryVersion();
+    return list;
   }
-  function chunk(cx, cy) {
-    const key = cy * 1024 + cx;
-    let e = chunks.get(key);
-    if (!e) {
-      e = { canvas: buildChunk(cx, cy), used: 0 };
-      chunks.set(key, e);
-      if (chunks.size > MAX_CHUNKS) {
-        let oldK = null, oldU = Infinity;
-        for (const [k, v] of chunks) if (v.used < oldU && k !== key) { oldU = v.used; oldK = k; }
-        if (oldK !== null) chunks.delete(oldK);
+  function newChunk(cx, cy) {
+    const R = scene.groundRaster, side = chunkCanvasSide(R);
+    const [c, cctx] = newCanvas(side, side);
+    const tw = Math.min(CHUNK_TILES, world.w - cx * CHUNK_TILES), th = Math.min(CHUNK_TILES, world.h - cy * CHUNK_TILES);
+    return { canvas: c, ctx: cctx, cx, cy, tw, th, R, bleed: (side - CHUNK_TILES * R) / 2, pass: 0, row: 0, done: false, seen: 0, world };
+  }
+  /** One unit of chunk work (a row of tiles, ring included, in the current pass). True when finished. */
+  function chunkStep(ch) {
+    if (ch.world !== world) { ch.done = true; return true; } // a job orphaned by a map cut
+    const list = edgePasses();
+    const nPass = 2 + list.length + (hdDebug.tint ? 1 : 0); // base · edges by priority · legacy edges · tint
+    const x0 = ch.cx * CHUNK_TILES - 1, y0 = ch.cy * CHUNK_TILES - 1;
+    const x1 = ch.cx * CHUNK_TILES + ch.tw, y1 = ch.cy * CHUNK_TILES + ch.th;
+    const y = y0 + ch.row, p = ch.pass;
+    const c = ch.ctx, sc = ch.R / A_PER_TILE, t = tileCtx;
+    c.setTransform(sc, 0, 0, sc, ch.bleed - ch.cx * CHUNK_TILES * ch.R, ch.bleed - ch.cy * CHUNK_TILES * ch.R);
+    if (y >= 0 && y < world.h) for (let x = Math.max(0, x0); x <= Math.min(world.w - 1, x1); x++) {
+      t.set(x, y);
+      const art = artGround(t.g);
+      if (p === 0) {
+        c.save();
+        if (art) { c.translate(t.wx, t.wy); art.base(c, t); } else {
+          c.scale(A_PER_L, A_PER_L);
+          drawGround(c, t.g, x * TILE, y * TILE, t.seed, 0);
+          noteFallback('ground', t.g);
+        }
+        c.restore();
+      } else if (p <= list.length) {
+        const e = list[p - 1];
+        if (e.ground >= 0 ? e.ground === t.g : e.applies(t)) { c.save(); c.translate(t.wx, t.wy); e.draw(c, t); c.restore(); }
+      } else if (p === list.length + 1) {
+        if (!art) { c.save(); c.scale(A_PER_L, A_PER_L); drawEdges(c, world, x, y); c.restore(); }
+      } else if (!art) { c.fillStyle = FALLBACK_TINT; c.fillRect(t.wx, t.wy, A_PER_TILE, A_PER_TILE); }
+    }
+    ch.row++;
+    if (ch.row > y1 - y0) { ch.row = 0; ch.pass++; }
+    if (ch.pass >= nPass) { ch.done = true; c.setTransform(1, 0, 0, 1, 0, 0); return true; }
+    return false;
+  }
+  function chunkAt(cx, cy, sync) {
+    const key = ckey(cx, cy);
+    let ch = groundCache.get(key);
+    if (!ch) { ch = newChunk(cx, cy); groundCache.set(key, ch, ch.canvas.width * ch.canvas.height * 4, pinVisible); }
+    if (sync) { ch.seen = frameNo; while (!ch.done) chunkStep(ch); }
+    return ch;
+  }
+  /** Drop cached ground (after a tile changes, e.g. a gate opening): the tile's chunk and any neighbour sharing its edge. */
+  function invalidate(x, y) {
+    job = null;
+    if (x === undefined) { groundCache.clear(); return; }
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const cx = Math.floor((x + dx) / CHUNK_TILES), cy = Math.floor((y + dy) / CHUNK_TILES);
+      if (cx >= 0 && cy >= 0) groundCache.delete(ckey(cx, cy));
+    }
+  }
+  /** The next chunk worth building ahead: the ring around the view, travel direction first. */
+  function nextSpeculative() {
+    const dx = Math.sign(fm.leadX), dy = Math.sign(fm.leadY);
+    for (let pass = 0; pass < 2; pass++) {
+      for (let cy = vc.cy0 - 1; cy <= vc.cy1 + 1; cy++) for (let cx = vc.cx0 - 1; cx <= vc.cx1 + 1; cx++) {
+        if (cx >= vc.cx0 && cx <= vc.cx1 && cy >= vc.cy0 && cy <= vc.cy1) continue;
+        if (cx < 0 || cy < 0 || cx * CHUNK_TILES >= world.w || cy * CHUNK_TILES >= world.h) continue;
+        if (pass === 0 && !((dx > 0 && cx > vc.cx1) || (dx < 0 && cx < vc.cx0) || (dy > 0 && cy > vc.cy1) || (dy < 0 && cy < vc.cy0))) continue;
+        const ch = groundCache.peek(ckey(cx, cy));
+        if (ch && ch.done) continue;
+        return ch || chunkAt(cx, cy, false);
       }
     }
-    e.used = ++chunkClock;
-    return e.canvas;
+    return null;
   }
-  /** Drop cached ground (after a tile changes, e.g. a gate opening). */
-  function invalidate(x, y) {
-    if (x === undefined) { chunks.clear(); return; }
-    chunks.delete(Math.floor(y / CHUNK) * 1024 + Math.floor(x / CHUNK));
+  /** At most 1.5 ms of speculative chunk work this frame. */
+  function speculate() {
+    const t0 = performance.now();
+    let worked = false;
+    while (performance.now() - t0 < SPEC_BUDGET_MS) {
+      if (!job || job.done) { job = nextSpeculative(); if (!job) break; }
+      chunkStep(job);
+      worked = true;
+    }
+    return worked;
   }
 
-  // Animated tile frames
+  // ── Art surfaces: baked art and legacy fallbacks, one byte-budget LRU ──
+  const actorCache = new LruCache(BUDGET.actors);
+  const legacyObjSurf = new Map(); // legacy canvas → fallback surface (small, cleared on raster change)
+  const upTiles = new Map();       // legacy 16×16 animated frame → upscaled canvas
+  let surfRaster = 0;
+  function rasterChanged() { actorCache.clear(); legacyObjSurf.clear(); upTiles.clear(); sheets.clear(); }
+  function legacyObject(spr, o) {
+    let s = legacyObjSurf.get(spr);
+    if (!s) {
+      s = legacySurface(spr, [8 - Math.floor((16 - spr.width) / 2), spr.height], {
+        raster: scene.raster, shadow: TALL_OBJECTS.has(o) ? { contact: null, cast: true } : null,
+      });
+      legacyObjSurf.set(spr, s);
+    }
+    return s;
+  }
+  /** The surface for object code o at tile (x, y): registered art, else the legacy sprite. */
+  function objectSurface(o, x, y, t, legacy) {
+    const spec = artObject(o);
+    if (spec) {
+      const variants = spec.variants || 1, frames = spec.frames || 1;
+      const h = tileHash(x, y, 31);
+      const v = variants > 1 ? Math.floor(h * variants) : 0;
+      const f = frames > 1 ? Math.floor((reducedMotion ? 0 : t) * (spec.fps || 8) + (spec.desync === false ? 0 : h * frames)) % frames : 0;
+      const key = o * 4096 + v * 64 + f;
+      let s = actorCache.get(key);
+      if (!s) { s = bake(spec, { variant: v, frame: f, seed: v, raster: scene.raster }); actorCache.set(key, s, s.bytes); }
+      return s;
+    }
+    noteFallback('object', o);
+    return legacy ? legacyObject(legacy, o) : null;
+  }
+  function buildingSpecArgs(b) { return { b, w: b.w, h: b.h, variant: b.variant || 0, style: b.style }; }
+  function buildingSize(spec, b) {
+    if (spec.size) return typeof spec.size === 'function' ? spec.size(buildingSpecArgs(b)) : spec.size;
+    return [b.w * A_PER_TILE, b.h * A_PER_TILE + (spec.extraTop || 0)];
+  }
+  /** Surface for a building: its landmark / style art, else the legacy sprite. Pivot = the footprint's bottom-left. */
+  function buildingSurface(b) {
+    let s = actorCache.get(b);
+    if (s) return s;
+    const spec = artBuilding(b);
+    if (spec) {
+      const size = buildingSize(spec, b);
+      s = bake({ ...spec, size, pivot: spec.pivot ? (typeof spec.pivot === 'function' ? spec.pivot(buildingSpecArgs(b)) : spec.pivot) : [0, size[1]] },
+        { raster: scene.raster, extra: buildingSpecArgs(b), variant: b.variant || 0 });
+      if (spec.shadow === undefined) s.shadow = { contact: null, cast: true };
+    } else {
+      noteFallback('building', b.style);
+      const spr = buildingSprites.get(b);
+      s = legacySurface(spr.canvas, [0, b.h * TILE], { raster: scene.raster, shadow: { contact: null, cast: true } });
+    }
+    actorCache.set(b, s, s.bytes);
+    return s;
+  }
+  // Character sheets: look → { spec, cells[row][col], fallback }
+  const sheets = new Map();
+  function sheetFor(look) {
+    let sh = sheets.get(look);
+    if (sh) return sh;
+    const L = LOOKS[look];
+    const spec = artLook(look, L && L.kind);
+    if (spec) sh = { spec, ...Art.bakeSheet(spec, { raster: scene.raster, look: L || null, key: look }) };
+    else sh = { spec: null, ...Art.legacySheet(sheet(look), CHAR_W, CHAR_H, 3, 4, [8, 20], { raster: scene.raster, shadow: { contact: PERSON_CONTACT, cast: true } }) };
+    sheets.set(look, sh);
+    return sh;
+  }
+  function upTile(c16) {
+    let u = upTiles.get(c16);
+    if (!u) {
+      const R = scene.raster;
+      let uc;
+      [u, uc] = newCanvas(R * c16.width / TILE, R * c16.height / TILE);
+      uc.imageSmoothingEnabled = false;
+      uc.drawImage(c16, 0, 0, u.width, u.height);
+      upTiles.set(c16, u);
+    }
+    return u;
+  }
+  // Live ground animation (registered `animate`): cached per code, variant, frame
+  const animCache = new Map();
+  function animTile(g, spec, x, y, t) {
+    const an = spec.animate;
+    const v = an.variants > 1 ? Math.floor(tileHash(x, y, 41) * an.variants) : 0;
+    const f = Math.floor((reducedMotion ? 0 : t) * (an.fps || 6) + tileHash(x, y, 42) * an.frames) % an.frames;
+    const key = g * 4096 + v * 64 + f;
+    let c = animCache.get(key);
+    if (!c) {
+      const R = scene.raster, sc = R / A_PER_TILE;
+      let cc;
+      [c, cc] = newCanvas(R, R);
+      cc.scale(sc, sc);
+      tileCtx.set(x, y);
+      an.draw(cc, tileCtx, f, v);
+      animCache.set(key, c);
+    }
+    return c;
+  }
+
+  // Legacy animated tile frames (fallbacks until Owner B registers `animate`)
   const tallFrames = [0, 1].map((f) => { const [c, c2] = makeCanvas(16, 16); drawGround(c2, G.TALL, 0, 0, 1, f); return c; });
   const fallFrames = [0, 1, 2, 3].map((f) => { const [c, c2] = makeCanvas(16, 16); drawGround(c2, G.WATERFALL, 0, 0, 1, f); return c; });
   const flowerFrames = new Map();
@@ -122,9 +340,9 @@ export function createRenderer(canvas, initialWorld) {
   const capsules = { visited: makeCapsule('visited'), planned: makeCapsule('planned') };
   const signSprite = makeSign();
   const ferrySprite = makeFerry();
-  const sheets = {};
-  const sheet = (look) => (sheets[look] ||= makeCharacterSheet(look));
-  const buildingSpriteCache = new Map(); // building → sprite (kept across map switches)
+  const legacySheets = {};
+  const sheet = (look) => (legacySheets[look] ||= makeCharacterSheet(look));
+  const buildingSpriteCache = new Map(); // building → legacy sprite (kept across map switches)
   let buildingSprites = new Map();
   let bonfireFrames = null;
   if (typeof Sprites.makeBonfireFrames === 'function') {
@@ -134,6 +352,12 @@ export function createRenderer(canvas, initialWorld) {
     } catch { bonfireFrames = null; }
   }
   const clouds = CLOUDS.map(makeCloudShadow);
+  // Every id the fallback inventory must eventually cover
+  Art.declareUniverse('ground', Object.values(G));
+  Art.declareUniverse('object', Object.keys(objects).map(Number).filter((o) => o > 0));
+  Art.declareUniverse('look', Object.keys(LOOKS));
+  Art.declareUniverse('vehicle', ['car', 'train', 'plane', 'ferry', 'boat', 'kayak', 'surfboard']);
+  Art.declareUniverse('cue', ['prompt', 'prompt_photo', 'duel', 'duel_done', 'item', 'capsule_visited', 'capsule_planned', 'marker', 'photo_spot', 'emote:!', 'emote:?', 'emote:heart', 'emote:camera', 'emote:shiver', 'emote:music']);
 
   // ── Atmosphere: region weather, colour grade, forced time of day ──
   // Resolved only when its inputs change (region, look, override, map);
@@ -164,12 +388,21 @@ export function createRenderer(canvas, initialWorld) {
   // ── Per-map indexes (rebuilt by setWorld, cached per map id) ──
   let photoSpots, byRow, npcRows, npcDirty, duelRows, duelDirty, lamps, bonfires, windows;
   const mapCache = new Map();
+  function sealedRoom(w) { return !!w.interior && !w.sky && (w.outside === G.INWALL); }
   function loadWorld(next) {
     world = next;
     W = world.w * TILE; H = world.h * TILE;
+    if (!worldSerials.has(world)) worldSerials.set(world, ++worldSerial);
+    wid = worldSerials.get(world);
+    tileCtx = makeTileContext(world);
+    job = null;
+    animCache.clear();
+    scene.mapId = world.id || 'world';
+    scene.interior = !!world.interior;
+    scene.sealed = sealedRoom(world);
     const cached = mapCache.get(world.id || 'world');
     if (cached && cached.world === world) {
-      ({ photoSpots, byRow, npcRows, npcDirty, duelRows, duelDirty, lamps, bonfires, windows, buildingSprites, chunks } = cached);
+      ({ photoSpots, byRow, npcRows, npcDirty, duelRows, duelDirty, lamps, bonfires, windows, buildingSprites } = cached);
       return;
     }
     buildingSprites = new Map(world.buildings.map((b) => {
@@ -177,6 +410,7 @@ export function createRenderer(canvas, initialWorld) {
       if (!spr) { spr = makeBuilding(b); buildingSpriteCache.set(b, spr); }
       return [b, spr];
     }));
+    Art.declareUniverse('building', world.buildings.map((b) => b.style));
     photoSpots = Array.isArray(world.photoSpots) ? world.photoSpots : [];
     // Index everything by the row it stands on (for painter's order)
     byRow = Array.from({ length: world.h }, () => []);
@@ -191,78 +425,222 @@ export function createRenderer(canvas, initialWorld) {
     // …and the same for duel trainers + route travellers
     duelRows = Array.from({ length: world.h }, () => []);
     duelDirty = [];
-    // Light sources (world px)
+    // Light sources (world L): registered emitters (light.js), else lamps / bonfires
     lamps = [];
     bonfires = [];
     for (let y = 0; y < world.h; y++) for (let x = 0; x < world.w; x++) {
       const o = world.objectAt(x, y);
-      if (o === O.LAMP) lamps.push({ x: x * TILE + 8, y: y * TILE - 8, r: 44 });
-      else if (o === O_BONFIRE) bonfires.push({ x: x * TILE + 8, y: y * TILE + 9, seed: (x * 7 + y * 13) % 10 });
+      if (!o) continue;
+      const src = artLightSource(o);
+      const kind = src ? src.kind : o === O.LAMP ? 'lamp' : o === O_BONFIRE ? 'bonfire' : null;
+      if (!kind) continue;
+      const off = src ? src.offset : null;
+      const lx = x * TILE + 8 + (off ? off[0] / A_PER_L : 0);
+      if (kind === 'bonfire') bonfires.push({ x: lx, y: off ? y * TILE + 16 + off[1] / A_PER_L : y * TILE + 9, seed: (x * 7 + y * 13) % 10, kind });
+      else lamps.push({ x: lx, y: off ? y * TILE + 16 + off[1] / A_PER_L : y * TILE - 8, r: 44, kind });
     }
     windows = [];
     for (const b of world.buildings) {
+      const spec = artBuilding(b);
+      if (spec) {
+        const wins = typeof spec.windows === 'function' ? spec.windows(buildingSpecArgs(b)) : null;
+        const bx = b.x * TILE, by = (b.y + b.h) * TILE;
+        if (wins) for (const w of wins) windows.push({ x: bx + w.x / A_PER_L, y: by + w.y / A_PER_L, w: w.w / A_PER_L, h: w.h / A_PER_L, lighthouse: b.style === 'lighthouse', hd: true });
+        continue;
+      }
       const spr = buildingSprites.get(b);
       for (const w of spr.windows) windows.push({ x: b.x * TILE + w.x, y: b.y * TILE + w.y, w: w.w, h: w.h, lighthouse: b.style === 'lighthouse' });
     }
-    chunks = new Map();
-    mapCache.set(world.id || 'world', { world, photoSpots, byRow, npcRows, npcDirty, duelRows, duelDirty, lamps, bonfires, windows, buildingSprites, chunks });
+    mapCache.set(world.id || 'world', { world, photoSpots, byRow, npcRows, npcDirty, duelRows, duelDirty, lamps, bonfires, windows, buildingSprites });
   }
   loadWorld(world);
   let found = EMPTY_SET; // picked-up route items (render skips them)
 
-  // Light buffer at world-pixel resolution (scaled up → chunky retro halos)
+  // Screen-space buffers: night mask + set-piece veil at ¼ backing, cast shadows at ½
   let [light, lctx] = makeCanvas(64, 64);
+  let [shadowBuf, sctx] = newCanvas(64, 64);
+  // Contact shadow: one radial (§2: #14243C 43 / 21 / 0 % at 0 / 48 / 100 %)
+  const contactSprite = (() => {
+    const [c, cc] = newCanvas(64, 64);
+    const g = cc.createRadialGradient(32, 32, 0, 32, 32, 32);
+    for (const [at, a] of CONTACT.stops) g.addColorStop(at, 'rgba(' + CONTACT.color.join(',') + ',' + a + ')');
+    cc.fillStyle = g; cc.fillRect(0, 0, 64, 64);
+    return c;
+  })();
 
-  const cam = { x: 0, y: 0, zoom: 3, vw: 0, vh: 0, dpr: 1 };
+  // ── Camera + framing (§1 Framing) ──
+  // cam: x, y = world L at the canvas's top-left (unrounded); zoom = backing px per L
+  const cam = { x: 0, y: 0, zoom: 3, vw: 0, vh: 0, dpr: 1, cssW: 0, cssH: 0, tileCss: 32, density: 1, room: false };
+  const tr = { k: 3, e: 0, f: 0 };   // the shared transform (translation rounded once)
+  const fm = Art.createFollow();
+  let reserve = { top: 0, right: 0, bottom: 0, left: 0 };
+  let area = Art.playArea(1, 1);
+  const aim = { x: 0, y: 0, init: false };
+  let leadFrozen = false;
+  let framing = null; // { fit: {x0,y0,x1,y1}, maxTile, minTile, center: true } or null
   let night = document.documentElement.getAttribute('data-theme') !== 'day' ? 1 : 0;
 
+  function computeFraming() {
+    area = Art.playArea(cam.cssW, cam.cssH, reserve);
+    let tile = Art.fieldTileCss(cam.cssW, cam.cssH);
+    cam.room = false;
+    if (framing && framing.fit) {
+      const f = framing.fit, m = framing.margin ?? 0;
+      tile = Art.fitTileCss(area.w, area.h, f.x1 - f.x0 + 1 + m * 2, f.y1 - f.y0 + 1 + m * 2, framing);
+    } else if (scene.sealed) {
+      const rt = Art.roomTileCss(area.w, area.h, world.w, world.h);
+      // a sealed room fits whole when it can stay near field scale; long corridors keep field scale and follow
+      if (rt && rt >= tile * 0.75) { tile = rt; cam.room = true; }
+    }
+    cam.tileCss = tile;
+    const ratio = canvas.width / Math.max(1, cam.cssW);
+    cam.zoom = (tile / TILE) * ratio;
+    cam.vw = canvas.width / cam.zoom;
+    cam.vh = canvas.height / cam.zoom;
+    scene.tileCss = tile; scene.k = cam.zoom; scene.density = ratio;
+    const raster = Art.rasterFor(cam.zoom * TILE);
+    if (raster !== surfRaster) { surfRaster = raster; scene.raster = raster; rasterChanged(); }
+    const cv = chunksForView(cam.vw / TILE, cam.vh / TILE);
+    groundCache.budget = Math.max(BUDGET.ground, cv.withEdge * Art.chunkBytes(scene.groundRaster));
+    groundCache.trim();
+  }
+
   function resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 3);
-    const cssW = canvas.clientWidth || window.innerWidth;
-    const cssH = canvas.clientHeight || window.innerHeight;
-    canvas.width = Math.max(1, Math.round(cssW * dpr));
-    canvas.height = Math.max(1, Math.round(cssH * dpr));
-    cam.dpr = dpr;
-    const target = cssW < 700 ? 12 : cssW < 1100 ? 18 : 24; // tiles across
-    let zoom = Math.max(1, Math.round(canvas.width / (TILE * target)));
-    zoom = Math.max(1, Math.min(zoom, Math.floor(canvas.height / (TILE * 9))));
-    cam.zoom = zoom;
-    cam.vw = canvas.width / zoom;
-    cam.vh = canvas.height / zoom;
-    [light, lctx] = makeCanvas(Math.ceil(cam.vw) + 2, Math.ceil(cam.vh) + 2);
-    ctx.imageSmoothingEnabled = false;
+    const rect = canvas.getBoundingClientRect ? canvas.getBoundingClientRect() : null;
+    const cssW = (rect && rect.width) || canvas.clientWidth || window.innerWidth;
+    const cssH = (rect && rect.height) || canvas.clientHeight || window.innerHeight;
+    const dpr = window.devicePixelRatio || 1;
+    const density = Art.backingDensity(dpr, cssW, cssH, tiers.tier);
+    const [bw, bh] = Art.backingSize(cssW, cssH, density);
+    if (canvas.width !== bw) canvas.width = bw;
+    if (canvas.height !== bh) canvas.height = bh;
+    cam.cssW = cssW; cam.cssH = cssH; cam.density = density; cam.dpr = bw / cssW;
+    computeFraming();
+    [light, lctx] = newCanvas(Math.ceil(bw / 4), Math.ceil(bh / 4));
+    [shadowBuf, sctx] = newCanvas(Math.ceil(bw / 2), Math.ceil(bh / 2));
+    veil = null;
+    ctx.imageSmoothingEnabled = true;
+    if ('imageSmoothingQuality' in ctx) ctx.imageSmoothingQuality = 'high';
   }
 
-  function follow(px, py, dt, snap = false) {
-    let tx = px + 8 - cam.vw / 2;
-    let ty = py + 8 - cam.vh / 2;
-    tx = W <= cam.vw ? (W - cam.vw) / 2 : Math.max(0, Math.min(W - cam.vw, tx));
-    ty = H <= cam.vh ? (H - cam.vh) / 2 : Math.max(0, Math.min(H - cam.vh, ty));
-    if (snap) { cam.x = tx; cam.y = ty; return; }
-    const k = 1 - Math.pow(0.0001, dt); // frame-rate independent smoothing
-    cam.x += (tx - cam.x) * k;
-    cam.y += (ty - cam.y) * k;
-    if (Math.abs(tx - cam.x) < 0.05) cam.x = tx;
-    if (Math.abs(ty - cam.y) < 0.05) cam.y = ty;
+  /**
+   * Point the camera: focus (px, py) is a walker's top-left in L (its tile centre
+   * is aimed). motion = { moving, dx, dy } feeds the travel lead.
+   */
+  function follow(px, py, dt, snap = false, motion = null) {
+    if (!cam.cssW) return;
+    const s = cam.tileCss / TILE;
+    // speech / controls change the play area: the aim eases there over ~180 ms
+    if (!aim.init || snap || reducedMotion) { aim.x = area.aimX; aim.y = area.aimY; aim.init = true; }
+    else { const a = 1 - Math.exp(-(dt * 1000) / (Art.AIM_EASE_MS / 3)); aim.x += (area.aimX - aim.x) * a; aim.y += (area.aimY - aim.y) * a; }
+    let fx = px + 8, fy = py + 8;
+    if (framing && framing.fit && framing.center !== false) {
+      const f = framing.fit;
+      fx = ((f.x0 + f.x1 + 1) / 2) * TILE; fy = ((f.y0 + f.y1 + 1) / 2) * TILE;
+    }
+    Art.stepFollow(fm, {
+      tx: fx, ty: fy, dt, snap: snap || reducedMotion,
+      moving: !!(motion && motion.moving), dx: motion ? motion.dx : 0, dy: motion ? motion.dy : 0,
+      frozen: leadFrozen || !!(framing && framing.fit),
+    });
+    cam.x = Art.viewAxis(fm.x, aim.x, s, cam.cssW, W, area.left, area.w);
+    cam.y = Art.viewAxis(fm.y, aim.y, s, cam.cssH, H, area.top, area.h);
+    Art.cameraTransform(cam.x, cam.y, cam.zoom, tr);
   }
 
-  function screenToTile(clientX, clientY) {
+  /** CSS client coordinates → world L, through the exact inverse of the drawing transform. */
+  function clientToWorld(clientX, clientY) {
     const rect = canvas.getBoundingClientRect();
-    const sx = (clientX - rect.left) * cam.dpr / cam.zoom + offX();
-    const sy = (clientY - rect.top) * cam.dpr / cam.zoom + offY();
-    return { x: Math.floor(sx / TILE), y: Math.floor(sy / TILE) };
+    const bx = (clientX - rect.left) * (canvas.width / (rect.width || 1));
+    const by = (clientY - rect.top) * (canvas.height / (rect.height || 1));
+    const [wx, wy] = Art.backingToWorld(bx, by, tr);
+    return { x: wx, y: wy };
   }
-  // Snap the camera to whole device pixels so tiles stay crisp
-  const offX = () => Math.round(cam.x * cam.zoom) / cam.zoom;
-  const offY = () => Math.round(cam.y * cam.zoom) / cam.zoom;
+  /** World L → CSS client coordinates (projected clues, cones, crops, cursors). */
+  function worldToClient(wx, wy) {
+    const rect = canvas.getBoundingClientRect();
+    const [bx, by] = Art.worldToBacking(wx, wy, tr);
+    return { x: rect.left + bx * ((rect.width || 1) / canvas.width), y: rect.top + by * ((rect.height || 1) / canvas.height) };
+  }
+  function screenToTile(clientX, clientY) {
+    const p = clientToWorld(clientX, clientY);
+    return { x: Math.floor(p.x / TILE), y: Math.floor(p.y / TILE) };
+  }
+  // The view's world origin: exactly what the transform draws (no second rounding)
+  const offX = () => -tr.e / tr.k;
+  const offY = () => -tr.f / tr.k;
 
-  function drawChar(look, dir, frame, px, py, bob = 0) {
-    const row = DIRS.indexOf(dir);
-    // shadow
-    ctx.fillStyle = 'rgba(0,0,0,0.22)';
-    ctx.fillRect(px + 3, py + 13, 10, 3);
-    ctx.fillRect(px + 4, py + 12, 8, 5);
-    ctx.drawImage(sheet(look), frame * CHAR_W, row * CHAR_H, CHAR_W, CHAR_H, px, py - 4 + bob, CHAR_W, CHAR_H);
+  // ── Drawing helpers on the shared world transform ──
+  let tNow = 0;
+  function tintFallback(s, wx, wy) {
+    if (!hdDebug.tint || !s.fallback) return;
+    ctx.fillStyle = FALLBACK_TINT;
+    ctx.fillRect(wx + s.bounds.x, wy + s.bounds.y, s.bounds.w, s.bounds.h);
+  }
+  // emissive surfaces seen this frame (drawn after the night mask)
+  const emS = new Array(EMISSIVE_MAX), emX = new Float32Array(EMISSIVE_MAX), emY = new Float32Array(EMISSIVE_MAX);
+  let emN = 0;
+  function put(s, wx, wy, flipX = false) {
+    drawSurface(ctx, s, wx, wy, flipX);
+    if (s.emissive && emN < EMISSIVE_MAX) { emS[emN] = s; emX[emN] = wx; emY[emN] = wy; emN++; }
+    tintFallback(s, wx, wy);
+  }
+  function drawChar(look, dir, frame, px, py, bob = 0, step = null) {
+    const sh = sheetFor(look);
+    const row = DIR_ROW[dir] ?? 0;
+    const cells = sh.cells[row];
+    const col = Math.min(cells.length - 1, sh.spec ? poseColumn(sh.spec, frame, step, tNow, px * 7 + py) : frame);
+    const s = cells[col];
+    if (s.fallback) noteFallback('look', look);
+    put(s, px + 8, py + 16 + bob);
+  }
+
+  // ── Ground shadows (§2): contact ovals now, cast silhouettes into a ½-res buffer ──
+  let castN = 0;
+  function contact(rxA, ryA, wx, wy) {
+    const rx = rxA / A_PER_L, ry = ryA / A_PER_L;
+    ctx.drawImage(contactSprite, wx - rx, wy - ry, rx * 2, ry * 2);
+  }
+  function castShadow(s, wx, wy) {
+    if (!s.shadow || hdDebug.noShadows) return;
+    if (s.shadow.contact) contact(s.shadow.contact[0], s.shadow.contact[1], wx, wy);
+    if (!s.shadow.cast || !Art.TIERS[scene.tier].castShadows || castN >= SHADOW_MAX) return;
+    const sil = silhouetteOf(s);
+    const hL = Math.max(1, -s.bounds.y);
+    const len = scene.sun.len;
+    const shx = Math.min(SUN.x * len, SUN.capA[0] / A_PER_L / hL), shy = Math.min(SUN.y * len, SUN.capA[1] / A_PER_L / hL);
+    const q = tr.k / 2;
+    const perPx = 1 / (sil.scale * s.pxPerA * A_PER_L); // silhouette px → L
+    sctx.setTransform(q, 0, -shx * q, -shy * q, wx * q + tr.e / 2, wy * q + tr.f / 2);
+    sctx.drawImage(sil.canvas, s.bounds.x - sil.pad * perPx, s.bounds.y - sil.pad * perPx, sil.canvas.width * perPx, sil.canvas.height * perPx);
+    castN++;
+  }
+  function beginShadows() {
+    castN = 0;
+    sctx.setTransform(1, 0, 0, 1, 0, 0);
+    sctx.clearRect(0, 0, shadowBuf.width, shadowBuf.height);
+  }
+  function endShadows() {
+    if (!castN) return;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = scene.cast.alpha;
+    ctx.drawImage(shadowBuf, 0, 0, canvas.width, canvas.height);
+    ctx.restore();
+  }
+  /** Sun length + cast opacity for this frame (§2), unless light.js supplies a sun hook. */
+  function updateSun() {
+    const a = atmo || {};
+    let len = scene.interior && !world.sky ? SUN_LENGTH.indoors : SUN_LENGTH.day;
+    const id = String(a.preset || a.id || '');
+    if (/dusk|sunset|golden/.test(id)) len = SUN_LENGTH.sunset;
+    else if (/noon/.test(id)) len = SUN_LENGTH.noon;
+    let alpha = night > 0.5 ? CAST.night : (lv.rain > 0.2 || lv.fog > 0.2 || lv.mist > 0.35) ? CAST.cloudy : CAST.day;
+    if (artHooks.sun) {
+      const r = artHooks.sun(atmo, scene);
+      if (r) { if (r.len != null) len = r.len; if (r.alpha != null) alpha = r.alpha; }
+    }
+    scene.sun.len = len; scene.cast.alpha = alpha;
   }
 
   /**
@@ -276,52 +654,63 @@ export function createRenderer(canvas, initialWorld) {
    */
   function render(s) {
     const t = s.t;
+    tNow = t;
+    frameNo++;
     updateAtmosphere(s);
     const themeNight = document.documentElement.getAttribute('data-theme') !== 'day' ? 1 : 0;
     const targetNight = atmo.night != null ? atmo.night : themeNight;
     night += (targetNight - night) * Math.min(1, s.dt * 3);
     if (Math.abs(targetNight - night) < 0.01) night = targetNight;
+    scene.t = t; scene.dt = s.dt; scene.night = night; scene.reducedMotion = reducedMotion;
+    scene.atmosphere = atmo; scene.region = atmoRegion;
+    updateSun();
+    emN = 0;
 
     const ox = offX(), oy = offY();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = world.interior ? '#1c1410' : '#2f74cc';
+    ctx.fillStyle = world.interior ? Art.ROOM_MATTE : Art.OCEAN_BLEED;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.setTransform(cam.zoom, 0, 0, cam.zoom, -ox * cam.zoom, -oy * cam.zoom);
-    ctx.imageSmoothingEnabled = false;
+    ctx.imageSmoothingEnabled = true;
 
     const x0 = Math.max(0, Math.floor(ox / TILE) - 1), y0 = Math.max(0, Math.floor(oy / TILE) - 1);
     const x1 = Math.min(world.w - 1, Math.ceil((ox + cam.vw) / TILE) + 1);
     const y1 = Math.min(world.h - 1, Math.ceil((oy + cam.vh) / TILE) + 1);
 
-    // 1. ground: blit the visible part of each cached chunk
-    const cpx = CHUNK * TILE;
-    const cx0 = Math.max(0, Math.floor(ox / cpx)), cy0 = Math.max(0, Math.floor(oy / cpx));
-    const cx1 = Math.min(Math.ceil(world.w / CHUNK) - 1, Math.floor((ox + cam.vw) / cpx));
-    const cy1 = Math.min(Math.ceil(world.h / CHUNK) - 1, Math.floor((oy + cam.vh) / cpx));
-    for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
-      const c = chunk(cx, cy);
-      const bx = cx * cpx, by = cy * cpx;
-      const sx = Math.max(0, Math.floor(ox) - bx), sy = Math.max(0, Math.floor(oy) - by);
-      const sw = Math.min(c.width - sx, Math.ceil(cam.vw) + 2), sh = Math.min(c.height - sy, Math.ceil(cam.vh) + 2);
-      if (sw > 0 && sh > 0) ctx.drawImage(c, sx, sy, sw, sh, bx + sx, by + sy, sw, sh);
+    // 1. ground: each chunk on its own device-pixel rectangle, so neighbours share exact edges
+    const cpx = CHUNK_TILES * TILE;
+    vc.cx0 = Math.max(0, Math.floor(ox / cpx)); vc.cy0 = Math.max(0, Math.floor(oy / cpx));
+    vc.cx1 = Math.min(Math.ceil(world.w / CHUNK_TILES) - 1, Math.floor((ox + cam.vw) / cpx));
+    vc.cy1 = Math.min(Math.ceil(world.h / CHUNK_TILES) - 1, Math.floor((oy + cam.vh) / cpx));
+    for (let cy = vc.cy0; cy <= vc.cy1; cy++) for (let cx = vc.cx0; cx <= vc.cx1; cx++) {
+      const ch = chunkAt(cx, cy, true);
+      const lx0 = cx * cpx, ly0 = cy * cpx;
+      const dx0 = Math.round(lx0 * tr.k + tr.e), dy0 = Math.round(ly0 * tr.k + tr.f);
+      const dx1 = Math.round((lx0 + ch.tw * TILE) * tr.k + tr.e), dy1 = Math.round((ly0 + ch.th * TILE) * tr.k + tr.f);
+      ctx.drawImage(ch.canvas, ch.bleed, ch.bleed, ch.tw * ch.R, ch.th * ch.R, dx0, dy0, dx1 - dx0, dy1 - dy0);
     }
+    ctx.setTransform(tr.k, 0, 0, tr.k, tr.e, tr.f);
 
-    // 2. animated tiles
+    // 2. animated ground
     const tallF = Math.floor(t * 2.2) % 2;
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
       const g = world.groundAt(x, y);
+      const ga = artGround(g);
+      if (ga) {
+        if (ga.animate) ctx.drawImage(animTile(g, ga, x, y, t), x * TILE, y * TILE, TILE, TILE);
+        continue;
+      }
       if (g === G.WATER || g === G.DEEP) {
         const h = tileHash(x, y, 3);
-        if (h < 0.55) ctx.drawImage(glints[(Math.floor(t * 2 + h * 8)) % 4], x * TILE, y * TILE);
+        if (h < 0.55 * scene.decor) ctx.drawImage(upTile(glints[(Math.floor(t * 2 + h * 8)) % 4]), x * TILE, y * TILE, TILE, TILE);
       } else if (g === G.TALL) {
-        ctx.drawImage(tallFrames[(tallF + ((x + y) & 1)) % 2], x * TILE, y * TILE);
+        ctx.drawImage(upTile(tallFrames[(tallF + ((x + y) & 1)) % 2]), x * TILE, y * TILE, TILE, TILE);
       } else if (g === G.WATERFALL) {
-        ctx.drawImage(fallFrames[Math.floor(t * 8) % 4], x * TILE, y * TILE);
+        ctx.drawImage(upTile(fallFrames[Math.floor(t * 8) % 4]), x * TILE, y * TILE, TILE, TILE);
       } else if (g === G.FLOWERS && Math.floor(t * 1.5 + x) % 2) {
         const key = (x * 73856093) ^ (y * 19349663);
         let fc = flowerFrames.get(key);
         if (!fc) { const [c, c2] = makeCanvas(16, 16); drawGround(c2, G.FLOWERS, 0, 0, key, 1); fc = c; flowerFrames.set(key, fc); }
-        ctx.drawImage(fc, x * TILE, y * TILE);
+        ctx.drawImage(upTile(fc), x * TILE, y * TILE, TILE, TILE);
       }
     }
 
@@ -336,24 +725,26 @@ export function createRenderer(canvas, initialWorld) {
     // Click-to-walk marker (on the ground)
     if (s.marker) {
       const m = s.marker, a = 1 - m.age / m.life;
-      const bounce = Math.round(Math.abs(Math.sin(t * 8)) * 2);
+      const bounce = Math.abs(Math.sin(t * 8)) * 2;
       ctx.globalAlpha = Math.max(0, a);
-      ctx.fillStyle = 'rgba(255,255,255,0.35)';
-      ctx.fillRect(m.x * TILE + 1, m.y * TILE + 1, 14, 14);
-      ctx.fillStyle = '#f2c23e';
-      const cx = m.x * TILE + 8, cy = m.y * TILE + 2 - bounce;
-      ctx.fillRect(cx - 3, cy, 7, 2); ctx.fillRect(cx - 2, cy + 2, 5, 1); ctx.fillRect(cx - 1, cy + 3, 3, 1); ctx.fillRect(cx, cy + 4, 1, 1);
+      if (!cue('marker', m.x * TILE + 8, m.y * TILE + 16 - bounce)) {
+        ctx.fillStyle = 'rgba(255,255,255,0.35)';
+        ctx.fillRect(m.x * TILE + 1, m.y * TILE + 1, 14, 14);
+        ctx.fillStyle = '#f2c23e';
+        const cx = m.x * TILE + 8, cy = m.y * TILE + 2 - Math.round(bounce);
+        ctx.fillRect(cx - 3, cy, 7, 2); ctx.fillRect(cx - 2, cy + 2, 5, 1); ctx.fillRect(cx - 1, cy + 3, 3, 1); ctx.fillRect(cx, cy + 4, 1, 1);
+      }
       ctx.globalAlpha = 1;
     }
 
     // 2b. timed terrain (a set piece's rising tide): covered tiles + a foam front
     if (terrainOverlay) drawTerrainOverlay(x0, y0, x1, y1, t);
-    const spView = spOverlay ? { map: world.id, x0, y0, x1, y1, ox, oy, w: cam.vw, h: cam.vh, tile: TILE } : null;
+    const spView = spOverlay ? { map: world.id, x0, y0, x1, y1, ox, oy, w: cam.vw, h: cam.vh, tile: TILE, scene } : null;
     if (spOverlay?.ground) spOverlay.ground(ctx, spView, reducedMotion ? 0 : t);
-    const dView = decor ? { x0, y0, x1, y1, ox, oy, w: cam.vw, h: cam.vh, tile: TILE, map: world.id } : null;
+    const dView = decor ? { x0, y0, x1, y1, ox, oy, w: cam.vw, h: cam.vh, tile: TILE, map: world.id, scene } : null;
     if (decor?.ground) decor.ground(ctx, dView, reducedMotion ? 0 : t);
 
-    // 3. y-sorted world
+    // 3. bucket the people by the row they stand on
     const player = s.player;
     const playerRow = Math.min(world.h - 1, Math.ceil(player.py / TILE - 0.001));
     for (let i = 0; i < npcDirty.length; i++) npcRows[npcDirty[i]].length = 0;
@@ -395,43 +786,79 @@ export function createRenderer(canvas, initialWorld) {
       if (!row.length) duelDirty.push(ty);
       row.push(d);
     }
-    for (let y = y0; y <= Math.min(world.h - 1, y1 + 6); y++) {
+    const yEnd = Math.min(world.h - 1, y1 + 6);
+    const playerLook = s.injured ? 'youssef_boot' : 'youssef';
+    const pStep = player.moving ? stepInfo(player) : null;
+
+    // 3a. ground shadows for everything about to be drawn (before any body)
+    beginShadows();
+    for (let y = y0; y <= yEnd; y++) {
       for (let x = x0; x <= x1; x++) {
         const o = world.objectAt(x, y);
         if (!o) continue;
-        if (o === O_BONFIRE) {
+        const spr = o === O_BONFIRE ? null : (o === O.FRIDGE && world.fridgeBare && objects[O.FRIDGE_BARE]) || objects[o];
+        const sf = objectSurface(o, x, y, t, spr);
+        if (sf) castShadow(sf, x * TILE + 8, y * TILE + 16);
+      }
+      for (const e of byRow[y]) if (e.kind === 'building') {
+        const b = e.b;
+        if (b.x * TILE > ox + cam.vw + 64 || (b.x + b.w) * TILE < ox - 64) continue;
+        castShadow(buildingSurface(b), b.x * TILE, (b.y + b.h) * TILE);
+      }
+      const ns = npcRows[y];
+      if (ns.length) for (const n of ns) castShadow(sheetFor(n.look).cells[DIR_ROW[n.dir] ?? 0][0], n.x * TILE + 8, n.y * TILE + 16);
+      const ds = duelRows[y];
+      if (ds.length) for (let i = 0; i < ds.length; i++) { const d = ds[i]; castShadow(sheetFor(d.look).cells[DIR_ROW[d.dir] ?? 0][0], (d.x + (d.ox || 0)) * TILE + 8, (d.y + (d.oy || 0)) * TILE + 16); }
+      if (y === playerRow && !player.hidden && !player.surfing) castShadow(sheetFor(playerLook).cells[DIR_ROW[player.dir] ?? 0][0], player.px + 8, player.py + 16);
+    }
+    endShadows();
+
+    // 3b. y-sorted world (feet order)
+    for (let y = y0; y <= yEnd; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const o = world.objectAt(x, y);
+        if (!o) continue;
+        if (o === O_BONFIRE && !artObject(o)) {
           if (bonfireFrames) {
             const bf = bonfireFrames[Math.floor(t * 6) % bonfireFrames.length];
-            ctx.drawImage(bf, x * TILE + Math.floor((16 - bf.width) / 2), y * TILE + 16 - bf.height);
+            put(legacyObject(bf, o), x * TILE + 8, y * TILE + 16);
           } else if (objects[o]) {
-            ctx.drawImage(objects[o], x * TILE + Math.floor((16 - objects[o].width) / 2), y * TILE + 16 - objects[o].height);
+            put(legacyObject(objects[o], o), x * TILE + 8, y * TILE + 16);
           } else drawBonfireFallback(x * TILE, y * TILE, t);
           continue;
         }
-        const spr = (o === O.FRIDGE && world.fridgeBare && objects[O.FRIDGE_BARE]) || objects[o];
+        const legacy = (o === O.FRIDGE && world.fridgeBare && objects[O.FRIDGE_BARE]) || objects[o];
+        const spr = objectSurface(o === O.FRIDGE && world.fridgeBare && artObject(O.FRIDGE_BARE) ? O.FRIDGE_BARE : o, x, y, t, legacy);
         if (!spr) continue;
         let dy = 0;
-        if (WATER_OBJECTS.has(o)) dy = Math.round(Math.sin(t * 2 + x) * 1);
-        const dx = x * TILE + Math.floor((16 - spr.width) / 2);
-        ctx.drawImage(spr, dx, y * TILE + 16 - spr.height + dy + (TALL_OBJECTS.has(o) ? 0 : 0));
+        if (WATER_OBJECTS.has(o) && !reducedMotion) dy = Math.sin(t * 2 + x);
+        put(spr, x * TILE + 8, y * TILE + 16 + dy);
+        const spec = artObject(o);
+        if (spec && spec.live) live(spec, x * TILE + 8, y * TILE + 16 + dy, t, x, y);
         if (o === O.SEAT && crowd > 0) drawFan(x, y, t);
-        else if (o === O.SCOREBOARD && board) drawBoard(dx, y * TILE + 16 - spr.height, t);
+        else if (o === O.SCOREBOARD && board) {
+          // legacy board offsets are relative to the old sprite's top-left; registered art names that point
+          const ba = spr.anchors && spr.anchors.boardOrigin;
+          if (ba) drawBoard(x * TILE + 8 + ba[0] / A_PER_L, y * TILE + 16 + ba[1] / A_PER_L, t);
+          else if (legacy) drawBoard(x * TILE + Math.floor((16 - legacy.width) / 2), y * TILE + 16 - legacy.height, t);
+        }
       }
       for (const e of byRow[y]) {
         if (e.kind === 'building') {
-          const b = e.b, spr = buildingSprites.get(b);
-          if (b.x * TILE > ox + cam.vw || (b.x + b.w) * TILE < ox) continue;
-          ctx.drawImage(spr.canvas, b.x * TILE, b.y * TILE);
-          if (b.style === 'windmill') drawWindmillSails(b, t);
+          const b = e.b;
+          if (b.x * TILE > ox + cam.vw + 64 || (b.x + b.w) * TILE < ox - 64) continue;
+          const bs = buildingSurface(b);
+          put(bs, b.x * TILE, (b.y + b.h) * TILE);
+          const spec = artBuilding(b);
+          if (spec && spec.live) live(spec, b.x * TILE, (b.y + b.h) * TILE, t, b.x, b.y, buildingSpecArgs(b));
+          else if (!spec && b.style === 'windmill') drawWindmillSails(b, t);
         } else if (e.kind === 'sign') {
-          ctx.drawImage(signSprite, e.s.x * TILE, e.s.y * TILE - 2);
+          drawSign(e.s);
         } else if (e.kind === 'ferry') {
           const f = e.f, flip = f.dest === 'HALIFAX'; // the westbound boat faces home
-          const bob = Math.round(Math.sin(t * 1.6) * 1);
-          if (flip) {
-            ctx.save(); ctx.translate(f.x * TILE + 16, 0); ctx.scale(-1, 1);
-            ctx.drawImage(ferrySprite, 0, f.y * TILE - 8 + bob); ctx.restore();
-          } else ctx.drawImage(ferrySprite, f.x * TILE, f.y * TILE - 8 + bob);
+          const bob = reducedMotion ? 0 : Math.sin(t * 1.6);
+          const vs = vehicleSurface('ferry', ferrySprite, [8, 24]);
+          put(vs, f.x * TILE + 8, f.y * TILE + 16 + bob, flip);
         } else if (e.kind === 'sticker') {
           const st = e.s;
           if (s.collected.has(st.id)) continue;
@@ -444,36 +871,26 @@ export function createRenderer(canvas, initialWorld) {
       const ns = npcRows[y];
       if (ns.length) for (const n of ns) drawChar(n.look, n.dir, 0, n.x * TILE, n.y * TILE, n.bob || 0);
       const ds = duelRows[y];
-      if (ds.length) for (let i = 0; i < ds.length; i++) { const d = ds[i]; drawChar(d.look, d.dir, d.frame || 0, Math.round((d.x + (d.ox || 0)) * TILE), Math.round((d.y + (d.oy || 0)) * TILE)); }
+      if (ds.length) for (let i = 0; i < ds.length; i++) { const d = ds[i]; drawChar(d.look, d.dir, d.frame || 0, (d.x + (d.ox || 0)) * TILE, (d.y + (d.oy || 0)) * TILE); }
       if (y === playerRow && !player.hidden) {
-        // Surf: a board under Youssef on shallow water
-        if (player.surfing && world.kayak) {
-          // Nerja (Chapter 4): a yellow sea kayak and a double paddle instead of the board
-          const bx = Math.round(player.px), by = Math.round(player.py) + 10;
-          ctx.fillStyle = '#c89a1a'; ctx.fillRect(bx - 1, by + 3, 18, 4);
-          ctx.fillStyle = '#f2c23e'; ctx.fillRect(bx, by + 2, 16, 4);
-          ctx.fillStyle = '#3a3a48'; ctx.fillRect(bx + 5, by + 2, 6, 2);
-          const sw = reducedMotion ? 0 : (Math.sin(t * 6) > 0 ? 1 : -1);
-          ctx.fillStyle = '#5a5e6a'; ctx.fillRect(bx - 3, by + 1 + sw, 22, 1);
-          ctx.fillStyle = '#e8742a'; ctx.fillRect(bx - 4, by + sw, 3, 3); ctx.fillRect(bx + 17, by + 2 - sw, 3, 3);
-          ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.fillRect(bx - 2, by + 7, 20, 1);
-        } else if (player.surfing) {
-          const bx = Math.round(player.px), by = Math.round(player.py) + 10;
-          ctx.fillStyle = '#f8f0d8'; ctx.fillRect(bx + 1, by + 2, 14, 4);
-          ctx.fillStyle = '#f06848'; ctx.fillRect(bx + 2, by + 3, 12, 1);
-          ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.fillRect(bx - 1, by + 6, 18, 1);
-        }
+        // Surf: a board (or Nerja's kayak) under Youssef on shallow water
+        if (player.surfing) drawRide(player, t);
         // Walking boot while the Achilles heals (sheet() caches it once)
-        drawChar(s.injured ? 'youssef_boot' : 'youssef', player.dir, player.frame, Math.round(player.px), Math.round(player.py));
+        drawChar(playerLook, player.dir, player.frame, player.px, player.py, 0, pStep);
         // Tall grass hides Youssef's feet
         if (!player.moving && world.groundAt(player.x, player.y) === G.TALL) {
-          ctx.drawImage(tallFrames[(tallF + ((player.x + player.y) & 1)) % 2], 0, 9, 16, 7, player.x * TILE, player.y * TILE + 9, 16, 7);
+          const tg = artGround(G.TALL);
+          if (tg && tg.front) { ctx.save(); ctx.translate(player.x * TILE, player.y * TILE); ctx.scale(1 / A_PER_L, 1 / A_PER_L); tileCtx.set(player.x, player.y); tg.front(ctx, tileCtx, tallF); ctx.restore(); }
+          else if (!tg) {
+            const u = upTile(tallFrames[(tallF + ((player.x + player.y) & 1)) % 2]);
+            ctx.drawImage(u, 0, u.height * 9 / 16, u.width, u.height * 7 / 16, player.x * TILE, player.y * TILE + 9, 16, 7);
+          }
         }
         if (s.emote) drawEmote(s.emote, player, t);
       }
     }
 
-    // 3b. soft cloud shadows drifting over the daytime world
+    // 3c. soft cloud shadows drifting over the daytime world
     if (night < 0.65 && lv.clouds > 0.02) drawClouds(ox, oy, reducedMotion ? 0 : t);
 
     // 4. particles
@@ -481,20 +898,23 @@ export function createRenderer(canvas, initialWorld) {
     if (decor?.air) decor.air(ctx, dView, reducedMotion ? 0 : t);
 
     // 5. atmosphere + lighting: mist & fog, colour grade (region tint folded
-    //    in), night, then rain / lightning / stars on top
-    if (!world.interior) {
+    //    in), night, emissive cores, then rain / lightning / stars on top
+    const wView = artHooks.weather || artHooks.grade ? weatherView(ox, oy) : null;
+    const ownWeather = !!(artHooks.weather && !world.interior && artHooks.weather(ctx, wView, scene) !== false);
+    if (ownWeather) { /* light.js drew mist / fog / sight fog */ } else if (!world.interior) {
       if (lv.mist > 0.01) drawMist(ox, oy, reducedMotion ? 0 : t);
       if (lv.fog > 0.01) { ctx.globalAlpha = lv.fog * 0.45; ctx.fillStyle = FOG_CSS; ctx.fillRect(ox, oy, cam.vw, cam.vh); ctx.globalAlpha = 1; }
       if (lv.sightK > 0.01 && fogHole) drawSightFog(ox, oy, s.player);
     }
-    drawGrade(ox, oy);
-    if (night > 0.01 && !world.interior) drawNight(ox, oy, t, s);
-    if (!world.interior) {
+    if (!(artHooks.grade && artHooks.grade(ctx, wView, scene) !== false)) drawGrade(ox, oy);
+    if (night > 0.01 && !world.interior && !hdDebug.noLight) drawNight(ox, oy, t, s);
+    if (night > 0.01) drawEmissive();
+    if (!world.interior && !ownWeather) {
       if (lv.stars > 0.01 && night > 0.3) drawStars(ox, oy, reducedMotion ? 0 : t);
       if (atmoOverride) drawSight(ctx, atmoOverride, ox, oy, cam.vw, cam.vh, reducedMotion ? 0 : t);
       drawRain(ox, oy, reducedMotion ? 0 : s.dt);
       if (atmo.lightning && !reducedMotion) drawLightning(ox, oy, s.dt);
-    }
+    } else if (!world.interior && atmoOverride) drawSight(ctx, atmoOverride, ox, oy, cam.vw, cam.vh, reducedMotion ? 0 : t);
     if (world.dark) drawDark(ox, oy, s);
     if (vis) drawVisibility(ox, oy, s);
     if (spOverlay?.top) spOverlay.top(ctx, spView, t);
@@ -513,6 +933,99 @@ export function createRenderer(canvas, initialWorld) {
     if (p) drawPrompt(p, t);
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
+  }
+
+  /** Walk-cycle phase for four-beat looks (reused object: no allocation). */
+  const stepObj = { moving: false, k: 0, parity: false };
+  function stepInfo(pl) {
+    stepObj.moving = !!pl.moving && !pl.sliding;
+    stepObj.k = pl.dur ? Math.min(1, pl.t / pl.dur) : 0;
+    stepObj.parity = !!pl.parity;
+    return stepObj;
+  }
+  /** A spec's live layer (fire, sails, flags): ctx in A with the origin on the pivot. */
+  function live(spec, wx, wy, t, x, y, extra = null) {
+    ctx.save();
+    ctx.translate(wx, wy);
+    ctx.scale(1 / A_PER_L, 1 / A_PER_L);
+    spec.live(ctx, { t: reducedMotion ? 0 : t, x, y, scene, ...(extra || null) });
+    ctx.restore();
+  }
+  /** A registered cue (prompt, badge, emote…) at a world pivot; false → caller draws the legacy one. */
+  function cue(id, wx, wy) {
+    const spec = artCue(id);
+    if (!spec) { noteFallback('cue', id); return false; }
+    const key = scene.raster === 64 ? id : id + '@' + scene.raster;
+    let s = actorCache.get(key);
+    if (!s) { s = bake(spec, { raster: scene.raster }); actorCache.set(key, s, s.bytes); }
+    drawSurface(ctx, s, wx, wy);
+    return true;
+  }
+  const vehicleSurfs = new Map();
+  /** Vehicle art (transit.js) or the legacy sprite with pivot pivotL. */
+  function vehicleSurface(id, legacy, pivotL) {
+    const spec = artVehicle(id);
+    let s = vehicleSurfs.get(id);
+    if (s && s.raster === scene.raster) return s;
+    if (spec) s = bake(spec, { raster: scene.raster });
+    else { noteFallback('vehicle', id); s = legacy ? legacySurface(legacy, pivotL, { raster: scene.raster, shadow: null }) : null; }
+    if (s) s.raster = scene.raster;
+    vehicleSurfs.set(id, s);
+    return s;
+  }
+  function drawSign(sg) {
+    const s = objectSurfaceForSign();
+    put(s, sg.x * TILE + 8, sg.y * TILE + 14);
+  }
+  let signSurf = null;
+  function objectSurfaceForSign() {
+    const spec = artCue('sign');
+    if (signSurf && signSurf.raster === scene.raster) return signSurf;
+    signSurf = spec ? bake(spec, { raster: scene.raster }) : legacySurface(signSprite, [8, 16], { raster: scene.raster, shadow: null });
+    if (!spec) noteFallback('cue', 'sign');
+    signSurf.raster = scene.raster;
+    return signSurf;
+  }
+  /** Surfboard / kayak under Youssef (registered vehicles 'surfboard' / 'kayak', else the legacy strokes). */
+  function drawRide(player, t) {
+    const id = world.kayak ? 'kayak' : 'surfboard';
+    const spec = artVehicle(id);
+    const wx = player.px + 8, wy = player.py + 16;
+    if (spec) { put(vehicleSurface(id, null, null), wx, wy); if (spec.live) live(spec, wx, wy, t, player.x, player.y); return; }
+    noteFallback('vehicle', id);
+    const bx = player.px, by = player.py + 10;
+    if (world.kayak) {
+      // Nerja (Chapter 4): a yellow sea kayak and a double paddle instead of the board
+      ctx.fillStyle = '#c89a1a'; ctx.fillRect(bx - 1, by + 3, 18, 4);
+      ctx.fillStyle = '#f2c23e'; ctx.fillRect(bx, by + 2, 16, 4);
+      ctx.fillStyle = '#3a3a48'; ctx.fillRect(bx + 5, by + 2, 6, 2);
+      const sw = reducedMotion ? 0 : (Math.sin(t * 6) > 0 ? 1 : -1);
+      ctx.fillStyle = '#5a5e6a'; ctx.fillRect(bx - 3, by + 1 + sw, 22, 1);
+      ctx.fillStyle = '#e8742a'; ctx.fillRect(bx - 4, by + sw, 3, 3); ctx.fillRect(bx + 17, by + 2 - sw, 3, 3);
+      ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.fillRect(bx - 2, by + 7, 20, 1);
+    } else {
+      ctx.fillStyle = '#f8f0d8'; ctx.fillRect(bx + 1, by + 2, 14, 4);
+      ctx.fillStyle = '#f06848'; ctx.fillRect(bx + 2, by + 3, 12, 1);
+      ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.fillRect(bx - 1, by + 6, 18, 1);
+    }
+  }
+  /** Night: emissive cores (lit windows, lamp glass) over the darkness, respecting visibility. */
+  function drawEmissive() {
+    if (!emN) return;
+    ctx.globalAlpha = Math.min(1, night);
+    for (let i = 0; i < emN; i++) {
+      const s = emS[i], b = s.bounds;
+      ctx.drawImage(s.emissive, s.sx, s.sy, s.sw, s.sh, emX[i] + b.x, emY[i] + b.y, b.w, b.h);
+      emS[i] = null;
+    }
+    ctx.globalAlpha = 1;
+  }
+  /** The view handed to light.js passes: world L rect + the shared transform. */
+  const wv = { ox: 0, oy: 0, w: 0, h: 0, tile: TILE, k: 1, e: 0, f: 0, canvasW: 0, canvasH: 0, cssPerBacking: 1 };
+  function weatherView(ox, oy) {
+    wv.ox = ox; wv.oy = oy; wv.w = cam.vw; wv.h = cam.vh; wv.k = tr.k; wv.e = tr.e; wv.f = tr.f;
+    wv.canvasW = canvas.width; wv.canvasH = canvas.height; wv.cssPerBacking = 1 / (cam.dpr || 1);
+    return wv;
   }
 
   // A fan in an Arena seat (Chapter 5): home-team colours, arms up on the loud beats
@@ -598,6 +1111,7 @@ export function createRenderer(canvas, initialWorld) {
   // Visible route item: a little travel-pouch on the ground
   function drawItemBall(it, t) {
     const px = it.x * TILE, py = it.y * TILE + Math.round(Math.sin(t * 3 + it.x) * 1);
+    if (cue('item', px + 8, py + 14)) return;
     ctx.fillStyle = 'rgba(0,0,0,0.2)'; ctx.fillRect(px + 4, py + 12, 8, 2);
     ctx.fillStyle = '#c84a3a'; ctx.fillRect(px + 4, py + 6, 8, 6);
     ctx.fillStyle = '#e8b060'; ctx.fillRect(px + 4, py + 8, 8, 1);
@@ -653,11 +1167,13 @@ export function createRenderer(canvas, initialWorld) {
   function drawVisibility(ox, oy, s) {
     const spec = vis;
     const tMs = (s.t || 0) * 1000;
-    const vw = Math.ceil(cam.vw) + 2, vh = Math.ceil(cam.vh) + 2;
-    if (!veil || veil.width !== vw || veil.height !== vh) [veil, veilCtx] = makeCanvas(vw, vh);
+    // ¼-resolution screen buffer on the shared transform (coordinates below are world − (lx, ly))
+    const vw = Math.ceil(canvas.width / 4), vh = Math.ceil(canvas.height / 4);
+    if (!veil || veil.width !== vw || veil.height !== vh) [veil, veilCtx] = newCanvas(vw, vh);
     const v = veilCtx;
     const lx = Math.floor(ox), ly = Math.floor(oy);
     const dark = spec.mode === 'dark';
+    v.setTransform(1, 0, 0, 1, 0, 0);
     v.globalCompositeOperation = 'source-over';
     v.clearRect(0, 0, vw, vh);
     v.globalAlpha = veilAt(spec, tMs);
@@ -665,6 +1181,8 @@ export function createRenderer(canvas, initialWorld) {
     v.fillRect(0, 0, vw, vh);
     v.globalAlpha = 1;
     v.globalCompositeOperation = 'destination-out';
+    const q = tr.k / 4;
+    v.setTransform(q, 0, 0, q, (tr.e + lx * tr.k) / 4, (tr.f + ly * tr.k) / 4);
     const hole = (cx, cy, r) => {
       const g = v.createRadialGradient(cx, cy, r * 0.45, cx, cy, r);
       g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)');
@@ -688,7 +1206,10 @@ export function createRenderer(canvas, initialWorld) {
       }
     }
     v.globalCompositeOperation = 'source-over';
-    ctx.drawImage(veil, lx, ly);
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(veil, 0, 0, vw * 4, vh * 4);
+    ctx.restore();
     // warm glow on top: the beam itself, and the lamps
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
@@ -721,6 +1242,7 @@ export function createRenderer(canvas, initialWorld) {
   }
 
   function drawCapsule(st, t) {
+    if (cue(st.status === 'planned' ? 'capsule_planned' : 'capsule_visited', st.x * TILE + 8, st.y * TILE + 14)) return;
     const color = st.status === 'planned' ? '76,210,228' : '242,194,62';
     const px = st.x * TILE, py = st.y * TILE;
     // beacon ring expanding from the base
@@ -870,6 +1392,7 @@ export function createRenderer(canvas, initialWorld) {
   function drawEmote(emote, player, t = 0) {
     const shake = emote === 'shiver' ? (Math.floor(t * 18) % 2) : 0;
     const x = Math.round(player.px) + 4 + shake, y = Math.round(player.py) - 16;
+    if (cue('emote:' + emote, x + 4, y + 12)) return;
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(x - 1, y, 10, 10);
     ctx.fillStyle = '#1a1a24';
@@ -914,6 +1437,7 @@ export function createRenderer(canvas, initialWorld) {
   // a small green ✓ (no aura) once beaten
   function drawDuelBadge(d, t, done) {
     const px = d.x * TILE, py = d.y * TILE;
+    if (cue(done ? 'duel_done' : 'duel', px + 8, py - 2 + (done ? 0 : Math.round(Math.sin(t * 4) * 1)))) return;
     if (done) {
       const x = px + 5, y = py - 13;
       ctx.globalAlpha = 0.85;
@@ -957,6 +1481,7 @@ export function createRenderer(canvas, initialWorld) {
   function drawPrompt(p, t) {
     const bob = Math.round(Math.sin(t * 5) * 1);
     const x = p.x * TILE + 3, y = p.y * TILE - (PROMPT_LIFT[p.kind] ?? 12) + bob;
+    if (cue(p.kind === 'photo' ? 'prompt_photo' : 'prompt', x + 5.5, y + 10)) return;
     ctx.fillStyle = '#1a1a24';
     ctx.fillRect(x + 1, y - 1, 9, 1); ctx.fillRect(x + 1, y + 7, 9, 1);
     ctx.fillRect(x, y, 1, 7); ctx.fillRect(x + 10, y, 1, 7);
@@ -1224,34 +1749,57 @@ export function createRenderer(canvas, initialWorld) {
     flash -= dt * 2.2;
   }
 
+  // Night: a reusable ¼-resolution darkness mask on the shared transform, holes
+  // for the nearest light pools, then warm additive glows (§10 night lights)
+  const poolD = new Float32Array(POOL_MAX), poolI = new Int32Array(POOL_MAX);
+  function nearestLamps(px, py, max) {
+    let n = 0;
+    for (let i = 0; i < lamps.length; i++) {
+      const l = lamps[i];
+      const d = (l.x - px) * (l.x - px) + (l.y - py) * (l.y - py);
+      if (n < max) { let j = n++; while (j > 0 && poolD[j - 1] > d) { poolD[j] = poolD[j - 1]; poolI[j] = poolI[j - 1]; j--; } poolD[j] = d; poolI[j] = i; }
+      else if (d < poolD[n - 1]) { let j = n - 1; while (j > 0 && poolD[j - 1] > d) { poolD[j] = poolD[j - 1]; poolI[j] = poolI[j - 1]; j--; } poolD[j] = d; poolI[j] = i; }
+    }
+    return n;
+  }
   function drawNight(ox, oy, t, s) {
     const lw = light.width, lh = light.height;
-    const lx = Math.floor(ox), ly = Math.floor(oy);
+    lctx.setTransform(1, 0, 0, 1, 0, 0);
     lctx.globalCompositeOperation = 'source-over';
     lctx.clearRect(0, 0, lw, lh);
-    lctx.fillStyle = `rgba(12,16,56,${lv.depth * night})`;
+    lctx.fillStyle = 'rgba(12,16,56,' + (lv.depth * night) + ')';
     lctx.fillRect(0, 0, lw, lh);
     lctx.globalCompositeOperation = 'destination-out';
-    const hole = (x, y, r, a = 1) => {
-      const gx = x - lx, gy = y - ly;
-      if (gx < -r || gy < -r || gx > lw + r || gy > lh + r) return;
-      const g = lctx.createRadialGradient(gx, gy, 0, gx, gy, r);
-      g.addColorStop(0, `rgba(0,0,0,${a})`);
-      g.addColorStop(0.55, `rgba(0,0,0,${a * 0.55})`);
+    const q = tr.k / 4;
+    lctx.setTransform(q, 0, 0, q, tr.e / 4, tr.f / 4);
+    const hole = (x, y, r, a = 1, sy = 1) => {
+      if (x < ox - r || y < oy - r * sy || x > ox + cam.vw + r || y > oy + cam.vh + r * sy) return;
+      const g = lctx.createRadialGradient(x, y / sy, 0, x, y / sy, r);
+      g.addColorStop(0, 'rgba(0,0,0,' + a + ')');
+      g.addColorStop(0.55, 'rgba(0,0,0,' + (a * 0.55) + ')');
       g.addColorStop(1, 'rgba(0,0,0,0)');
       lctx.fillStyle = g;
-      lctx.fillRect(gx - r, gy - r, r * 2, r * 2);
+      if (sy !== 1) { lctx.save(); lctx.scale(1, sy); lctx.fillRect(x - r, y / sy - r, r * 2, r * 2); lctx.restore(); }
+      else lctx.fillRect(x - r, y - r, r * 2, r * 2);
     };
-    for (const l of lamps) hole(l.x, l.y + 6, l.r, 0.95);
+    // the nearest lamps only (8 on phones, 4 on low tiers); the rest keep their glass core
+    const maxPools = Math.min(POOL_MAX, scene.touch ? Art.TIERS[scene.tier].pools : Art.TIERS[scene.tier].pools * 2);
+    const np = nearestLamps(s.player.px + 8, s.player.py + 8, maxPools);
+    for (let i = 0; i < np; i++) {
+      const l = lamps[poolI[i]], spec = artLight(l.kind);
+      if (spec && spec.pool) hole(l.x, l.y + (spec.pool.dy || 0) / A_PER_L, spec.pool.rx / A_PER_L, 0.95, spec.pool.ry / spec.pool.rx);
+      else hole(l.x, l.y + 6, l.r, 0.95);
+    }
     for (const w of windows) hole(w.x + w.w / 2, w.y + w.h / 2, w.lighthouse ? 70 : 16, 0.7);
     // player's own lantern glow
     hole(s.player.px + 8, s.player.py + 6, 40, 0.65);
     for (const st of world.stickers) if (!s.collected.has(st.id)) hole(st.x * TILE + 8, st.y * TILE + 6, 26, 0.9);
     // bonfires: big warm pools of light that breathe with the flames
     for (let i = 0; i < bonfires.length; i++) {
-      const b = bonfires[i];
-      const r = 54 + Math.sin(t * 9 + b.seed) * 3 + Math.sin(t * 23 + b.seed * 2) * 2;
-      hole(b.x, b.y, r, 0.97);
+      const b = bonfires[i], spec = artLight(b.kind);
+      const fl = reducedMotion ? 0 : Math.sin(t * 9 + b.seed) * 3 + Math.sin(t * 23 + b.seed * 2) * 2;
+      if (spec && spec.pool) hole(b.x, b.y, spec.pool.rx / A_PER_L * (1 + fl / 100), 0.97, spec.pool.ry / spec.pool.rx);
+      else hole(b.x, b.y, 54 + fl, 0.97);
     }
     // unsnapped photo spots glow faintly so they can still be found at night
     const snapped = s.snappedPhotos || EMPTY_SET;
@@ -1267,28 +1815,37 @@ export function createRenderer(canvas, initialWorld) {
       if (!defeated.has(d.id)) hole(d.x * TILE + 8, d.y * TILE + 2, 22, 0.7);
     }
     lctx.globalCompositeOperation = 'source-over';
-    ctx.drawImage(light, lx, ly);
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(light, 0, 0, lw * 4, lh * 4);
+    ctx.restore();
 
     // warm additive glows
     ctx.globalCompositeOperation = 'lighter';
-    const flick = 0.85 + Math.sin(t * 7) * 0.05;
+    const flick = reducedMotion ? 0.85 : 0.85 + Math.sin(t * 7) * 0.05;
     for (const w of windows) {
-      if (w.x > ox + cam.vw || w.x + w.w < ox || w.y > oy + cam.vh || w.y + w.h < oy) continue;
-      ctx.fillStyle = `rgba(255,190,90,${0.55 * night * flick})`;
+      if (w.hd || w.x > ox + cam.vw || w.x + w.w < ox || w.y > oy + cam.vh || w.y + w.h < oy) continue; // HD windows light through their emissive mask
+      ctx.fillStyle = 'rgba(255,190,90,' + (0.55 * night * flick) + ')';
       ctx.fillRect(w.x, w.y, w.w, w.h);
     }
+    const halo = Art.TIERS[scene.tier].halo;
     for (const l of lamps) {
       if (l.x < ox - 40 || l.x > ox + cam.vw + 40 || l.y < oy - 40 || l.y > oy + cam.vh + 40) continue;
-      ctx.fillStyle = `rgba(255,200,110,${0.14 * night})`;
+      const spec = artLight(l.kind);
+      if (spec && spec.draw) { if (halo || spec.core) spec.draw(ctx, l, scene, halo); continue; }
+      if (!halo) continue;
+      ctx.fillStyle = 'rgba(255,200,110,' + (0.14 * night) + ')';
       ctx.beginPath(); ctx.arc(l.x, l.y + 4, 14, 0, Math.PI * 2); ctx.fill();
     }
     for (let i = 0; i < bonfires.length; i++) {
       const b = bonfires[i];
       if (b.x < ox - 60 || b.x > ox + cam.vw + 60 || b.y < oy - 60 || b.y > oy + cam.vh + 60) continue;
-      const f = 0.8 + Math.sin(t * 11 + b.seed) * 0.12 + Math.sin(t * 29 + b.seed * 3) * 0.08;
-      ctx.fillStyle = `rgba(255,120,40,${0.16 * night * f})`;
+      const spec = artLight(b.kind);
+      if (spec && spec.draw) { spec.draw(ctx, b, scene, halo); continue; }
+      const f = reducedMotion ? 0.8 : 0.8 + Math.sin(t * 11 + b.seed) * 0.12 + Math.sin(t * 29 + b.seed * 3) * 0.08;
+      ctx.fillStyle = 'rgba(255,120,40,' + (0.16 * night * f) + ')';
       ctx.beginPath(); ctx.arc(b.x, b.y, 22 + f * 3, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = `rgba(255,200,90,${0.2 * night * f})`;
+      ctx.fillStyle = 'rgba(255,200,90,' + (0.2 * night * f) + ')';
       ctx.beginPath(); ctx.arc(b.x, b.y - 2, 9 + f * 2, 0, Math.PI * 2); ctx.fill();
     }
     // lighthouse beam sweep
@@ -1296,7 +1853,7 @@ export function createRenderer(canvas, initialWorld) {
       if (!w.lighthouse) continue;
       const a = t * 1.2;
       const bx = w.x + w.w / 2, by = w.y + w.h / 2;
-      ctx.fillStyle = `rgba(255,240,170,${0.12 * night})`;
+      ctx.fillStyle = 'rgba(255,240,170,' + (0.12 * night) + ')';
       ctx.beginPath();
       ctx.moveTo(bx, by);
       ctx.lineTo(bx + Math.cos(a - 0.15) * 160, by + Math.sin(a - 0.15) * 70);
@@ -1320,7 +1877,8 @@ export function createRenderer(canvas, initialWorld) {
       c.height = height;
       const pctx = c.getContext('2d');
       if (!pctx) return null;
-      pctx.imageSmoothingEnabled = false;
+      pctx.imageSmoothingEnabled = true; // downsample the sharp live composition
+      if ('imageSmoothingQuality' in pctx) pctx.imageSmoothingQuality = 'high';
       const want = width / height, have = canvas.width / canvas.height;
       let sw = canvas.width, sh = canvas.height;
       if (have > want) sw = Math.round(sh * want); else sh = Math.round(sw / want);
@@ -1339,7 +1897,16 @@ export function createRenderer(canvas, initialWorld) {
     follow,
     render,
     /** Switch the map being drawn (doors, warps). Caches are kept per map. */
-    setWorld(next) { if (next !== world) { loadWorld(next); atmoInstant = true; } },
+    setWorld(next) {
+      if (next === world) return;
+      loadWorld(next);
+      atmoInstant = true;
+      // a covered map change: apply a queued performance tier, re-frame (rooms fit whole)
+      const before = tiers.tier;
+      if (tiers.onCut() !== before) { applyTier(); resize(); } else computeFraming();
+      aim.init = false;
+      if (hdDebug.list) console.table(Art.fallbackInventory()); // eslint-disable-line no-console
+    },
     /**
      * Story override for the weather / grade / time of day, on top of the
      * region's atmosphere. A preset id ('bonfire_night', 'grove_fog',
@@ -1375,15 +1942,47 @@ export function createRenderer(canvas, initialWorld) {
     /** Picked-up item ids (a Set the renderer only reads). */
     setFound(set) { found = set || EMPTY_SET; },
     /** Build the chunks around a world point ahead of time (idle frames). */
-    prewarm(px, py) {
-      const cx = Math.floor(px / (CHUNK * TILE)), cy = Math.floor(py / (CHUNK * TILE));
-      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-        const x = cx + dx, y = cy + dy;
-        if (x >= 0 && y >= 0 && x * CHUNK < world.w && y * CHUNK < world.h && !chunks.has(y * 1024 + x)) { chunk(x, y); return true; }
-      }
-      return false;
-    },
+    prewarm() { return speculate(); },
     screenToTile,
+    clientToWorld,
+    worldToClient,
+    /** The shared world → backing transform { k, e, f } (read-only; taps and overlays invert it exactly). */
+    get transform() { return tr; },
+    /**
+     * Reserved CSS px on each side (safe insets + HUD + controls + speech box).
+     * The hero is aimed at the middle of what remains; the change eases over 180 ms.
+     */
+    setPlayArea(r = {}) {
+      const next = { top: r.top || 0, right: r.right || 0, bottom: r.bottom || 0, left: r.left || 0 };
+      if (next.top === reserve.top && next.bottom === reserve.bottom && next.left === reserve.left && next.right === reserve.right) return;
+      reserve = next;
+      computeFraming();
+    },
+    get playArea() { return area; },
+    /** Hold the travel lead (puzzles, speech). */
+    setLeadFrozen(on) { leadFrozen = !!on; },
+    /**
+     * Scripted framing: { fit: { x0, y0, x1, y1 } tiles inclusive, margin (tiles), maxTile, minTile (CSS px),
+     * center (default true: hold the rect's centre) } — or null to return to field framing.
+     */
+    setFraming(f = null) { framing = f && f.fit ? { minTile: Art.MIN_FIT_TILE, maxTile: Art.MAX_FIELD_TILE, ...f } : null; computeFraming(); },
+    get framing() { return framing; },
+    /** Engine timing per frame: interval and CPU work (ms); drives the automatic tier fallback. */
+    reportFrame(intervalMs, workMs, active = true) {
+      const before = tiers.tier;
+      if (tiers.feed(intervalMs, workMs, active) !== before) applyTier();
+    },
+    /** HD pipeline status for captures and tests. */
+    get hd() {
+      return {
+        tier: scene.tier, pendingTier: tiers.pending, tierLog: tiers.log, raster: scene.raster, groundRaster: scene.groundRaster,
+        tileCss: cam.tileCss, k: cam.zoom, density: cam.density, backing: [canvas.width, canvas.height], css: [cam.cssW, cam.cssH],
+        room: cam.room, playArea: area, groundBytes: groundCache.bytes, groundChunks: groundCache.size, actorBytes: actorCache.bytes,
+      };
+    },
+    setTier(n) { tiers.set(n); applyTier(); resize(); invalidate(); },
+    setHdDebug(flags = {}) { Object.assign(hdDebug, flags); invalidate(); actorCache.clear(); legacyObjSurf.clear(); },
+    fallbackInventory: Art.fallbackInventory,
     capturePostcard,
     get night() { return night; },
     view() { return { x: offX(), y: offY(), w: cam.vw, h: cam.vh }; },
