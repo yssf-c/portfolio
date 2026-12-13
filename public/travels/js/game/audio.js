@@ -21,6 +21,7 @@ import { CUES } from '../../data/music/index.js';
 let ctx = null;
 let master = null;
 let musicOut = null;
+let tuneBus = null; // pitched reward effects: a silence cuts them with the score
 let noiseBuf = null;
 let muted = false;
 const lastPlayed = new Map();
@@ -41,6 +42,8 @@ function ensure() {
     musicOut = ctx.createGain();
     musicOut.gain.value = 1;
     musicOut.connect(master);
+    tuneBus = ctx.createGain();
+    tuneBus.connect(master);
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 0.5, ctx.sampleRate);
     const d = noiseBuf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -116,18 +119,34 @@ function noise(start, dur, { vol = 0.08, freq = 2000, q = 1, type = 'bandpass', 
 
 function melody(notes, { type = 'square', vol = 0.09, step = 0.11, bass = null } = {}) {
   const t0 = ctx.currentTime + 0.02;
+  const dest = tuneBus || master;
   let t = t0;
   for (const [n, len = 1] of notes) {
-    if (n) tone(NOTE(n), t, step * len * 0.95, { type, vol });
+    if (n) tone(NOTE(n), t, step * len * 0.95, { type, vol, dest });
     t += step * len;
   }
   if (bass) {
     let tb = t0;
     for (const [n, len = 1] of bass) {
-      if (n) tone(NOTE(n), tb, step * len * 0.9, { type: 'triangle', vol: vol * 1.4 });
+      if (n) tone(NOTE(n), tb, step * len * 0.9, { type: 'triangle', vol: vol * 1.4, dest });
       tb += step * len;
     }
   }
+  return t - t0;
+}
+
+/** A silence (or a new reward) releases every melodic effect still sounding: cut the bus, open a fresh one. */
+function cutTunes(fade = 0.04) {
+  if (!ctx || !tuneBus) return;
+  const old = tuneBus, t = ctx.currentTime;
+  try {
+    old.gain.cancelScheduledValues(t);
+    old.gain.setValueAtTime(old.gain.value, t);
+    old.gain.linearRampToValueAtTime(0, t + Math.max(0.005, fade));
+  } catch { old.gain.value = 0; }
+  setTimeout(() => { try { old.disconnect(); } catch { /* gone */ } }, (fade + 0.1) * 1000);
+  tuneBus = ctx.createGain();
+  tuneBus.connect(master);
 }
 
 const SOUNDS = {
@@ -149,6 +168,8 @@ const SOUNDS = {
     noise(t + 0.06, 0.08, { vol: 0.05, freq: 3200, q: 0.7 });
   },
   blip: () => tone(NOTE(84), ctx.currentTime, 0.025, { type: 'square', vol: 0.03 }),
+  // the tunnel's last-five-second warning: the blip, with its own −6 dB room
+  tick: () => tone(NOTE(84), ctx.currentTime, 0.025, { type: 'square', vol: 0.03 }),
   cursor: () => tone(NOTE(88), ctx.currentTime, 0.04, { type: 'square', vol: 0.05 }),
   select: () => { tone(NOTE(79), ctx.currentTime, 0.05, { vol: 0.06 }); tone(NOTE(86), ctx.currentTime + 0.05, 0.07, { vol: 0.06 }); },
   back: () => { tone(NOTE(81), ctx.currentTime, 0.05, { vol: 0.05 }); tone(NOTE(74), ctx.currentTime + 0.05, 0.07, { vol: 0.05 }); },
@@ -310,9 +331,11 @@ const DUCK = {
   battleStart: 0.4, faint: 2.2, heal: 1.4, victory: 2.2,
 };
 // Gameplay sounds that must read: −6 dB under them (25 ms in, 200 ms out)
-const SFX_DUCK = { gust: 0.8, whistle: 0.7, shutter: 0.12, hit: 0.15, critHit: 0.6, horn: 0.6, boom: 1.0 };
-// Score one-shots that replace pitched effects (34 win · 35 loss · 36 item · 37 stamp)
-const JINGLE = { itemGet: ['36', 1], stamp: ['37', 2] };
+const SFX_DUCK = { gust: 0.8, whistle: 0.7, shutter: 0.12, hit: 0.15, critHit: 0.6, horn: 0.6, boom: 1.0, tick: 0.025 };
+// Score one-shots that replace pitched effects (36 item · 37 stamp): one reward lane, stamp 3 > item 2 > the rest 1
+const JINGLE = { itemGet: ['36', 2], stamp: ['37', 3] };
+// The other melodic rewards share that lane (priority, seconds held)
+const REWARD = { levelUp: [1, 0.9], questStart: [1, 0.8], questDone: [1, 1.6], heal: [1, 1.4], region: [1, 1.8], master: [1, 2.4] };
 
 let musicEnabled = true;
 
@@ -330,15 +353,19 @@ const music = createMusicController({
   gate: canPlayMusic,
   sfxGate: () => !muted && !!ctx && ctx.state === 'running' && !isHidden(),
   budget: PHONE ? 8 : 12,
+  onSilence: (fade) => { cutTunes(fade); cancelLater(); },
 });
+
+// Delayed rewards (a level-up after its card): a stamp or a quiet transition cancels them
+const laterTimers = new Set();
+function cancelLater() { for (const t of laterTimers) clearTimeout(t); laterTimers.clear(); }
 
 function startMusic() { if (ctx) music.refresh(); }
 function stopMusic() { if (ctx) music.refresh(); }
 
-/** A directed silence or the duel's own quiet holds the stage right now. */
+/** A directed silence, a silent field or the duel's own quiet holds the stage right now (the controller's one decision). */
 function silentWindow() {
-  const st = music.state;
-  return st.duel === 'SILENT' || (st.hold === 'SILENT' && !st.duel);
+  return music.silent;
 }
 
 if (HAS_DOCUMENT && typeof document.addEventListener === 'function') {
@@ -393,10 +420,20 @@ export const audio = {
   hold(key, opts) { music.hold(key, opts); },
   // ── duels (js/ui/duel.js) ──
   /** A duel opens: its theme (by foe id) starts on the shutter reveal. */
-  duelStart(foeId, { scripted = false, shutter = 0.5 } = {}) {
+  duelStart(foeId, { scripted = false, shutter = 0.5, quietWin = false } = {}) {
     ensure();
-    music.duelStart(duelCue(foeId, { scripted }), { shutter });
+    music.duelStart(duelCue(foeId, { scripted }), { shutter, foe: foeId, quietWin });
   },
+  /** The won/lost branch begins (once, muted or not): the score stops in 40 ms, then 34 · 35 unless the scene wants none. */
+  duelOutcome(result) { ensure(); return music.duelOutcome(result); },
+  /** Duel text on screen (true) or a decision / the close (false): −3 dB narration. */
+  narration(on) { music.narration(!!on); },
+  /** A plane, train or boat leaves (true) / lands (false): 350 ms down, the destination's A at the arrival. */
+  transit(on) { ensure(); music.transit(!!on); },
+  /** A night sight's line (aurora · orca · sahara) sings its local tune on glass; null restores. */
+  sight(id) { music.sight(id); },
+  /** A one-time section jump on the running cue (03's DELAYED board). */
+  once(token, req) { return music.jumpOnce(token, req); },
   /** 'snap' (cut in 35 ms) · 'scar' (33 · Still Standing) · 'phase' (Standby thins). */
   duelEvent(kind) { music.duelEvent(kind); },
   /** The duel closed (win, loss, retry or interruption): the field comes back. */
@@ -415,27 +452,38 @@ export const audio = {
     lastPlayed.set(name, now);
     try {
       if (music.inDuel && (name === 'victory' || name === 'faint')) {
-        // the score ends at the outcome, then the result jingle (34 · 35) unless the scene wants none
-        const ok = music.duelJingles;
-        music.duelOutcome();
-        if (name === 'victory' ? ok.win : ok.loss) music.jingle(name === 'victory' ? '34' : '35', { prio: 2 });
+        // the outcome (sent by the duel itself) owns the result tune: these effects never play over it
+        music.duelOutcome(name === 'victory' ? 'won' : 'lost');
         return;
       }
       if (TUNEFUL.has(name) && silentWindow()) return;
       if (name === 'battleStart' && music.inDuel) {
-        // scored duels enter on the shutter with a short noise swipe, not a pitched intro
-        SOUNDS.swipe();
+        // scored duels enter on the shutter with a short noise swipe, not a pitched intro (31 · Not Yet: neither)
+        if (!music.duelState?.scripted) SOUNDS.swipe();
         return;
       }
-      if (JINGLE[name] && music.jingle(JINGLE[name][0], { prio: JINGLE[name][1] })) return;
+      if (JINGLE[name]) {
+        const ok = music.jingle(JINGLE[name][0], { prio: JINGLE[name][1] });
+        if (ok === true && name === 'stamp') cancelLater();
+        if (ok === true || ok === 'rejected') return; // a rejected reward never falls back to the old melody
+        if (!music.rewardOk(JINGLE[name][1])) return;
+      }
+      if (REWARD[name]) {
+        if (!music.rewardOk(REWARD[name][0])) return;
+        music.rewardTaken(REWARD[name][0], REWARD[name][1]);
+      }
       if (!SOUNDS[name]) return;
+      if (TUNEFUL.has(name)) cutTunes(0.02);
       SOUNDS[name]();
-      // a chapter flight: the score fades down 350 ms in transit, back up 500 ms on arrival
-      if (name === 'fly') music.duck('transit', -60, { attack: 0.35, release: 0.5, seconds: 8 });
-      if (name === 'land') music.unduck('transit', { release: 0.5 });
+      if (name === 'boom') music.partDip('answer', 1.05, { id: '05' }); // the noon boom: 05's answer steps aside
       if (DUCK[name]) music.duck(`sfx:${name}`, -14, { attack: 0.04, release: 0.45, seconds: DUCK[name] });
-      if (SFX_DUCK[name]) music.duck(`sfx:${name}`, -6, { attack: 0.025, release: 0.2, seconds: SFX_DUCK[name] });
+      if (SFX_DUCK[name]) music.duck(`sfx:${name}`, -6, { attack: 0.025, release: 0.2, seconds: SFX_DUCK[name] + 0.025 });
     } catch { /* ignore audio glitches */ }
+  },
+  /** Play a reward after `ms` unless a stamp or a silence comes first. */
+  later(name, ms) {
+    const t = setTimeout(() => { laterTimers.delete(t); audio.play(name); }, ms);
+    laterTimers.add(t);
   },
   /** Debug: audition any cue by id, see what plays and why. */
   music: {

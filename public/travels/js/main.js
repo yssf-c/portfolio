@@ -768,7 +768,7 @@ function musicRegionAt(x, y) {
     chapter: story.currentId, flag: (k) => story.flag(k), map, x, y,
     city: map === 'world' ? world.cityZoneAt(x, y)?.name || null : null,
     region: map === 'world' ? world.regionAt?.(x, y) || null : inner?.region || null,
-    fresh: MUSIC_FRESH, legacy: story.legacy,
+    fresh: MUSIC_FRESH, legacy: story.legacy, atmo: atmoPreset,
     side: story.chapters.filter((c) => c.kind === 'side' && story.sideActive(c.id)).map((c) => c.id),
   });
 }
@@ -870,7 +870,7 @@ async function snapPhoto(forcedSpot = null) {
     const questId = spot.questId === null ? null : (spot.questId || 'a7iii_roll');
     const step = questId ? state.completeStep(questId, spot.id) : null;
     await wait(260); // let the flash land before the card slides in
-    audio.play('photoSpot');
+    if (!storyQuiet) audio.play('photoSpot'); // the calm Rabat shot: the shutter alone
     if (res.photo) await camera.showPostcard(res.photo, { isNewSpot: res.isNewSpot, xp: res.xp });
     if (!storyQuiet) levelUp(res);
     if (questId) announceQuest(questId, step);
@@ -1369,7 +1369,6 @@ async function duelistEncounter(d) {
       return;
     }
     const r = state.defeatDuelist(d.id, spec.xp || 0);
-    audio.play('questDone');
     particles.confetti(p.x, p.y);
     engine.showEmote('music', 1.4);
     const after = buildLoadout({ state, config });
@@ -1718,9 +1717,12 @@ async function storyTrigger(map, x, y) {
 // Story weather / time overrides (renderer atmosphere presets), optionally
 // scoped to a rect: walking out of it lifts the override (hooks.arrived)
 let atmoScope = null;
+let atmoPreset = null; // the music reads the story's night (the bonfire)
 function setAtmosphere(preset, scope = null) {
   atmoScope = preset ? scope : null;
   renderer.setAtmosphere?.(preset || null);
+  atmoPreset = preset || null;
+  if (engineReady) audio.setRegion(musicRegionAt(engine.player.x, engine.player.y));
 }
 
 // Story areas (module `areas`): a mood + visibility that holds over a rect
@@ -1853,11 +1855,11 @@ function createRuntime() {
       if (!res.isNew) return row;
       const sticker = world.stickers.find((x) => x.id === row.id) || stickers.find?.((x) => x.id === row.id) || extraSticker(row.id);
       const quiet = calm || storyQuiet;
-      audio.play('itemGet');
+      if (!calm && momentId !== 'hassan_tower') audio.play('itemGet'); // the calm magnets and Rabat's tower: no jingle
       if (!quiet) {
         const p = playerTop();
         particles.burst(p.x, p.y, '#ffe48a');
-        if (res.leveledUp) setTimeout(() => audio.play('levelUp'), 1300);
+        if (res.leveledUp) audio.later('levelUp', 1300);
       }
       // rebooked: a planned magnet shows its 2027 memory once Summer 2027 is booked
       const rebooked = !!state.isStepDone?.('the_comeback', 'rebook_2027');
@@ -1936,7 +1938,7 @@ function createRuntime() {
       engine.showEmote('camera', 1);
       const res = state.savePhoto({ spotId: null, title: page.name, city: String(page.where || '').toUpperCase(), zone: page.where || '', caption: `${page.name} — shot on the Sony A7III after dark.`, x: p.x, y: p.y, theme: 'night', at: Date.now(), thumb });
       await wait(260);
-      audio.play('photoSpot');
+      // no photoSpot arpeggio: the night sight sings its own tune on glass (postgame.js sightMusic)
       if (res?.photo) await camera.showPostcard(res.photo, { isNewSpot: true, xp: res.xp });
       levelUp(res);
       menu.refresh();
@@ -1992,6 +1994,8 @@ function createRuntime() {
     board(b) { renderer.setBoard(b || null); },
     /** Pin the music to a motif, 'SILENT', or null (back to the map's own). */
     music(key) { audio.hold(key || null); },
+    musicOnce(token, req) { audio.once?.(token, req); },
+    sightMusic(id) { audio.sight?.(id || null); },
 
     // ── Chapter 6 ──
     /** A week card: the chapter banner's two lines ({ name, sub }). */
@@ -2061,8 +2065,8 @@ function createRuntime() {
       const reel = buildReel({ photos, magnets, cityOf, lines: CREDITS_LINES, min: CREDITS_LINES.length, max: Math.max(24, CREDITS_LINES.length) });
       // 38 · The Seat I Kept plays only while the credits roll; then the story's own silence again (250 ms)
       const before = audio.held ?? null;
-      audio.hold?.('38');
-      try { await creditsUi.roll(reel, { title: CREDITS_TITLE }); } finally { audio.hold?.(before, { fade: 0.25 }); }
+      // 38 launches on the first actual frame, after the overlay's 700 ms fade
+      try { await creditsUi.roll(reel, { title: CREDITS_TITLE, onFirstFrame: () => audio.hold?.('38') }); } finally { audio.hold?.(before, { fade: 0.25 }); }
     },
     /** One line on black; the next press closes it. */
     finalCard: (text) => creditsUi.card(text),
@@ -2139,7 +2143,7 @@ const hooks = {
     menu.selectSticker(sticker.id); // the Stickerdex opens on the newest sticker
     audio.play('itemGet');
     particles.burst(sticker.x * TILE + 8, sticker.y * TILE + 4, sticker.status === 'planned' ? '#9cf0fa' : '#ffe48a');
-    if (res.leveledUp) setTimeout(() => audio.play('levelUp'), 1300);
+    if (res.leveledUp) audio.later('levelUp', 1300);
     await stickerModal.show(sticker, { ...res, tripYear: state.tripYear, rebooked: state.isStepDone('the_comeback', 'rebook_2027') });
     if (res.regionCompleted) {
       audio.play('region');

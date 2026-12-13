@@ -596,7 +596,7 @@ export function createSetPieces({ engine, renderer, say, ask, audio, toast, el, 
           const sec = scSeconds(a.r.sc);
           if (sec !== a.sec) {
             a.sec = sec;
-            if (sec <= 5 && sec > 0 && a.r.status === 'running') audio.play('blip');
+            if (sec <= 5 && sec > 0 && a.r.status === 'running') audio.play('tick');
             if (info && !el.classList.contains('is-pop')) info.textContent = a.T.info(a.r.sc.room, a.spec.rooms.length, sec);
             el?.classList.toggle('is-late', sec <= 5);
           }

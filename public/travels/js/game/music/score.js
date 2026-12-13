@@ -233,7 +233,8 @@ export const FORMS = {
 /** The bars a block plays, by its material. */
 function material(mat, s) {
   if (mat === 'A') return take(s.A, 1, 4);
-  if (mat === 'a') return s.T ? cat(take(s.A, 1, 2), take(s.T, 1, 2)) : take(s.A, 1, 4);
+  // missing T: A3–4 with the answering player
+  if (mat === 'a') return s.T ? cat(take(s.A, 1, 2), take(s.T, 1, 2)) : [...take(s.A, 1, 2), ...take(s.A, 3, 4).map((b) => ({ ...b, voice: b.voice ?? 1, missingT: true }))];
   if (mat === 'B' || mat === 'b') return take(s.B || s.A, 1, 4);
   throw new Error(`unknown material ${mat}`);
 }
@@ -259,7 +260,8 @@ export function expandForm(form, sections, opts = {}) {
     const block = { letter: L, voice: d.voice, drums: d.drums, bass: d.bass, under: !!d.under, comp: true };
     if (d.treat === 'sustain34') {
       // B1–2 by the second voice, then the first voice holds the first attack of B3, B4
-      bars = [...bars.slice(0, 2), ...firstAttackSustained(bars.slice(2)).map((b) => ({ ...b, voice: 0 }))];
+      // the first player's own instrument (03's second L is R only where it is written)
+      bars = [...bars.slice(0, 2), ...firstAttackSustained(bars.slice(2)).map((b) => ({ ...b, voice: 0, inst: undefined, db: undefined }))];
     } else if (d.treat === 'lastTwo') {
       bars = lastTwoPitched(bars);
     }
@@ -275,47 +277,101 @@ export function expandForm(form, sections, opts = {}) {
 }
 
 // ── Voicing ──
+// Rank by harmonic role, independent of pitch order: the third and the
+// seventh are kept, a doubled root goes before either, the fifth goes first.
 const ROLE_RANK = { third: 0, seventh: 1, dim5: 2, root: 3, fifth: 4, ext: 9 };
-const clampOct = (pc, lo, hi, target) => {
-  let best = null;
-  for (let n = lo; n <= hi; n++) if (((n % 12) + 12) % 12 === pc && (best == null || Math.abs(n - target) < Math.abs(best - target))) best = n;
-  return best;
-};
-const rub = (a, b) => { const d = Math.abs(a - b) % 12; return d === 1 || d === 11; };
+const pcOf = (m) => ((m % 12) + 12) % 12;
+const rubPc = (a, b) => { const d = Math.abs(pcOf(a) - pcOf(b)); return d === 1 || d === 11; };
+const toMidi = (x) => (typeof x === 'number' ? x : noteToMidi(x));
 
 /**
- * Choose up to `n` chord voices (MIDI) for a chord under a melody.
- * Keeps 3rd and 7th, omits the fifth first and leaves extensions to the
- * tune. Voices sit mostly G3–C5, under `ceiling` where possible, near the
- * previous voicing's centre (smooth voice leading).
+ * Choose up to `n` chord voices (MIDI) for a chord under a melody: two
+ * connected voices by default, G3–C5 first, down to E3 only to keep a
+ * defining third (or seventh) under a low tune; common tones kept and each
+ * voice's travel minimised; no inner minor second, no major second with its
+ * lower note below C4; never root and major seventh together.
+ * @param {string} sym chord symbol
+ * @param {{ n?: number, prev?: number[], prevCentre?: number, ceiling?: number, avoid?: number[] }} o
+ *   avoid = melody pitches (any octave) the voices must not rub
  */
-export function voiceChord(sym, { n = 3, prevCentre = 64, ceiling = 72, avoid = [] } = {}) {
+export function voiceChord(sym, { n = 2, prev = null, prevCentre = 62, ceiling = 72, avoid = [], tune = [] } = {}) {
   const c = chordOf(sym);
-  let tones = c.tones.filter((t) => t.role !== 'ext').sort((a, b) => ROLE_RANK[a.role] - ROLE_RANK[b.role]);
-  // never rub a semitone against a sounding melody note
-  const safe = tones.filter((t) => !avoid.some((p) => p != null && rub(t.pc, p)));
-  if (safe.length) tones = safe;
-  tones = tones.slice(0, n);
-  const hi = Math.max(62, Math.min(72, ceiling));
-  const out = tones.map((t) => clampOct(t.pc, 55, hi, prevCentre)).filter((x) => x != null);
-  return [...new Set(out)].sort((a, b) => a - b);
+  // a root the tune already sings is a doubled root: it goes before the fifth
+  const sung = new Set(tune.map(pcOf));
+  const rank = (t) => (t.role === 'root' && sung.has(t.pc) ? 4.5 : ROLE_RANK[t.role]);
+  const ranked = c.tones.filter((t) => t.role !== 'ext').sort((a, b) => rank(a) - rank(b));
+  const safe = ranked.filter((t) => !avoid.some((p) => p != null && rubPc(t.pc, p)));
+  const pool = safe.length ? safe : ranked;
+  const pick = [];
+  for (const t of pool) {
+    if (pick.length >= n) break;
+    if (pick.some((x) => rubPc(x.pc, t.pc))) continue; // never root and major seventh together
+    pick.push(t);
+  }
+  const hi = Math.max(57, Math.min(72, ceiling));
+  const lowest = Math.min(...tune, 127);
+  const cands = pick.map((t) => {
+    const at = (lo, top = hi) => { const o = []; for (let m = lo; m <= top; m++) if (pcOf(m) === t.pc) o.push(m); return o; };
+    let o = at(55);
+    if (!o.length) o = at(52); // E3–F#3: keep a defining third (or a second voice) under a low tune
+    if (!o.length && (t.role === 'third' || t.role === 'seventh') && pcOf(lowest) === t.pc) o = [lowest]; // the third in unison with the tune
+    return o;
+  }).filter((o) => o.length);
+  if (!cands.length) return [];
+  const ref = prev && prev.length ? prev : [prevCentre];
+  const travel = (m) => Math.min(...ref.map((x) => Math.abs(m - x)));
+  let best = null, bestCost = Infinity;
+  const walk = (i, chosen) => {
+    if (i === cands.length) {
+      const v = [...chosen].sort((a, b) => a - b);
+      for (let k = 1; k < v.length; k++) {
+        const d = v[k] - v[k - 1];
+        if (d <= 0 || d === 1 || (d === 2 && v[k - 1] < 60) || d > 12) return;
+      }
+      const cost = v.reduce((sum, m) => sum + travel(m), 0) + (v.length > 1 ? Math.abs(v.at(-1) - v[0] - 7) * 0.15 : 0);
+      if (cost < bestCost) { bestCost = cost; best = v; }
+      return;
+    }
+    for (const m of cands[i]) walk(i + 1, [...chosen, m]);
+  };
+  walk(0, []);
+  if (!best) {
+    // fall back: the best-ranked voice alone
+    best = [cands[0].reduce((a, m) => (travel(m) < travel(a) ? m : a), cands[0][0])];
+  }
+  return best;
 }
 
 /** Bass pitch for a chord: the root (or slash bass) in D2–C#3. */
 export const bassRoot = (sym) => 38 + ((chordOf(sym).bass - 2 + 12) % 12);
-/** The nearest fifth to the root (a fourth below unless that drops under A1). */
-export const bassFifth = (sym) => {
+/** The chord's real fifth above its root: a perfect fifth, or the flat fifth of a half-diminished chord. */
+export const fifthInterval = (sym) => (chordOf(sym).tones.find((t) => t.role === 'fifth' || t.role === 'dim5')?.iv ?? 7);
+/**
+ * The fifth for a root/fifth figure: the one closest to the root that also
+ * leads within an octave of the next bass downbeat (A2 over A1 before Bb2,
+ * B2 or C3). From the chord's own fifth or flat fifth.
+ */
+export function bassFifth(sym, next = null) {
   const r = bassRoot(sym);
-  const pc5 = (chordOf(sym).root + 7) % 12;
+  const c = chordOf(sym);
+  const pc5 = (c.root + fifthInterval(sym)) % 12;
   const down = r - ((r - pc5 + 120) % 12 || 12);
-  return down >= 33 ? down : down + 12;
-};
+  const up = down + 12;
+  const opts = [down, up].filter((m) => m >= 33 && m <= 55).sort((a, b) => Math.abs(a - r) - Math.abs(b - r));
+  if (next != null) {
+    const ok = opts.filter((m) => Math.abs(m - next) < 12);
+    if (ok.length) return ok[0];
+  }
+  return opts[0] ?? (down >= 33 ? down : up);
+}
 const bassThird = (sym) => {
   const c = chordOf(sym);
   const t = c.tones.find((x) => x.role === 'third');
   const r = bassRoot(sym);
   return r + ((t.pc - (r % 12) + 12) % 12);
 };
+/** Bass pitch classes that belong to a chord (its tones and its slash bass). */
+export const chordPcs = (sym) => { const c = chordOf(sym); return new Set([...c.tones.map((t) => t.pc), c.bass]); };
 
 // ── Arrangement ──
 /** Pattern positions (eighths) by comp style and meter. */
@@ -335,14 +391,14 @@ const COMP_HITS = {
 /**
  * Drum patterns are strings, one char per eighth:
  *   K skin · k soft skin · L low skin · b brush · r rim · R double rim ·
- *   t hand tap · T light tap · D hand-drum low · c clap · . rest
+ *   t hand tap · T light tap · D hand-drum low · d light hand-drum low · c clap · . rest
  */
-const DRUM_CHARS = { K: ['skin', 1], k: ['skin', 0.55], L: ['skinLow', 1], b: ['brush', 1], r: ['rim', 1], R: ['rim2', 1], t: ['tap', 1], T: ['tap', 0.55], D: ['doum', 1], c: ['clap', 1] };
+const DRUM_CHARS = { K: ['skin', 1], k: ['skin', 0.55], L: ['skinLow', 1], b: ['brush', 1], r: ['rim', 1], R: ['rim2', 1], t: ['tap', 1], T: ['tap', 0.55], D: ['doum', 1], d: ['doum', 0.55], c: ['clap', 1] };
 
-// Mix (dB relative to one perceived lead at 0 dB)
 // Lowest note each instrument can carry when it takes the bass line (an octave up if needed)
 const BASS_FLOOR = { P: 43, Pgut: 43, Poud: 43, Pmute: 36, K: 36, G: 55, W: 55, R: 52, Racc: 52, Rnasal: 52, O: 36, S: 43 };
 
+// Mix (dB relative to one perceived lead at 0 dB)
 export const MIX = { lead: 0, under: -9, bass: -5, chords: -10, skin: -11, tick: -16 };
 const dB = (x) => Math.pow(10, x / 20);
 
@@ -354,13 +410,20 @@ export function resolveSpec(cue, variant) {
   return { ...cue, ...cue.variants[variant], variant };
 }
 
+// 12's rocking P: single notes of a third, alternating, per chord (A3 instead of D4 under C#5)
+const ROCK_THIRDS = { D6: [59, 62], Em7: [55, 59], 'Em7/G': [55, 59], Gmaj9: [55, 59], A7: [57, 61], Bm: [59, 62], Bm9: [59, 62], Bm7: [59, 62] };
+
 /**
  * Arrange a cue into events. Returns { meter, tempo, swing, barLen, bars,
- * loopLen, blocks, passes: [full, thin], loop, sections: [{letter, bar}] }.
+ * loopLen, blocks, passes: [full, second], loop, sections: [{letter, bar}] }.
  * Events (eighths from the start of the pass):
- *   { at, dur, part, inst, midi?, vel, prio, echo?, bar }
+ *   { at, dur, part, inst, midi?, vel, prio, echo?, dry?, bar }
  * part: lead | chord | pad | bass | drum. prio: 0 tune, 1 bass/defining
  * third, 2 drums, 3 other chord tones, 4 pads/doubles (shed first).
+ *
+ * The second pass: thinned in bars 1–8 only (lead, bass, one chord
+ * instrument), or — for sparse drumless loops whose passes would be
+ * identical (`vary`) — a light variation in bars 5–8.
  */
 export function arrange(cue) {
   const meter = cue.meter;
@@ -377,7 +440,7 @@ export function arrange(cue) {
       });
     }
   }
-  // 29: the answering two bars of each B pass to alternating voices at half velocity
+  // 29: the answering two bars of each B pass to alternating voices
   if (cue.answerB) {
     let n = 0;
     blocks.forEach((b) => {
@@ -386,171 +449,326 @@ export function arrange(cue) {
       b.bars = b.bars.map((bar, k) => (k >= 2 ? { ...bar, inst: who.inst, vel: who.vel } : bar));
     });
   }
+  // Before a reveal (06, 12) b1–2 give only the final two attacks of each bar
+  if (cue.bLastTwo) {
+    blocks.forEach((b) => {
+      if (b.letter !== 'b') return;
+      b.bars = [...lastTwoPitched(b.bars.slice(0, 2)), ...b.bars.slice(2)];
+    });
+  }
+  const flatBars = blocks.flatMap((b) => b.bars);
   const sections = [];
   let acc = 0;
   for (const b of blocks) { sections.push({ letter: b.letter, bar: acc }); acc += b.bars.length; }
   const loop = cue.loop !== false;
-  const passes = [build(false)];
-  passes.push(loop && cue.thin !== false ? build(true) : passes[0]);
+  const es = eighthSeconds(meter, cue.tempo);
+  const passes = [build(0)];
+  passes.push(loop && cue.thin !== false ? build(1) : passes[0]);
   return {
     id: cue.id, variant: cue.variant || null, meter, tempo: cue.tempo, swing: !!cue.swing, barLen, bars: acc,
     loopLen: acc * barLen, blocks, sections, passes, loop,
-    seconds: acc * barLen * eighthSeconds(meter, cue.tempo),
+    seconds: acc * barLen * es,
     echo: cue.echo || null, dry: !!cue.dry, dream: cue.dream || 0,
   };
 
-  function build(thin) {
+  function build(second) {
     const ev = [];
     const voices = cue.voices || ['K', 'W'];
-    const comps = (cue.comp || []).filter((c, i) => !thin || i === 0);
     const drums = cue.drums || null;
+    const vary = second && cue.thin === 'vary';
+    const thinPass = second && !vary;
+    const fadeE = 0.06 / es; // an exposed backing note clears the tune by 60 ms
+    const accents = new Map(); // 15% alternate accents, independently per rhythm part
+    const accent = (key) => { const n = accents.get(key) || 0; accents.set(key, n + 1); return n % 2 ? 0.85 : 1; };
+    // ── pass 1: the tune (and its doubles), everywhere, so the backing can see all of it
+    const mel = []; // { at, end, p } absolute eighths, written lengths
     let barIdx = 0;
-    let centre = 62;
-    let accent = 0;
+    const info = [];
     blocks.forEach((block, bi) => {
-      const thinned = thin && bi < 2; // the first eight bars, on alternate loops
       block.bars.forEach((bar, k) => {
         const len = barLength(bar);
         if (len !== barLen) throw new Error(`${cue.id}: bar ${barIdx + 1} has ${len} eighths, ${meter} needs ${barLen}`);
         const t0 = barIdx * barLen;
-        const lastOfPhrase = k === block.bars.length - 1 && cue.phraseGap !== false && loop;
-        const hole = bar.hole || null; // [from, to) eighths the backing keeps empty after the downbeat
-        const backingOk = (at) => !(lastOfPhrase && at >= barLen - 1) && !(hole && at > hole[0] && at < hole[1]);
-        // ── melody
+        const thinned = thinPass && barIdx < 8; // the first eight bars, on alternate loops
         const vi = bar.voice ?? block.voice;
         const inst = bar.inst || voices[vi] || voices[0];
-        const clipped = (cue.clipped || []).includes(inst) || !!bar.clipped;
+        const clipped = bar.gate == null && ((cue.clipped || []).includes(inst) || !!bar.clipped);
         const lvl = dB((block.under || bar.under ? -4 : MIX.lead) + (bar.db || 0)) * (bar.vel ?? 1);
-        const mel = []; // sounding melody, for the rub check
+        const dryVoice = (cue.dryVoices || []).includes(vi) && !bar.wet;
+        const echoOn = !!cue.echo && !bar.noEcho && !dryVoice && (cue.echoVoice == null || cue.echoVoice === vi);
         let t = 0;
         const lastIdxOf = (p) => bar.notes.map((n) => n.p).lastIndexOf(p);
         bar.notes.forEach((n, ni) => {
           if (n.p != null) {
-            mel.push({ at: t, end: t + n.d, p: n.p });
+            mel.push({ at: t0 + t, end: t0 + t + n.d, p: n.p });
             if (!cue.mute) {
-              const gate = clipped ? 0.52 : 0.9;
-              ev.push({ at: t0 + t, dur: n.d * gate, written: n.d, part: 'lead', inst, midi: n.p, vel: lvl * (n.v ?? 1), prio: 0, bar: barIdx, echo: !!cue.echo && !bar.noEcho, voice: vi });
+              const gate = bar.gate ?? (clipped ? 0.52 : 0.9);
+              ev.push({ at: t0 + t, dur: n.d * gate, written: n.d, part: 'lead', inst, midi: n.p, vel: lvl * (n.v ?? 1), prio: 0, bar: barIdx, echo: echoOn, voice: vi, ...(dryVoice || bar.dry ? { dry: true } : null) });
               const doubles = [...(bar.double || []), ...((!thinned && cue.double) || [])];
               for (const dbl of doubles) {
                 if (dbl.only != null && (n.p !== dbl.only || ni !== lastIdxOf(dbl.only))) continue;
                 if (dbl.voice != null && dbl.voice !== vi) continue;
-                ev.push({ at: t0 + t, dur: n.d * 0.9, written: n.d, part: 'lead', inst: dbl.inst, midi: n.p + (dbl.oct || 0) * 12, vel: lvl * dB(dbl.db ?? -9), prio: 4, bar: barIdx });
+                const m = n.p + (dbl.oct || 0) * 12;
+                mel.push({ at: t0 + t, end: t0 + t + n.d, p: m });
+                ev.push({ at: t0 + t, dur: n.d * 0.9, written: n.d, part: 'lead', inst: dbl.inst, midi: m, vel: lvl * dB(dbl.db ?? -9), prio: 4, bar: barIdx });
               }
             }
           }
           t += n.d;
         });
-        const leadMin = Math.min(...mel.map((m) => m.p), 127);
-        const soundingAt = (x) => mel.filter((m) => x >= m.at && x < m.end).map((m) => m.p);
-        // ── chords
-        if (block.comp !== false && !bar.noComp) {
-          for (const c of comps) {
-            if (c.only && !c.only.includes(block.letter)) continue;
-            const style = c.untilBar != null && barIdx >= c.untilBar ? c.then : c.style;
-            const nVoices = style === 'dyads' ? 2 : c.voices || (cue.quiet ? 2 : 3);
-            const ceil = Math.min(72, leadMin - 1);
-            const chordDb = MIX.chords - 10 * Math.log10(Math.max(1, comps.length)) + (c.db || 0);
-            const per = (pitches) => dB(chordDb) / Math.sqrt(Math.max(1, pitches.length));
-            const push = (at, dur, pitches, scale = 1, extra = null) => {
-              if (!backingOk(at) || !pitches.length) return;
-              const v = per(pitches) * scale;
-              pitches.forEach((p, i) => ev.push({ at: t0 + at, dur, part: c.pad ? 'pad' : 'chord', inst: c.inst, midi: p, vel: v, prio: i === 0 ? 1 : c.pad ? 4 : 3, bar: barIdx, ...extra }));
-            };
-            const voicing = (at) => voiceChord(bar.chord, { n: nVoices, prevCentre: centre, ceiling: ceil, avoid: soundingAt(at) });
-            if (style === 'held' || style === 'dyads') {
-              push(0, barLen * 0.98, voicing(0));
-            } else if (style === 'broken' || style === 'alt' || style === 'rocking') {
-              const v = voiceChord(bar.chord, { n: 3, prevCentre: centre, ceiling: ceil });
-              const order = style === 'broken' ? [0, 1, 2, 1] : [0, 2, 1, 2];
-              for (let e = 0; e < barLen; e++) {
-                const a = (accent++ % 2) ? 0.85 : 1;
-                const okP = (p) => !soundingAt(e).some((m) => rub(m, p));
-                if (style === 'rocking') push(e, 1.6, (e % 2 === 0 ? v.slice(0, 2) : v.slice(-2)).filter(okP), a);
-                else {
-                  let p = v[order[e % order.length] % v.length];
-                  if (style === 'alt' && e % 2 === 0) p = bassRoot(bar.chord) + 12; // low / high eighths
-                  if (p != null && okP(p)) push(e, style === 'broken' ? 2.5 : 0.9, [p], a, style === 'alt' && e % 2 === 0 ? { low: true } : null);
-                }
-              }
-            } else if (style === 'roots') {
-              push(0, barLen * 0.9, [bassRoot(bar.chord) + 12]);
-            } else {
-              const hits = (COMP_HITS[style] || COMP_HITS.offbeats)[meter] || [];
-              const short = c.clipped || c.brittle || style === 'clipped';
-              const durOf = short ? 0.52 : style === 'short' || style === 'stabs' || style === 'punch' ? 0.7 : 0.9;
-              for (const h of hits) push(h, durOf, voicing(h), (accent++ % 2) ? 0.85 : 1);
-            }
-            const v0 = voiceChord(bar.chord, { n: nVoices, prevCentre: centre, ceiling: ceil });
-            if (v0.length) centre = Math.round(v0.reduce((s, x) => s + x, 0) / v0.length);
-          }
-        }
-        // ── bass
-        const bassOn = cue.bass && !bar.noBass && (!cue.bass.only || cue.bass.only.includes(block.letter));
-        if (bassOn) {
-          const bs = bar.bass || (block.bass === 'held' ? 'held' : block.bass === 'rolling' ? 'rolling' : cue.bass.style);
-          const bInst = cue.bass.inst || 'bass';
-          const vb = dB(MIX.bass + (cue.bass.db || 0));
-          const r = bassRoot(bar.chord), f = bassFifth(bar.chord);
-          const floor = BASS_FLOOR[bInst] ?? 28, ceil = bInst === 'bass' ? 55 : 127;
-          const add = (at, dur, midi, v = 1) => { while (midi < floor) midi += 12; while (midi > ceil) midi -= 12; if (at === 0 || backingOk(at)) ev.push({ at: t0 + at, dur, part: 'bass', inst: bInst, midi, vel: vb * v, prio: 1, bar: barIdx }); };
-          const half = halfBar(meter);
-          switch (bs) {
-            case 'held': add(0, barLen * 0.96, r); break;
-            case 'single': add(0, barLen * 0.96, r, 0.9); break;
-            case 'drone': {
-              const c = chordOf(bar.chord);
-              if (c.root === 2 && c.tones.some((x) => x.role === 'third' && x.iv === 3)) { add(0, barLen * 0.98, 38); add(0, barLen * 0.98, 45, 0.6); } else { add(0, half * 0.9, r); add(half, (barLen - half) * 0.9, f, 0.9); }
-              break;
-            }
-            case 'fifthroot': add(0, half * 0.92, f); add(half, (barLen - half) * 0.92, r, 0.9); break;
-            case 'walk': {
-              const next = block.bars[k + 1] || blocks[bi + 1]?.bars[0] || blocks[0].bars[0];
-              const nr = bassRoot(next.chord);
-              const third = bassThird(bar.chord);
-              const fifth = r + 7 <= 52 ? r + 7 : f;
-              const scale = cue.scale || [0, 2, 4, 5, 7, 9, 11];
-              const inScale = (p) => scale.includes(((p % 12) + 12) % 12);
-              let up = nr + 1;
-              for (let s = 1; s <= 2; s++) if (inScale(nr + s)) { up = nr + s; break; }
-              let below = nr - 1;
-              for (let s = 1; s <= 2; s++) if (inScale(nr - s)) { below = nr - s; break; }
-              const approach = Math.abs(below - fifth) <= Math.abs(up - fifth) ? below : up;
-              [r, third, fifth, approach].forEach((p, i) => add(i * 2, 1.7, p, i % 2 ? 0.85 : 1));
-              break;
-            }
-            case 'octave': { const lo = r >= 41 ? r - 12 : r; for (let e = 0; e < barLen; e++) add(e, 0.8, e % 2 ? lo + 12 : lo, e % 2 ? 0.75 : 1); break; }
-            case '332': for (let e = 0; e < barLen; e++) add(e, 0.8, r, [0, 3, 6].includes(e) ? 1 : 0.6); break;
-            case 'pulse': for (let e = 0; e < barLen; e++) add(e, 0.7, r, e % 2 ? 0.7 : 0.9); break;
-            case 'stride': for (let e = 0; e < barLen; e += 2) add(e, 1.4, (e / 2) % 2 ? f : r, (e / 2) % 2 ? 0.85 : 1); break;
-            case 'rolling': [r, f + 12, r + 12, f + 12].forEach((p, i) => add(i * 2, 1.8, p, i % 2 ? 0.8 : 1)); break;
-            case 'springy': add(0, 1.6, r); add(3, 0.8, r + 12, 0.8); add(4, 1.6, f); add(7, 0.8, r, 0.7); break;
-            case 'short': add(0, 0.9, r); add(half, 0.9, f, 0.85); break;
-            case 'onethree': add(0, half * 0.9, r); add(half, half * 0.9, f, 0.9); break;
-            case 'waltz': add(0, 1.8, r); break;
-            case 'p24': add(2, 1.6, r + 12, 0.9); add(6, 1.6, f + 12, 0.85); break; // P plays the bass on 2 and 4
-            case 'pluckG3': add(0, 1.8, 55); break;
-            default: add(0, half * 0.92, r); add(half, (barLen - half) * 0.92, f, 0.9);
-          }
-        }
-        // ── drums
-        const drumsHere = drums && block.drums && !thinned && !bar.noDrums
-          && (!drums.only || drums.only.includes(block.letter)) && !(drums.fromBar != null && barIdx < drums.fromBar);
-        const pat = drumsHere && (bar.drums || (Array.isArray(drums.pattern) ? drums.pattern[k % drums.pattern.length] : drums.pattern));
-        if (pat) {
-          for (const lay of layers(pat)) {
-            [...lay].forEach((ch, e) => {
-              const d = DRUM_CHARS[ch];
-              if (!d || e >= barLen || !backingOk(e)) return;
-              const skin = d[0] === 'skin' || d[0] === 'skinLow' || d[0] === 'doum';
-              const v = dB((skin ? MIX.skin : MIX.tick) + (drums.db || 0)) * d[1] * ((accent++ % 2) ? 0.85 : 1);
-              ev.push({ at: t0 + e, dur: 1, part: 'drum', inst: d[0], vel: v, prio: 2, bar: barIdx });
-            });
-          }
-        }
+        info.push({ block, bi, k, bar, t0, thinned, barIdx });
         barIdx++;
       });
     });
-    // a cue ends with its own stab (28's Old Lantern preface resolves on one Em)
+    // the melody that sounds over [a, b): its notes
+    const melIn = (a, b) => mel.filter((m) => m.at < b - 1e-9 && m.end > a + 1e-9);
+    /** First rub against the tune over [a, b) for pitch p (null if none). */
+    const rubAt = (p, a, b) => {
+      let first = null;
+      for (const m of melIn(a, b)) if (rubPc(p, m.p) && (first == null || m.at < first)) first = Math.max(a, m.at);
+      return first;
+    };
+    const bassRubAt = (p, a, b, sym) => {
+      const c = chordOf(sym);
+      let first = null;
+      for (const m of melIn(a, b)) {
+        if (!rubPc(p, m.p)) continue;
+        // a distant bass root under its written major seventh is fine
+        if (pcOf(p) === c.bass && pcOf(m.p) === (c.bass + 11) % 12 && m.p - p >= 12) continue;
+        if (first == null || m.at < first) first = Math.max(a, m.at);
+      }
+      return first;
+    };
+
+    // ── pass 2: the backing
+    let prevShell = null;
+    for (const { block, bi, k, bar, t0, thinned, barIdx: bIdx } of info) {
+      const lastOfPhrase = k === block.bars.length - 1 && cue.phraseGap !== false && loop;
+      const hole = bar.hole || null; // [from, to) eighths the backing keeps empty after the downbeat
+      const bare = (cue.bareBars || []).includes(bIdx); // 16: the first double chime exposed
+      const backingOk = (at) => !bare && !(lastOfPhrase && at >= barLen - 1) && !(hole && at > hole[0] && at < hole[1]);
+      const inVary = vary && bIdx >= 4 && bIdx < 8; // bars 5–8 of every second pass
+      const late = bar.late ? { ...bar.late, ...(cue.lateMode || {}) } : null;
+      const barMel = melIn(t0, t0 + barLen);
+      const leadMin = Math.min(...barMel.map((m) => m.p), 127);
+      const ceil = Math.min(72, leadMin - 1);
+      const nextBar = flatBars[bIdx + 1] || flatBars[0];
+      // ── chords
+      let comps = Array.isArray(block.comp) ? block.comp : block.comp === false || bar.noComp ? [] : (cue.comp || []);
+      if (thinned) comps = comps.slice(0, 1);
+      if (bar.comp) comps = bar.comp;
+      // the bar's shell: one set of chord tones every comping part shares
+      const shellFor = (n) => {
+        if (bar.shell) return bar.shell.map(toMidi);
+        const conflictEarly = (pc) => barMel.some((m) => rubPc(pc, m.p) && m.at < t0 + barLen * 0.5);
+        const avoid = [...new Set(barMel.filter((m) => m.at <= t0 + 0.01 || chordOf(bar.chord).tones.some((tn) => rubPc(tn.pc, m.p) && conflictEarly(tn.pc))).map((m) => m.p))];
+        let v = voiceChord(bar.chord, { n, prev: prevShell, ceiling: ceil, avoid, tune: barMel.map((m) => m.p) });
+        if (cue.shells && cue.shells[bIdx + 1]) v = cue.shells[bIdx + 1].map(toMidi);
+        return v;
+      };
+      const nMax = Math.max(2, ...comps.map((c) => c.voices || 2));
+      const shell = shellFor(nMax);
+      if (shell.length) prevShell = shell;
+      const third = chordOf(bar.chord).tones.find((x) => x.role === 'third')?.pc;
+      if (!cue.mute || comps.length) {
+        comps.forEach((c, ci) => {
+          if (c.only && !c.only.includes(block.letter)) return;
+          let style = c.untilBar != null && bIdx >= c.untilBar ? c.then : c.style;
+          const clippedHits = c.clipped || c.brittle || style === 'clipped' || (c.untilBar != null && bIdx >= c.untilBar && c.thenClipped);
+          let chordDb = MIX.chords - 10 * Math.log10(Math.max(1, comps.length)) + (c.db || 0);
+          let nV = c.voices || 2;
+          if (inVary && c.inst === 'S' && cue.varyS !== false) { chordDb -= 3; nV = 2; }
+          const per = (pitches) => dB(chordDb) / Math.sqrt(Math.max(1, pitches.length));
+          const prioOf = (p) => (pcOf(p) === third ? 1 : c.pad ? 4 : 3);
+          const extra = c.dry ? { dry: true } : null;
+          const push = (at, dur, pitches, scale = 1, mark = null) => {
+            if (!backingOk(at) || !pitches.length) return;
+            const v = per(pitches) * scale;
+            for (const p0 of pitches) {
+              // voice for the length of the note: a later rub shortens it to clear the tune by 60 ms
+              let d = Math.min(dur, barLen - at); // never across the next harmonic change
+              const r = rubAt(p0, t0 + at, t0 + at + d);
+              if (r != null) {
+                if (r <= t0 + at + 0.01) continue; // rubs at its attack: leave it out
+                d = Math.min(d, r - (t0 + at) - fadeE);
+                if (d < 0.2) continue;
+              }
+              ev.push({ at: t0 + at, dur: d, part: c.pad ? 'pad' : 'chord', inst: c.inst, midi: p0, vel: v, prio: prioOf(p0), bar: bIdx, ...extra, ...mark });
+            }
+          };
+          const sh = shell.slice(0, nV);
+          if (late) {
+            // the late D: S holds [F#3 B3] from one; P one soft F#3 (credits) or the pair then the pulse (home)
+            if (c.inst === 'S' && late.s) push(0, barLen * 0.98, late.s.map(toMidi));
+            else if (c.inst !== 'S' && late.p === 'one') push(0, 1.6, [toMidi(late.s?.[0] ?? 54)], 0.6);
+            else if (c.inst !== 'S' && late.p === 'pulse') {
+              push(0, 0.9, late.s.map(toMidi));
+              for (const h of (COMP_HITS[style] || COMP_HITS.offbeats)[meter] || []) if (h >= 4) push(h, 0.9, late.s.map(toMidi), accent(`c${ci}`));
+            }
+            return;
+          }
+          if (style === 'held' || style === 'dyads') {
+            let held = style === 'dyads' ? sh.slice(0, 2) : sh;
+            const rocker = comps.find((x) => x.style === 'rocking' && x !== c);
+            if (rocker) {
+              // under 12's rocking thirds the strings carry the remaining harmony, clear of them
+              const rock = ROCK_THIRDS[bar.chord] || [];
+              const clash = (p) => rock.some((q) => q === p || Math.abs(q - p) === 1 || (Math.abs(q - p) === 2 && Math.min(p, q) < 60) || pcOf(q) === pcOf(p));
+              held = held.map((p) => (clash(p) && p + 12 <= ceil && !clash(p + 12) ? p + 12 : p)).filter((p) => !clash(p));
+              if (!held.length) {
+                const rest = chordOf(bar.chord).tones.filter((tn) => tn.role !== 'ext' && !rock.some((q) => pcOf(q) === tn.pc));
+                for (const tn of rest) for (let m = 60; m <= ceil; m++) if (pcOf(m) === tn.pc && !clash(m) && !barMel.some((x) => rubPc(x.p, m))) { held = [m]; break; }
+              }
+            }
+            push(0, barLen * 0.98, held);
+          } else if (style === 'moving') {
+            // 38's second H: start each dyad above on 0, move one note on 4
+            const [x, y] = bar.move ? bar.move.map((d) => d.map(toMidi)) : [sh, sh];
+            const keep = x.filter((p) => y.includes(p));
+            push(0, barLen * 0.98, keep);
+            push(0, barLen / 2 * 0.98, x.filter((p) => !keep.includes(p)));
+            push(barLen / 2, barLen / 2 * 0.98, y.filter((p) => !keep.includes(p)));
+          } else if (style === 'lowroot') {
+            // low P on 0 and 4: root then fifth around D3–C#4, omitted where it crowds S
+            const r = chordOf(bar.chord).root;
+            const iv = fifthInterval(bar.chord);
+            const place = (pc) => { for (let m = 50; m <= 61; m++) if (pcOf(m) === pc) return m; return null; };
+            const sNotes = bar.move ? bar.move.flat().map(toMidi) : shell;
+            for (const [h, pc] of [[0, r], [barLen / 2, (r + iv) % 12]]) {
+              const m = place(pc);
+              if (m == null || sNotes.some((x) => Math.abs(x - m) <= 2)) continue;
+              push(h, 0.9, [m], accent(`c${ci}`), { low: true });
+            }
+          } else if (style === 'broken' || style === 'alt' || style === 'rocking') {
+            const rock = style === 'rocking' ? (ROCK_THIRDS[bar.chord] || sh.slice(0, 2)) : null;
+            for (let e = 0; e < barLen; e++) {
+              const a = accent(`c${ci}`);
+              let p;
+              if (rock) {
+                p = rock[e % 2];
+                // A3 instead of D4 under C#5
+                if (pcOf(p) === 2 && barMel.some((m) => pcOf(m.p) === 1 && m.at < t0 + e + 0.85 && m.end > t0 + e)) p = 57;
+                push(e, 0.85, [p], a);
+                continue;
+              }
+              if (style === 'alt' && e % 2 === 0) p = bassRoot(bar.chord) + 12; // low / high eighths
+              else p = sh.length ? sh[(style === 'alt' ? (e >> 1) : e) % sh.length] : null;
+              if (p != null) push(e, 0.9, [p], a, style === 'alt' && e % 2 === 0 ? { low: true } : null); // a 0.9-eighth gate at most
+            }
+          } else if (style === 'roots') {
+            push(0, barLen * 0.9, [bassRoot(bar.chord) + 12], undefined, { low: true });
+          } else {
+            const hits = (COMP_HITS[style] || COMP_HITS.offbeats)[meter] || [];
+            const durOf = clippedHits ? 0.52 : style === 'short' || style === 'stabs' || style === 'punch' ? 0.7 : 0.9;
+            for (const h of hits) {
+              if (inVary && cue.varyP && c.inst === 'P' && h === cue.varyP) continue; // 08: beat three out there
+              push(h, durOf, sh, accent(`c${ci}`));
+            }
+          }
+        });
+      }
+      // ── bass
+      const bassOn = cue.bass && !bar.noBass && (!cue.bass.only || cue.bass.only.includes(block.letter));
+      if (bassOn) {
+        const bs = late?.bass || bar.bass || (block.bass === 'held' ? 'held' : block.bass === 'rolling' ? 'rolling' : cue.bass.style);
+        const bInst = cue.bass.inst || 'bass';
+        const vb = dB(MIX.bass + (cue.bass.db || 0));
+        const sym = bar.chord;
+        const r = bassRoot(sym);
+        const nextRoot = bassRoot(nextBar.chord);
+        const f = bassFifth(sym, nextRoot);
+        const iv5 = fifthInterval(sym);
+        const floor = BASS_FLOOR[bInst] ?? 28, ceilB = bInst === 'bass' ? 55 : 127;
+        let attack = 0;
+        const add = (at, dur, midi, v = 1, { approach = false } = {}) => {
+          while (midi < floor) midi += 12;
+          while (midi > ceilB) midi -= 12;
+          if (bare || !(at === 0 || backingOk(at))) return;
+          const n = attack++;
+          if (inVary && cue.varyBass2 && n === 1) v *= dB(-3); // 19, 27-chess/Toronto: the second attack lighter there
+          let d = Math.min(dur, barLen - at);
+          const rb = bassRubAt(midi, t0 + at, t0 + at + d, sym);
+          if (rb != null) {
+            if (rb <= t0 + at + 0.01) {
+              if (!approach && pcOf(midi) !== chordOf(sym).bass) { midi = r; if (bassRubAt(midi, t0 + at, t0 + at + d, sym) != null) return; } else if (!approach) return;
+            } else d = Math.max(0.25, rb - (t0 + at) - fadeE);
+          }
+          ev.push({ at: t0 + at, dur: d, part: 'bass', inst: bInst, midi, vel: vb * v, prio: 1, bar: bIdx, ...(approach ? { approach: true } : null) });
+        };
+        const half = halfBar(meter);
+        switch (bs) {
+          case 'held': add(0, barLen * 0.96, r); break;
+          case 'single': add(0, barLen * 0.96, r, 0.9); break;
+          case 'drone': {
+            const c = chordOf(sym);
+            if (c.root === 2 && c.tones.some((x) => x.role === 'third' && x.iv === 3)) { add(0, barLen * 0.98, 38); add(0, barLen * 0.98, 45, 0.6); } else { add(0, half * 0.9, r); add(half, (barLen - half) * 0.9, f, 0.9); }
+            break;
+          }
+          case 'fifthroot': add(0, half * 0.92, f); add(half, (barLen - half) * 0.92, r, 0.9); break;
+          case 'walk': {
+            const third3 = bassThird(sym);
+            const fifth = r + iv5 <= 52 ? r + iv5 : bassFifth(sym);
+            const scale = cue.scale || [0, 2, 4, 5, 7, 9, 11];
+            const inScale = (p) => scale.includes(pcOf(p));
+            let up = nextRoot + 1;
+            for (let s2 = 1; s2 <= 2; s2++) if (inScale(nextRoot + s2)) { up = nextRoot + s2; break; }
+            let below = nextRoot - 1;
+            for (let s2 = 1; s2 <= 2; s2++) if (inScale(nextRoot - s2)) { below = nextRoot - s2; break; }
+            let approach = Math.abs(below - fifth) <= Math.abs(up - fifth) ? below : up;
+            let short = false;
+            if (approach === fifth) {
+              // the closer neighbour repeats the fifth: take the other one, unless it rubs the tune
+              const other = approach === below ? up : below;
+              if (rubAt(other, t0 + 6, t0 + 8) == null) approach = other;
+              else short = true; // keep it, but as a one-eighth lead-in at 70%
+            }
+            add(0, 1.7, r);
+            add(2, 1.7, third3, 0.85);
+            add(4, 1.7, fifth);
+            add(6, short ? 1 : 1.7, approach, short ? 0.7 : 0.85, { approach: true });
+            break;
+          }
+          case 'octave': { const lo = r >= 41 ? r - 12 : r; for (let e = 0; e < barLen; e++) add(e, 0.8, e % 2 ? lo + 12 : lo, e % 2 ? 0.75 : 1); break; }
+          case '332': for (let e = 0; e < barLen; e++) add(e, 0.8, r, [0, 3, 6].includes(e) ? 1 : 0.6); break;
+          case 'pulse': for (let e = 0; e < barLen; e++) add(e, 0.7, r, e % 2 ? 0.7 : 0.9); break;
+          case 'stride': for (let e = 0; e < barLen; e += 2) add(e, 1.4, (e / 2) % 2 ? f : r, (e / 2) % 2 ? 0.85 : 1); break;
+          case 'rolling': {
+            // root, upper fifth, third, upper fifth (Bm: B2 F#3 D3 F#3); high roots fold down first
+            const rr = r + iv5 > 55 ? r - 12 : r;
+            const th = rr + ((chordOf(sym).tones.find((x) => x.role === 'third').pc - pcOf(rr) + 12) % 12);
+            [rr, rr + iv5, th, rr + iv5].forEach((p, i) => add(i * 2, 1.8, p, i % 2 ? 0.8 : 1));
+            break;
+          }
+          case 'springy': {
+            // G2 G3 D3 G2 at 0/3/4/7: the high pickup comes down to the upper fifth
+            const hiP = r + 12 <= 55 ? r + 12 : bassThird(sym) + (bassThird(sym) < r ? 12 : 0);
+            add(0, 1.6, r); add(3, 0.8, hiP, 0.8); add(4, 1.6, r + iv5 <= 55 ? r + iv5 : f); add(7, 0.8, r, 0.7);
+            break;
+          }
+          case 'short': add(0, 0.9, r); add(half, 0.9, f, 0.85); break;
+          case 'onethree': add(0, half * 0.9, r); add(half, half * 0.9, f, 0.9); break;
+          case 'waltz': add(0, 1.8, r); break;
+          case 'p24': add(2, 1.6, r + 12, 0.9); add(6, 1.6, f + 12, 0.85); break; // P plays the bass on 2 and 4
+          case 'pluckG3': add(0, 1.8, 55); break;
+          default: add(0, half * 0.92, r); add(half, (barLen - half) * 0.92, f, 0.9);
+        }
+      }
+      // ── drums
+      const drumsHere = drums && block.drums && !thinned && !bar.noDrums && !(late && !late.drums)
+        && (!drums.only || drums.only.includes(block.letter)) && !(drums.fromBar != null && bIdx < drums.fromBar);
+      const pat = drumsHere && ((late && late.drums) || bar.drums || (Array.isArray(drums.pattern) ? drums.pattern[k % drums.pattern.length] : drums.pattern));
+      if (pat) {
+        layers(pat).forEach((lay, li) => {
+          [...lay].forEach((ch, e) => {
+            const d = DRUM_CHARS[ch];
+            if (!d || e >= barLen || !backingOk(e)) return;
+            const skin = d[0] === 'skin' || d[0] === 'skinLow' || d[0] === 'doum';
+            const v = dB((skin ? MIX.skin : MIX.tick) + (drums.db || 0)) * d[1] * accent(`d${li}:${d[0]}`);
+            ev.push({ at: t0 + e, dur: 1, part: 'drum', inst: d[0], vel: v, prio: 2, bar: bIdx });
+          });
+        });
+      }
+    }
     ev.sort((a, b) => a.at - b.at || a.prio - b.prio);
     return ev;
   }

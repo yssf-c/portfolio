@@ -63,7 +63,7 @@ export const DUELS = {
     title: 'Room for Two', meter: '4/4', tempo: 144, form: 'D40', loopSec: 67, sections: S26, duel: true,
     voices: ['P', 'W'], comp: [{ inst: 'K', style: 'backbeat' }], bass: { style: 'springy' },
     drums: { pattern: '...r...r' },
-    variants: { locals: { echo: { eighths: 1 } } },
+    variants: { locals: { echo: { eighths: 1 }, echoVoice: 1 } }, // the single eighth tap on the answering W only
   },
   '27': {
     title: 'Counts Everything', meter: '4/4', tempo: 152, form: 'D40', loopSec: 63, sections: S27, duel: true,
@@ -72,11 +72,11 @@ export const DUELS = {
   },
   '27-chess': {
     title: 'Counts Everything (chess)', meter: '4/4', tempo: 92, form: 'S24', loopSec: 63, sections: S27, duel: true,
-    voices: ['K', 'P'], comp: [], bass: { style: 'default' }, drums: null,
+    voices: ['K', 'P'], comp: [], bass: { style: 'default' }, drums: null, thin: 'vary', varyBass2: true,
   },
   '27-toronto': {
     title: 'Counts Everything (Toronto field)', meter: '4/4', tempo: 116, form: 'W32', loopSec: 66, sections: S27,
-    voices: ['P', 'W'], comp: [], bass: { style: 'default' }, drums: null,
+    voices: ['P', 'W'], comp: [], bass: { style: 'default' }, drums: null, thin: 'vary', varyBass2: true,
   },
   '28': {
     title: 'Ink Still Wet', meter: '4/4', tempo: 148, form: 'D40', loopSec: 65, sections: S28, duel: true,
@@ -90,14 +90,16 @@ export const DUELS = {
     title: 'Ink Still Wet (Old Lantern preface)', meter: '6/8', tempo: 74, loop: false, loopSec: 3.24, duel: true, then: '28',
     voices: ['R', 'R'], comp: [{ inst: 'S', style: 'held', pad: true }], bass: { style: 'held' }, drums: null,
     form: [{ bars: S('X Em B4/3 E5/2 B4 | B7 A4/3 D#5/2 A4').X, drums: false }],
-    stab: { chord: 'Em', inst: 'S', seconds: 60 / 148 },
+    // S [E3 G3 B3 E4], one quarter at 148 (405.4 ms slot, 90% gate), in the audio clock, then 28 A
+    stab: { notes: [52, 55, 59, 64], inst: 'S', vel: 0.35, seconds: 60 / 148 },
   },
   '29': {
     title: 'Half Value', meter: '4/4', tempo: 132, form: 'D40', loopSec: 73, sections: S29, duel: true,
     voices: ['G', 'K'], comp: [{ inst: 'P', style: 'offbeats', brittle: true }], bass: { style: 'short' },
     drums: { pattern: '..b...b.' },
     answerB: [{ inst: 'W', vel: 0.5 }, { inst: 'R', vel: 0.5 }],
-    variants: { pg: { voices: ['P', 'K'] } },
+    // pg: both borrowed B3–4 answers become 07's P at full velocity (C's half-velocity copy stays)
+    variants: { pg: { voices: ['P', 'K'], answerB: [{ inst: 'P', vel: 1 }] } },
   },
   '30': {
     title: 'Gate B22', meter: '4/4', tempo: 136, form: 'D40', loopSec: 71, sections: S30, duel: true,
@@ -110,7 +112,7 @@ export const DUELS = {
   },
   '30-dee': {
     title: 'Gate B22 (Dee & Lay)', meter: '4/4', tempo: 152, form: 'D40', loopSec: 63, sections: S30, duel: true,
-    voices: ['Rnasal', 'Rnasal'], comp: [{ inst: 'P', style: 'short' }], bass: { style: '332' },
+    voices: ['Rnasal', 'R'], comp: [{ inst: 'P', style: 'short' }], bass: { style: '332' }, // nasal R on A, regular R on B
     drums: { pattern: '......r.' },
   },
   '32': {
@@ -121,7 +123,8 @@ export const DUELS = {
   },
   '33': {
     title: 'Still Standing', meter: '4/4', tempo: 140, form: 'D40', loopSec: 69, sections: S33, duel: true,
-    voices: ['W', 'K'], comp: [{ inst: 'P', style: 'broken' }, { inst: 'S', style: 'held', pad: true, untilBar: 2, then: 'offbeats' }], bass: { style: 'stride' },
+    // H1–2's two safe dyads, then short S offbeats and the brush from bar 3
+    voices: ['W', 'K'], comp: [{ inst: 'P', style: 'broken' }, { inst: 'S', style: 'held', pad: true, untilBar: 2, then: 'offbeats', thenClipped: true }], bass: { style: 'stride' },
     drums: { pattern: '..b...b.', fromBar: 2 },
   },
   '34': jingle({ title: 'Your Turn', meter: '2/4', tempo: 144, loopSec: 1.67, voices: ['R', 'G'], comp: [{ inst: 'P', style: 'downbeat' }], bass: null,

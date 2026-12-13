@@ -97,7 +97,7 @@ export default {
   hooks: {
     prop(c, ref) {
       if (ref.id === 'fridge' && !c.flag('p:fridge')) {
-        return play(c, async (ui) => { await ui.say(T.fridge); await ui.fridge(); c.setFlag('p:fridge'); });
+        return play(c, async (ui) => { await ui.say(T.fridge); ui.music?.('01:inside'); try { await ui.fridge(); c.setFlag('p:fridge'); } finally { ui.music?.(null); } });
       }
       const item = ITEMS.find((i) => i.prop === ref.id);
       if (item && !c.flag(`p:item:${item.id}`)) {

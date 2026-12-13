@@ -13,13 +13,18 @@ const { S01, S22 } = ROUTE_SOURCES;
 // H1–4 on K, H5–7 on W, G takes H8's D4; P broken chords and held S throughout.
 // Then 01 A + 22 A on P → R over rolling bass, brushed kit.
 // H1–8 again with W, moving S and low P, percussion out at H7, G again over D6 at H8.
+// The second H (bars 17–23) keeps W clear: each S dyad starts on the first H's shell and moves one note on 4
+const MOVE_TO = ['F#3 E4', 'F#3 D4', 'G3 E4', 'G3 E4', 'A3 F#4', 'F#3 B3', 'B3 D4'];
+const moving = (bars, from) => bars.map((b, i) => (b.late ? b : { ...b, move: [b.shell, MOVE_TO[from + i].split(' ')] }));
+const AGAIN = [{ inst: 'S', style: 'moving', pad: true }, { inst: 'P', style: 'lowroot' }];
 const CREDITS = [
   { letter: 'H1', bars: tag(take(H, 1, 4), { inst: 'K' }), drums: false, comp: true },
   { letter: 'H5', bars: [...tag(take(H, 5, 7), { inst: 'W' }), ...tag(take(H, 8), { inst: 'G' })], drums: false, comp: true },
-  { letter: '01A', bars: tag(take(S01.A, 1, 4), { inst: 'P' }), drums: true, comp: true, bass: 'rolling', section: 'band' },
-  { letter: '22A', bars: tag(take(S22.A, 1, 4), { inst: 'R' }), drums: true, comp: true, bass: 'rolling', section: 'band' },
-  { letter: 'H1b', bars: tag(take(H, 1, 4), { inst: 'W' }), drums: true, comp: true, section: 'again' },
-  { letter: 'H5b', bars: [...tag(take(H, 5), { inst: 'W' }), ...tag(take(H, 6), { inst: 'W' }), ...tag(take(H, 7), { inst: 'W', noDrums: true }), ...tag(take(H, 8), { inst: 'G', noDrums: true })], drums: true, comp: true, section: 'again' },
+  // bars 9–16: no competing arpeggio or string bed — P, then R, over rolling bass and brush
+  { letter: '01A', bars: tag(take(S01.A, 1, 4), { inst: 'P' }), drums: true, comp: [], bass: 'rolling', section: 'band' },
+  { letter: '22A', bars: tag(take(S22.A, 1, 4), { inst: 'R' }), drums: true, comp: [], bass: 'rolling', section: 'band' },
+  { letter: 'H1b', bars: moving(tag(take(H, 1, 4), { inst: 'W' }), 0), drums: true, comp: AGAIN, section: 'again' },
+  { letter: 'H5b', bars: [...moving([...tag(take(H, 5), { inst: 'W' }), ...tag(take(H, 6), { inst: 'W' }), ...tag(take(H, 7), { inst: 'W', noDrums: true })], 4), ...tag(take(H, 8), { inst: 'G', noDrums: true })], drums: true, comp: AGAIN, section: 'again' },
 ];
 
 export const FINALE = {
@@ -40,7 +45,8 @@ export const FINALE = {
     title: 'Bottom Corner', meter: '4/4', tempo: 100, form: 'W32', loopSec: 77,
     sections: { A: S01.A, T: S01.T, B: take(H, 5, 8) },
     voices: ['W', 'K'], comp: [{ inst: 'P', style: 'offbeats' }], bass: { style: 'default' },
-    drums: { pattern: 'k...k...', db: -6 },
-    variants: { sight: { drums: null } },
+    // 11's doum on 1 and 3 at −6 dB; on H8 a light doum on one, P [F#3 B3], the pulse back on three
+    drums: { pattern: 'D...D...', db: -6 },
+    lateMode: { p: 'pulse', drums: 'd...D...' },
   },
 };

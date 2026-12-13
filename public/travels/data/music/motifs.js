@@ -14,6 +14,11 @@ H5 Bm7 F#4 B4/3 A4 D5/2 C#5 | Gmaj7 B4/2 A4 G4 F#4/3 r | Em7 G4 B4/2 A4 G4/2 E4/
 `).H;
 // H8: the final D6 arrives on one, the singer waits until two; the backing keeps that hole empty
 H[7].hole = [0, 2];
+// The safe shells under H (the music director's review, order 10), wherever H is quoted:
+// H1 lets the tune supply C# and E; H5 releases its D4 before the final C#5 (the arranger does that)
+['F#3 A3', 'A3 D4', 'B3 E4', 'G3 C#4', 'A3 D4', 'B3 D4', 'G3 D4'].forEach((sh, i) => { H[i].shell = sh.split(' '); });
+// H8 belongs to the chime (order 4): held D2, S [F#3 B3], one soft P F#3 on one, nothing after the downbeat but G
+H[7].late = { s: ['F#3', 'B3'], p: 'one', bass: 'held', drums: null };
 
 export const MOTIFS = parseScore(`
 F Dm(add9) A4 E4/3 F4 D4/2 E4 | Am7 G4/3 A4 C5/2 r/2

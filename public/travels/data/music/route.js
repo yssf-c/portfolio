@@ -127,6 +127,9 @@ T Em7 G4 B4/2 A4 G4/2 E4/2 | D6 r/8
 B Bm7 F#4 B4/3 A4 D5/2 C#5 | Gmaj7 B4/2 A4 G4 F#4/3 r | Em7 E4/3 G4 B4/2 D5/2 | A7 C#5/4 A4/2 r/2
 `);
 
+// 15 T2 (`D6 r/8`): rehab leaves its hole: held D2, [F#3 B3] where S plays, nothing else in the bar
+S15.T[1].late = { s: ['F#3', 'B3'], p: null, bass: 'held', drums: null };
+
 // ── 16 · Window Seat — G plays L over K, then these two bars ──
 const T16 = S('16 D D4/4 F#4/2 A4/2 | Gmaj7 B4/3 A4 G4/3 r')['16'];
 
@@ -168,7 +171,11 @@ export const ROUTE = {
   '00': {
     title: 'Forty-six, forty-seven', meter: '4/4', tempo: 96, loop: false, loopSec: 10,
     voices: ['G', 'K'], comp: [{ inst: 'S', style: 'dyads' }], bass: null,
-    form: [{ bars: [...take(H, 1), ...tag(T00, { voice: 1 }), ...take(H, 4)], drums: false }],
+    form: [{ bars: [
+      ...tag(take(H, 1), { shell: ['D4', 'F#4'] }),
+      ...tag(T00, { voice: 1 }).map((b, i) => ({ ...b, shell: [['G3', 'B3'], ['G3', 'D4']][i] })),
+      ...tag(take(H, 4), { shell: ['G3', 'C#4'] }),
+    ], drums: false }],
   },
   '01': {
     title: 'Countertop', meter: '4/4', tempo: 100, form: 'W32', loopSec: 77, sections: S01,
@@ -184,12 +191,12 @@ export const ROUTE = {
     drums: { pattern: 'k....r+b.....' },
     variants: {
       grove: { drums: null },
-      bonfire: { loop: false, voices: ['P', 'P'], comp: [], bass: { style: 'held' }, drums: null, form: 'A a' },
+      bonfire: { loop: false, voices: ['P', 'P'], comp: [], bass: { style: 'held' }, drums: null, echo: null, form: 'A a' },
     },
   },
   '03': {
     title: 'Please Remain', meter: '4/4', tempo: 92, form: 'S24', loopSec: 63, sections: S03,
-    voices: ['P', 'G'], comp: [{ inst: 'K', style: 'offbeats', clipped: true }], bass: { style: 'default' },
+    voices: ['P', 'G'], comp: [{ inst: 'K', style: 'offbeats', clipped: true, dry: true }], bass: { style: 'default' },
     drums: { pattern: '......r.' }, clipped: [],
   },
   '04': {
@@ -200,12 +207,14 @@ export const ROUTE = {
   },
   '05': {
     title: 'False Light', meter: '6/8', tempo: 54, form: 'S24', loopSec: 53, sections: S05,
-    voices: ['R', 'G'], comp: [{ inst: 'S', style: 'held', pad: true }], bass: { style: 'single' }, drums: null, quiet: true,
+    voices: ['R', 'G'], comp: [{ inst: 'S', style: 'held', pad: true }], bass: { style: 'single' }, drums: null, quiet: true, thin: 'vary',
   },
   '06': {
     title: 'Seven Clean Squares', meter: '4/4', tempo: 72, form: 'S24', loopSec: 80, sections: { ...S06, B: take(S06.A, 1, 4) },
     voices: ['K', 'G'], comp: [{ inst: 'S', style: 'held', pad: true, db: -8 }], bass: { style: 'held', only: ['B', 'b'] }, drums: null, quiet: true,
-    variants: { feather: { sections: { ...S06, B: B06_FEATHER } } },
+    thin: 'vary', bLastTwo: true, // before the feather: b1–2 only the last two attacks of each bar
+    // on the feather C1 holds [E3 A3] under the descending E–C–B
+    variants: { feather: { sections: { ...S06, B: B06_FEATHER }, bLastTwo: false, shells: { 9: ['E3', 'A3'], 11: ['E3', 'A3'], 13: ['E3', 'A3'], 15: ['E3', 'A3'] } } },
   },
   '07': {
     title: 'Seven Raised Bridges', meter: '4/4', tempo: 120, form: 'W32', loopSec: 64, sections: S07,
@@ -215,12 +224,12 @@ export const ROUTE = {
   },
   '08': {
     title: 'The Rope', meter: '3/4', tempo: 108, form: 'W32', loopSec: 53, sections: S08,
-    voices: ['Racc', 'W'], comp: [{ inst: 'P', style: 'waltz' }], bass: { style: 'waltz' }, drums: null,
+    voices: ['Racc', 'W'], comp: [{ inst: 'P', style: 'waltz' }], bass: { style: 'waltz' }, drums: null, thin: 'vary', varyP: 4,
     variants: { y2027: { sections: S08_2027 } },
   },
   '09': {
     title: 'Alphabetical', meter: '4/4', tempo: 104, form: 'S24', loopSec: 55, sections: S09,
-    voices: ['G', 'P'], comp: [{ inst: 'K', style: 'offbeats' }], clipped: ['K'], bass: { style: 'default' },
+    voices: ['G', 'P'], comp: [{ inst: 'K', style: 'offbeats', clipped: true }], bass: { style: 'default' },
     drums: { pattern: '...r....' },
     variants: {
       corridor: { voices: ['P', 'P'], comp: [], drums: null },
@@ -241,13 +250,14 @@ export const ROUTE = {
   },
   '11-tea': {
     title: 'TEA', meter: '6/8', tempo: 64, loop: false, loopSec: 5.6, then: '11',
-    voices: ['P', 'P'], comp: [{ inst: 'S', style: 'held', pad: true }], bass: { style: 'held' }, drums: null,
+    voices: ['P', 'P'], comp: [{ inst: 'S', style: 'held', pad: true }], bass: null, drums: null, // P over S only
     form: [{ bars: S11.TEA, drums: false }],
   },
   '12': {
     title: 'Six Sleeps', meter: '4/4', tempo: 88, form: 'S24', loopSec: 65, sections: { ...S12, B: take(S12.A, 1, 4) },
     voices: ['K', 'W'], comp: [{ inst: 'P', style: 'rocking' }, { inst: 'S', style: 'held', pad: true }], bass: { style: 'default' }, drums: null,
-    variants: { synergy: { sections: { ...S12, B: B12_SYNERGY } } },
+    bLastTwo: true, // before the reveal
+    variants: { synergy: { sections: { ...S12, B: B12_SYNERGY }, bLastTwo: false } },
   },
   '13': {
     title: 'Transfer at Midnight', meter: '4/4', tempo: 116, swing: true, form: 'W32', loopSec: 66, sections: S13,
@@ -271,13 +281,14 @@ export const ROUTE = {
       w2: { voices: ['K', 'P'] },
       w6: { voices: ['K', 'P'], comp: [{ inst: 'S', style: 'held', pad: true }] },
       boot: { voices: ['K', 'W'], comp: [{ inst: 'P', style: 'broken' }, { inst: 'S', style: 'held', pad: true }], bass: { style: 'default' } },
-      night: { voices: ['K', 'P'], comp: [{ inst: 'S', style: 'held', pad: true }] },
+      // at night only W leaves the band the week has earned (w0b, w2 and w6 have none to lose)
+      'boot-night': { voices: ['K', 'K'], comp: [{ inst: 'P', style: 'broken' }, { inst: 'S', style: 'held', pad: true }], bass: { style: 'default' } },
       physio: { mute: true, comp: [{ inst: 'S', style: 'held', pad: true, db: -4 }], bass: null },
     },
   },
   '16': {
     title: 'Window Seat', meter: '4/4', tempo: 88, loop: false, loopSec: 11,
-    voices: ['G', 'G'], comp: [{ inst: 'K', style: 'held' }], bass: { style: 'held' }, drums: null,
+    voices: ['G', 'G'], comp: [{ inst: 'K', style: 'held' }], bass: { style: 'held' }, drums: null, bareBars: [0], // the first double chime alone
     form: [{ bars: [...L, ...T16], drums: false }],
   },
   // ── Five nights ──
@@ -285,27 +296,29 @@ export const ROUTE = {
     title: 'Sky Breach', meter: '6/8', tempo: 54, form: 'S24', loopSec: 53, sections: S02, dream: 1,
     voices: ['G', 'W'], comp: [{ inst: 'S', style: 'held', pad: true }], bass: { style: 'held' }, drums: null,
     echo: { eighths: 3, dream: 1 },
-    replace: [{ at: 15, bars: withF(F6, { inst: 'K', db: -12, noEcho: true }) }],
+    thin: 'vary',
+    replace: [{ at: 15, bars: withF(F6, { inst: 'K', db: -12 }) }], // F6 far away, with the night's one dark tap
   },
   '18': {
     title: 'Above the Road', meter: '6/8', tempo: 60, form: 'W32', loopSec: 64, sections: S18, dream: 2,
     voices: ['K', 'R'], comp: [{ inst: 'S', style: 'held', pad: true }], bass: { style: 'held' }, drums: null,
-    echo: { eighths: 3, dream: 2 },
+    echo: { eighths: 3, dream: 2 }, thin: 'vary',
     replace: [{ at: 15, bars: withF(F6, { inst: 'K', db: -6 }) }, { at: 31, bars: withF(F6, { inst: 'K', db: -6 }) }],
   },
   '19': {
     title: 'Next Bridge', meter: '4/4', tempo: 84, form: 'S24', loopSec: 69, sections: S07, dream: 3,
     voices: ['G', 'K'], comp: [], bass: { style: 'p24', inst: 'P' }, drums: null, clipped: ['K'],
-    echo: { eighths: 3, dream: 3 },
-    replace: [{ at: 3, bars: withF(F, { inst: 'K', noEcho: true }) }, { at: 15, bars: withF(F, { inst: 'K', noEcho: true }) }],
+    echo: { eighths: 3, dream: 3 }, dryVoices: [1], thin: 'vary', varyS: false, varyBass2: true,
+    // F at full lead level, close and dry (no room, no echo), normal 90% gates
+    replace: [{ at: 3, bars: withF(F, { inst: 'K', noEcho: true, dry: true, gate: 0.9 }) }, { at: 15, bars: withF(F, { inst: 'K', noEcho: true, dry: true, gate: 0.9 }) }],
   },
   '20': {
-    title: 'Left, Heavy', meter: '6/8', tempo: 64, loop: false, loopSec: 3.75, dream: 4,
+    title: 'Left, Heavy', meter: '6/8', tempo: 64, loop: false, loopSec: 3.75, hardLimit: 3.75, dream: 4,
     voices: ['Pmute', 'Pmute'], comp: [], bass: { style: 'held', inst: 'Pmute', db: -3 }, drums: null,
     form: [{ bars: take(S11.A, 1, 2), drums: false }],
   },
   '21': {
-    title: 'Under the Basket', meter: '4/4', tempo: 60, loop: false, loopSec: 4, dream: 5,
+    title: 'Under the Basket', meter: '4/4', tempo: 60, loop: false, loopSec: 4, hardLimit: 4, dream: 5,
     voices: ['K', 'K'], comp: [], bass: { style: 'held' }, drums: null,
     form: [{ bars: take(F, 1), drums: false }],
   },
@@ -318,17 +331,18 @@ export const ROUTE = {
   },
   '23': {
     title: 'Both Banks', meter: '6/8', tempo: 52, form: 'S24', loopSec: 55, sections: S23,
-    voices: ['P', 'W'], comp: [{ inst: 'S', style: 'held', pad: true }], bass: { style: 'default' }, drums: null,
+    voices: ['P', 'W'], comp: [{ inst: 'S', style: 'held', pad: true }], bass: { style: 'default' }, drums: null, thin: 'vary',
     variants: { lucerne: { voices: ['K', 'W'], startAt: 'B' } },
   },
   '24': {
     title: 'Snow in July', meter: '4/4', tempo: 80, form: 'S24', loopSec: 72, sections: S24c,
-    voices: ['G', 'W'], comp: [{ inst: 'S', style: 'held', pad: true }], bass: { style: 'held' }, drums: null,
+    voices: ['G', 'W'], comp: [{ inst: 'S', style: 'held', pad: true }], bass: { style: 'held' }, drums: null, thin: 'vary',
   },
   '25': {
     title: 'Eight Centuries', meter: '6/8', tempo: 60, form: 'W32', loopSec: 64, sections: S25,
     voices: ['P', 'W'], comp: [{ inst: 'S', style: 'held', pad: true }], bass: { style: 'default' },
-    drums: { pattern: 'D.tDtT', db: -6, only: ['B', 'b'] },
+    drums: { pattern: 'D.tDtT', db: -6, only: ['B', 'b'] }, thin: 'vary',
+    shells: { 9: ['F#3', 'A3'], 25: ['F#3', 'A3'] }, // B1: [F#3 A3]
     variants: { rabat: { voices: ['P', 'K'], drums: null, startAt: 'B' } },
   },
 };

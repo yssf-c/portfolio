@@ -244,8 +244,8 @@ async function clinicScene(ui, c) {
   await ui.say(T[today(c).id === 'w7' && T[`${p.intro}Late`] ? `${p.intro}Late` : p.intro]);
   if (await ui.ask(T.physioAsk, T.physioChoices) !== 0) { await ui.say(T.physioLater); return; }
   ui.music?.('15:physio'); // music: no beat under physio, quiet strings until control returns
-  const r = await ui.minigame(p.game);
-  ui.music?.(null);
+  let r;
+  try { r = await ui.minigame(p.game); } finally { ui.music?.(null); }
   if (!r?.won) { await ui.say(T.physioLater); return; }
   await ui.say(T[p.pass]);
   c.setFlag('c6:cap', p.cap);
@@ -306,7 +306,6 @@ async function rebookScene(ui, c) {
   await ui.say(T.yellowed);
   c.setFlag('trip:2027'); // the trip becomes 2027 here, and only here
   ui.comeback?.('rebook_2027');
-  ui.sound?.('questDone');
   await ui.say(T.reissued);
   c.setFlag('c6:rebook'); // the last step: Chapter 7's stand-in takes over
 }
@@ -330,11 +329,12 @@ async function dreamScene(ui, c, id) {
 }
 
 async function wakeScene(ui, c, id) {
+  ui.music?.('SILENT'); // music: every dream path cut in 60 ms at wake onset; 15 only at the bedside
   c.setFlag('c6:dreams', withDream(mask(c), id));
   c.setFlag('c6:dreaming', false);
   ui.dream?.(null);
   ui.atmosphere(null);
-  await ui.wake?.();
+  try { await ui.wake?.(); } finally { ui.music?.(null); }
   const n = nextDay(dayN(c), flagFn(c));
   await startDay(ui, c, n, { card: false });
   await ui.say(T.dreams[id].wake);

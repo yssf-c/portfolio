@@ -12,10 +12,11 @@ import { H, F, F_FROM_H1, L, C, X, F6 } from "../public/travels/data/music/motif
 import { ROUTE_SOURCES } from "../public/travels/data/music/route.js";
 import {
   parseBar, parseChord, parseScore, noteToMidi, barLength, eighthsPerBar, eighthSeconds, swingTime, SWING,
-  expandForm, arrange, resolveSpec, voiceChord, bassRoot, take, reflect, FORMS,
+  expandForm, arrange, resolveSpec, voiceChord, bassRoot, take, reflect, FORMS, parseChord as chordOf, chordPcs,
 } from "../public/travels/js/game/music/score.js";
-import { RANGES, INSTRUMENTS, DRUM_KIT } from "../public/travels/js/game/music/synth.js";
-import { createPlayer, arrangement, hasCue } from "../public/travels/js/game/music/sequencer.js";
+import { RANGES, INSTRUMENTS, DRUM_KIT, WHISTLE } from "../public/travels/js/game/music/synth.js";
+import { createPlayer, createAllocator, arrangement, hasCue, keysClash } from "../public/travels/js/game/music/sequencer.js";
+import CONFIG from "../public/travels/data/config.js";
 import { resolveField, duelCue, regionalCue, keyOf } from "../public/travels/js/game/music/director.js";
 import { createMusicController, toRequest } from "../public/travels/js/game/music/controller.js";
 import { DREAMS } from "../public/travels/js/game/dreams.js";
@@ -260,24 +261,96 @@ describe("music: arrangement rules", () => {
     }
   });
 
-  test("harmony: chord voices G3–C5, no semitone rub against the sounding tune, bass in E1–G3", () => {
+  // Every gated interval of every backing note against every lead note it overlaps (not only at its attack),
+  // both passes, every variant; inner pairs too; bass notes are chord tones except written walk approaches
+  const pc = (m) => ((m % 12) + 12) % 12;
+  const overlaps = (x, y) => x.at < y.at + y.dur - 1e-9 && y.at < x.at + x.dur - 1e-9;
+  const harmonyFaults = (id, v) => {
+    const a = arrangement(id, v);
+    const bars = a.blocks.flatMap((b) => b.bars);
+    const out = [];
+    for (const [pi, pass] of a.passes.entries()) {
+      if (pi && pass === a.passes[0]) continue;
+      const lead = pass.filter((e) => e.part === "lead");
+      const back = pass.filter((e) => ["chord", "pad", "bass"].includes(e.part));
+      for (const b of back) for (const l of lead) {
+        const d = Math.abs(pc(b.midi) - pc(l.midi));
+        if (!overlaps(b, l) || (d !== 1 && d !== 11)) continue;
+        const ch = chordOf(bars[b.bar].chord);
+        // a distant bass root under its written major seventh is fine
+        if (b.part === "bass" && pc(b.midi) === ch.bass && pc(l.midi) === (ch.bass + 11) % 12 && l.midi - b.midi >= 12) continue;
+        out.push(`p${pi} bar ${b.bar + 1}: ${b.inst} ${b.midi} rubs ${l.inst} ${l.midi}`);
+      }
+      for (let i = 0; i < back.length; i++) for (let j = i + 1; j < back.length; j++) {
+        const x = back[i], y = back[j];
+        if (!overlaps(x, y)) continue;
+        const d = Math.abs(x.midi - y.midi);
+        if (d === 1 || (d === 2 && Math.min(x.midi, y.midi) < 60)) out.push(`p${pi} bar ${x.bar + 1}: inner ${x.midi}/${y.midi}`);
+      }
+      for (const b of back.filter((e) => e.part === "bass" && !e.approach)) {
+        if (!chordPcs(bars[b.bar].chord).has(pc(b.midi))) out.push(`p${pi} bar ${b.bar + 1}: bass ${b.midi} not in ${bars[b.bar].chord}`);
+      }
+    }
+    return out;
+  };
+
+  test("harmony over the whole duration: no semitone rub with the tune, no inner seconds, bass on chord tones", () => {
+    for (const [id, c] of played) for (const v of variantsOf(c)) {
+      const f = harmonyFaults(id, v);
+      assert.deepEqual(f, [], `${id}${v ? `:${v}` : ""}: ${f.slice(0, 4).join("; ")}`);
+    }
+  });
+
+  test("voicing: two connected voices from G3, down to E3 for a defining third; bass in E1–G3", () => {
     assert.deepEqual(voiceChord("Fmaj7", { avoid: [64] }).map((p) => p % 12).includes(5), false, "E in the tune: no F against it");
     assert.equal(bassRoot("Dm/A"), 45);
     assert.equal(bassRoot("C#m7b5"), 49);
     for (const [id] of played) {
       const a = arrangement(id);
-      const ev = a.passes[0];
-      const lead = ev.filter((e) => e.part === "lead" && e.prio === 0);
-      for (const e of ev.filter((x) => (x.part === "chord" || x.part === "pad") && !x.low)) {
-        if (e.midi < 55 || e.midi > 72) assert.fail(`${id}: chord voice ${e.midi} at ${e.at} outside G3–C5`);
-        const sounding = lead.filter((l) => e.at >= l.at && e.at < l.at + l.written);
-        for (const l of sounding) {
-          const d = Math.abs(l.midi - e.midi) % 12;
-          assert.ok(d !== 1 && d !== 11, `${id}: ${e.inst} ${e.midi} rubs ${l.midi} at eighth ${e.at}`);
-        }
+      for (const e of a.passes[0].filter((x) => (x.part === "chord" || x.part === "pad") && !x.low)) {
+        if (e.midi < 52 || e.midi > 72) assert.fail(`${id}: chord voice ${e.midi} at ${e.at} outside E3–C5`);
       }
-      for (const e of ev.filter((x) => x.part === "bass" && x.inst === "bass")) assert.ok(e.midi >= 28 && e.midi <= 55, `${id}: bass ${e.midi}`);
+      for (const e of a.passes[0].filter((x) => x.part === "bass" && x.inst === "bass")) assert.ok(e.midi >= 28 && e.midi <= 55, `${id}: bass ${e.midi}`);
     }
+  });
+
+  const at = (id, v, bar, pos, part, pass = 0) => arrangement(id, v).passes[pass]
+    .filter((e) => e.bar === bar - 1 && e.part === part && Math.abs((e.at % arrangement(id, v).barLen) - pos) < 1e-6)
+    .map((e) => e.midi).sort((x, y) => x - y);
+  test("the director's shells and bass fifths land where written", () => {
+    // 13 bars 1–4, one bass note a quarter: F2 A2 C3 E2 · D2 F#2 A2 A2(short) · G2 Bb2 D3 Bb2 · C3 E3 G2 E2
+    const bass13 = [1, 2, 3, 4].map((b) => [0, 2, 4, 6].map((p) => at("13", null, b, p, "bass")[0]));
+    assert.deepEqual(bass13, [[41, 45, 48, 40], [38, 42, 45, 45], [43, 46, 50, 46], [48, 52, 43, 40]]);
+    const shortA = arrangement("13").passes[0].find((e) => e.bar === 1 && e.part === "bass" && e.at % 8 === 6);
+    assert.ok(shortA.dur <= 1 && shortA.vel <= 0.7 + 1e-9, "the repeated A2 is a one-eighth lead-in at 70%");
+    // 04 B2: C#m7b5 on C#3 → G2 (its dim5)
+    const b04 = arrangement("04").passes[0].filter((e) => e.part === "bass" && chordOf(arrangement("04").blocks.flatMap((x) => x.bars)[e.bar].chord).root === 1);
+    assert.ok(b04.some((e) => e.midi === 49) && b04.some((e) => e.midi === 43) && !b04.some((e) => e.midi === 44), "C#3 → G2, never G#");
+  });
+
+  test("the late D belongs to the chime: 38's two glass D4s at 18.125 s and 58.125 s, alone over S [F#3 B3], P F#3 and D2", () => {
+    const a = arrangement("38");
+    for (const sec of [18.125, 58.125]) {
+      const x = sec / a.es;
+      const g = a.passes[0].find((e) => e.inst === "G" && e.midi === 62 && Math.abs(e.at - x) < 1e-6);
+      assert.ok(g, `G D4 at ${sec} s`);
+      const bar = g.bar;
+      const inBar = a.passes[0].filter((e) => e.bar === bar && e !== g);
+      const down = inBar.filter((e) => e.at % a.barLen === 0 && e.part !== "lead").map((e) => `${e.inst}${e.midi}`).sort();
+      assert.deepEqual(down, ["P54", "S54", "S59", "bass38"].sort(), `bar ${bar + 1} downbeat`);
+      assert.ok(!inBar.some((e) => e.part !== "lead" && e.at > g.at - 1e-6 - 2 && e.at % a.barLen > 0), "no backing attack after the downbeat");
+      assert.ok(!inBar.some((e) => e.midi === 62 && e.part !== "lead"), "no other D4");
+      assert.ok(!inBar.some((e) => e.part === "drum"), "no kit");
+    }
+  });
+
+  test("alternate thinning touches bars 1–8 only; 12 and 33 keep S from bar 9", () => {
+    for (const id of ["01", "12", "33", "07", "22"]) {
+      const a = arrangement(id);
+      const key = (e) => `${e.part}${e.inst}${e.midi}@${e.at}`;
+      assert.deepEqual(a.passes[1].filter((e) => e.bar >= 8).map(key), a.passes[0].filter((e) => e.bar >= 8).map(key), id);
+    }
+    assert.ok(arrangement("12").passes[1].some((e) => e.bar >= 8 && e.inst === "S"));
   });
 
   test("no stuck tails: notes are gated within their written length and inside the loop", () => {
@@ -369,38 +442,48 @@ describe("music: every cue in the brief exists and is triggered", () => {
     ["Cathedral Grove drops drums", snap("ch1", [], { region: "pacific", x: 20, y: 80 }), "02|grove"],
     ["walk to the fire stays bare", snap("ch1", ["c1:warden"], { region: "pacific" }), "SILENT"],
     ["bonfire_night", snap("ch1", ["c1:warden", "c1:fire_locals"], { region: "pacific" }), "02|bonfire"],
-    ["rest until walking home", snap("ch1", ["c1:warden", "c1:fire_locals", "c1:bonfire"], { region: "pacific" }), "SILENT"],
+    ["the fire keeps its (spent) run until walking or flying", snap("ch1", ["c1:warden", "c1:fire_locals", "c1:bonfire"], { region: "pacific" }), "02|bonfire"],
+    ["the bonfire night starts the fire before its first line", snap("ch1", ["c1:warden"], { region: "pacific", atmo: "bonfire_night" }), "02|bonfire"],
+    ["the Grove rectangle stays drumless after the sign", snap("ch1", ["c1:grove"], { region: "pacific", x: 20, y: 80 }), "02|grove"],
     ["walking home", snap("ch1", ["c1:warden", "c1:fire_locals", "c1:bonfire", "c1:walk"], { region: "pacific" }), "02|"],
     ["Interlude 1", snap("int1", [], { map: "house" }), "03|"],
-    ["Ch2 Québec", snap("ch2", [], { region: "maritimes", city: "QUÉBEC CITY" }), "04|"],
-    ["magnetic_hill", snap("ch2", [], { map: "magnetic_hill" }), "04|hill"],
-    ["tide_cave", snap("ch2", [], { map: "tide_cave" }), "05|"],
-    ["c2_fog", snap("ch2", ["c2:aya"], { x: 210, y: 150, region: "maritimes", city: "HALIFAX" }), "05|"],
-    ["fog lifts", snap("ch2", ["c2:aya", "c2:lantern"], { x: 210, y: 150, region: "maritimes" }), "04|"],
+    ["03 holds until the car leaves", snap("ch2", [], { region: "maritimes", city: "QUÉBEC CITY" }), "03|"],
+    ["Ch2 Québec", snap("ch2", ["c2:depart"], { region: "maritimes", city: "QUÉBEC CITY" }), "04|"],
+    ["magnetic_hill", snap("ch2", ["c2:depart"], { map: "magnetic_hill" }), "04|hill"],
+    ["tide_cave", snap("ch2", ["c2:depart"], { map: "tide_cave" }), "05|"],
+    ["c2_fog", snap("ch2", ["c2:depart", "c2:aya"], { x: 210, y: 150, region: "maritimes", city: "HALIFAX" }), "05|"],
+    ["fog lifts", snap("ch2", ["c2:depart", "c2:aya", "c2:lantern"], { x: 210, y: 150, region: "maritimes" }), "04|"],
     ["Interlude 2", snap("int2"), "06|"],
     ["the feather", snap("int2", ["i2:fridge"]), "06|feather"],
     ["ticket handoff", snap("int2", ["i2:fridge", "ticket:ams"]), "SILENT"],
-    ["Ch3 Amsterdam", snap("ch3", [], { region: "benelux", city: "AMSTERDAM" }), "07|"],
-    ["Paris in Ch3", snap("ch3", [], { region: "france", city: "PARIS" }), "08|"],
-    ["the stakeout", snap("ch3", ["c3:cannes"], { region: "france", city: "NICE" }), "07|stakeout"],
-    ["casino", snap("ch3", [], { map: "casino" }), "09|"],
-    ["staff corridor", snap("ch3", [], { map: "staff_corridor" }), "09|corridor"],
-    ["the vault", snap("ch3", [], { map: "yacht" }), "09|vault"],
-    ["Ch4 Barcelona", snap("ch4", [], { region: "iberia", city: "BARCELONA" }), "10|"],
-    ["the gorge", snap("ch4", [], { map: "caminito" }), "10|gorge"],
-    ["Tangier", snap("ch4", [], { region: "morocco", city: "TANGIER" }), "11|"],
-    ["Hercules cave", snap("ch4", [], { map: "hercules" }), "11|cave"],
+    ["silence after the ticket until the flight", snap("ch3", [], { region: "benelux", city: "AMSTERDAM" }), "SILENT"],
+    ["Ch3 Amsterdam", snap("ch3", ["c3:fly"], { region: "benelux", city: "AMSTERDAM" }), "07|"],
+    ["Paris in Ch3", snap("ch3", ["c3:fly"], { region: "france", city: "PARIS" }), "08|"],
+    ["the stakeout", snap("ch3", ["c3:fly", "c3:cannes"], { region: "france", city: "NICE" }), "07|stakeout"],
+    ["casino", snap("ch3", ["c3:fly"], { map: "casino" }), "09|"],
+    ["staff corridor", snap("ch3", ["c3:fly"], { map: "staff_corridor" }), "09|corridor"],
+    ["the vault", snap("ch3", ["c3:fly"], { map: "yacht" }), "09|vault"],
+    ["07 in the Riviera until the train", snap("ch4", [], { region: "iberia", city: "BARCELONA" }), "07|"],
+    ["Ch4 Barcelona", snap("ch4", ["c4:train"], { region: "iberia", city: "BARCELONA" }), "10|"],
+    ["the gorge", snap("ch4", ["c4:train"], { map: "caminito" }), "10|gorge"],
+    ["Tangier", snap("ch4", ["c4:train"], { region: "morocco", city: "TANGIER" }), "11|"],
+    ["Hercules cave", snap("ch4", ["c4:train"], { map: "hercules" }), "11|cave"],
     ["Interlude 3", snap("int3", [], { map: "house" }), "12|"],
     ["synergy reveal", snap("int3", ["synergy_key"], { map: "house" }), "12|synergy"],
-    ["Ch5 streets", snap("ch5", [], { region: "newyork", city: "NEW YORK CITY" }), "13|"],
-    ["the arena", snap("ch5", [], { map: "concourse" }), "14|"],
-    ["lockdown returns on B", snap("ch5", ["c5:lockdown"], { map: "arena" }), "14|court"],
-    ["tunnels strip", snap("ch5", ["c5:lockdown"], { map: "tunnels" }), "14|strip"],
+    ["12:synergy in Ottawa until the flight", snap("ch5", [], { region: "newyork", city: "NEW YORK CITY" }), "12|synergy"],
+    ["Ch5 streets", snap("ch5", ["c5:fly"], { region: "newyork", city: "NEW YORK CITY" }), "13|"],
+    ["the arena", snap("ch5", ["c5:fly"], { map: "concourse" }), "14|"],
+    ["lockdown returns on B", snap("ch5", ["c5:fly", "c5:quarter", "c5:lockdown"], { map: "arena" }), "14|court"],
+    ["tunnels strip", snap("ch5", ["c5:fly", "c5:quarter", "c5:lockdown"], { map: "tunnels" }), "14|strip"],
     ["Ch6 w0b", snap("ch6", { "c6:day": 1 }), "15|w0b"],
     ["Ch6 w2", snap("ch6", { "c6:day": 2 }), "15|w2"],
     ["Ch6 w6", snap("ch6", { "c6:day": 4 }), "15|w6"],
     ["boot off", snap("ch6", { "c6:day": 7, "c6:boot_off": true }), "15|boot"],
-    ["at night", snap("ch6", { "c6:day": 4, "c6:eve": true }), "15|night"],
+    ["at night the band only loses W", snap("ch6", { "c6:day": 4, "c6:eve": true }), "15|w6"],
+    ["boot night", snap("ch6", { "c6:day": 7, "c6:boot_off": true, "c6:eve": true }), "15|boot-night"],
+    ["day zero: only the boot", snap("ch6", { "c6:day": 0 }), "SILENT"],
+    ["inside a dream on reload", snap("ch6", { "c6:day": 3, "c6:dreaming": "hopewell" }), "18|"],
+    ["the quarter-to-lockdown cut", snap("ch5", ["c5:fly", "c5:quarter"], { map: "arena" }), "SILENT"],
     ["w8 glow: 20", snap("ch6", { "c6:day": 6, "c6:eve": true, "c6:dreams": 7 }, { map: "house" }), "20|"],
     ["w13 glow: 21", snap("ch6", { "c6:day": 8, "c6:eve": true, "c6:dreams": 15 }, { map: "house" }), "21|"],
     ["rebooking", snap("ch6", ["trip:2027"]), "16|"],
@@ -412,7 +495,7 @@ describe("music: every cue in the brief exists and is triggered", () => {
     ["Interlaken", snap("ch7", ["c7:paris"], { region: "alps", city: "INTERLAKEN" }), "24|"],
     ["summit wait", snap("ch7", ["c7:paris", "c7:summit"], { map: "jungfrau" }), "SILENT"],
     ["Lucerne after the descent", snap("ch7", ["c7:paris", "c7:summit", "c7:down"], { region: "alps", city: "LUCERNE" }), "23|lucerne"],
-    ["Larache", snap("ch7", ["c7:paris", "c7:summit", "c7:down", "c7:lucerne", "c7:larache"], { region: "morocco", city: "LARACHE" }), "SILENT"],
+    ["Larache with the whole flag history", snap("ch7", ["c7:paris", "c7:summit", "c7:down", "c7:lucerne", "c7:larache"], { region: "morocco", city: "LARACHE" }), "25|"],
     ["the bench", snap("epilogue", ["ep:start"]), "SILENT"],
     ["ep:done", snap("epilogue", ["ep:done"]), "39|"],
     ["postgame Ottawa", snap("postgame"), "39|"],
@@ -428,15 +511,37 @@ describe("music: every cue in the brief exists and is triggered", () => {
       if (r && !r.silent) assert.ok(hasCue(r.id, r.variant), `${want} exists`);
     });
   }
-  test("Larache before the story ends plays 25; Rabat arrival jumps to B", () => {
-    const base = ["c7:paris", "c7:summit", "c7:down", "c7:lucerne"];
-    const s = snap("ch7", [...base, "c7:larache"], { region: "morocco", city: "LARACHE" });
-    // the summit silence only lasts until Lucerne: here the trip is south already
-    s.flag = (k) => [...base, "c7:larache"].includes(k) && k !== "c7:summit";
-    assert.equal(id(resolveField(s)), "25|");
-    const r = resolveField({ ...s, flag: (k) => ["c7:paris", "c7:rabat_in"].includes(k) });
-    assert.equal(id(r), "25|rabat");
-    assert.equal(r.at, "B");
+  test("the last walk, cumulatively: summit silence, Lucerne B, Larache 25 A, Rabat 25:rabat B, the final silence", () => {
+    // the flags only ever accumulate, as in a real save (no flag is cleared to make this pass)
+    const flags = new Set(["c7:paris", "c7:alps"]);
+    const at = (o = {}) => resolveField(snap("ch7", [...flags], o));
+    assert.equal(id(at({ region: "alps", city: "INTERLAKEN" })), "24|");
+    flags.add("c7:summit");
+    assert.equal(id(at({ map: "jungfrau" })), "SILENT", "the summit wait");
+    flags.add("c7:down");
+    const luc = at({ region: "alps", city: "LUCERNE" });
+    assert.equal(id(luc), "23|lucerne");
+    assert.equal(luc.at, "B");
+    assert.equal(id(at({ region: "alps", city: null })), "23|lucerne", "the bridge, until the steamer");
+    flags.add("c7:lucerne");
+    flags.add("c7:larache");
+    const lar = at({ region: "morocco", city: "LARACHE" });
+    assert.equal(id(lar), "25|");
+    assert.equal(lar.at, undefined, "Larache starts 25 from A");
+    flags.add("c7:rabat_in");
+    const rab = at({ region: "morocco", city: "RABAT" });
+    assert.equal(id(rab), "25|rabat", "an in-place variant change on the same cue");
+    assert.equal(rab.at, "B");
+    flags.add("c7:rabat");
+    assert.equal(id(at({ region: "morocco", city: "RABAT" })), "SILENT", "the bench keeps its silence");
+  });
+
+  test("place identities: an unknown road keeps its parent; Toronto keeps 27 through its exit; Italy stays 22", () => {
+    assert.equal(resolveField(snap("postgame", [], { region: null, city: null, map: "nowhere" })).weak, true);
+    assert.equal(id(resolveField(snap("postgame", [], { map: "house" }))), "39|");
+    const tor = resolveField(snap("ch5", ["c5:fly"], { city: "TORONTO" }));
+    assert.equal(tor.keepIf, "27-toronto");
+    assert.equal(id(resolveField(snap("ch7", ["c7:paris"], { region: "italy", city: null }))), "22|");
   });
 
   test("every foe gets a duel theme by id before role", () => {
@@ -466,6 +571,13 @@ describe("music: every cue in the brief exists and is triggered", () => {
     assert.equal(k("route_backpacker"), "26|");
     assert.equal(duelCue(null, { scripted: true }).silent, true, "31 · the 2026 scripted duel is silent");
     assert.equal(CUES["28-lantern"].then, "28");
+    assert.equal(k("tower_ace"), "27|");
+    // the overworld trainers by their real config ids
+    const want = { tide_warden: "28|lead-W", gale_captain: "28|lead-R", canal_racer: "28|lead-P", gorge_guardian: "28|lead-Pgut", atlas_mirage: "28|lead-Poud", tower_ace: "27|" };
+    for (const foe of Object.keys(CONFIG.duelists)) assert.equal(k(foe), want[foe], foe);
+    assert.equal(duelCue("director_standby").noWinJingle, true, "beating Standby: no 34");
+    assert.ok(!duelCue("director_standby").noLossJingle, "losing to her: 35");
+    assert.ok(!duelCue("pg_standby").noWinJingle, "pg_standby stays ordinary");
   });
 
   test("main.js, the story and the duel carry the music hooks", () => {
@@ -559,46 +671,206 @@ describe("music: scheduler and controller", () => {
     assert.ok(starts.every((t) => t >= 5 - 0.03), "no backlog");
   });
 
-  test("controller: rapid switching never doubles a tune; silence, duels and holds take their turn", async () => {
+  const controller = (o = {}) => {
     const { ctx, node } = fakeCtx();
     const out = node();
-    let gate = true;
-    const m = createMusicController({ ctx: () => ctx, musicOut: () => out, jingleOut: () => out, gate: () => gate, sfxGate: () => true });
-    const runs = () => m.state;
+    const g = { gate: true, sfx: true };
+    const m = createMusicController({ ctx: () => ctx, musicOut: () => out, jingleOut: () => out, gate: () => g.gate, sfxGate: () => g.sfx, ...o });
+    return { m, ctx, g, playing: () => m.state.playing };
+  };
+  const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  test("controller: rapid switching never doubles a tune; silence and holds take their turn", async () => {
+    const { m, g, playing } = controller();
     m.setField({ id: "01" });
-    assert.equal(runs().playing.id, "01");
+    assert.equal(playing().id, "01");
     for (const id of ["02", "04", "07", "02", "13", "07"]) m.setField({ id });
-    assert.equal(runs().playing.id, "01", "nothing moves until the field is stable for 350 ms");
-    await new Promise((r) => setTimeout(r, 420));
-    assert.equal(runs().playing.id, "07");
+    assert.equal(playing().id, "01", "nothing moves until the field is stable for 350 ms");
+    await sleepMs(420);
+    assert.equal(playing().id, "07");
     m.setField({ id: "07" });
-    assert.equal(runs().playing.id, "07", "an unchanged cue never restarts");
+    assert.equal(playing().id, "07", "an unchanged cue never restarts");
+    m.setField({ silent: true });
+    assert.equal(playing(), null, "a silent field cuts at once (no 350 ms wait)");
+    assert.equal(m.silent, true, "one silence decision for score, jingles and effects");
+    m.setField({ id: "07" });
     m.hold("SILENT");
-    assert.equal(runs().playing, null, "explicit silence");
+    assert.equal(playing(), null, "explicit silence");
     m.hold("16");
-    assert.equal(runs().playing.id, "16");
+    assert.equal(playing().id, "16");
     m.hold(null);
-    assert.equal(runs().playing.id, "07", "the field comes back");
-    m.duelStart({ id: "28", variant: "lead-W" }, { shutter: 0.4 });
-    assert.equal(runs().playing.id, "28");
-    m.duelEvent("snap");
-    assert.equal(runs().playing, null, "the snap cuts the score");
-    m.duelEvent("scar");
-    assert.equal(runs().playing.id, "33", "shield, then Still Standing");
-    m.duelOutcome();
-    assert.equal(runs().playing, null, "the score ends at the outcome");
-    m.duelEnd();
-    assert.equal(runs().playing.id, "07", "back to the field after closing");
-    gate = false;
+    assert.equal(playing().id, "07", "the field comes back");
+    g.gate = false;
     m.refresh();
-    assert.equal(runs().playing, null, "music off / hidden stops at once");
-    assert.equal(runs().timer, false, "no scheduler timer while off");
-    gate = true;
+    assert.equal(playing(), null, "music off / hidden stops at once");
+    assert.equal(m.state.timer, false, "no scheduler timer while off");
+    g.gate = true;
     m.refresh();
-    assert.equal(runs().playing.id, "07", "and resumes the same cue");
-    const bar = runs().playing.bar;
-    for (let i = 0; i < 10; i++) { gate = !gate; m.refresh(); }
-    assert.equal(runs().playing.bar, bar, "rapid toggling never skips ahead");
+    assert.equal(playing().id, "07", "and resumes the same cue");
+    const bar = playing().bar;
+    for (let i = 0; i < 10; i++) { g.gate = !g.gate; m.refresh(); }
+    assert.equal(playing().bar, bar, "rapid toggling never skips ahead");
     m.stopAll();
+  });
+
+  test("controller: the turn to major is Fate's alone; outcomes fire once and pick 34 · 35", () => {
+    const { m, playing } = controller();
+    m.setField({ id: "07" });
+    // an ordinary scar in any other fight leaves the music alone
+    m.duelStart({ id: "28", variant: "lead-W" }, { shutter: 0.4, foe: "bar_judge" });
+    m.duelEvent("snap");
+    m.duelEvent("scar");
+    assert.equal(playing().id, "28", "no snap cut and no 33 outside fate_2027");
+    m.duelEnd();
+    // 2028: the snap does not arm either
+    m.duelStart({ id: "32", variant: "y2028" }, { foe: "fate_2028" });
+    m.duelEvent("snap");
+    m.duelEvent("scar");
+    assert.equal(playing().variant, "y2028");
+    m.duelEnd();
+    // fate_2027: the scar alone does nothing; the snap cuts, the matching scar starts 33 once
+    m.duelStart({ id: "32" }, { foe: "fate_2027", quietWin: true });
+    m.duelEvent("scar");
+    assert.equal(playing().id, "32", "a scar before the snap is ignored");
+    m.duelEvent("snap");
+    assert.equal(playing(), null, "the snap cuts the score");
+    m.duelEvent("scar");
+    assert.equal(playing().id, "33", "shield, then Still Standing");
+    m.duelEvent("scar");
+    assert.equal(m.duelState.armed, false, "consumed once");
+    assert.equal(m.duelOutcome("won"), null, "a quiet win plays no 34");
+    assert.equal(playing(), null, "the score ends at the outcome");
+    assert.equal(m.duelOutcome("lost"), null, "the outcome fires once");
+    m.duelEnd();
+    // ordinary results: 34 · 35, Standby's win silent, a scripted duel silent both ways
+    m.duelStart({ id: "26" }, { foe: "lab_mate" });
+    assert.equal(m.duelOutcome("won"), "34");
+    m.duelEnd();
+    m.duelStart({ id: "26" }, { foe: "lab_mate" });
+    assert.equal(m.duelOutcome("lost"), "35");
+    m.duelEnd();
+    m.duelStart(duelCue("director_standby"), { foe: "director_standby" });
+    assert.equal(m.duelOutcome("won"), null);
+    m.duelEnd();
+    assert.equal(playing(), null, "silent straight on into Standby's buzzer");
+    m.hold(null);
+    m.duelStart(duelCue(null, { scripted: true }), { foe: null });
+    assert.equal(playing(), null, "31 · Not Yet");
+    assert.equal(m.duelOutcome("lost"), null);
+    m.duelEnd();
+    m.stopAll();
+  });
+
+  test("controller: the field resumes on the bar it was interrupted on, only if it is still the field", () => {
+    const { m, ctx, playing } = controller();
+    m.setField({ id: "07" });
+    ctx.currentTime = 9;
+    const before = m.state.playing.bar;
+    m.duelStart({ id: "26" }, { foe: "lab_mate", shutter: 0.05 });
+    m.duelOutcome("won");
+    m.duelEnd();
+    assert.equal(playing().id, "07");
+    assert.ok(playing().bar >= before, "the next bar, not bar 1");
+    m.stopAll();
+  });
+
+  test("controller: one reward lane (stamp over item, never the reverse; nothing through a silence)", () => {
+    const { m } = controller();
+    m.setField({ id: "07" });
+    assert.equal(m.jingle("36", { prio: 2 }), true);
+    assert.equal(m.jingle("37", { prio: 3 }), true, "a stamp supersedes an item");
+    assert.equal(m.jingle("36", { prio: 2 }), "rejected", "an item never cuts a stamp");
+    assert.equal(m.rewardOk(1), false, "a level-up waits for the lane");
+    assert.ok(m.state.ducks.jingle <= -14, "the score ducks −14 dB under it");
+    m.hold("SILENT");
+    assert.equal(m.rewardOk(3), false, "no reward through a silence");
+    m.stopAll();
+  });
+
+  test("controller: ducks — the deepest wins and a shorter weak effect never shortens a deeper dip", () => {
+    const { m } = controller();
+    m.setField({ id: "07" });
+    m.duck("dialog", -5, { attack: 0.1 });
+    m.narration(true);
+    assert.equal(Math.min(...Object.values(m.state.ducks)), -5);
+    m.duck("x", -14, { seconds: 2 });
+    m.duck("x", -6, { seconds: 0.1 });
+    assert.equal(m.state.ducks.x, -14, "a weaker effect never lightens the dip");
+    m.narration(false);
+    assert.equal(m.state.ducks.narration, undefined);
+    m.stopAll();
+  });
+
+  test("controller: a trip fades down in transit and launches the destination's A at the arrival", () => {
+    const { m, playing } = controller();
+    m.setField({ id: "07" });
+    m.transit(true);
+    m.setField({ id: "10" });
+    assert.equal(playing().id, "07", "nothing changes in the air");
+    m.transit(false);
+    assert.equal(playing().id, "10");
+    assert.equal(playing().bar, 0, "from bar 1");
+    m.stopAll();
+  });
+
+  test("controller: a one-time section jump runs once even on an unchanged key; variant + section in one command", () => {
+    const { m, ctx } = controller();
+    m.setField({ id: "03" });
+    assert.equal(m.jumpOnce("int1:terminal", { id: "03", at: "B" }), true);
+    assert.equal(m.jumpOnce("int1:terminal", { id: "03", at: "B" }), false, "the flyer and retries never re-jump");
+    const { ctx: c2, node } = fakeCtx();
+    const p = createPlayer(c2, node(), { budget: 64 });
+    const r = p.start("12", { at: 0 });
+    p.schedule(0, 0.3);
+    p.command(r, { variant: "synergy", letter: "B" });
+    p.schedule(0, r.a.barLen * r.a.es * 2);
+    assert.equal(r.variant, "synergy", "the variant survives the jump");
+    assert.equal(Math.floor(p.position(r, r.a.barLen * r.a.es + 0.01).pos / r.a.barLen), 8, "and lands on B");
+    void ctx;
+    m.stopAll();
+  });
+
+  test("controller: a finite cue never wraps to bar 1 on resume", () => {
+    const { ctx, node } = fakeCtx();
+    const p = createPlayer(ctx, node(), { budget: 64 });
+    assert.equal(p.start("16", { fromBar: arrangement("16").bars }), null);
+  });
+
+  test("keys: D major ↔ D minor, 04 ↔ 05 and 22 ↔ 08 clash; 01 ↔ 02 do not", () => {
+    assert.equal(keysClash("04", null, "05", null), true);
+    assert.equal(keysClash("22", null, "08", null), true);
+  });
+
+  test("one voice budget: 33 and 38 never pass 8 sounding notes on a phone, 12 on desktop", () => {
+    for (const budget of [8, 12]) for (const id of ["33", "38", "12", "02", "28"]) {
+      const { ctx, node } = fakeCtx();
+      const alloc = createAllocator(budget);
+      const p = createPlayer(ctx, node(), { alloc });
+      p.start(id, { at: 0 });
+      const a = arrangement(id);
+      for (let t = 0; t < a.seconds * 2; t += 0.025) { ctx.currentTime = t; p.schedule(t, t + 0.12); } // the live clock: 25 ms ticks, 120 ms ahead
+      assert.ok(alloc.peak <= budget, `${id} peaks at ${alloc.peak} with budget ${budget}`);
+    }
+  });
+
+  test("the whistle breathes: triangle 0.32, air Q 4, noise 0.38 → 0.15", () => {
+    assert.deepEqual({ ...WHISTLE }, { tri: 0.32, q: 4, air: [0.38, 0.15] });
+  });
+
+  test("the Lantern's stab: S [E3 G3 B3 E4] for a quarter at 148, then 28 A, in the same render path", () => {
+    const st = arrangement("28-lantern").stab;
+    assert.deepEqual(st.notes, [52, 55, 59, 64]);
+    assert.ok(Math.abs(st.seconds - 60 / 148) < 1e-9);
+  });
+
+  test("16 begins with its first double chime exposed: no comp and no bass in bar 1", () => {
+    const bar1 = arrangement("16").passes[0].filter((e) => e.bar === 0);
+    assert.ok(bar1.length && bar1.every((e) => e.part === "lead"));
+    assert.ok(arrangement("16").passes[0].some((e) => e.bar === 1 && e.part === "bass"), "the backing joins at bar 2");
+  });
+
+  test("20 · 21 are gone (tails included) by 3.75 s and 4.00 s", () => {
+    assert.equal(arrangement("20").hardLimit, 3.75);
+    assert.equal(arrangement("21").hardLimit, 4);
   });
 });

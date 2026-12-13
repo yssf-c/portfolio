@@ -33,7 +33,7 @@ export const NORM = {
   // measured: K-weighted level of a four-note phrase per patch, matched to K
   // (plucked P / G keep ~3 dB for their attack; drums get half the correction,
   // a short hit sounds louder than its integrated level)
-  P: 1.0, Pgut: 1.22, Poud: 0.97, Pmute: 1.48, K: 1.0, G: 1.0, W: 0.575, R: 0.73, Racc: 0.61, Rnasal: 0.59,
+  P: 1.0, Pgut: 1.22, Poud: 0.97, Pmute: 1.48, K: 1.0, G: 1.0, W: 0.433, R: 0.73, Racc: 0.61, Rnasal: 0.59,
   O: 0.74, S: 0.79, bass: 1.08,
   skin: 1.53, skinLow: 1.5, doum: 1.37, brush: 1.88, rim: 2.45, rim2: 2.2, tap: 1.95, clap: 3.35,
 }
@@ -214,6 +214,8 @@ function glass(ctx, out, t, m, dur, vel) {
   return stopAt;
 }
 
+/** W: triangle body 0.32, air band Q 4, air 0.38 → 0.15 (the music director's review, order 20). */
+export const WHISTLE = Object.freeze({ tri: 0.32, q: 4, air: [0.38, 0.15] });
 function whistle(ctx, out, t, m, dur, vel) {
   const f = hz(m);
   const end = t + Math.max(dur, 0.03);
@@ -222,16 +224,16 @@ function whistle(ctx, out, t, m, dur, vel) {
   const o1 = osc(ctx, 'sine', f, t, stopAt);
   const o2 = osc(ctx, 'triangle', f, t, stopAt);
   const g2 = ctx.createGain();
-  g2.gain.value = 0.22;
+  g2.gain.value = WHISTLE.tri;
   o1.connect(a);
   o2.connect(g2).connect(a);
-  // breath: noise through a narrow band at the pitch
+  // breath: noise through a band at the pitch (Q 4: open enough to read on short notes)
   const ns = noiseSrc(ctx, t, stopAt);
-  const bp = filt(ctx, 'bandpass', Math.min(f * 1.5, 9000), 6);
+  const bp = filt(ctx, 'bandpass', Math.min(f * 1.5, 9000), WHISTLE.q);
   const ng = ctx.createGain();
   ng.gain.value = 0;
-  ng.gain.setValueAtTime(0.32, t);
-  ng.gain.setTargetAtTime(0.12, t + 0.03, 0.05);
+  ng.gain.setValueAtTime(WHISTLE.air[0], t);
+  ng.gain.setTargetAtTime(WHISTLE.air[1], t + 0.03, 0.05); // 30 ms hold, 50 ms time constant
   ns.connect(bp).connect(ng).connect(a);
   if (dur > 0.4) {
     // ±8 cents, only after 350 ms
@@ -392,19 +394,73 @@ const PARTS = {
   bass: { pan: 0, rev: 0.08 },
   drum: { pan: 0.06, rev: 0.22 },
 };
+const PITCHED = ['lead', 'answer', 'chord', 'pad', 'bass'];
+
+/**
+ * A gain whose automation we track ourselves, so an interrupted fade can
+ * hold the value it actually had at that moment (never 1 for 0), in any
+ * browser (cancelAndHoldAtTime is not everywhere).
+ */
+export function trackedGain(ctx, value = 1) {
+  const g = ctx.createGain();
+  g.gain.value = value;
+  let seg = { t0: 0, v0: value, t1: 0, v1: value, curve: 'linear' };
+  const valueAt = (t) => {
+    if (t <= seg.t0) return seg.v0;
+    if (t >= seg.t1) return seg.v1;
+    const x = (t - seg.t0) / Math.max(1e-6, seg.t1 - seg.t0);
+    if (seg.curve === 'in') return seg.v0 + (seg.v1 - seg.v0) * Math.sin((x * Math.PI) / 2);
+    if (seg.curve === 'out') return seg.v1 + (seg.v0 - seg.v1) * Math.cos((x * Math.PI) / 2);
+    return seg.v0 + (seg.v1 - seg.v0) * x;
+  };
+  /** Ramp to `to` over `secs` from `at` (equal-power 'in' / 'out' curves when asked). */
+  const ramp = (to, secs, at = ctx.currentTime, curve = 'linear') => {
+    const p = g.gain;
+    const from = valueAt(at);
+    secs = Math.max(0.005, secs);
+    try {
+      p.cancelScheduledValues(at);
+      p.setValueAtTime(from, at);
+      if ((curve === 'in' || curve === 'out') && Math.abs(to - from) > 1e-4) {
+        const n = 16;
+        const vals = new Float32Array(n);
+        for (let i = 0; i < n; i++) {
+          const x = i / (n - 1);
+          vals[i] = curve === 'in' ? from + (to - from) * Math.sin((x * Math.PI) / 2) : to + (from - to) * Math.cos((x * Math.PI) / 2);
+        }
+        p.setValueCurveAtTime(vals, at + 1e-4, secs);
+      } else {
+        p.linearRampToValueAtTime(to, at + secs);
+      }
+    } catch {
+      p.value = to;
+    }
+    seg = { t0: at, v0: from, t1: at + secs, v1: to, curve };
+  };
+  /** Jump (no ramp) at `at`. */
+  const set = (v, at = ctx.currentTime) => {
+    try { g.gain.cancelScheduledValues(at); g.gain.setValueAtTime(v, at); } catch { g.gain.value = v; }
+    seg = { t0: at, v0: v, t1: at, v1: v, curve: 'linear' };
+  };
+  return { node: g, ramp, set, valueAt };
+}
 
 /**
  * A run's routing: part buses → dry + room + echo → run gain → `dest`.
+ * Every part bus has its own tracked gain, so a key-clash change can take
+ * the pitched parts to zero while only the room decays, a sight can drop
+ * the percussion, and an arrival can bring the backing up under a lead
+ * that enters at once.
  * @param {BaseAudioContext} ctx
  * @param {AudioNode} dest
- * @param {{ echoSec?: number, dream?: number, dry?: boolean }} opts
+ * @param {{ echoSec?: number, dream?: number, dry?: boolean, partLevel?: object }} opts
  */
 export function createRun(ctx, dest, { echoSec = 0, dream = 0, dry = false } = {}) {
-  const out = ctx.createGain();
-  out.gain.value = 0;
+  const outT = trackedGain(ctx, 0);
+  const out = outT.node;
   out.connect(dest);
   const nodes = [out];
-  let room = null, echo = null;
+  let room = null, echo = null, echoRet = null;
   if (!dry && typeof ctx.createConvolver === 'function') {
     const conv = ctx.createConvolver();
     conv.normalize = false;
@@ -421,17 +477,48 @@ export function createRun(ctx, dest, { echoSec = 0, dream = 0, dry = false } = {
     const d = ctx.createDelay(2);
     d.delayTime.value = Math.min(1.9, echoSec);
     const lp = filt(ctx, 'lowpass', dream ? Math.max(900, 2600 - dream * 380) : 3000, 0.6);
-    const g = ctx.createGain();
-    g.gain.value = dB(dream ? -18 : -15); // one tap; dreams a soft one
-    d.connect(lp).connect(g).connect(out);
+    echoRet = trackedGain(ctx, dB(dream ? -18 : -15)); // one tap; dreams a soft one
+    d.connect(lp).connect(echoRet.node).connect(out);
     echo = d;
-    nodes.push(d, lp, g);
+    nodes.push(d, lp, echoRet.node);
   }
   const buses = {};
-  const bus = (part, wantEcho) => {
-    const key = wantEcho ? `${part}+e` : part;
-    if (buses[key]) return buses[key];
+  const level = {}; // part → { dry, wet, echo } tracked gains moved together
+  const levelOf = (part) => {
+    if (level[part]) return level[part];
     const p = PARTS[part] || PARTS.chord;
+    const dryT = trackedGain(ctx, 1);
+    dryT.node.connect(out);
+    nodes.push(dryT.node);
+    const lv = { gains: [dryT], dry: dryT, wet: null, echo: null };
+    if (room) {
+      const wetT = trackedGain(ctx, 1);
+      const sgain = ctx.createGain();
+      sgain.gain.value = p.rev;
+      wetT.node.connect(sgain).connect(room);
+      nodes.push(wetT.node, sgain);
+      lv.wet = wetT;
+      lv.gains.push(wetT);
+    }
+    if (echo) {
+      const eT = trackedGain(ctx, 1);
+      eT.node.connect(echo);
+      nodes.push(eT.node);
+      lv.echo = eT;
+      lv.gains.push(eT);
+    }
+    lv.ramp = (to, secs, at) => lv.gains.forEach((x) => x.ramp(to, secs, at));
+    lv.set = (v, at) => lv.gains.forEach((x) => x.set(v, at));
+    level[part] = lv;
+    return lv;
+  };
+  /** The bus for a part (`noRoom`: under voice pressure the room is the first thing shed). */
+  const bus = (part, wantEcho, noRoom = false) => {
+    const name = part in PARTS ? part : 'chord';
+    const key = `${name}${wantEcho ? '+e' : ''}${noRoom ? '-r' : ''}`;
+    if (buses[key]) return buses[key];
+    const p = PARTS[name];
+    const lv = levelOf(name);
     const g = ctx.createGain();
     let tail = g;
     if (p.pan && typeof ctx.createStereoPanner === 'function') {
@@ -441,49 +528,39 @@ export function createRun(ctx, dest, { echoSec = 0, dream = 0, dry = false } = {
       tail = pn;
       nodes.push(pn);
     }
-    tail.connect(out);
-    if (room) {
-      const s = ctx.createGain();
-      s.gain.value = p.rev;
-      tail.connect(s).connect(room);
-      nodes.push(s);
-    }
-    if (echo && wantEcho) tail.connect(echo);
+    // the part's level sits before the sends: a cut part feeds neither the room nor the echo
+    tail.connect(lv.dry.node);
+    if (lv.wet && !noRoom) tail.connect(lv.wet.node);
+    if (lv.echo && wantEcho) tail.connect(lv.echo.node);
     nodes.push(g);
     buses[key] = g;
     return g;
   };
+  let retired = false;
   return {
     out,
     bus,
-    /** Fade the whole run (equal-power curves when asked). */
-    fade(to, secs, at = ctx.currentTime, curve = 'linear') {
-      const g = out.gain;
-      try {
-        g.cancelScheduledValues(at);
-        g.setValueAtTime(g.value, at);
-        if (curve === 'in' || curve === 'out') {
-          const n = 16;
-          const from = curve === 'in' ? 0 : 1;
-          const vals = new Float32Array(n);
-          for (let i = 0; i < n; i++) {
-            const x = i / (n - 1);
-            vals[i] = curve === 'in' ? Math.sin((x * Math.PI) / 2) * to : Math.cos((x * Math.PI) / 2) * (g.value || 1);
-          }
-          if (from === 0) g.setValueAtTime(0, at);
-          g.setValueCurveAtTime(vals, at, Math.max(0.01, secs));
-        } else {
-          g.linearRampToValueAtTime(to, at + Math.max(0.005, secs));
-        }
-      } catch {
-        g.value = to;
-      }
+    /** The run's own level now (as automated), and its fades. */
+    valueAt: outT.valueAt,
+    fade(to, secs, at = ctx.currentTime, curve = 'linear') { outT.ramp(to, secs, at, curve); },
+    set(v, at) { outT.set(v, at); },
+    /** One part's level (answer muted under the noon boom, drums out for a sight, the backing's rise). */
+    part(name, to, secs, at = ctx.currentTime) { levelOf(name).ramp(to, secs, at); },
+    partSet(name, v, at) { levelOf(name).set(v, at); },
+    /** Key clash: every pitched part to zero by `at` over `secs`, the echo silenced: only the room decays. */
+    cutPitched(at, secs = 0.12) {
+      const from = Math.max(ctx.currentTime, at - secs);
+      for (const p of [...PITCHED, 'drum']) levelOf(p).ramp(0, Math.max(0.005, at - from), from);
+      if (echoRet) echoRet.ramp(0, Math.max(0.005, at - from), from);
     },
     /** Disconnect everything (after a fade): scheduled notes and sends go silent together. */
     retire() {
+      if (retired) return;
+      retired = true;
       for (const n of nodes) { try { n.disconnect(); } catch { /* gone */ } }
       for (const g of Object.values(buses)) { try { g.disconnect(); } catch { /* gone */ } }
     },
+    get retired() { return retired; },
   };
 }
 
