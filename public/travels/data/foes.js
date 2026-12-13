@@ -13,6 +13,7 @@
 // ═══════════════════════════════════════════════
 
 import { STORY_FOES } from './story/foes.js';
+import { POSTGAME_FOES } from './story/postgameFoes.js';
 
 export const FOES = {
   // Wild encounter on the roads between cities. Never too hard, never trivial.
@@ -62,6 +63,6 @@ export const FOES = {
   },
 };
 
-Object.assign(FOES, STORY_FOES);
+Object.assign(FOES, STORY_FOES, POSTGAME_FOES);
 
 export const foeSpec = (id) => FOES[id] || null;

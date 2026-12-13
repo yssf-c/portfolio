@@ -61,6 +61,8 @@ import { createCredits } from './ui/credits.js';
 import { buildReel } from './game/credits.js';
 import { MAGNET_TABLE } from '../data/magnets.js';
 import { CREDITS_LINES, CREDITS_TITLE } from '../data/story/epilogue.js';
+import { masteryItems, regionMastery, masteryGot, storyFeats, gameAchievements, stampList, sightFlag, masteredFlag } from './game/journal.js';
+import { GREAT_SIGHT_PAGES, JOURNAL_TEXT, POSTGAME_STORY_TEXT, REGION_NAMES } from '../data/story/postgame.js';
 
 // ── 1. Theme first (no flash) ──
 initTheme(config.site.defaultTheme);
@@ -443,7 +445,10 @@ function showChapterBanner(id) {
   showBanner({ name: ban.name, sub: ban.sub || '', chapter: true }, false, 3600);
 }
 story.onEvent((type, p) => {
-  if (type === 'chapter' && p.next) showChapterBanner(p.next);
+  // the postgame has no title card: its one notice comes a beat after the final card
+  if (type === 'chapter' && p.next && p.next !== 'postgame') showChapterBanner(p.next);
+  // a new chapter never opens its first fight on the last chapter's leftover HP
+  if (type === 'chapter' && p.next) state.restoreAll();
   if (type === 'chapter' || type === 'step') { if (engineReady) engine.refreshWalker(); updateQuestTracker(); }
 });
 
@@ -476,6 +481,8 @@ paintSoundBtn();
 paintMusicBtn();
 paintThemeBtn();
 onThemeChange(paintThemeBtn);
+// a story area can depend on the theme (the postgame's night-only Great Sights)
+onThemeChange(() => { if (engineReady) applyArea(true); });
 
 $('#btn-sound').addEventListener('click', () => {
   audio.unlock();
@@ -507,6 +514,31 @@ $('#trainer-pill').addEventListener('click', () => openMenu('trainer'));
 $('#minimap-btn').addEventListener('click', () => openMenu('map'));
 
 // ── 5. Menu ──
+// What the story-mode menu reads (js/game/journal.js): chapters, mastery
+// stars, stamps, carry-on, feats, the owner's achievements the story earns.
+let masteryCache = null;
+function regionProgress() {
+  masteryCache = masteryCache || masteryItems({ world, maps, wildlife });
+  return regionMastery(masteryCache, masteryGot(state)).map((r) => ({ ...r, state: story.regionState(r.id) }));
+}
+const journal = {
+  active: () => !story.legacy,
+  chapters: () => story.outline()
+    .filter((c) => (c.kind === 'side' || c.id === 'postgame' ? c.state !== 'locked' : true))
+    .map((c) => ({ id: c.id, state: c.state, title: c.state === 'locked' ? JOURNAL_TEXT.unknown : (story.banner(c.id)?.name || c.title) })),
+  tracker: () => story.tracker(),
+  mastery: regionProgress,
+  stamps: () => stampList(state),
+  carryOn: () => resolveCarryOn({ state, config }),
+  synergy: () => {
+    const s = resolveCarryOn({ state, config }).synergy;
+    return s ? { style: s.style, move: s.move?.name || s.move?.label || '' } : null;
+  },
+  feats: () => storyFeats({ state, flag: story.flag, mastery: regionProgress() }),
+  achievements: () => gameAchievements({ state, flag: story.flag }),
+  sights: () => (!story.flag('ep:done') ? [] : GREAT_SIGHT_PAGES).map((p) => ({ ...p, seen: !!story.flag(sightFlag(p.id)) })),
+  magnets: () => magnetTally((id) => state.has(id)),
+};
 const menu = createMenu({
   root: $('#menu'),
   config, stickers, state, world, terrain, audio,
@@ -522,6 +554,8 @@ const menu = createMenu({
   onSave: () => saveGame(),
   onReset: () => {
     state.reset();
+    // story mode: a fresh save starts with the Prologue, which only a fresh boot runs
+    if (!story.legacy) { state.save({ force: true }); audio.play('back'); setTimeout(() => location.reload(), 300); return; }
     engine.setMap(world, world.spawn.x, world.spawn.y, 'down');
     renderer.setFound?.(new Set());
     audio.play('back');
@@ -536,6 +570,7 @@ const menu = createMenu({
     const q = questById.get(questId);
     if (q) showToast('❖', `Tracking: ${q.name}`, 1600);
   },
+  journal,
   onSelectArc: (arcId) => {
     if (!state.setActiveArc(arcId)) { audio.play('bump'); return; }
     audio.play('select');
@@ -604,6 +639,55 @@ function cozy(sound = 'eat') {
 }
 
 // ── 7. Side quests ──
+let storyQuiet = false; // Chapter 5's last act: no toasts, no level-up fanfare
+
+/**
+ * Story mode: a side-quest or mastery toast never lands on top of a scene, a
+ * flight or a panel. While one is up the announcement waits (sceneBusy) and
+ * plays once Youssef is free again (flushQuestNews, from checkAutoQuests);
+ * inside a quiet scene (storyQuiet) it is dropped, as before.
+ */
+const questNews = [];
+function sceneBusy() {
+  if (story.legacy || !engineReady) return false;
+  return engine.paused || mode() !== 'play' || !!setPieces?.active;
+}
+let newsTimer = 0;
+function flushQuestNews() {
+  clearTimeout(newsTimer);
+  if (!questNews.length) return;
+  // a quiet scene swallows the news; news older than 30 s is stale (the progress is in the Quests tab)
+  if (storyQuiet) { questNews.length = 0; return; }
+  while (questNews.length && Date.now() - questNews[0][2] > 30000) questNews.shift();
+  if (!questNews.length) return;
+  if (sceneBusy()) { newsTimer = setTimeout(flushQuestNews, 700); return; } // try again once the scene ends
+  const [questId, res] = questNews.shift();
+  announceQuest(questId, res);
+  if (questNews.length) setTimeout(flushQuestNews, 1800);
+}
+
+/** Mastery stars: a region whose every photo, traveller and sighting is in earns its star (once). */
+function markMastery({ quiet = false } = {}) {
+  if (story.legacy || !story.flag('story:begun')) return;
+  if (!quiet && (storyQuiet || sceneBusy())) return; // the star waits for a free moment
+  for (const r of regionProgress()) {
+    if (!r.complete || story.flag(masteredFlag(r.id))) continue;
+    story.setFlag(masteredFlag(r.id));
+    if (!quiet && !storyQuiet) showToast('★', POSTGAME_STORY_TEXT.mastered(REGION_NAMES[r.id] || r.id.toUpperCase()), 2800, 'good');
+  }
+}
+
+/**
+ * A chapter that takes over an NPC or a building still counts the visit for
+ * the owner's side quest that lives there (Aya in Moncton, the Halifax
+ * lighthouse, the Larache tea stall…), quietly during a quiet scene. The
+ * Comeback's steps belong to Chapter 6; the Tofino plunge to Chapter 1.
+ */
+function storyTouch(ref) {
+  if (!ref?.questId || !ref.flag || ref.questId === 'the_comeback' || ref.flag === 'tofino_plunge') return;
+  advanceQuest(ref.questId, ref.flag, { quiet: storyQuiet });
+}
+
 /**
  * Complete a quest step with the right fanfare. Idempotent and cheap,
  * so milestone checks can call it freely. `quiet` skips sound & toasts.
@@ -614,7 +698,8 @@ function advanceQuest(questId, stepId, opts) {
 
 /** Sound, particles & toasts for a completeStep() result (no-op if nothing new). */
 function announceQuest(questId, res, { quiet = false } = {}) {
-  if (!res.stepNew || quiet) return res;
+  if (!res.stepNew || quiet || storyQuiet) return res; // a quiet scene stays quiet
+  if (sceneBusy()) { if (questNews.length < 6) questNews.push([questId, res, Date.now()]); flushQuestNews(); return res; }
   const quest = res.quest;
   if (res.questCompleted) {
     audio.play('questDone');
@@ -642,6 +727,9 @@ function checkAutoQuests(opts) {
   if (!sideQuests.length) return;
   const d = state.data;
   if (state.collectedCount >= 1) advanceQuest('ottawa_launch', 'first_sticker', opts);
+  if (!story.legacy && story.flag('c1:plunge')) advanceQuest('pacific_crew', 'tofino_plunge', opts);
+  markMastery(opts);
+  flushQuestNews();
   if (d.discovered.includes('HOPEWELL ROCKS')) advanceQuest('maritime_road', 'see_hopewell', opts);
   const continents = new Set(d.discovered.map((n) => CONTINENT_OF_ZONE.get(n)).filter(Boolean));
   const p = engine.player;
@@ -654,7 +742,7 @@ function checkAutoQuests(opts) {
   if (state.sightingCount >= 5) advanceQuest('proper_triangulation', 'sightings_5', opts);
   // Every snapped viewpoint counts for its quest (heals saves cut mid-postcard)
   for (const spot of world.photoSpots) {
-    if (state.snappedPhotosSet.has(spot.id)) advanceQuest(spot.questId || 'a7iii_roll', spot.id, opts);
+    if (spot.questId && state.snappedPhotosSet.has(spot.id)) advanceQuest(spot.questId, spot.id, opts);
   }
 }
 
@@ -1508,6 +1596,8 @@ function baseNpcLines(npc) {
       }
       return npc.lines;
     case 'prof': {
+      // story mode: his pre-story welcome counts 22 stickers and names keys
+      if (!story.legacy) return STORY_RUNTIME_TEXT.atlasIdle;
       const n = state.collectedCount;
       let lines = npc.lines;
       if (n === state.total) lines = [`YOUSSEF! A complete Stickerdex — ${state.total} out of ${state.total}! I'm speechless.`, 'Every city, every memory. Now… where to next?'];
@@ -1691,7 +1781,6 @@ function extraSticker(id) {
 }
 
 let cinemaOn = false; // ui.cinema(): the bench, the credits
-let storyQuiet = false; // Chapter 5's last act: no toasts, no level-up fanfare
 
 function townRest(townId) {
   return world.restStops.find((r) => r.town === townId) || null;
@@ -1763,7 +1852,7 @@ function createRuntime() {
       }
       // rebooked: a planned magnet shows its 2027 memory once Summer 2027 is booked
       const rebooked = !!state.isStepDone?.('the_comeback', 'rebook_2027');
-      if (sticker) { menu.selectSticker(row.id); await stickerModal.show(sticker, { ...res, tripYear: state.tripYear, rebooked }); }
+      if (sticker) { menu.selectSticker(row.id); await stickerModal.show(sticker, { ...res, tripYear: state.tripYear, rebooked, line: STORY_RUNTIME_TEXT.magnetCard(sticker.city) }); }
       const mv = MAGNET_MOVES[row.move];
       if (mv && !quiet) showToast('🧲', STORY_RUNTIME_TEXT.magnet(sticker?.name || sticker?.city?.toUpperCase() || row.id.toUpperCase(), mv.label), 3200, 'good');
       return row;
@@ -1825,6 +1914,24 @@ function createRuntime() {
     face(id, dir) { engine.face(id, dir); },
     async emote(kind) { engine.showEmote(kind, 1); await wait(500); },
     wait,
+    /** The site's night theme is on (the postgame's Great Sights only show after dark). */
+    night: () => getTheme() === 'night',
+    /** A Great Sight (postgame): the shutter, then a night postcard of it in the album. */
+    async sight(page) {
+      if (!page) return;
+      const p = engine.player;
+      engine.renderCleanFrame();
+      const thumb = renderer.capturePostcard(240, 160);
+      audio.play('shutter');
+      camera.flash();
+      engine.showEmote('camera', 1);
+      const res = state.savePhoto({ spotId: null, title: page.name, city: String(page.where || '').toUpperCase(), zone: page.where || '', caption: `${page.name} — shot on the Sony A7III after dark.`, x: p.x, y: p.y, theme: 'night', at: Date.now(), thumb });
+      await wait(260);
+      audio.play('photoSpot');
+      if (res?.photo) await camera.showPostcard(res.photo, { isNewSpot: true, xp: res.xp });
+      levelUp(res);
+      menu.refresh();
+    },
     atmosphere: (preset, scope) => setAtmosphere(preset, scope),
     /** A face on the big screen: Lt. Final Call (default) or 'standby'. */
     screen: (lines, who) => finalCallScreen(lines, who),
@@ -1943,8 +2050,10 @@ function createRuntime() {
       let photos = state.data.photos || [];
       try { photos = photos.map((p) => ({ ...p, thumb: p.thumb || state.photoThumb?.(p) || null })); } catch { /* frames fall back to magnets */ }
       const reel = buildReel({ photos, magnets, cityOf, lines: CREDITS_LINES, min: CREDITS_LINES.length, max: Math.max(24, CREDITS_LINES.length) });
+      // the credits are silent; afterwards the music is whatever the story held before
+      const before = audio.held ?? null;
       audio.hold?.('SILENT');
-      try { await creditsUi.roll(reel, { title: CREDITS_TITLE }); } finally { audio.hold?.(null); }
+      try { await creditsUi.roll(reel, { title: CREDITS_TITLE }); } finally { audio.hold?.(before); }
     },
     /** One line on black; the next press closes it. */
     finalCard: (text) => creditsUi.card(text),
@@ -2208,7 +2317,7 @@ const hooks = {
   },
 
   async npc(npc) {
-    if (await storyHandles('npc', npc)) return; // a built chapter owns this NPC's beat
+    if (await storyHandles('npc', npc)) { storyTouch(npc); return; } // a built chapter owns this NPC's beat
     const boat = Number.isInteger(npc.ferryIndex) ? world.ferries[npc.ferryIndex] : null;
     if (boat) return hooks.ferry(boat, npc);
 
@@ -2228,7 +2337,8 @@ const hooks = {
     if (npc.id === 'captain_v') { const wh = nearestWhale(npc.x, npc.y); if (wh) particles.spout(wh.x * TILE + 13, wh.y * TILE + 6); }
     if (npc.id === 'surfer' && story.legacy && !state.isStepDone('pacific_crew', 'tofino_plunge')) {
       await pacificPlunge('Dare you: one more plunge, no wetsuit. Right now?', npc.name);
-    } else if (npc.flag && npc.questId) {
+    } else if (npc.flag && npc.questId && !(npc.id === 'surfer' && !story.legacy)) {
+      // story mode: the Tofino plunge is Chapter 1's real plunge (c1:plunge), not a chat
       advanceQuest(npc.questId, npc.flag);
     }
 
@@ -2250,7 +2360,7 @@ const hooks = {
   },
 
   async building(raw) {
-    if (await storyHandles('building', raw)) return;
+    if (await storyHandles('building', raw)) { storyTouch(raw); return; }
     // Landmarks (Eiffel Tower, Boulangerie, Duomo, Hassan Tower…) follow the trip to 2027
     const b = state.tripYear === '2027' && /2026/.test(raw.info || '') ? { ...raw, info: redate2027(raw.info) } : raw;
     const name = b.name ? b.name.toUpperCase() : undefined;
@@ -2462,11 +2572,6 @@ const touchFirst = (() => {
   try { return !!window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth <= 720; } catch { return window.innerWidth <= 720; }
 })();
 
-// Short campaign teaser in the welcome talk; campaignBriefing() then explains & offers the arc picker
-const introCampaign = campaignArcs.length ? [
-  'One more thing: your journey is a CAMPAIGN of three playable arcs — the Pacific, the Atlantic, and the Mediterranean & Morocco — guarded by DUEL TRAINERS wearing ⚔ badges.',
-] : [];
-
 if (!story.legacy) {
   // The story: a fresh save (or an adopted Phase 1 save) starts the Prologue
   setTimeout(() => {
@@ -2482,22 +2587,16 @@ if (!story.legacy) {
       `YOUSSEF has stuck 22 CITY STICKERS around the world: GOLD for places visited, CYAN for the ${state.tripYear} trip.`,
       'Walk with the D-pad or tap any tile, press A to talk, and B to toggle running. Go collect them all!',
       'Tap the CAMERA button to snap a postcard with the Sony A7III. Side quests and the FLY map live in MENU → Quests & Map.',
-      ...introCampaign,
     ] : [
       'Welcome to the TRAVEL JOURNAL overworld! I\'m PROF. ATLAS.',
       `YOUSSEF has stuck 22 CITY STICKERS around the world: GOLD for places visited, CYAN for the ${state.tripYear} trip.`,
       'Walk with WASD / arrows (or click a tile), SPACE to talk, M for the map & FLY. Go collect them all!',
       'Side quests are tracked top-left (Q opens them). Press C anywhere to snap a postcard with the Sony A7III!',
-      ...introCampaign,
     ], 'PROF. ATLAS').then(() => campaignBriefing({ full: true }))).then(() => state.setIntroSeen());
   }, 700);
 } else if (!warpId) { // a debug warp shows its own banner instead
   setTimeout(() => {
     showToast('📍', config.site.welcomeMessage, 1800);
-    // Older saves: point them at the new campaign once
-    if (campaignArcs.length && state.injuryStage === 'none' && !state.hasFlag('campaign_brief') && state.arcOrder.length === 0) {
-      setTimeout(() => showToast('⚔️', 'NEW: 3 playable travel arcs & duel trainers! Talk to PROF. ATLAS in Ottawa.', 3200), 2000);
-    }
   }, 800);
 }
 

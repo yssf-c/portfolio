@@ -48,6 +48,17 @@ export function buildWarpSave(id, { world, maps = {} } = {}) {
   if (!w) return null;
   const ctx = { world, maps, chapters: CHAPTERS, prior };
   const save = { version: 2, introSeen: true, ...w.build(ctx) };
+  // a played save has discovered every town it visited: no "NEW!" place banner
+  // for Ottawa (or any visited town) on a warp
+  if (!save.discovered && Array.isArray(save.visitedTowns) && world?.towns) {
+    const names = new Set();
+    for (const id of save.visitedTowns) {
+      const t = world.towns.find((tw) => tw.id === id);
+      const z = t && world.cityZoneAt?.(Math.round((t.x0 + t.x1) / 2), Math.round((t.y0 + t.y1) / 2));
+      if (z?.name) names.add(z.name);
+    }
+    save.discovered = [...names];
+  }
   return save;
 }
 

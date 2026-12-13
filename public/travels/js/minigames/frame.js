@@ -52,17 +52,27 @@ export const HINT_AFTER = 2;
 export const SKIP_AFTER = 3;
 
 /** Pure attempt tracker: hint after `hintAfter` failures, skip after `skipAfter`. */
-export function createAttempts({ hintAfter = HINT_AFTER, skipAfter = SKIP_AFTER, onChange = null } = {}) {
+// minGapMs: a failure that lands within this long of the last counted one
+// doesn't count again (mashing can't run up HINT and SKIP in a few seconds;
+// the game still resets its own try). 0 = every failure counts.
+export const FAIL_GAP_MS = 4000;
+export function createAttempts({ hintAfter = HINT_AFTER, skipAfter = SKIP_AFTER, onChange = null, minGapMs = 0, now = () => Date.now() } = {}) {
   let fails = 0;
   let won = false;
+  let lastFail = -Infinity;
   const api = {
     get fails() { return fails; },
     get won() { return won; },
     get canHint() { return fails >= hintAfter; },
     get canSkip() { return fails >= skipAfter; },
-    fail() { fails++; onChange?.(api); return api; },
+    fail() {
+      const t = now();
+      if (minGapMs > 0 && t - lastFail < minGapMs) return api;
+      lastFail = t;
+      fails++; onChange?.(api); return api;
+    },
     succeed() { won = true; onChange?.(api); return api; },
-    reset() { fails = 0; won = false; onChange?.(api); return api; },
+    reset() { fails = 0; won = false; lastFail = -Infinity; onChange?.(api); return api; },
   };
   return api;
 }
@@ -186,7 +196,7 @@ export function createMinigameFrame(root, audio = { play() {} }) {
     return new Promise((resolve) => {
       const s = { resolve, ctrl, pressFns: new Set(), releaseFns: new Set(), hintFns: new Set(), tickFns: new Set(), dirFns: new Set(), dirReleaseFns: new Set(), dirsHeld: new Set(), pressed: false, text, lastFocus, holdA: !!mod.meta?.hold };
       session = s;
-      s.attempts = createAttempts({ hintAfter: opts.hintAfter, skipAfter: opts.skipAfter, onChange: paintButtons });
+      s.attempts = createAttempts({ hintAfter: opts.hintAfter, skipAfter: opts.skipAfter, onChange: paintButtons, minGapMs: opts.failGapMs ?? FAIL_GAP_MS });
 
       clear(root);
       const status = el('p', { class: 'mg-status', 'aria-live': 'polite' });

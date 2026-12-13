@@ -16,6 +16,7 @@ import {
 } from "../public/travels/js/game/battle.js";
 import config from "../public/travels/data/config.js";
 import { STORY_FOES } from "../public/travels/data/story/foes.js";
+import { POSTGAME_FOES } from "../public/travels/data/story/postgameFoes.js";
 import { FOES } from "../public/travels/data/foes.js";
 import { MAGNET_MOVES, QUEST_MOVES } from "../public/travels/data/magnets.js";
 import { buildLoadout } from "../public/travels/js/game/combat.js";
@@ -608,8 +609,9 @@ describe("simulated battles", () => {
   const lo = buildLoadout({ state: {}, config });
   const player = { name: "YOUSSEF", level: 12, hp: 100, maxHp: 100, moves: lo.moves, passive: lo.passive };
   // story foes are balanced for the level Youssef meets them at
-  // (scripts/travels-story.test.mjs), not for a generic level 12
-  const specs = { ...config.duelists, ...Object.fromEntries(Object.entries(FOES).filter(([id]) => !STORY_FOES[id])) };
+  // (scripts/travels-story.test.mjs), not for a generic level 12; the postgame's
+  // for the end of the story (scripts/travels-balance.test.mjs)
+  const specs = { ...config.duelists, ...Object.fromEntries(Object.entries(FOES).filter(([id]) => !STORY_FOES[id] && !POSTGAME_FOES[id])) };
 
   for (const [id, spec] of Object.entries(specs)) {
     test(`a level-12 YOUSSEF can beat ${id} within 15 turns`, () => {

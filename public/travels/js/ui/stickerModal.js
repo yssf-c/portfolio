@@ -60,7 +60,8 @@ export function createStickerModal(root, audio) {
     const rebooked = !!result.rebooked;
     const plannedTag = ` ${tagFor(year, rebooked)}`;
     const memory = stickerMemory(sticker, { tripYear: year, rebooked });
-    fullLine = `YOUSSEF obtained the ${sticker.city.toUpperCase()} STICKER! Added to the STICKERDEX.`;
+    // story mode passes its own line (the card is a fridge magnet there)
+    fullLine = result.line || `YOUSSEF obtained the ${sticker.city.toUpperCase()} STICKER! Added to the STICKERDEX.`;
     lineEl = el('p', { class: 'sm-line' });
 
     const sparkles = el('div', { class: 'sm-sparkles', 'aria-hidden': 'true' });

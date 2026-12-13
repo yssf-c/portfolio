@@ -56,24 +56,24 @@ export const STORY_FOES = {
   // Chapter 1 — Carousel 2 at YVR. Dee & Lay, then the goose.
   dee_lay: {
     id: 'dee_lay', name: 'DEE & LAY', title: 'TEAM LAYOVER', type: 'DELAY', role: 'rival',
-    level: 6, maxHp: 115, xp: 120, sprite: 'dee_lay',
+    level: 6, maxHp: 127, xp: 120, sprite: 'dee_lay',
     intro: 'DEE: Stand back! Official Team Layover baggage audit!',
     victoryLine: 'DEE: Gate change! Run for Terminal B!',
     afterDefeat: 'LAY: We don\'t even HAVE a Terminal B!',
     defeatLine: 'Held at Carousel 2 by Team Layover. Grab a coffee and re-check in.',
     rematchLine: 'LAY: Your connection has been… cancelled.',
     moves: [
-      { id: 'hold_music', label: 'HOLD MUSIC', type: 'DELAY', power: 10, inflict: 'delayed', line: 'DEE: Your call is important to us. Please hold.' },
-      { id: 'red_tape', label: 'RED TAPE', type: 'GRAPH', power: 9, inflict: 'redtape', line: 'LAY: Form 27-B. In triplicate. Same move? Denied.' },
-      { id: 'gate_change', label: 'GATE CHANGE', type: 'DELAY', power: 20, line: 'DEE: Gate change! Run to B-forty-two!' },
+      { id: 'hold_music', label: 'HOLD MUSIC', type: 'DELAY', power: 11, inflict: 'delayed', line: 'DEE: Your call is important to us. Please hold.' },
+      { id: 'red_tape', label: 'RED TAPE', type: 'GRAPH', power: 10, inflict: 'redtape', line: 'LAY: Form 27-B. In triplicate. Same move? Denied.' },
+      { id: 'gate_change', label: 'GATE CHANGE', type: 'DELAY', power: 22, line: 'DEE: Gate change! Run to B-forty-two!' },
     ],
     phases: [
       {
         at: 0.5, name: 'CARRY-ON', type: 'SPEED', line: 'CARRY-ON: HONK.',
         moves: [
-          { id: 'honk', label: 'HONK', type: 'SPEED', power: 22, line: 'CARRY-ON: HONK!' },
-          { id: 'wing_flap', label: 'WING FLAP', type: 'SPEED', power: 10, hits: 2, effect: 'dazzle', chance: 0.3, line: 'Feathers everywhere. You can’t see the carousel!' },
-          { id: 'red_tape', label: 'RED TAPE', type: 'GRAPH', power: 9, inflict: 'redtape', line: 'DEE: The goose has filed a complaint.' },
+          { id: 'honk', label: 'HONK', type: 'SPEED', power: 24, line: 'CARRY-ON: HONK!' },
+          { id: 'wing_flap', label: 'WING FLAP', type: 'SPEED', power: 11, hits: 2, effect: 'dazzle', chance: 0.3, line: 'Feathers everywhere. You can’t see the carousel!' },
+          { id: 'red_tape', label: 'RED TAPE', type: 'GRAPH', power: 10, inflict: 'redtape', line: 'DEE: The goose has filed a complaint.' },
         ],
       },
     ],
@@ -84,7 +84,7 @@ export const STORY_FOES = {
   // boost (MINT TEA SIP) and then burst through it.
   bar_judge: {
     id: 'bar_judge', name: 'BAR JUDGE', title: 'NANAIMO TASTING TRAIL', type: 'SOUL', role: 'keeper',
-    level: 8, maxHp: 138, xp: 220, sprite: 'bar_judge',
+    level: 8, maxHp: 110, xp: 220, sprite: 'bar_judge',
     intro: 'BAR JUDGE: Good palate. Let\'s see if you handle a heavy custard layer.',
     victoryLine: 'BAR JUDGE: 9.5 out of 10. Clean finish. Take the NANAIMO stamp and magnet.',
     defeatLine: 'BAR JUDGE: Underbaked. Rest up and come back with a plan.',
@@ -95,10 +95,10 @@ export const STORY_FOES = {
       { hp: 0.35, text: 'BAR JUDGE: The glaze is cracking…' },
     ],
     moves: [
-      { id: 'crumb_base', label: 'CRUMB BASE', type: 'GRIT', power: 17, line: 'A firm crumb base. Very firm. Painfully firm.' },
-      { id: 'custard_layer', label: 'CUSTARD LAYER', type: 'SOUL', heal: 21, line: 'BAR JUDGE: A level custard layer. Restorative.' },
-      { id: 'dark_glaze', label: 'DARK GLAZE', type: 'GEAR', power: 14, effect: 'dazzle', chance: 0.35, line: 'A crisp dark-chocolate glaze snaps across the table!' },
-      { id: 'verdict', label: 'THE VERDICT', type: 'SOUL', power: 22, line: 'BAR JUDGE: My verdict is final.' },
+      { id: 'crumb_base', label: 'CRUMB BASE', type: 'GRIT', power: 24, line: 'A firm crumb base. Very firm. Painfully firm.' },
+      { id: 'custard_layer', label: 'CUSTARD LAYER', type: 'SOUL', heal: 17, line: 'BAR JUDGE: A level custard layer. Restorative.' },
+      { id: 'dark_glaze', label: 'DARK GLAZE', type: 'GEAR', power: 20, effect: 'dazzle', chance: 0.35, line: 'A crisp dark-chocolate glaze snaps across the table!' },
+      { id: 'verdict', label: 'THE VERDICT', type: 'SOUL', power: 32, line: 'BAR JUDGE: My verdict is final.' },
     ],
   },
 
@@ -133,51 +133,51 @@ export const STORY_FOES = {
   // strike in the same breath, or guard / dazzle him first.
   magnetist: {
     id: 'magnetist', name: 'MAGNETIST', title: 'MAGNETIC HILL', type: 'GEAR', role: 'keeper',
-    level: 11, maxHp: 150, xp: 300, sprite: 'magnetist',
+    level: 11, maxHp: 135, xp: 300, sprite: 'magnetist',
     intro: 'MAGNETIST: Let\'s flip your bearings and see if you still know north!',
     victoryLine: 'MAGNETIST: Ha! Good compass in your head. Take the MONCTON stamp.',
     defeatLine: 'The hill pulls you back to the bench. Rest up and climb again.',
     rematchLine: 'MAGNETIST: Back up the hill? It\'s easier going down. Usually.',
     barks: [{ turn: 3, text: 'MAGNETIST: Everything pulls the wrong way if you let it.' }],
     moves: [
-      { id: 'iron_filings', label: 'IRON FILINGS', type: 'GEAR', power: 18, line: 'A whirl of iron filings rattles off your jacket!' },
+      { id: 'iron_filings', label: 'IRON FILINGS', type: 'GEAR', power: 21, line: 'A whirl of iron filings rattles off your jacket!' },
       { id: 'polarity_flip', label: 'POLARITY FLIP', type: 'GEAR', power: 0, steal: 'boost', line: 'MAGNETIST: Nice boost! Mind if I reverse the poles and borrow it?' },
-      { id: 'compass_spin', label: 'COMPASS SPIN', type: 'GEAR', power: 11, effect: 'dazzle', chance: 0.35, line: 'Your compass spins. North is... over there? No.' },
-      { id: 'uphill_roll', label: 'UPHILL ROLL', type: 'GRIT', power: 22, line: 'A parked car rolls UPHILL, straight at you!' },
+      { id: 'compass_spin', label: 'COMPASS SPIN', type: 'GEAR', power: 13, effect: 'dazzle', chance: 0.35, line: 'Your compass spins. North is... over there? No.' },
+      { id: 'uphill_roll', label: 'UPHILL ROLL', type: 'GRIT', power: 27, line: 'A parked car rolls UPHILL, straight at you!' },
     ],
   },
 
   // Chapter 2 — Dee & Lay in the Wreckers' tide cave, water rising.
   dee_lay_cave: {
     id: 'dee_lay_cave', name: 'DEE & LAY', title: 'TEAM LAYOVER', type: 'DELAY', role: 'rival',
-    level: 11, maxHp: 140, xp: 260, sprite: 'dee_lay',
+    level: 11, maxHp: 182, xp: 260, sprite: 'dee_lay',
     intro: 'DEE: We were contracted for cone placement! Step off the seabed!',
     victoryLine: 'DEE: Gate change! High ground! Run for Terminal B!',
     defeatLine: 'Swept out of the cave by Team Layover. Dry off on the bench and try again.',
     rematchLine: 'LAY: The tide is literally coming in, can we not?',
     barks: [{ turn: 3, text: 'LAY: Dee, the water\'s at my ankles! Wrap this up!' }],
     moves: [
-      { id: 'cone_wall', label: 'CONE WALL', type: 'DELAY', power: 13, inflict: 'delayed', line: 'DEE: Lane closed. Please use the scenic route.' },
-      { id: 'wet_boots', label: 'WET BOOTS', type: 'WAVE', power: 18, line: 'LAY: My boots are full of the Bay of Fundy!' },
-      { id: 'manifest', label: 'MANIFEST', type: 'GRAPH', power: 10, inflict: 'redtape', line: 'DEE: Your luggage is on the manifest. As OURS.' },
-      { id: 'gate_change', label: 'GATE CHANGE', type: 'DELAY', power: 21, line: 'DEE: Gate change! Gate change!' },
+      { id: 'cone_wall', label: 'CONE WALL', type: 'DELAY', power: 14, inflict: 'delayed', line: 'DEE: Lane closed. Please use the scenic route.' },
+      { id: 'wet_boots', label: 'WET BOOTS', type: 'WAVE', power: 20, line: 'LAY: My boots are full of the Bay of Fundy!' },
+      { id: 'manifest', label: 'MANIFEST', type: 'GRAPH', power: 11, inflict: 'redtape', line: 'DEE: Your luggage is on the manifest. As OURS.' },
+      { id: 'gate_change', label: 'GATE CHANGE', type: 'DELAY', power: 23, line: 'DEE: Gate change! Gate change!' },
     ],
   },
 
   // Chapter 2 — Old Lantern on the Halifax pier, the false light in the fog.
   old_lantern: {
     id: 'old_lantern', name: 'OLD LANTERN', title: 'THE WRECKERS', type: 'SOUL', role: 'boss',
-    level: 12, maxHp: 155, xp: 320, sprite: 'old_lantern',
+    level: 12, maxHp: 210, xp: 320, sprite: 'old_lantern',
     intro: 'OLD LANTERN: Step onto my pier and see how a false light bites!',
     victoryLine: 'OLD LANTERN: Fine, fine! Keep your true north. Tough crowd this season.',
     defeatLine: 'Lured off the pier by a false light. Warm up at the harbourfront and come back.',
     rematchLine: 'OLD LANTERN: Lost again, friend? Follow the glow.',
     barks: [{ turn: 2, text: 'OLD LANTERN: Follow the glow, friend! Just one little detour!' }],
     moves: [
-      { id: 'false_light', label: 'FALSE LIGHT', type: 'SOUL', power: 12, effect: 'dazzle', chance: 0.4, line: 'A warm, friendly glow. It is lying to you.' },
+      { id: 'false_light', label: 'FALSE LIGHT', type: 'SOUL', power: 17, effect: 'dazzle', chance: 0.4, line: 'A warm, friendly glow. It is lying to you.' },
       { id: 'lobster_roll', label: 'LOBSTER ROLL', type: 'SOUL', heal: 22, line: 'OLD LANTERN: Forty dollars of pure comfort.' },
-      { id: 'wreckers_hook', label: 'WRECKER\'S HOOK', type: 'WAVE', power: 21, line: 'A boathook swings out of the fog!' },
-      { id: 'scenic_shortcut', label: 'SCENIC SHORTCUT', type: 'DELAY', power: 15, inflict: 'jetlag', inflictChance: 0.5, line: 'OLD LANTERN: This way, friend! Just a little longer!' },
+      { id: 'wreckers_hook', label: 'WRECKER\'S HOOK', type: 'WAVE', power: 29, line: 'A boathook swings out of the fog!' },
+      { id: 'scenic_shortcut', label: 'SCENIC SHORTCUT', type: 'DELAY', power: 21, inflict: 'jetlag', inflictChance: 0.5, line: 'OLD LANTERN: This way, friend! Just a little longer!' },
     ],
   },
 
@@ -187,21 +187,21 @@ export const STORY_FOES = {
     ...GALE_CAPTAIN,
     id: 'gale_captain', level: 14, maxHp: 168, sprite: 'gale_captain',
     barks: [{ turn: 2, text: 'GALE CAPTAIN: Hold your hat! Noon gun\'s loaded!' }],
-    moves: GALE_CAPTAIN.moves.map((m) => ({ ...m, power: Math.round((m.power || 0) * 1.15) })),
+    moves: GALE_CAPTAIN.moves.map((m) => ({ ...m, power: Math.round((m.power || 0) * 1.5) })),
   },
   // Chapter 3, Keeper 5 — the Canal Racer by the lock. config.duelists keeps
   // her protected intro / victory lines; the chapter fights this tuned copy.
   canal_racer_ch3: {
     ...CANAL_RACER,
-    id: 'canal_racer', level: 15, maxHp: 176, xp: 340, sprite: 'canal_racer', role: 'keeper',
+    id: 'canal_racer', level: 15, maxHp: 158, xp: 340, sprite: 'canal_racer', role: 'keeper',
     barks: [{ turn: 2, text: 'CANAL RACER: Keep up! Nobody brakes for a tram here!' }],
-    moves: CANAL_RACER.moves.map((m) => ({ ...m, power: Math.round((m.power || 0) * 1.45), ...(m.heal ? { heal: 24 } : {}) })),
+    moves: CANAL_RACER.moves.map((m) => ({ ...m, power: Math.round((m.power || 0) * 1.8), ...(m.heal ? { heal: 24 } : {}) })),
   },
 
   // Chapter 3 — Tower Ace's ambush under the Eiffel Tower.
   ace_paris: {
     id: 'ace_paris', name: 'TOWER ACE', title: 'SKYLINE RIVAL', type: 'SPEED', role: 'rival',
-    level: 15, maxHp: 170, xp: 300, sprite: 'tower_ace',
+    level: 15, maxHp: 204, xp: 300, sprite: 'tower_ace',
     intro: 'TOWER ACE: Under the Eiffel Tower! Best of one, loser buys croissants!',
     victoryLine: 'TOWER ACE: Okay, okay — you\'ve got a head for heights. See you at the top of the next skyline.',
     defeatLine: 'TOWER ACE: Two-one to me! Grab a croissant on the bench and run it back.',
@@ -218,7 +218,7 @@ export const STORY_FOES = {
   // Chapter 3 — Dee & Lay, now parking-valets at the Monaco casino.
   dee_lay_valet: {
     id: 'dee_lay_valet', name: 'DEE & LAY', title: 'TEAM LAYOVER', type: 'DELAY', role: 'rival',
-    level: 15, maxHp: 180, xp: 320, sprite: 'dee_lay',
+    level: 15, maxHp: 198, xp: 320, sprite: 'dee_lay',
     intro: 'DEE: Sir, this is a black-tie lanyard zone!',
     victoryLine: 'DEE: Gate change! Valet shift cancelled! Run for Terminal B!',
     afterDefeat: 'LAY: Carry-On, wait! You have all the keys!',
@@ -273,10 +273,10 @@ export const STORY_FOES = {
     countdown: { move: 'true_lines', turns: 3, repeat: true },
     barks: [{ turn: 2, text: 'EL ARQUITECTO: Every angle carries weight. Check the diagonals.' }],
     moves: [
-      { id: 'buttress', label: 'BUTTRESS', type: 'GRIT', power: 24, line: 'A stone buttress leans in. All of it.' }, // new
-      { id: 'catenary', label: 'CATENARY', type: 'GRAPH', power: 28, line: 'A hanging chain swings in a perfect curve!' }, // new
+      { id: 'buttress', label: 'BUTTRESS', type: 'GRIT', power: 29, line: 'A stone buttress leans in. All of it.' }, // new
+      { id: 'catenary', label: 'CATENARY', type: 'GRAPH', power: 32, line: 'A hanging chain swings in a perfect curve!' }, // new
       { id: 'true_lines', label: 'TRUE LINES', type: 'GRAPH', power: 0, effect: 'guard', line: 'EL ARQUITECTO squares the angles. Nothing gets through.' }, // new
-      { id: 'mosaic', label: 'TRENCADÍS', type: 'GEAR', power: 12, effect: 'dazzle', chance: 0.35, line: 'A thousand broken tiles flash in the sun!' }, // new
+      { id: 'mosaic', label: 'TRENCADÍS', type: 'GEAR', power: 15, effect: 'dazzle', chance: 0.35, line: 'A thousand broken tiles flash in the sun!' }, // new
     ],
   },
 
@@ -285,9 +285,9 @@ export const STORY_FOES = {
   // fights this tuned copy.
   gorge_guardian_ch4: {
     ...GORGE_GUARDIAN,
-    id: 'gorge_guardian', level: 17, maxHp: 230, xp: 380, sprite: 'gorge_guardian', role: 'keeper',
+    id: 'gorge_guardian', level: 17, maxHp: 320, xp: 380, sprite: 'gorge_guardian', role: 'keeper',
     barks: [{ turn: 2, text: 'GORGE GUARDIAN: Don\'t look down. Eyes on the cable.' }],
-    moves: GORGE_GUARDIAN.moves.map((m) => ({ ...m, power: Math.round((m.power || 0) * 1.4) })),
+    moves: GORGE_GUARDIAN.moves.map((m) => ({ ...m, power: Math.round((m.power || 0) * 1.3) })),
   },
 
   // Chapter 4, Keeper 8 — Atlas Mirage on the Kasbah wall at dusk.
@@ -296,7 +296,7 @@ export const STORY_FOES = {
   // the decoy except a camera move (GEAR), which sees which shadow is real.
   atlas_mirage_ch4: {
     ...ATLAS_MIRAGE,
-    id: 'atlas_mirage', level: 18, maxHp: 196, xp: 420, sprite: 'atlas_mirage', role: 'keeper',
+    id: 'atlas_mirage', level: 18, maxHp: 232, xp: 420, sprite: 'atlas_mirage', role: 'keeper',
     countdown: { move: 'mirage_veil', turns: 3, repeat: true },
     barks: [{ turn: 2, text: 'ATLAS MIRAGE: Heat bends the horizon. A sharp lens sees which shadow is mine.' }],
     moves: ATLAS_MIRAGE.moves.map((m) => {
@@ -318,18 +318,18 @@ export const STORY_FOES = {
     rematchLine: 'LAY: Please return to section 112. Or don\'t. Honestly, we\'re not sure.', // new
     barks: [{ turn: 2, text: 'LAY: Wait, is that the kid from Vancouver AND Monaco? Small world!' }],
     moves: [
-      { id: 'hold_seat', label: 'REMAIN SEATED', type: 'DELAY', power: 16, inflict: 'delayed', line: 'DEE: Please remain seated until the next announcement. There is no next announcement.' }, // new
-      { id: 'no_ticket', label: 'NO-TICKET', type: 'GRAPH', power: 14, inflict: 'redtape', line: 'LAY: That ticket is valid. That is the problem.' }, // new
-      { id: 'flashlight', label: 'USHER TORCH', type: 'GEAR', power: 12, effect: 'dazzle', chance: 0.35, line: 'A torch beam right in the eyes. Aisle etiquette!' }, // new
-      { id: 'gate_change', label: 'GATE CHANGE', type: 'DELAY', power: 26, line: 'DEE: Gate change! Section 112 is now section 3,000!' }, // new
+      { id: 'hold_seat', label: 'REMAIN SEATED', type: 'DELAY', power: 14, inflict: 'delayed', line: 'DEE: Please remain seated until the next announcement. There is no next announcement.' }, // new
+      { id: 'no_ticket', label: 'NO-TICKET', type: 'GRAPH', power: 13, inflict: 'redtape', line: 'LAY: That ticket is valid. That is the problem.' }, // new
+      { id: 'flashlight', label: 'USHER TORCH', type: 'GEAR', power: 11, effect: 'dazzle', chance: 0.35, line: 'A torch beam right in the eyes. Aisle etiquette!' }, // new
+      { id: 'gate_change', label: 'GATE CHANGE', type: 'DELAY', power: 23, line: 'DEE: Gate change! Section 112 is now section 3,000!' }, // new
     ],
     phases: [
       {
         at: 0.4, name: 'CARRY-ON', type: 'SPEED', line: 'CARRY-ON: HONK.',
         moves: [
-          { id: 'honk', label: 'HONK', type: 'SPEED', power: 26, line: 'CARRY-ON: HONK!' },
-          { id: 'lanyard_whip', label: 'LANYARD WHIP', type: 'SPEED', power: 13, hits: 2, line: 'The goose swings a staff lanyard like a lasso.' }, // new
-          { id: 'red_tape', label: 'RED TAPE', type: 'GRAPH', power: 12, inflict: 'redtape', line: 'DEE: The goose has filed a complaint with the arena.' }, // new
+          { id: 'honk', label: 'HONK', type: 'SPEED', power: 23, line: 'CARRY-ON: HONK!' },
+          { id: 'lanyard_whip', label: 'LANYARD WHIP', type: 'SPEED', power: 12, hits: 2, line: 'The goose swings a staff lanyard like a lasso.' }, // new
+          { id: 'red_tape', label: 'RED TAPE', type: 'GRAPH', power: 11, inflict: 'redtape', line: 'DEE: The goose has filed a complaint with the arena.' }, // new
         ],
       },
     ],
@@ -340,7 +340,7 @@ export const STORY_FOES = {
   // announcement every third turn (the clock shows it coming).
   final_call: {
     id: 'final_call', name: 'LT. FINAL CALL', title: 'BROADCAST BOOTH', type: 'DELAY', role: 'boss',
-    level: 20, maxHp: 210, xp: 420, sprite: 'final_call',
+    level: 20, maxHp: 189, xp: 420, sprite: 'final_call',
     intro: 'LT. FINAL CALL: Final call for YOUSSEF. Proceeding to involuntary cancellation.',
     victoryLine: 'LT. FINAL CALL: ...announcement cancelled. Gate override is... on centre court.',
     defeatLine: 'Escorted down from the booth. Grab a pretzel at the concession stand and climb back up.', // new
@@ -362,7 +362,7 @@ export const STORY_FOES = {
   // turn, and the clock comes back faster. GRAPH beats DELAY.
   director_standby: {
     id: 'director_standby', name: 'DIRECTOR STANDBY', title: 'GROUND STOP', type: 'DELAY', role: 'boss',
-    level: 20, maxHp: 250, xp: 600, sprite: 'standby',
+    level: 20, maxHp: 260, xp: 600, sprite: 'standby',
     intro: 'DIRECTOR STANDBY: Please stow your expectations. This flight will not depart.',
     victoryLine: 'The shot clock stops. The scoreboard flickers.', // new (her admission plays after the battle)
     defeatLine: 'Held at the gate. The concession stand is still open. Catch your breath and walk back down.', // new
@@ -370,10 +370,10 @@ export const STORY_FOES = {
     countdown: { move: 'final_boarding', turns: 3, repeat: true, label: 'FINAL BOARDING CALL', only: true },
     barks: [{ turn: 1, text: 'DIRECTOR STANDBY: Twenty-four seconds on the clock. Every plan expires.' }],
     moves: [
-      { id: 'ground_stop', label: 'GROUND STOP', type: 'DELAY', power: 18, line: 'Every board in the bowl flips red at once.' }, // new
+      { id: 'ground_stop', label: 'GROUND STOP', type: 'DELAY', power: 14, line: 'Every board in the bowl flips red at once.' }, // new
       { id: 'holding', label: 'HOLDING PATTERN', type: 'DELAY', power: 0, effect: 'guard', line: 'DIRECTOR STANDBY circles. Nothing lands.' }, // new
-      { id: 'red_eye', label: 'RED-EYE', type: 'GEAR', power: 14, effect: 'dazzle', chance: 0.35, line: 'The scoreboard flares white, then red.' }, // new
-      { id: 'final_boarding', label: 'FINAL BOARDING CALL', type: 'DELAY', power: 34, line: 'The shot clock hits zero. The gate closes.' }, // new
+      { id: 'red_eye', label: 'RED-EYE', type: 'GEAR', power: 11, effect: 'dazzle', chance: 0.35, line: 'The scoreboard flares white, then red.' }, // new
+      { id: 'final_boarding', label: 'FINAL BOARDING CALL', type: 'DELAY', power: 27, line: 'The shot clock hits zero. The gate closes.' }, // new
     ],
     phases: [
       {
@@ -381,10 +381,10 @@ export const STORY_FOES = {
         line: 'DIRECTOR STANDBY: Delayed. Rescheduled. Wouldn\'t it hurt less to stop waiting?',
         countdown: { move: 'final_boarding', turns: 3, repeat: true, label: 'FINAL BOARDING CALL', only: true },
         moves: [
-          { id: 'cancellation', label: 'CANCELLATION', type: 'DELAY', power: 12, strip: 'boost', line: 'A red line through your name.' }, // new
-          { id: 'standby', label: 'STANDBY', type: 'DELAY', power: 8, inflict: 'delayed', line: 'Please wait to be called.' }, // new
-          { id: 'ground_stop', label: 'GROUND STOP', type: 'DELAY', power: 20, line: 'Every board on Earth flips red at once.' }, // new
-          { id: 'final_boarding', label: 'FINAL BOARDING CALL', type: 'DELAY', power: 36, line: 'The shot clock hits zero. The gate closes.' }, // new
+          { id: 'cancellation', label: 'CANCELLATION', type: 'DELAY', power: 10, strip: 'boost', line: 'A red line through your name.' }, // new
+          { id: 'standby', label: 'STANDBY', type: 'DELAY', power: 6, inflict: 'delayed', line: 'Please wait to be called.' }, // new
+          { id: 'ground_stop', label: 'GROUND STOP', type: 'DELAY', power: 16, line: 'Every board on Earth flips red at once.' }, // new
+          { id: 'final_boarding', label: 'FINAL BOARDING CALL', type: 'DELAY', power: 29, line: 'The shot clock hits zero. The gate closes.' }, // new
         ],
       },
     ],
@@ -395,17 +395,17 @@ export const STORY_FOES = {
   // Youssef's WAVE, GRIT and SPEED stay in the bag (js/game/comeback.js).
   ace_chess: {
     id: 'ace_chess', name: 'TOWER ACE', title: 'KITCHEN TABLE', type: 'GRAPH', role: 'rival',
-    level: 15, maxHp: 150, xp: 260, sprite: 'tower_ace',
+    level: 15, maxHp: 195, xp: 260, sprite: 'tower_ace',
     intro: 'TOWER ACE: Seated match. White to move. No running required.',
     victoryLine: 'TOWER ACE: Checkmate. Okay, three-zero. I\'m coming back next week.',
     defeatLine: 'TOWER ACE: Mate in four. Set them up again.', // new
     rematchLine: 'TOWER ACE: Again? Board\'s set.', // new
     barks: [{ turn: 2, text: 'TOWER ACE: Hey - did that café guy in Paris teach you that line?' }],
     moves: [
-      { id: 'opening_book', label: 'OPENING BOOK', type: 'GRAPH', power: 16, line: 'Ace plays the first ten moves without looking up.' }, // new
-      { id: 'knight_fork', label: 'KNIGHT FORK', type: 'GRAPH', power: 22, line: 'A knight lands on two of your pieces at once.' }, // new
+      { id: 'opening_book', label: 'OPENING BOOK', type: 'GRAPH', power: 19, line: 'Ace plays the first ten moves without looking up.' }, // new
+      { id: 'knight_fork', label: 'KNIGHT FORK', type: 'GRAPH', power: 26, line: 'A knight lands on two of your pieces at once.' }, // new
       { id: 'castle', label: 'CASTLE', type: 'GRAPH', power: 0, effect: 'guard', line: 'Ace castles. The king tucks in behind a wall of pawns.' }, // new
-      { id: 'pin', label: 'PIN', type: 'GRAPH', power: 12, inflict: 'delayed', inflictChance: 0.3, line: 'Your bishop is pinned. Moving it would cost the queen.' }, // new
+      { id: 'pin', label: 'PIN', type: 'GRAPH', power: 14, inflict: 'delayed', inflictChance: 0.3, line: 'Your bishop is pinned. Moving it would cost the queen.' }, // new
     ],
   },
 
@@ -413,15 +413,15 @@ export const STORY_FOES = {
   // no clock, no tricks, a long fight that only asks the calf to hold up.
   dr_sami: {
     id: 'dr_sami', name: 'DR. SAMI', title: 'RETURN-TO-TRAVEL TEST', type: 'GRIT', role: 'boss',
-    level: 23, maxHp: 360, xp: 480, sprite: 'dr_sami', trainerLook: 'doctor', // ~6 turns, ~90% first try (simulated, every style)
+    level: 23, maxHp: 324, xp: 480, sprite: 'dr_sami', trainerLook: 'doctor', // ~6 turns, ~90% first try (simulated, every style)
     intro: 'DR. SAMI: Return-to-travel test. Show me that calf holds up.',
     victoryLine: 'DR. SAMI: Twelve-plus weeks and not one skipped session. You\'re cleared.',
     defeatLine: 'DR. SAMI: Not yet. Rest tonight. We go again tomorrow.', // new
     rematchLine: 'DR. SAMI: Again. Warm up first.', // new
     moves: [
-      { id: 'resistance_band', label: 'RESISTANCE BAND', type: 'GRIT', power: 18, line: 'DR. SAMI: Resistance band. Push through cleanly.' },
-      { id: 'hop_test', label: 'SINGLE-LEG HOP TEST', type: 'SPEED', power: 24, line: 'DR. SAMI: Single-leg hop test. Land soft, knees bent.' },
-      { id: 'one_more_set', label: 'ONE MORE SET', type: 'GRIT', power: 10, ramp: 6, line: 'DR. SAMI: One more set.' },
+      { id: 'resistance_band', label: 'RESISTANCE BAND', type: 'GRIT', power: 16, line: 'DR. SAMI: Resistance band. Push through cleanly.' },
+      { id: 'hop_test', label: 'SINGLE-LEG HOP TEST', type: 'SPEED', power: 22, line: 'DR. SAMI: Single-leg hop test. Land soft, knees bent.' },
+      { id: 'one_more_set', label: 'ONE MORE SET', type: 'GRIT', power: 9, ramp: 6, line: 'DR. SAMI: One more set.' },
       { id: 'clipboard', label: 'CLIPBOARD', type: 'GRIT', power: 0, effect: 'guard', line: 'DR. SAMI writes something down. You can\'t see what.' }, // new
     ],
   },
@@ -456,7 +456,7 @@ export const STORY_FOES = {
   // GRAPH: SPEED blitzes it; DELAY is weak into it.
   grand_maitre: {
     id: 'grand_maitre', name: 'LE GRAND MAITRE', title: 'SACRE-COEUR, SUNSET', type: 'GRAPH', role: 'rival',
-    level: 23, maxHp: 260, xp: 420, sprite: 'cafe_regular', trainerLook: 'barista',
+    level: 23, maxHp: 286, xp: 420, sprite: 'cafe_regular', trainerLook: 'barista',
     intro: 'LE GRAND MAÎTRE: Sunset over Paris. Sicilian Defence. Show me your board.',
     victoryLine: 'LE GRAND MAÎTRE: Magnifique! Take the PARIS magnet. Enjoy the view.',
     defeatLine: 'Back at the foot of the steps. The board is still set at the top.', // new
@@ -466,8 +466,8 @@ export const STORY_FOES = {
       { hp: 0.5, text: 'LE GRAND MAÎTRE: Patient! You stopped rushing the middle game.' },
     ],
     moves: [
-      { id: 'sicilian', label: 'SICILIAN DEFENCE', type: 'GRAPH', power: 22, line: 'c5. The oldest reply to the oldest question.' }, // new
-      { id: 'knight_fork', label: 'KNIGHT FORK', type: 'GRAPH', power: 12, hits: 2, line: 'A knight lands on two of your pieces at once.' }, // new
+      { id: 'sicilian', label: 'SICILIAN DEFENCE', type: 'GRAPH', power: 27, line: 'c5. The oldest reply to the oldest question.' }, // new
+      { id: 'knight_fork', label: 'KNIGHT FORK', type: 'GRAPH', power: 15, hits: 2, line: 'A knight lands on two of your pieces at once.' }, // new
       { id: 'quiet_move', label: 'QUIET MOVE', type: 'GRAPH', power: 0, effect: 'guard', line: 'He nudges a pawn one square. Somehow everything is defended.' }, // new
       { id: 'espresso', label: 'ESPRESSO', type: 'SOUL', heal: 24, line: 'A tiny cup, a long sip.' }, // new
     ],

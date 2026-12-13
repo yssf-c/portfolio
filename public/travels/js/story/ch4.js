@@ -107,6 +107,7 @@ async function trainScene(ui, c) {
 // Barcelona: the train in (or the walk in, for a save that came over the hills)
 async function arriveScene(ui, c) {
   c.setFlag('c4:train');
+  c.story.poll(); // (Phase 6) the tracker moves on under the banner, not after the scene
   ui.respawn('barcelona');
   ui.refresh(); // the figure on the rooftop
   await ui.banner('ch4');

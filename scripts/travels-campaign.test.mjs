@@ -84,6 +84,10 @@ import { MAGNET_TABLE } from "../public/travels/data/magnets.js";
 import { CH7_TEXT as T7 } from "../public/travels/data/story/ch7.js";
 import { EPILOGUE_TEXT as TE, CREDITS_LINES, POSTGAME_TEXT } from "../public/travels/data/story/epilogue.js";
 import { CH7_SPOTS as P7 } from "../public/travels/js/story/ch7.js";
+import { PG_KEEPERS, PG_SPOTS, PG_SIGHTS } from "../public/travels/js/story/postgame.js";
+import { POSTGAME_STORY_TEXT as TPG, GREAT_SIGHT_PAGES } from "../public/travels/data/story/postgame.js";
+import { POSTGAME_FOES } from "../public/travels/data/story/postgameFoes.js";
+import { masteryItems, regionMastery, masteryGot, storyFeats, gameAchievements, rematchFlag, sightFlag } from "../public/travels/js/game/journal.js";
 
 const world = buildWorld();
 const maps = buildMaps(world);
@@ -556,6 +560,9 @@ function createDriver({ modules = {}, frontier = null, save = null, seed = 7 } =
       log.push("credits");
     },
     async finalCard(text) { d.finalCard = text; d.finalQuiet = d.quiet; log.push(`final:${text}`); },
+    // ── the postgame (Phase 6) ──
+    night: () => !!d.night,
+    async sight(page) { log.push(`sight:${page.id}`); },
   };
   story.setRuntime(ui);
   // like main.js's HUD: the tracker is read on every state change (a throw here would break a scene mid-way)
@@ -2334,7 +2341,8 @@ function assertFinished(d) {
   assert.equal(MAGNET_TABLE.length, 24);
   assert.equal(d.state.tripYear, "2027");
   assert.equal(d.state.injuryStage, "recovered");
-  for (const id of MAIN_LINE.filter((x) => CHAPTER_MODULES[x])) assert.ok(d.story.isComplete(id), `${id} complete`);
+  // the postgame (Phase 6) is open-ended: it never completes
+  for (const id of MAIN_LINE.filter((x) => CHAPTER_MODULES[x] && x !== "postgame")) assert.ok(d.story.isComplete(id), `${id} complete`);
   assert.equal(d.story.currentId, "postgame");
   assert.ok(d.story.hasAbility("fly"), "Fly to anywhere visited");
   for (const t of ["paris", "milan", "lake_como", "la_spezia", "interlaken", "lucerne", "rabat"]) assert.ok(d.state.visitedTowns.includes(t), `visited ${t}`);
@@ -2369,7 +2377,7 @@ describe("Phase 5: Chapter 7 — Continental '27, then the ending", () => {
     await playEpilogue(d);
     assertFinished(d);
     assert.equal(d.state.data.stamps?.length ?? d.state.stamps.length, 8);
-    for (const id of MAIN_LINE.filter((x) => CHAPTER_MODULES[x])) assert.ok(d.story.isComplete(id), `${id} complete on the one save`);
+    for (const id of MAIN_LINE.filter((x) => CHAPTER_MODULES[x] && x !== "postgame")) assert.ok(d.story.isComplete(id), `${id} complete on the one save`);
     // every reel frame has a picture or a card; the player's own postcards come first, in order taken
     assert.ok(d.reel.length >= CREDITS_LINES.length && d.reel.every((f) => f.kind === "card" || f.src));
     const shot = d.reel.filter((f) => f.kind !== "card").map((f) => f.title);
@@ -2435,5 +2443,164 @@ describe("Phase 5: Chapter 7 — Continental '27, then the ending", () => {
     const b = story2(buildWarpSave("ep-bench", { world, maps }));
     const r3 = b.story.resume(); if (r3) await r3; await b.settle();
     assert.ok(has(b, [TE.late, TE.seat, TE.kept]) && b.log.includes("credits"));
+  });
+});
+
+// ═══ Phase 6: the postgame and the finished game ═══
+describe("Phase 6: the postgame — rematches, gate B22, the Collector, Summer '28, the Great Sights", () => {
+  const fresh = () => {
+    const d = story2(buildWarpSave("ch-postgame", { world, maps }));
+    return d;
+  };
+  /** Talk to a postgame actor until a flag lands (a loss wakes at the town's rest stop: walk back). */
+  async function rematch(d, actorId, flag, at, reach) {
+    for (let k = 0; k < 8 && !d.story.flag(flag); k++) {
+      if (reach) await reach();
+      else if (d.map !== world || Math.abs(d.pos.x - at.x) + Math.abs(d.pos.y - at.y) > 1) d.walkTo(at.x, at.y, { adjacent: true, stopOnSpot: false });
+      d.answers.push(0);
+      await d.talk(actorId);
+      d.answers.length = 0;
+    }
+    assert.ok(d.story.flag(flag), `${flag} reached`);
+  }
+
+  test("every postgame person stands on a walkable tile reachable from their town; every postgame foe is a real spec", () => {
+    const d = fresh();
+    assert.equal(d.story.currentId, "postgame");
+    for (const k of PG_KEEPERS) {
+      const m = maps[k.map];
+      // a Keeper stands on a floor tile, or on the tile of the world duelist they replace
+      assert.ok(m && (!m.isSolid(k.x, k.y) || (m.duelists || []).some((x) => x.x === k.x && x.y === k.y)), `${k.keeper} stands on a floor tile`);
+      assert.ok(FOES[`pg_${k.keeper}`]?.moves?.length, `pg_${k.keeper} has moves`);
+      assert.ok(TPG.keepers[k.keeper]?.ask && TPG.keepers[k.keeper]?.after, `${k.keeper}: lines`);
+      if (k.map === "world") {
+        d.fly(k.town);
+        assert.ok(d.canWalkTo(k.x, k.y, { adjacent: true }), `${k.keeper} reachable from ${k.town}`);
+      }
+    }
+    for (const id of Object.keys(POSTGAME_FOES)) assert.ok(FOES[id] === POSTGAME_FOES[id], `${id} merged into FOES`);
+    for (const id of Object.keys(PG_SIGHTS)) assert.ok(GREAT_SIGHT_PAGES.some((p) => p.id === id) && TPG.sights[id], `sight ${id}`);
+  });
+
+  test("the notice: one toast a beat after the final card, never a title card", async () => {
+    const save = buildWarpSave("ch-postgame", { world, maps });
+    delete save.story.flags["pg:notice"];
+    const d = story2(save);
+    const toasts = [];
+    d.ui.toast = (...a) => toasts.push(a.join(" "));
+    const r = d.story.resume(); if (r) await r; await d.settle();
+    assert.equal(toasts.length, 1);
+    assert.ok(d.story.flag("pg:notice"));
+    const again = d.story.resume(); if (again) await again;
+    assert.equal(toasts.length, 1, "only once");
+  });
+
+  test("the eight Keepers at home, the gate B22 bout, the Collector on the road, the lightkeeper", { timeout: 120000 }, async () => {
+    const d = fresh();
+    for (const k of PG_KEEPERS) {
+      if (k.map === "world") {
+        d.fly(k.town);
+        await rematch(d, `pg_${k.keeper}`, rematchFlag(k.keeper), k);
+      } else {
+        const hill = world.buildings.find((b) => b.door === "magnetic_hill");
+        await rematch(d, `pg_${k.keeper}`, rematchFlag(k.keeper), k, async () => {
+          if (d.map === world) { d.fly(k.town); d.door(hill); await d.settle(); }
+          d.walkTo(k.x, k.y, { adjacent: true, stopOnSpot: false });
+        });
+      }
+      assert.ok(d.said.includes(TPG.keepers[k.keeper].ask) && d.said.includes(TPG.keepers[k.keeper].after), `${k.keeper}: before and after`);
+    }
+    // NOT NOW leaves everything as it was
+    d.fly("ottawa");
+    d.walkTo(PG_SPOTS.standby.x, PG_SPOTS.standby.y, { adjacent: true, stopOnSpot: false });
+    d.answers.push(1); await d.talk("pg_standby"); d.answers.length = 0;
+    assert.ok(!d.story.flag("pg:standby") && d.said.includes(TPG.standby.later));
+    const before = d.state.data.pos;
+    await rematch(d, "pg_standby", "pg:standby", PG_SPOTS.standby);
+    assert.ok(d.fights.filter((f) => f.id === "pg_standby").every((f) => f.outcome === "won" || d.map === world), "a lost friendly never leaves Ottawa");
+    assert.ok(before);
+    d.fly("quebec_city");
+    await rematch(d, "pg_collector", "pg:collector", PG_SPOTS.collector);
+    assert.ok(d.said.includes(TPG.collector.after));
+    // the lightkeeper: on foot (or board) from Halifax to the mid-Atlantic isle
+    d.fly("halifax");
+    assert.ok(d.canWalkTo(PG_SPOTS.lightkeeper.x, PG_SPOTS.lightkeeper.y, { adjacent: true }), "the isle is reachable");
+    d.walkTo(PG_SPOTS.lightkeeper.x, PG_SPOTS.lightkeeper.y, { adjacent: true, stopOnSpot: false });
+    await d.talk("pg_lightkeeper");
+    assert.ok(TPG.lightkeeper.every((l) => d.said.includes(l)));
+    // Home Turf: every Keeper beaten again at home
+    const feats = storyFeats({ state: d.state, flag: d.story.flag, mastery: [] });
+    assert.ok(feats.find((f) => f.name === "Home Turf")?.unlocked);
+  });
+
+  test("SUMMER '28: the cog up, the roped-off ice, Fate on the plateau, the cog down", { timeout: 60000 }, async () => {
+    const d = fresh();
+    d.fly("interlaken");
+    await d.talk("alpine");
+    assert.equal(d.map.id, "jungfrau");
+    assert.deepEqual([d.pos.x, d.pos.y], [PG_SPOTS.summit.x, PG_SPOTS.summit.y]);
+    // the gap down to the ice fields is roped off
+    d.walkTo(PG_SPOTS.rope.x, PG_SPOTS.rope.y, { stopOnSpot: false });
+    await d.settle();
+    assert.ok(d.said.includes(TPG.cog.fenced) && d.pos.y < PG_SPOTS.rope.y, "back on the summit");
+    await untilFlag(d, "pg:fate28", async () => {
+      if (d.map.id !== "jungfrau") { d.fly("interlaken"); await d.talk("alpine"); }
+      d.walkTo(PG_SPOTS.fate.x, PG_SPOTS.fate.y, { adjacent: true, stopOnSpot: false });
+      await d.talk("pg_fate");
+    });
+    assert.ok(d.said.includes(TPG.fate.after));
+    assert.ok(storyFeats({ state: d.state, flag: d.story.flag }).find((f) => f.name === "Summer '28")?.unlocked);
+    d.walkTo(PG_SPOTS.guideTop.x, PG_SPOTS.guideTop.y, { adjacent: true, stopOnSpot: false });
+    await d.talk("pg_guide_top");
+    assert.equal(d.map.id, "world");
+  });
+
+  test("the Great Sights only show at night; each is a gold page; two unlock the owner's achievements", { timeout: 60000 }, async () => {
+    const d = fresh();
+    const visit = async (id, town) => {
+      const s = PG_SIGHTS[id];
+      d.fly(town);
+      let to = null;
+      for (let y = s.y0; y <= s.y1 && !to; y++) for (let x = s.x0; x <= s.x1 && !to; x++) if (d.canWalkTo(x, y)) to = { x, y };
+      assert.ok(to, `${id}: a reachable tile inside the sight`);
+      d.walkTo(to.x, to.y, { stopOnSpot: false });
+      await d.settle();
+    };
+    d.night = false;
+    await visit("aurora", "quebec_city");
+    assert.ok(d.said.includes(TPG.sights.dayAurora) && !d.story.flag(sightFlag("aurora")), "daytime: spruce and grey sky");
+    d.night = true;
+    for (const [id, town] of [["aurora", "quebec_city"], ["orca", "victoria"], ["sahara", "rabat"]]) {
+      await visit(id, town);
+      assert.ok(d.story.flag(sightFlag(id)), `${id} seen at night`);
+      assert.ok(d.said.includes(TPG.sights[id]) && d.log.includes(`sight:${id}`));
+    }
+    const won = gameAchievements({ state: d.state, flag: d.story.flag });
+    assert.ok(won.get("Aurora Hunter") && won.get("Sahara Nightwalker"));
+    assert.ok(storyFeats({ state: d.state, flag: d.story.flag }).find((f) => f.name === "Great Sights")?.unlocked, "the Great Sights feat");
+  });
+
+  test("the long walk home: Route 1 eastbound, the pass, Lake Louise, the far side, Ottawa on foot", { timeout: 60000 }, async () => {
+    const d = fresh();
+    d.fly("vancouver");
+    for (let k = 0; k < 6 && !d.story.flag("pg:walk:home"); k++) {
+      const r = d.walkToTown("ottawa");
+      await d.settle();
+      if (!r.trigger && !r.spotted) break;
+    }
+    for (const id of ["pass", "louise", "through", "home"]) assert.ok(d.story.flag(`pg:walk:${id}`), `walk: ${id}`);
+    assert.ok(d.said.includes(TPG.walk.louise) && TPG.walk.home.every((l) => d.said.includes(l)));
+  });
+
+  test("mastery stars: every region with something to master can be mastered; the star is a story flag", () => {
+    const items = masteryItems({ world, maps, wildlife: config.wildlife });
+    const all = regionMastery(items, { photo: () => true, traveller: () => true, sighting: () => true });
+    assert.ok(all.filter((r) => r.total > 0).every((r) => r.complete));
+    const none = regionMastery(items, masteryGot(story2(buildWarpSave("ch-postgame", { world, maps })).state));
+    assert.ok(none.every((r) => r.have <= r.total));
+    // every photo spot, traveller and wild species belongs to exactly one or two regions, none is orphaned
+    const counted = new Set(Object.values(items).flatMap((r) => r.wild));
+    for (const w of config.wildlife) assert.ok(counted.has(w.id), `${w.id} counts towards a region`);
+    for (const p of world.photoSpots) assert.ok(Object.values(items).some((r) => r.photos.includes(p.id)), `${p.id} counts`);
   });
 });

@@ -114,7 +114,7 @@ export const CHAPTERS = [
     outline: 'The bench at the Hassan Tower, credits over postcards, the Ottawa magnet, the driveway shot.',
   },
   {
-    id: 'postgame', kind: 'postgame', num: null, title: 'Postgame', phase: 6, built: false,
+    id: 'postgame', kind: 'postgame', num: null, title: 'Postgame', phase: 6, built: true,
     banner: { name: 'POSTGAME', sub: 'THE WORLD IS STILL OPEN' },
     region: 'ontario', mood: 'Open', minutes: 0,
     opens: [], grants: [], stamps: [], magnets: [],

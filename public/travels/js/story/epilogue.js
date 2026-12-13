@@ -53,6 +53,7 @@ async function benchScene(ui, c) {
   if (f(c, 'ep:bench')) return;
   c.setFlag('ep:start');
   ui.quiet?.(true);
+  ui.music?.('SILENT'); // (Phase 6) the bench: no music, only the city
   ui.respawn(HOME_REST);
   ui.cinema?.(true);
   ui.refresh?.();
@@ -75,6 +76,7 @@ async function benchScene(ui, c) {
 
 async function creditsScene(ui, c) {
   if (f(c, 'ep:credits')) return;
+  ui.music?.('SILENT'); // (Phase 6) the Epilogue is silent from the bench to the final card
   ui.cinema?.(true);
   ui.quiet?.(true);
   await ui.credits?.();
@@ -137,6 +139,7 @@ async function hoopScene(ui, c) {
   ui.heal?.({ quiet: true });
   c.setFlag('ep:done');
   ui.quiet?.(false);
+  ui.music?.(null); // free roam: the map's own music again
   ui.atmosphere?.(null);
 }
 
@@ -185,6 +188,7 @@ export default {
   // the house waits at its door, the driveway at the hoop
   onResume(c) {
     if (!inEp(c)) return null;
+    if (!f(c, 'ep:done')) c.ui?.music?.('SILENT'); // a reload stays as quiet as the scene
     if (!f(c, 'ep:bench')) {
       return play(c, async (ui) => { await ui.goto('world', P.hidden.x, P.hidden.y, P.hidden.dir); await benchScene(ui, c); });
     }

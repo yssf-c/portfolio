@@ -136,6 +136,7 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
   let time = 0;
   let currentZone = null;
   let ambientTimer = 0;
+  const rmQuery = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
   let running = false;
   let runStep = false;   // the current step is a running one
   let winded = false;    // one-shot "out of breath" hint latch
@@ -551,6 +552,8 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
     ambientTimer += dt;
     if (ambientTimer > 0.12) {
       ambientTimer = 0;
+      // reduced motion: drifting weather (leaves, snow, petals, sand) thins to a quarter
+      const drift = rmQuery?.matches ? 0.25 : 1;
       const v = renderer.view();
       const vis = (x, y) => x * TILE > v.x - 16 && y * TILE > v.y - 16 && x * TILE < v.x + v.w && y * TILE < v.y + v.h;
       if (stickersOn()) for (const st of world.stickers) {
@@ -568,18 +571,18 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
       for (let k = 0; k < 2; k++) {
         const x = v.x + Math.random() * v.w, y = v.y + Math.random() * v.h;
         const g = world.groundAt(Math.floor(x / TILE), Math.floor(y / TILE));
-        if (g === G.SNOW) { if (Math.random() < 0.7) particles.snowflake(x, y - 24); }
-        else if (g === G.FLOWERS || g === G.TULIPS) { if (Math.random() < 0.25) particles.petal(x, y); }
-        else if (g === G.DESERT && warm) { if (Math.random() < 0.35) particles.sandMote(x, y); }
+        if (g === G.SNOW) { if (Math.random() < 0.7 * drift) particles.snowflake(x, y - 24); }
+        else if (g === G.FLOWERS || g === G.TULIPS) { if (Math.random() < 0.25 * drift) particles.petal(x, y); }
+        else if (g === G.DESERT && warm) { if (Math.random() < 0.35 * drift) particles.sandMote(x, y); }
       }
       // Autumn (story weather): maple leaves drift across the view
       const lf = renderer.atmosphere?.leaves || 0;
-      if (lf > 0.01 && Math.random() < lf) particles.petal(v.x + Math.random() * v.w, v.y + Math.random() * v.h * 0.6, AUTUMN);
+      if (lf > 0.01 && Math.random() < lf * drift) particles.petal(v.x + Math.random() * v.w, v.y + Math.random() * v.h * 0.6, AUTUMN);
       // Chapter 6: snowfall over Ottawa, tulip petals in May
       const sn = renderer.atmosphere?.snow || 0;
-      for (let k = 0; k < 3; k++) if (sn > 0.01 && Math.random() < sn) particles.snowflake(v.x + Math.random() * v.w, v.y + Math.random() * v.h * 0.7);
+      for (let k = 0; k < 3; k++) if (sn > 0.01 && Math.random() < sn * drift) particles.snowflake(v.x + Math.random() * v.w, v.y + Math.random() * v.h * 0.7);
       const pt = renderer.atmosphere?.petals || 0;
-      if (pt > 0.01 && Math.random() < pt) particles.petal(v.x + Math.random() * v.w, v.y + Math.random() * v.h * 0.6);
+      if (pt > 0.01 && Math.random() < pt * drift) particles.petal(v.x + Math.random() * v.w, v.y + Math.random() * v.h * 0.6);
       if (renderer.night > 0.5) {
         if (Math.random() < 0.5) {
           const x = v.x + Math.random() * v.w, y = v.y + Math.random() * v.h;

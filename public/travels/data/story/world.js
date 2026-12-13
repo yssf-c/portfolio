@@ -123,6 +123,10 @@ export const STORY_RUNTIME_TEXT = {
   respawnSet: 'Rest stop updated.',
   noClickWalk: 'The pull scrambles every step in here: walk it one tile at a time.',
   drive: (town) => `DRIVING TO ${town}…`,
+  // Phase 6 (new): Prof. Atlas between story beats; his pre-story welcome counts 22 stickers and names keys
+  // Phase 6 (new): the story's magnet card (the pre-story card said STICKER / STICKERDEX)
+  magnetCard: (city) => `YOUSSEF got the ${String(city).toUpperCase()} MAGNET! It goes on the fridge door.`,
+  atlasIdle: ['Ah, YOUSSEF! The map, the fridge, your next stop: it is all in your journal. Off you go!'],
 };
 
 export const WARP_TEXT = {

@@ -233,4 +233,8 @@ export const ATMOSPHERE_PRESETS = {
   // The epilogue: home in summer, then evening light on the driveway
   ottawa_home: { weather: 'clear', time: 'day', night: 0, grade: [255, 244, 224, 0.1], clouds: 0.4 },
   driveway_evening: { weather: 'clear', time: 'dusk', grade: [255, 196, 150, 0.3], wash: [255, 150, 90, 0.05], clouds: 0.3 },
+  // Phase 6, the postgame's Great Sights (night theme only, js/story/postgame.js)
+  aurora_night: { weather: 'clear', time: 'night', night: 1, nightDepth: 0.62, grade: [120, 255, 190, 0.3], wash: [40, 200, 130, 0.1], stars: true, clouds: 0 },
+  orca_night: { weather: 'clear', time: 'night', night: 1, nightDepth: 0.6, grade: [170, 200, 255, 0.24], wash: [210, 225, 255, 0.05], stars: true, clouds: 0 },
+  sahara_stars: { weather: 'clear', time: 'night', night: 1, nightDepth: 0.72, grade: [150, 150, 255, 0.24], wash: [20, 20, 80, 0.08], stars: true, clouds: 0 },
 };

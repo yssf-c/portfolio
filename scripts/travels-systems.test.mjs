@@ -250,3 +250,14 @@ test('overlays.css covers phones and reduced motion', () => {
   assert.match(css, /max-width:\s*640px/);
   assert.match(css, /min-height:\s*40px/);
 });
+
+test("minigame attempts: a mashed failure within the gap doesn't count again; hint and skip still arrive", async () => {
+  const { createAttempts, FAIL_GAP_MS } = await import("../public/travels/js/minigames/frame.js");
+  let t = 0;
+  const a = createAttempts({ minGapMs: FAIL_GAP_MS, now: () => t });
+  a.fail(); t += 500; a.fail(); t += 500; a.fail();
+  assert.equal(a.fails, 1, "three fails in a second count once");
+  t += FAIL_GAP_MS; a.fail(); t += FAIL_GAP_MS; a.fail();
+  assert.ok(a.canHint && a.canSkip, "spaced failures still bring the hint and the skip (no soft-lock)");
+  assert.ok(FAIL_GAP_MS * 2 >= 7000, "SKIP can't come up in under ~8 s of mashing");
+});

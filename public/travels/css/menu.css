@@ -168,6 +168,8 @@
 }
 .guide-card:hover { transform: translateY(-2px); border-color: var(--gold-dim); }
 .guide-card.is-sel { border-color: var(--gold); box-shadow: 0 0 0 2px rgba(200,170,118,0.25); }
+/* Phase 6: a Great Sight page is gold (functional marker; the look is the director's) */
+.guide-card.is-gold { border-color: var(--gold); }
 .guide-emo { font-size: 30px; line-height: 1.1; font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', system-ui, sans-serif; }
 .guide-card.is-locked .guide-emo, .guide-detail.is-locked .guide-big { filter: brightness(0) opacity(0.45); }
 [data-theme="night"] .guide-card.is-locked .guide-emo, [data-theme="night"] .guide-detail.is-locked .guide-big { filter: brightness(0) invert(0.22) opacity(0.9); }
