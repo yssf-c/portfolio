@@ -15,6 +15,10 @@
 import { el, clear, svgIcon, ICONS } from './dom.js';
 import { disp } from './duel.js';
 import { hasSouvenir, souvenirNode, souvenirFontsReady } from '../game/art/souvenirs.js';
+import '../game/art/souvenirs-canada.js';
+import '../game/art/souvenirs-coast.js';
+import '../game/art/souvenirs-strait.js';
+import '../game/art/souvenirs-alps.js';
 import { XP_REWARD } from '../game/state.js';
 import { FRIDGE_TEXT as T } from '../../data/story/systems.js';
 import { visibleMagnets, MAGNET_MOVES } from '../../data/magnets.js';
