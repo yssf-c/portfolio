@@ -13,8 +13,9 @@
 // and the Empty Fridge; Phase 3b adds Chapter 3 (the Riviera); Phase 3c
 // adds Chapter 4 (Iberia and the Strait) and the Night Before; Phase 4a
 // adds Chapter 5 (New York); Phase 4b adds Chapter 6 (the comeback, five
-// dreams). FRONTIER stands in for the first unbuilt chapter (Chapter 7)
-// until its module is registered here.
+// dreams); Phase 5 adds Chapter 7 (Continental '27) and the Epilogue.
+// FRONTIER stands in for the first unbuilt chapter (the postgame: free
+// roam after the final card) until its module is registered here.
 // ═══════════════════════════════════════════════
 
 import prologue from './prologue.js';
@@ -27,11 +28,13 @@ import ch4 from './ch4.js';
 import int3 from './int3.js';
 import ch5 from './ch5.js';
 import ch6 from './ch6.js';
+import ch7 from './ch7.js';
+import epilogue from './epilogue.js';
 import sideToronto from './side_toronto.js';
 import frontier from './frontier.js';
 import './warps.js'; // the story's set-piece warps (?warp=c1-judge …)
 
-export const CHAPTER_MODULES = { prologue, ch1, int1, side_toronto: sideToronto, ch2, int2, ch3, ch4, int3, ch5, ch6 };
+export const CHAPTER_MODULES = { prologue, ch1, int1, side_toronto: sideToronto, ch2, int2, ch3, ch4, int3, ch5, ch6, ch7, epilogue };
 export const FRONTIER = frontier;
 
 /** Register a chapter module at runtime (tests, debug warps). */

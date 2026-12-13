@@ -27,7 +27,7 @@ const GROUND_COLORS = {
   [G.FLOOR]: '#c89a64', [G.INWALL]: '#e8dcc4', [G.LADDER]: '#f2a020', [G.RUG]: '#c84a4a', [G.DOORMAT]: '#6a8a3a', [G.GLASS]: '#3a4660',
   [G.SEABED]: '#946048', [G.CAVE]: '#4e4944', [G.ASPHALT]: '#5a5c64', [G.GRAVEL]: '#b4a88e',
   [G.POOL]: '#1e3a48', [G.GORGE]: '#1c1a24', [G.WHITEWASH]: '#ece6da',
-  [G.HARDWOOD]: '#d8a868', [G.PAINT]: '#2a4a9a', [G.CONCRETE]: '#6a6e76', [G.GRATE]: '#5a606c', [G.VOID]: '#0a0a10', [G.STANDS]: '#3a3a46',
+  [G.HARDWOOD]: '#d8a868', [G.PAINT]: '#2a4a9a', [G.CONCRETE]: '#6a6e76', [G.GRATE]: '#5a606c', [G.VOID]: '#0a0a10', [G.STANDS]: '#3a3a46', [G.ICE]: '#bfe6f4', [G.MARBLE]: '#e8e4dc', [G.CLOUDS]: '#f4f6fa', [G.STEPS]: '#d8d0c2',
 };
 const rgb = (hex) => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
 const RGB = Object.fromEntries(Object.entries(GROUND_COLORS).map(([k, v]) => [k, rgb(v)]));

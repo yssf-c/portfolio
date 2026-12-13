@@ -24,11 +24,16 @@
 //   ch-ch6 (the clinic in the boot, end of Phase 4a) · c6-w0b · c6-w2 · c6-w4 ·
 //   c6-w6 · c6-w7 · c6-w8 · c6-w10 · c6-w13 · c6-w14 · c6-physio1 · c6-physio2 ·
 //   c6-physio3 · c6-dream1 … c6-dream5 · c6-test · c6-rebook     Chapter 6
-//   ch-ch7 (Summer 2027 booked, end of Phase 4b)      the Chapter 7 frontier
+//   ch-ch7 (Summer 2027 booked, end of Phase 4b) · c7-paris · c7-steps · c7-gm ·
+//   c7-milan · c7-roof · c7-ace · c7-como · c7-deck · c7-cinque · c7-mirage ·
+//   c7-alps · c7-ice1 · c7-ice2 · c7-fate · c7-lucerne · c7-larache · c7-rabat   Chapter 7
+//   ch-epilogue · ep-bench · ep-credits · ep-home · ep-knock · ep-driveway   the Epilogue
+//   ch-postgame (free roam after the final card)
 // (+ the automatic ch-<chapterId> warps from js/game/warps.js)
 // ═══════════════════════════════════════════════
 
 import { registerWarp, nearestWalkable, WARP_FLAGS, VISITED, prior } from '../game/warps.js';
+import { ABILITIES } from '../../data/abilities.js';
 import { NY_SPOTS } from '../game/world/regions/newyork.js';
 import { ARENA_ENTRY, COURT_IN, TUNNEL_ENTRY, TUNNEL_ROOMS, CATWALK_ENTRY } from '../game/maps/arena.js';
 
@@ -434,18 +439,101 @@ registerWarp('c6-rebook', { label: 'Chapter 6: the rebooking (Week 14, cleared, 
 const CH6_DONE = { ...c6State('w14').flags, 'c6:w14': true, 'c6:sami': true, 'c6:agent': true, 'c6:rebook': true, 'trip:2027': true };
 WARP_FLAGS.ch7 = { ...WARP_FLAGS.ch6, ...CH6_DONE };
 VISITED.ch7 = VISITED.ch6;
-registerWarp('ch-ch7', { label: 'Chapter 7 frontier: Summer 2027 booked, at the terminal (end of Phase 4b)',
-  build: (ctx) => {
-    const st = c6State('w14');
-    const s = storySave(ctx, { chapter: 'ch7', flags: [], x: 147, y: 78, dir: 'up', visited: VISITED.ch7, extra: { ...END_OF_CH4, xp: C5_XP['c5:standby'] + 900 } });
-    return {
-      ...s,
-      story: { ...s.story, flags: { ...s.story.flags, ...WARP_FLAGS.ch7 } },
-      extraMagnets: ['new_york'], injuryStage: 'recovered', hp: 100, stamina: 100,
-      learnedMoves: [...st.learned, 'scar_tissue'],
-      questSteps: { the_comeback: ['rehab_rest', 'rehab_physio', 'rebook_2027'] },
-      completedQuests: ['the_comeback'],
-      battleMemory: { rival_fate: { opener: 'flight', openerLabel: 'BOOK FLIGHT' } },
-      respawn: { map: 'house', x: 2, y: 3, dir: 'down', town: 'ottawa' },
-    };
-  } });
+function ch7Base(ctx) {
+  const st = c6State('w14');
+  const s = storySave(ctx, { chapter: 'ch7', flags: [], x: 147, y: 78, dir: 'up', visited: VISITED.ch7, extra: { ...END_OF_CH4, xp: C5_XP['c5:standby'] + 900 } });
+  return {
+    ...s,
+    story: { ...s.story, flags: { ...s.story.flags, ...WARP_FLAGS.ch7 } },
+    extraMagnets: ['new_york'], injuryStage: 'recovered', hp: 100, stamina: 100,
+    learnedMoves: [...st.learned, 'scar_tissue'],
+    questSteps: { the_comeback: ['rehab_rest', 'rehab_physio', 'rebook_2027'] },
+    completedQuests: ['the_comeback'],
+    battleMemory: { rival_fate: { opener: 'flight', openerLabel: 'BOOK FLIGHT' } },
+    respawn: { map: 'house', x: 2, y: 3, dir: 'down', town: 'ottawa' },
+  };
+}
+registerWarp('ch-ch7', { label: 'Chapter 7 start: Summer 2027 booked, at the terminal (end of Phase 4b)', build: ch7Base });
+
+// ── Chapter 7 · Continental '27 (Phase 5) ──
+// The chapter's beats in order; a warp holds every flag up to its own, the
+// magnets those beats earned, the towns they visited and roughly their XP.
+export const CH7_FLAGS = ['c7:start', 'c7:platform', 'lens_cap_returned', 'c7:paris', 'c7:top', 'c7:gm', 'c7:milan', 'c7:roof', 'c7:ace_hi', 'c7:ace',
+  'c7:como_in', 'c7:deck', 'c7:como', 'c7:spezia', 'c7:judge', 'c7:k1', 'c7:k2', 'c7:k3', 'c7:k4', 'c7:k5', 'c7:cinque', 'c7:alps', 'c7:jungfrau',
+  'c7:ice1', 'c7:ice2', 'c7:summit', 'c7:hood', 'c7:fate', 'c7:down', 'c7:lucerne', 'c7:larache', 'c7:storm', 'c7:rabat_in', 'c7:story', 'c7:rabat'];
+const C7_MAGNETS = { 'c7:gm': 'paris', 'c7:ace': 'milan', 'c7:como': 'lake_como', 'c7:cinque': 'la_spezia', 'c7:fate': 'interlaken', 'c7:lucerne': 'lucerne', 'c7:rabat': 'rabat' };
+const C7_TOWNS = { 'c7:paris': 'paris', 'c7:milan': 'milan', 'c7:como_in': 'lake_como', 'c7:spezia': 'la_spezia', 'c7:alps': 'interlaken', 'c7:down': 'lucerne', 'c7:larache': 'larache', 'c7:rabat_in': 'rabat' };
+const C7_XP = { 'c7:gm': 420 + 45, 'c7:ace': 520 + 45, 'c7:como': 45, 'c7:k1': 120, 'c7:k2': 120, 'c7:k3': 120, 'c7:k4': 120, 'c7:k5': 140 + 45, 'c7:fate': 900 + 45, 'c7:lucerne': 45, 'c7:rabat': 45 + 35 };
+export function c7State(last) {
+  const flags = last ? CH7_FLAGS.slice(0, CH7_FLAGS.indexOf(last) + 1) : [];
+  return {
+    flags,
+    magnets: flags.map((k) => C7_MAGNETS[k]).filter(Boolean),
+    towns: flags.map((k) => C7_TOWNS[k]).filter(Boolean),
+    xp: flags.reduce((n, k) => n + (C7_XP[k] || 0), 0),
+  };
+}
+function c7Save(ctx, last, { map = 'world', x, y, dir = 'down', flags = {}, extra = {} } = {}) {
+  const base = ch7Base(ctx);
+  const st = c7State(last);
+  const m = ctx.maps?.[map] || ctx.world;
+  const spot = nearestWalkable(m, x, y, 3);
+  const fl = { ...base.story.flags, ...on(st.flags), ...flags };
+  return {
+    ...base,
+    pos: { ...spot, dir, map },
+    story: { ...base.story, flags: fl },
+    collected: [...new Set([...(base.collected || []), ...st.magnets])],
+    visitedTowns: [...new Set([...(base.visitedTowns || []), ...st.towns])],
+    xp: (base.xp || 0) + st.xp,
+    ...extra,
+  };
+}
+const W7 = [
+  ['c7-paris', 'Chapter 7: Paris, the rope gone (after the platform)', 'c7:paris', { x: 287, y: 51 }],
+  ['c7-steps', 'Chapter 7: the foot of the Sacré-Cœur steps (five flights)', 'c7:paris', { map: 'sacrecoeur', x: 7, y: 35, dir: 'up' }],
+  ['c7-gm', 'Chapter 7: the top of the steps, Le Grand Maître at sunset', 'c7:top', { map: 'sacrecoeur', x: 10, y: 6, dir: 'up' }],
+  ['c7-milan', 'Chapter 7: Milan, the Duomo piazza', 'c7:milan', { x: 365, y: 83, dir: 'up' }],
+  ['c7-roof', 'Chapter 7: the Duomo roof, the maze of spires', 'c7:milan', { map: 'duomo', x: 9, y: 15, dir: 'up' }],
+  ['c7-ace', 'Chapter 7: Tower Ace under the Madonnina (the counter-pick)', 'c7:roof', { map: 'duomo', x: 9, y: 2, dir: 'up' }],
+  ['c7-como', 'Chapter 7: Lake Como, the town pier (the slow ferry)', 'c7:como_in', { map: 'como', x: 14, y: 13, dir: 'up' }],
+  ['c7-deck', 'Chapter 7: Lake Como, the top deck (three villas done)', 'c7:como_in', { map: 'como', x: 11, y: 7, dir: 'right', flags: { 'c7:ferry': 4 } }],
+  ['c7-cinque', 'Chapter 7: the Cinque Terre, village one (the gelato stand)', 'c7:spezia', { map: 'cinque', x: 3, y: 8, dir: 'right' }],
+  ['c7-mirage', 'Chapter 7: the Cinque Terre, village five (Atlas Mirage)', 'c7:k4', { map: 'cinque', x: 37, y: 7, dir: 'right' }],
+  ['c7-alps', 'Chapter 7: Interlaken, the mountain guide (the cog railway)', 'c7:alps', { x: 326, y: 73 }],
+  ['c7-ice1', 'Chapter 7: the Jungfraujoch station, the first ice field', 'c7:jungfrau', { map: 'jungfrau', x: 7, y: 25, dir: 'up' }],
+  ['c7-ice2', 'Chapter 7: the snow corridor, the second ice field', 'c7:ice1', { map: 'jungfrau', x: 8, y: 14, dir: 'up' }],
+  ['c7-fate', 'Chapter 7: the summit, RIVAL FATE Summer \'27 (three phases)', 'c7:summit', { map: 'jungfrau', x: 8, y: 2, dir: 'up' }],
+  ['c7-lucerne', 'Chapter 7: Lucerne, the Chapel Bridge', 'c7:down', { x: 330, y: 50, dir: 'up' }],
+  ['c7-larache', 'Chapter 7: Larache, the road south (the sandstorm is gone)', 'c7:larache', { x: 253, y: 184, dir: 'down' }],
+  ['c7-rabat', 'Chapter 7: Rabat, the Storyteller and the Hassan Tower', 'c7:rabat_in', { x: 256, y: 198, dir: 'up' }],
+];
+for (const [id, label, last, at] of W7) {
+  const { flags = {}, ...pos } = at;
+  registerWarp(id, { label, build: (ctx) => c7Save(ctx, last, { ...pos, flags }) });
+}
+
+// ── The Epilogue and free roam (Phase 5) ──
+export const EP_FLAGS = ['ep:start', 'ep:bench', 'ep:credits', 'ep:fridge', 'ep:door', 'ep:knock', 'ep:ball', 'ep:done'];
+function epSave(ctx, last, { map = 'world', x, y, dir = 'down', chapter = 'epilogue' } = {}) {
+  const s = c7Save(ctx, 'c7:rabat', { map, x, y, dir });
+  const flags = last ? EP_FLAGS.slice(0, EP_FLAGS.indexOf(last) + 1) : [];
+  const done = chapter === 'postgame';
+  const p = prior(chapter);
+  const photos = [{ id: 'p_rabat', spotId: 'photo_rabat', title: 'Hassan Tower', city: 'RABAT', zone: 'RABAT', caption: 'Hassan Tower, Rabat - shot on the Sony A7III.', at: 1, thumb: null }];
+  return {
+    ...s,
+    story: { ...s.story, chapter, completed: p.completed, flags: { ...s.story.flags, ...on(flags) } },
+    extraMagnets: [...new Set(['new_york', ...(flags.includes('ep:knock') ? ['ottawa'] : [])])],
+    abilities: done ? [...new Set([...(s.abilities || []), ...ABILITIES.map((a) => a.id)])] : s.abilities,
+    photos: s.photos || photos,
+    respawn: { map: 'house', x: 2, y: 3, dir: 'down', town: 'ottawa' },
+  };
+}
+registerWarp('ch-epilogue', { label: 'Epilogue: the bench at the Hassan Tower (right after the Rabat photo)', build: (ctx) => epSave(ctx, null, { x: 260, y: 195, dir: 'right' }) });
+registerWarp('ep-bench', { label: 'Epilogue: the bench (Prof. Atlas, the yellowed pass)', build: (ctx) => epSave(ctx, 'ep:start', { x: 260, y: 195, dir: 'right' }) });
+registerWarp('ep-credits', { label: 'Epilogue: the credits over the postcards', build: (ctx) => epSave(ctx, 'ep:bench', { x: 260, y: 195, dir: 'right' }) });
+registerWarp('ep-home', { label: 'Epilogue: home in Ottawa, the full fridge', build: (ctx) => epSave(ctx, 'ep:credits', { map: 'house', x: 5, y: 6, dir: 'up' }) });
+registerWarp('ep-knock', { label: 'Epilogue: the knock (the handmade OTTAWA magnet)', build: (ctx) => epSave(ctx, 'ep:fridge', { map: 'house', x: 10, y: 3, dir: 'up' }) });
+registerWarp('ep-driveway', { label: 'Epilogue: the driveway, the last shot', build: (ctx) => epSave(ctx, 'ep:knock', { x: 132, y: 72, dir: 'left' }) });
+registerWarp('ch-postgame', { label: 'Free roam after the final card: home in Ottawa, the whole world open', build: (ctx) => epSave(ctx, 'ep:done', { x: 133, y: 72, dir: 'down', chapter: 'postgame' }) });

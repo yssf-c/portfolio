@@ -118,7 +118,8 @@ function draw(g, s) {
 
 /**
  * @param ctx minigame-frame context
- * ctx.opts: { attempts = Infinity (shots allowed), need = 2 (makes to win), period }
+ * ctx.opts: { attempts = Infinity (shots allowed), need = 2 (makes to win), period,
+ *             cantMiss (every release goes in: the ending's last shot) }
  */
 export async function run(ctx) {
   const T = ctx.text || HOOP_TEXT;
@@ -126,6 +127,8 @@ export async function run(ctx) {
   const maxShots = Number.isFinite(opts.attempts) && opts.attempts > 0 ? opts.attempts : Infinity;
   const need = Math.max(1, opts.need ?? 2);
   const period = opts.period || METER_PERIOD;
+  // cantMiss (the last shot of the game): any release goes in, off the rim at worst
+  const cantMiss = !!opts.cantMiss;
 
   const canvas = el('canvas', { class: 'mg-canvas hoop-canvas', width: W, height: H, role: 'img', 'aria-label': T.title });
   const meterLabel = el('div', { class: 'hoop-meter-sr', role: 'meter', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': '0', 'aria-label': 'Shot power' });
@@ -163,7 +166,8 @@ export async function run(ctx) {
     if (phase !== 'charging') return;
     phase = 'flying';
     const value = meterAt(performance.now() - t0, { period });
-    shoot(judgeShot(value, { sweet: s.sweet })).catch(() => {});
+    const r = judgeShot(value, { sweet: s.sweet });
+    shoot(cantMiss && !isMade(r) ? 'rim-in' : r).catch(() => {});
   });
 
   async function shoot(result) {

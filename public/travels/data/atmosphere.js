@@ -211,4 +211,26 @@ export const ATMOSPHERE_PRESETS = {
   dream_amsterdam: { weather: 'clear', time: 'night', night: 1, nightDepth: 0.5, grade: [110, 210, 200, 0.3], wash: [10, 50, 60, 0.12] },
   dream_tangier: { weather: 'clear', time: 'dusk', night: 1, nightDepth: 0.4, grade: [255, 170, 120, 0.34], wash: [90, 30, 40, 0.1] },
   dream_newyork: { weather: 'clear', time: 'night', night: 1, nightDepth: 0.85 },
+  // ── Chapter 7: Continental '27 (summer, by train) ──
+  // Sacré-Cœur: the light warms flight by flight; sunset at the top
+  sacre_afternoon: { weather: 'clear', time: 'day', night: 0, grade: [255, 236, 206, 0.14], clouds: 0.4 },
+  sacre_golden: { weather: 'sun', time: 'golden', night: 0, grade: [255, 206, 150, 0.26], wash: [255, 170, 100, 0.04], clouds: 0.3 },
+  sacre_sunset: { weather: 'clear', time: 'dusk', grade: [255, 168, 128, 0.36], wash: [255, 120, 80, 0.07], clouds: 0.2 },
+  // The Duomo roof at midday: white glare off the marble
+  duomo_noon: { weather: 'sun', time: 'day', night: 0, grade: [255, 250, 236, 0.1], wash: [255, 255, 255, 0.04], clouds: 0.3 },
+  // Lake Como: soft, slow, the water flat calm
+  como_calm: { weather: 'clear', time: 'day', night: 0, grade: [220, 236, 255, 0.12], wind: 0.05, clouds: 0.6 },
+  // The Cinque Terre: hot noon over a blue sea
+  cinque_noon: { weather: 'sun', time: 'day', night: 0, grade: [255, 238, 210, 0.14], wind: 0.15, clouds: 0.2 },
+  // Jungfraujoch: snow in July, bright and cold; the summit goes still
+  jungfrau_snow: { weather: 'snow', time: 'day', night: 0, grade: [224, 238, 255, 0.26], wash: [240, 248, 255, 0.12], wind: 0.2, clouds: 0, snow: 0.45 },
+  jungfrau_still: { weather: 'snow', time: 'day', night: 0, grade: [232, 240, 255, 0.3], wash: [248, 252, 255, 0.16], wind: 0, clouds: 0, snow: 0.18 },
+  // Lucerne in the morning: crisp alpine air
+  lucerne_morning: { weather: 'clear', time: 'day', night: 0, grade: [226, 240, 255, 0.14], wind: 0.1, clouds: 0.5 },
+  // Rabat with the storm gone: clear sky, then the long gold evening
+  rabat_clear: { weather: 'clear', time: 'golden', night: 0, grade: [255, 226, 186, 0.18], clouds: 0.1 },
+  rabat_sunset: { weather: 'clear', time: 'dusk', grade: [255, 176, 120, 0.34], wash: [255, 130, 70, 0.06], clouds: 0.1 },
+  // The epilogue: home in summer, then evening light on the driveway
+  ottawa_home: { weather: 'clear', time: 'day', night: 0, grade: [255, 244, 224, 0.1], clouds: 0.4 },
+  driveway_evening: { weather: 'clear', time: 'dusk', grade: [255, 196, 150, 0.3], wash: [255, 150, 90, 0.05], clouds: 0.3 },
 };

@@ -57,6 +57,10 @@ import { learnedMoves } from './game/carryon.js';
 import { DREAMS, footstep } from './game/dreams.js';
 import { CH6_TEXT } from '../data/story/ch6.js';
 import { createDreamDecor } from './ui/dreamdecor.js';
+import { createCredits } from './ui/credits.js';
+import { buildReel } from './game/credits.js';
+import { MAGNET_TABLE } from '../data/magnets.js';
+import { CREDITS_LINES, CREDITS_TITLE } from '../data/story/epilogue.js';
 
 // ── 1. Theme first (no flash) ──
 initTheme(config.site.defaultTheme);
@@ -152,6 +156,7 @@ const stickerModal = createStickerModal($('#sticker-modal'), audio);
 const fly = createFly($('#fly'), makePlane(), audio);
 const encounter = createEncounter($('#encounter'), audio);
 const camera = createCamera($('#camera-fx'), audio);
+const creditsUi = createCredits({ audio, reducedMotion: () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches });
 const duel = createDuel($('#duel'), audio);
 const minigame = createMinigameFrame($('#minigame'), audio);
 // The fridge in Youssef's house: Stickerdex magnets · carry-on · passport
@@ -173,6 +178,7 @@ if (startMap !== world) minimap.setWorld?.(startMap);
 // Overlay priority: the topmost layer owns the keyboard
 function mode() {
   if (fly.busy) return 'fly';
+  if (creditsUi.open) return 'credits'; // the end credits / the final card own every key
   if (minigame.open) return 'minigame';
   if (duel.open) return 'duel';
   if (camera.open) return 'camera';
@@ -181,6 +187,7 @@ function mode() {
   if (dialogue.open) return 'dialog';
   if (fridge.open) return 'fridge';
   if (menu.open) return 'menu';
+  if (cinemaOn) return 'cinema'; // the camera holds a scene without Youssef: no walking off-screen
   return 'play';
 }
 function topLayer() {
@@ -702,10 +709,11 @@ function spareSnack() {
 // ── 10. Sony A7III camera ──
 
 function nearbyPhotoSpot(x, y) {
-  const here = world.photoSpotAt(x, y);
+  const w = engine.world || world; // an interior's own spots (Chapter 7: the Como villas)
+  const here = w.photoSpotAt(x, y);
   if (here) return here;
   let best = null, bestD = 3;
-  for (const s of world.photoSpots) {
+  for (const s of w.photoSpots) {
     const d = Math.abs(s.x - x) + Math.abs(s.y - y);
     if (d <= 2 && d < bestD) { best = s; bestD = d; }
   }
@@ -739,7 +747,8 @@ async function snapPhoto(forcedSpot = null) {
   camera.flash();
   engine.showEmote('camera', 1);
 
-  const zoneName = world.cityZoneAt(p.x, p.y)?.name || world.regionZoneAt(p.x, p.y)?.name || engine.zone || 'THE WILD';
+  const here = engine.world || world;
+  const zoneName = spot?.zone || here.cityZoneAt(p.x, p.y)?.name || here.regionZoneAt(p.x, p.y)?.name || engine.zone || 'THE WILD';
   const night = getTheme() === 'night';
   const photo = spot
     ? {
@@ -752,21 +761,22 @@ async function snapPhoto(forcedSpot = null) {
     : {
       spotId: null,
       title: `Candid · ${zoneName}`,
-      city: world.cityZoneAt(p.x, p.y)?.name || '',
+      city: here.cityZoneAt(p.x, p.y)?.name || '',
       zone: zoneName,
       caption: night ? `A quiet night in ${zoneName}.` : `Wandering through ${zoneName}.`,
     };
   const res = state.savePhoto({ ...photo, x: p.x, y: p.y, theme: getTheme(), at: Date.now(), thumb });
 
   if (spot) {
-    // Record the quest step now (saved with the photo); celebrate after the card
-    const questId = spot.questId || 'a7iii_roll';
-    const step = state.completeStep(questId, spot.id);
+    // Record the quest step now (saved with the photo); celebrate after the card.
+    // questId null: a story postcard that belongs to no quest (the Como villas)
+    const questId = spot.questId === null ? null : (spot.questId || 'a7iii_roll');
+    const step = questId ? state.completeStep(questId, spot.id) : null;
     await wait(260); // let the flash land before the card slides in
     audio.play('photoSpot');
     if (res.photo) await camera.showPostcard(res.photo, { isNewSpot: res.isNewSpot, xp: res.xp });
-    levelUp(res);
-    announceQuest(questId, step);
+    if (!storyQuiet) levelUp(res);
+    if (questId) announceQuest(questId, step);
   } else {
     showToast('📷', `Postcard snapped in ${zoneName}! Saved to Postcards.${res.xp ? `  +${res.xp} XP` : ''}`, 2400);
     levelUp(res);
@@ -1161,7 +1171,7 @@ async function fightFoe(id, spec, foeCanvas) {
     traits: lo.traits,
     foe,
     scale: !easier,
-    memory: state.battleMemory(id) || {},
+    memory: state.battleMemory(spec.memoryOf || id) || {}, // memoryOf: read another fight's memory (Fate '27 reads 2026)
     year: state.tripYear,
     playerCanvas: makePlayerDuelCanvas(),
     foeCanvas,
@@ -1680,6 +1690,7 @@ function extraSticker(id) {
   return x ? { id, city: x.city, country: x.country, region: x.region || '', area: x.area || '', image: `${id}.webp`, status: 'visited', memory: x.memory } : null;
 }
 
+let cinemaOn = false; // ui.cinema(): the bench, the credits
 let storyQuiet = false; // Chapter 5's last act: no toasts, no level-up fanfare
 
 function townRest(townId) {
@@ -1698,8 +1709,9 @@ function createRuntime() {
     passiveName: () => resolveCarryOn({ state, config }).passive?.name || '',
 
     /** A story battle. Lost → wake at the town's rest stop (unless soft). */
-    async fight(foeId, { id = foeId, soft = false, town = null, calm = false } = {}) {
-      const spec = foeSpec(foeId) || duelSpecs[foeId];
+    async fight(foeId, { id = foeId, soft = false, town = null, calm = false, spec: given = null } = {}) {
+      // spec: a spec finished at fight time (Chapter 7: Ace's counter-pick, Fate '27)
+      const spec = given || foeSpec(foeId) || duelSpecs[foeId];
       if (!spec) return 'won';
       // a loss wakes Youssef at this town's rest stop, never back in Ottawa
       if (town && !soft && state.respawn?.town !== town) ui.respawn(town);
@@ -1708,7 +1720,7 @@ function createRuntime() {
       const look = spec.sprite || id;
       let canvases;
       // story foes without a dedicated battle portrait use the trainer sprite (never RIVAL FATE's)
-      const own = typeof hasDuelistSprite !== 'function' || hasDuelistSprite(look);
+      const own = typeof hasDuelistSprite !== 'function' || hasDuelistSprite(look) || look === 'rival_fate';
       try { canvases = own ? [makeDuelistSprite(look, 0), makeDuelistSprite(look, 1)] : [makeTrainerBattleSprite(spec.trainerLook || 'grunt', 0), makeTrainerBattleSprite(spec.trainerLook || 'grunt', 1)]; } catch { canvases = [makeTrainerBattleSprite('grunt', 0), makeTrainerBattleSprite('grunt', 1)]; }
       const res = await fightFoe(id, spec, canvases);
       if (!res || res.interrupted) return 'lost';
@@ -1734,20 +1746,26 @@ function createRuntime() {
       return res || { won: false };
     },
 
-    async magnet(momentId) {
+    /** calm: the card only (Chapter 7's summit, the Epilogue): no burst, no fanfare, no toast. */
+    async magnet(momentId, { calm = false } = {}) {
       const m = story.moment(momentId);
       const row = m || magnetByMoment(momentId);
       if (!row) return null;
       const res = state.collect(row.id);
       if (!res.isNew) return row;
       const sticker = world.stickers.find((x) => x.id === row.id) || stickers.find?.((x) => x.id === row.id) || extraSticker(row.id);
+      const quiet = calm || storyQuiet;
       audio.play('itemGet');
-      const p = playerTop();
-      particles.burst(p.x, p.y, '#ffe48a');
-      if (res.leveledUp) setTimeout(() => audio.play('levelUp'), 1300);
-      if (sticker) { menu.selectSticker(row.id); await stickerModal.show(sticker, { ...res, tripYear: state.tripYear }); }
+      if (!quiet) {
+        const p = playerTop();
+        particles.burst(p.x, p.y, '#ffe48a');
+        if (res.leveledUp) setTimeout(() => audio.play('levelUp'), 1300);
+      }
+      // rebooked: a planned magnet shows its 2027 memory once Summer 2027 is booked
+      const rebooked = !!state.isStepDone?.('the_comeback', 'rebook_2027');
+      if (sticker) { menu.selectSticker(row.id); await stickerModal.show(sticker, { ...res, tripYear: state.tripYear, rebooked }); }
       const mv = MAGNET_MOVES[row.move];
-      if (mv) showToast('🧲', STORY_RUNTIME_TEXT.magnet(sticker?.name || sticker?.city?.toUpperCase() || row.id.toUpperCase(), mv.label), 3200, 'good');
+      if (mv && !quiet) showToast('🧲', STORY_RUNTIME_TEXT.magnet(sticker?.name || sticker?.city?.toUpperCase() || row.id.toUpperCase(), mv.label), 3200, 'good');
       return row;
     },
     async stamp(keeperId) {
@@ -1811,9 +1829,14 @@ function createRuntime() {
     /** A face on the big screen: Lt. Final Call (default) or 'standby'. */
     screen: (lines, who) => finalCallScreen(lines, who),
     fridge: (tab = 'magnets') => fridge.show(tab),
-    async photo(spotId) {
-      const spot = world.photoSpots.find((p) => p.id === spotId);
-      if (spot) { engine.teleport(spot.x, spot.y, spot.dir); await snapPhoto(spot); }
+    /** calm: the last shot (Rabat) — the postcard, no quest or level-up toasts around it. */
+    async photo(spotId, { calm = false } = {}) {
+      const spot = (engine.world || world).photoSpots.find((p) => p.id === spotId) || world.photoSpots.find((p) => p.id === spotId);
+      if (!spot) return;
+      engine.teleport(spot.x, spot.y, spot.dir);
+      const was = storyQuiet;
+      if (calm) { storyQuiet = true; setToastQuiet(true); }
+      try { await snapPhoto(spot); } finally { if (calm) { storyQuiet = was; setToastQuiet(was); } }
     },
     refresh() { engine.refreshActors(); updateQuestTracker(); applyArea(true); },
     /** A road trip between towns: the car transition, then land at (x, y). */
@@ -1898,6 +1921,33 @@ function createRuntime() {
     },
     /** No toasts, banners or level-up fanfare while on. */
     quiet(on) { storyQuiet = !!on; setToastQuiet(storyQuiet); },
+
+    // ── Chapter 7 / the Epilogue ──
+    /** A field of sliding ice (js/ui/setpiece.js ice()). */
+    ice: (spec, text) => setPieces.ice(spec, text),
+    /** The camera holds a scene without Youssef: he and the HUD step out of frame. */
+    cinema(on) {
+      cinemaOn = !!on;
+      engine.setPlayerHidden?.(!!on);
+      document.body.classList.toggle('is-cinema', !!on);
+      if (on) { dialogue.close?.(); }
+    },
+    /** The end credits over the player's own postcards, in the order taken. */
+    async credits() {
+      const have = new Set([...(state.data.collected || []), ...(state.data.extraMagnets || [])]);
+      const magnets = MAGNET_TABLE.map((m) => m.id).filter((id) => have.has(id));
+      const cityOf = (id) => {
+        const st = stickers.find?.((x) => x.id === id) || extraSticker(id);
+        return st ? { city: st.city, image: st.image || `${id}.webp` } : null;
+      };
+      let photos = state.data.photos || [];
+      try { photos = photos.map((p) => ({ ...p, thumb: p.thumb || state.photoThumb?.(p) || null })); } catch { /* frames fall back to magnets */ }
+      const reel = buildReel({ photos, magnets, cityOf, lines: CREDITS_LINES, min: CREDITS_LINES.length, max: Math.max(24, CREDITS_LINES.length) });
+      audio.hold?.('SILENT');
+      try { await creditsUi.roll(reel, { title: CREDITS_TITLE }); } finally { audio.hold?.(null); }
+    },
+    /** One line on black; the next press closes it. */
+    finalCard: (text) => creditsUi.card(text),
     /**
      * RIVAL FATE's scripted duel (Chapter 5's dark court) — the ONLY way the
      * story injures Youssef. Refuses unless the injury hasn't happened yet.

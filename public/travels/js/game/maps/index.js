@@ -10,6 +10,7 @@
 //   hercules · kasbah                 Chapter 4, Tangier (./morocco.js)
 //   concourse · arena · tunnels · catwalk   Chapter 5, the Arena, New York (./arena.js)
 //   dream_coxbay · dream_hopewell · dream_amsterdam · dream_tangier   Chapter 6, the fridge dreams (./dreams.js)
+//   sacrecoeur · duomo · como · cinque · jungfrau   Chapter 7, Continental '27 (./continental.js)
 // Add an interior: write maps/<id>.js returning finalizeWorld({...}) with
 // `doors` back out, give the overworld building `door: '<id>'`, and
 // register it below. Map ids are saved in state.pos.map / respawn.map
@@ -26,6 +27,7 @@ import { buildCaminito, buildMaro, buildFrigiliana } from './iberia.js';
 import { buildHercules, buildKasbah } from './morocco.js';
 import { buildConcourse, buildArena, buildTunnels, buildCatwalk } from './arena.js';
 import { buildDreams } from './dreams.js';
+import { buildSacreCoeur, buildDuomo, buildComo, buildCinque, buildJungfrau } from './continental.js';
 
 /** Overworld tile in front of a building's door (centre bottom). */
 export function doorstep(b) {
@@ -85,5 +87,17 @@ export function buildMaps(world = buildWorld()) {
   maps.catwalk = buildCatwalk();
   // Chapter 6: the dreams have no doors (they end by waking)
   Object.assign(maps, buildDreams());
+  // Chapter 7: each is reached by the story (the steps north of Paris, the
+  // Duomo's door, a train or a ferry) and steps back out into its town
+  const fp = (id, dx = 0, dy = 0, fx = 0, fy = 0) => {
+    const f = world.flyPoints?.find((p) => p.id === id || p.town === id);
+    return f ? { x: f.x + dx, y: f.y + dy, dir: 'down' } : { x: fx, y: fy, dir: 'down' };
+  };
+  const duomo = world.buildings.find((x) => x.name === 'Duomo');
+  maps.sacrecoeur = buildSacreCoeur({ exit: { x: 294, y: 40, dir: 'down' } });
+  maps.duomo = buildDuomo({ exit: duomo ? doorstep(duomo) : { x: 365, y: 82, dir: 'down' } });
+  maps.como = buildComo({ exit: fp('lake_como', 0, 0, 361, 55) });
+  maps.cinque = buildCinque({ exit: fp('la_spezia', 0, 0, 368, 110) });
+  maps.jungfrau = buildJungfrau({ exit: fp('interlaken', 0, 0, 326, 73) });
   return maps;
 }

@@ -51,14 +51,18 @@ export const G = {
   GRATE: 40,     // the catwalk's steel grating
   VOID: 41,      // the drop below the catwalk: the court far below (solid)
   STANDS: 42,    // the bowl's concrete steps and aisles
+  ICE: 43,       // Jungfraujoch glacier ice: step on and you slide until something stops you
+  MARBLE: 44,    // the Duomo's white marble roof slabs (also Sacré-Cœur's travertine)
+  CLOUDS: 45,    // the sea of cloud below the Jungfraujoch plateau (solid)
+  STEPS: 46,     // pale stone steps (Sacré-Cœur's five flights)
 };
 
-export const G_COUNT = 43;
+export const G_COUNT = 47;
 
 // LADDER is solid on the base grid; the walker opens it with Clip-In.
 const SOLID_GROUND = new Set([
   G.DEEP, G.WATER, G.MOUNTAIN, G.PEAK, G.CLIFF, G.REDROCK, G.WALL, G.WATERFALL,
-  G.INWALL, G.LADDER, G.GORGE, G.VOID,
+  G.INWALL, G.LADDER, G.GORGE, G.VOID, G.CLOUDS,
 ]);
 
 export function groundSolid(g) {
@@ -127,6 +131,8 @@ export const O = {
   SUBWAY: 53,     // a subway entrance: railings and two green globe lamps
   PIZZA: 54,      // a pizza-by-the-slice counter (New York rest stop)
   SWITCH: 55,     // the master switch on the booth wall
+  SPIRE: 56,      // a white marble Duomo spire (the roof maze's walls)
+  GELATO: 57,     // a gelato stand (Cinque Terre)
 };
 
 // Every object blocks movement (gate objects are opened by the walker
@@ -140,6 +146,6 @@ export const GATE_OBJECTS = { [O.REDTAPE]: 'min_cut', [O.TURNSTILE]: 'ferry_pass
 export const GATE_GROUND = { [G.LADDER]: 'clip_in', [G.WATER]: 'surf' };
 
 // Tall objects are drawn y-sorted with characters
-export const TALL_OBJECTS = new Set([O.PINE, O.OAK, O.PALM, O.SNOWPINE, O.LAMP, O.SURFBOARD, O.UMBRELLA, O.OLIVE, O.HOOP, O.SHELF, O.FRIDGE, O.CEDAR, O.SCREEN, O.MAPLE, O.LANTERN, O.MOOSE, O.SCOREBOARD, O.STANCHION, O.CART, O.SUBWAY]);
+export const TALL_OBJECTS = new Set([O.PINE, O.OAK, O.PALM, O.SNOWPINE, O.LAMP, O.SURFBOARD, O.UMBRELLA, O.OLIVE, O.HOOP, O.SHELF, O.FRIDGE, O.CEDAR, O.SCREEN, O.MAPLE, O.LANTERN, O.MOOSE, O.SCOREBOARD, O.STANCHION, O.CART, O.SUBWAY, O.GELATO]);
 
 export const LIGHT_OBJECTS = new Set([O.LAMP, O.BONFIRE, O.LANTERN, O.SUBWAY]);

@@ -444,7 +444,7 @@ export function createRenderer(canvas, initialWorld) {
       if (ns.length) for (const n of ns) drawChar(n.look, n.dir, 0, n.x * TILE, n.y * TILE, n.bob || 0);
       const ds = duelRows[y];
       if (ds.length) for (let i = 0; i < ds.length; i++) { const d = ds[i]; drawChar(d.look, d.dir, d.frame || 0, Math.round((d.x + (d.ox || 0)) * TILE), Math.round((d.y + (d.oy || 0)) * TILE)); }
-      if (y === playerRow) {
+      if (y === playerRow && !player.hidden) {
         // Surf: a board under Youssef on shallow water
         if (player.surfing && world.kayak) {
           // Nerja (Chapter 4): a yellow sea kayak and a double paddle instead of the board

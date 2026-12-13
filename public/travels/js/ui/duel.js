@@ -312,9 +312,11 @@ export function createDuel(root, audio) {
     if (s.num) s.num.textContent = `${Math.round(hp)}/${s.max}`;
     s.hp = hp;
   }
-  function drainHp(side, to, ms = 900) {
+  function drainHp(side, to, ms = 900, stopAt = null) {
     const from = ui[side].hp;
-    if (reducedMotion() || ms <= 0) { paintHp(side, to); return Promise.resolve(); }
+    // stopAt: drain toward `to` on the same curve, but halt there (Chapter 7's held tendon)
+    const halt = stopAt != null && stopAt > to ? stopAt : null;
+    if (reducedMotion() || ms <= 0) { paintHp(side, halt ?? to); return Promise.resolve(); }
     // Timer-driven (not rAF) so a hidden tab or a paused frame loop can
     // never stall the battle; ~30 fps steps read as a handheld HP tick.
     return wait((done) => {
@@ -322,7 +324,9 @@ export function createDuel(root, audio) {
       const frame = () => {
         const k = Math.min(1, (performance.now() - t0) / ms);
         // ease-out, stepped to whole HP so the counter ticks like a handheld
-        paintHp(side, Math.round(from + (to - from) * (1 - (1 - k) * (1 - k))));
+        const v = Math.round(from + (to - from) * (1 - (1 - k) * (1 - k)));
+        if (halt != null && v <= halt) { paintHp(side, halt); done(); return; }
+        paintHp(side, v);
         if (k < 1) later(frame, HP_TICK_MS);
         else done();
       };
@@ -801,6 +805,7 @@ export function createDuel(root, audio) {
           case 'use': {
             await flush();
             const m = e.move;
+            if (e.beat) { cur = null; break; } // the beat's strike is told by its 'snap' event
             if (who === 'player' && m.synergy) {
               audio.play('buff');
               pulse(ui.meMon, 'duel-buff', 900);
@@ -961,9 +966,34 @@ export function createDuel(root, audio) {
             await flush();
             await step(say(String(e.text)));
             break;
+          case 'snap': {
+            // Chapter 7: the 2026 ACHILLES SNAP, beat for beat (lunge, crit,
+            // shake, flash, the bar draining toward where it went last
+            // summer)... then the bar stops where the tendon holds
+            await flush();
+            cur = null;
+            const snap = side(async () => {
+              pulse(ui.foeMon, 'is-lunge', 320);
+              await step(sleep(reducedMotion() ? 0 : 280));
+              audio.play('critHit');
+              pulse(ui.arena, 'is-shake', 560);
+              pulse(ui.arena, 'is-crit', 640);
+              pulse(ui.meMon, 'is-flash', 560);
+              await step(drainHp('player', e.to, 1000, e.stop));
+            });
+            await step(say(`${b.foe.name} used ${e.move.label}!`, { auto: reducedMotion() ? 700 : 1350 }));
+            if (e.move.line) await step(say(lineOf(e.move, 'foe')));
+            await snap;
+            paintHp('player', e.stop);
+            break;
+          }
           case 'trait':
             await flush();
-            if (e.trait === 'scar_tissue') { audio.play('shield'); await step(say(BOOT.scar)); }
+            if (e.trait === 'scar_tissue') {
+              audio.play('shield');
+              pulse(ui.meMon, 'duel-shield', 900);
+              await step(say(e.line || BOOT.scar));
+            }
             break;
           case 'phase': {
             await flush();
@@ -978,14 +1008,17 @@ export function createDuel(root, audio) {
             }
             ui.foe.bar.setAttribute('aria-label', `${e.name} HP`);
             if (ui.banner) {
-              ui.banner.textContent = `PHASE ${e.index + 2} · ${e.name}`;
+              // a scripted beat is a phase of its own (Fate '27: the hourglass, the snap, the last stand)
+              ui.banner.textContent = `PHASE ${e.index + 2 + (e.beat ? 1 : 0)} · ${e.name}`;
               ui.banner.hidden = false;
               pulse(ui.banner, 'is-on', reducedMotion() ? 1200 : 1800);
               const banner = ui.banner;
               later(() => { banner.hidden = true; }, reducedMotion() ? 1200 : 1800);
             }
             if (e.line) await step(say(e.line));
-            await step(say(`${e.name} is now ${e.type} type!`, { auto: auto() }));
+            // a beat's last stand can cost the foe (then.foeHp): the bar falls to it
+            if (e.beat && Number.isFinite(e.hp)) await step(drainHp('foe', e.hp, 700));
+            if (!e.beat) await step(say(`${e.name} is now ${e.type} type!`, { auto: auto() }));
             break;
           }
           default:
@@ -1037,8 +1070,11 @@ export function createDuel(root, audio) {
       if (battleOver(b) === 'won') {
         ui.foeMon.classList.add('is-faint');
         await step(say(`Foe ${b.foe.name} fainted!`, { auto: reducedMotion() ? 700 : 1200 }));
-        audio.play('victory');
-        ui.arena.classList.add('is-victory');
+        // quietWin (Chapter 7's Fate): no fanfare, the scene after says what matters
+        if (!F.quietWin) {
+          audio.play('victory');
+          ui.arena.classList.add('is-victory');
+        }
         await step(say(F.victoryLine || `You defeated ${F.name}!`));
         if (F.afterDefeat && F.afterDefeat !== F.victoryLine) await step(say(F.afterDefeat));
       } else {

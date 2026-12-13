@@ -70,6 +70,28 @@
 //   clock {left, total, move, label}   a countdown's visible clock (spec.countdown
 //                                 or a phase's own countdown): foe turns left
 //   faint {who}
+//   snap {who, move, from, to, stop, max}   a scripted beat (spec.beat): the
+//                                 2026 strike again — the HP bar heads for `to`
+//                                 and stops at `stop` (then a trait event)
+//
+// Phase 5 (Chapter 7), foe options:
+//   spec.favour { ids: [moveId…], mul }  the player's moves with these ids hit /
+//                                 heal / regen `mul`× harder (Fate's hourglass
+//                                 makes time moves stronger); a beat's `then`
+//                                 can clear it (favour: null)
+//   spec.weakTo ['GRIT', …]       attack types that are always super effective
+//                                 against the foe (a beat's `then` can set it)
+//   spec.beat { at, move, held, lines, then }   one scripted strike: until it has
+//                                 gone off the foe can't drop below `at` of its
+//                                 HP; once it is at or below, its next action is
+//                                 `move` whatever else is going on (no miss, no
+//                                 recharge). The strike leaves Youssef at a
+//                                 quarter of his HP (or a sliver under where he
+//                                 was, if lower) — SCAR TISSUE holds, reserved
+//                                 for this beat. Then `then` applies { name?,
+//                                 type?, moves?, weakTo?, favour?, countdown?,
+//                                 line?, foeHp? } (the fight's last phase;
+//                                 foeHp: the foe's HP falls to this share)
 // ═══════════════════════════════════════════════
 
 export const TYPES = ['WAVE', 'GRIT', 'GEAR', 'SPEED', 'GRAPH', 'DELAY', 'SOUL', 'FATE', 'MIXED'];
@@ -82,6 +104,8 @@ export const TYPE_ALIASES = {
 
 // a beats BEATS[a]
 const BEATS = { WAVE: 'GRIT', GRIT: 'GEAR', GEAR: 'WAVE', SPEED: 'GRAPH', GRAPH: 'DELAY', DELAY: 'SPEED' };
+/** The two type triangles (attack type → the type it beats). */
+export const BEATS_CHART = Object.freeze({ ...BEATS });
 export const STRONG_MUL = 1.5;
 export const WEAK_MUL = 0.67;
 
@@ -183,6 +207,14 @@ export function normalizeMove(m, i = 0) {
 }
 
 const isAttack = (m) => m.power > 0 || m.fixed > 0 || !!m.powerRange;
+
+/** Type multiplier of `m` against `them`, honouring a foe's weakTo (spec.weakTo / a beat's then). */
+function typeMulVs(b, m, them) {
+  const base = typeMultiplier(m.type, them.type, { year: b.year });
+  return them.weakTo?.includes(m.type) ? Math.max(base, STRONG_MUL) : base;
+}
+/** spec.favour: this player move is boosted right now. */
+const favoured = (b, who, m) => who === 'player' && !!b.favour && b.favour.ids.includes(m.id);
 
 /** MIRAGE VEIL: does the decoy take this attack? (camera / GEAR moves see through it) */
 export const veilBlocks = (move) => canonicalType(move?.type) !== 'GEAR';
@@ -294,6 +326,9 @@ export function createBattle({ player = {}, foe = {}, rng = Math.random, memory 
     name: foe.name, level: foe.level, maxHp: foe.maxHp, hp: foe.maxHp, type: foe.type, moves: fMoves,
   });
   f.title = foe.title ? upper(foe.title, '') : '';
+  f.weakTo = Array.isArray(foe.weakTo) ? foe.weakTo.map(canonicalType) : null;
+  const beat = foe.beat && num(foe.beat.at) > 0 && num(foe.beat.at) < 1 && foe.beat.move ? foe.beat : null;
+  if (beat) p.scarUsed = true; // SCAR TISSUE is kept for the beat
   const hookIds = Array.isArray(foe.hooks) ? foe.hooks : foe.hooks ? [foe.hooks] : [];
   const phases = (Array.isArray(foe.phases) ? foe.phases : [])
     .filter((ph) => ph && num(ph.at) > 0 && num(ph.at) < 1)
@@ -310,6 +345,8 @@ export function createBattle({ player = {}, foe = {}, rng = Math.random, memory 
     hooks: hookIds.map((id) => HOOKS.get(id)).filter(Boolean),
     usage: {}, opener: null, over: null, started: false,
     cd: null, clockKey: '',
+    favour: foe.favour && Array.isArray(foe.favour.ids) ? { ids: foe.favour.ids.map(String), mul: Math.max(1, num(foe.favour.mul, 1.5)) } : null,
+    beat: beat ? { ...beat, move: normalizeMove(beat.move), fired: false } : null,
   };
 }
 
@@ -359,6 +396,7 @@ export function lucidReady(b) {
 export function lucidPeek(b) {
   if (!lucidReady(b)) return null;
   b.player.lucidUsed = true;
+  if (beatDue(b)) return b.beat.move; // the beat goes off whatever LUCID sees
   b.foeNext = chooseFoeMove(b);
   return b.foe.moves[b.foeNext] || null;
 }
@@ -380,7 +418,7 @@ export function availableMoves(b) {
   const locked = playerLocked(b);
   return s.moves.map((move, index) => {
     const reason = locked || blockReason(s, index);
-    const mult = isAttack(move) ? typeMultiplier(move.type, b.foe.type, { year: b.year }) : 1;
+    const mult = isAttack(move) ? typeMulVs(b, move, b.foe) : 1;
     // MIRAGE VEIL up: attacks hit the decoy, camera (GEAR) attacks see through it
     const veiled = b.foe.veil > 0 && isAttack(move);
     const eff = veiled ? (veilBlocks(move) ? 'decoy' : 'sees') : isAttack(move) ? effectiveness(mult) : 'neutral';
@@ -397,6 +435,7 @@ function movePower(b, me, m) {
   if (m.escalate) power += m.escalate * (me.uses[m.id] || 0);
   if (m.ramp) power += m.ramp * b.round;
   if (m.desperation) power = Math.round(power * (1 + (1 - me.hp / me.max) * 1.5));
+  if (favoured(b, me.who, m)) power = Math.round(power * b.favour.mul);
   return power;
 }
 
@@ -413,7 +452,8 @@ export function expectedDamage(b, who, move) {
   if (m.escalate) power += m.escalate * (me.uses[m.id] || 0);
   if (m.ramp) power += m.ramp * b.round;
   if (m.desperation) power *= 1 + (1 - me.hp / me.max) * 1.5;
-  let mul = typeMultiplier(m.type, them.type, { year: b.year });
+  if (favoured(b, who, m)) power *= b.favour.mul;
+  let mul = typeMulVs(b, m, them);
   if (me.boost) mul *= BOOST_MUL;
   if (me.status.jetlag > 0) mul *= JETLAG_MUL;
   if (m.effects.includes('pierce')) mul *= PIERCE_MUL;
@@ -464,7 +504,7 @@ function act(b, who, i, events) {
       them.veil = 0; // a camera move sees which shadow is real
       events.push({ kind: 'status', who: foeKey, status: 'veil', on: false, seen: true });
     }
-    const typeMul = typeMultiplier(m.type, them.type, { year: b.year });
+    const typeMul = typeMulVs(b, m, them);
     let mul = typeMul;
     if (me.boost) { mul *= BOOST_MUL; me.boost = false; events.push({ kind: 'status', who, status: 'boost', on: false }); }
     if (who === 'player' && me.passive?.kind === 'wave_boost' && m.type === 'WAVE') mul *= PASSIVE_MUL;
@@ -492,6 +532,7 @@ function act(b, who, i, events) {
         if (guarded) blocked += Math.round(raw / GUARD_MUL) - Math.round(raw);
       }
       d = scarHold(them, d, events, foeKey);
+      d = beatFloor(b, them, d);
       them.hp = Math.max(0, them.hp - d);
       total += d;
       events.push({ kind: 'hit', who, target: foeKey, move: m, damage: d, hp: them.hp, max: them.max, crit, mult: typeMul, eff: effectiveness(typeMul), hitNo: k + 1, hits: m.hits, guarded });
@@ -500,7 +541,7 @@ function act(b, who, i, events) {
     if (m.recharge) me.recharge = true;
     // RAMPART-style counter: half of what the guard soaked comes back
     if (counter > 0 && blocked > 0 && me.hp > 0 && them.hp > 0) {
-      const back = Math.max(1, Math.round(blocked * counter));
+      const back = beatFloor(b, me, Math.max(1, Math.round(blocked * counter)));
       me.hp = Math.max(0, me.hp - back);
       events.push({ kind: 'hit', who: foeKey, target: who, move: null, damage: back, hp: me.hp, max: me.max, crit: false, mult: 1, eff: 'neutral', hitNo: 1, hits: 1, counter: true });
     }
@@ -524,7 +565,7 @@ function act(b, who, i, events) {
     events.push({ kind: 'effect', who, target: who, effect: 'cleanse', had });
   }
   if (m.healFull || m.heal > 0) {
-    const to = m.healFull ? me.max : Math.min(me.max, me.hp + m.heal);
+    const to = m.healFull ? me.max : Math.min(me.max, me.hp + Math.round(m.heal * (favoured(b, who, m) ? b.favour.mul : 1)));
     const gained = to - me.hp;
     me.hp = to;
     events.push({ kind: 'heal', who, amount: gained, hp: me.hp, max: me.max, source: 'move', move: m });
@@ -534,7 +575,7 @@ function act(b, who, i, events) {
     events.push({ kind: 'effect', who, target: who, effect: 'veil', turns: m.veil });
   }
   if (m.regen) {
-    me.regen = { ...m.regen };
+    me.regen = { ...m.regen, hp: Math.round(m.regen.hp * (favoured(b, who, m) ? b.favour.mul : 1)) };
     events.push({ kind: 'status', who, status: 'regen', on: true, turns: m.regen.turns });
   }
   if (m.strip === 'boost' && them.boost) {
@@ -594,6 +635,51 @@ function landMove(b, who, i, events) {
   const saved = me.pp[i];
   if (Number.isInteger(saved)) me.pp[i] = saved + 1;
   act(b, who, i, events);
+}
+
+// ── The scripted beat (spec.beat) ──
+/** Until the beat has gone off, the foe can't be taken below `at` of its HP. */
+function beatFloor(b, target, d) {
+  if (!b.beat || b.beat.fired || target.who !== 'foe') return d;
+  const floor = Math.max(1, Math.floor(num(b.beat.at) * target.max));
+  return Math.max(0, Math.min(d, target.hp - floor));
+}
+/** The beat is due: the foe is at or below its threshold and hasn't struck. */
+export const beatDue = (b) => !!b.beat && !b.beat.fired && b.foe.hp <= num(b.beat.at) * b.foe.max;
+/** Where the beat leaves Youssef: a quarter of his HP, or a sliver under where he is if already lower. */
+export function beatStop(hp, max) {
+  const floor = Math.ceil(max * SCAR_FLOOR);
+  if (hp > floor) return floor;
+  return Math.max(1, hp - Math.max(1, Math.round(max * 0.03)));
+}
+function fireBeat(b, events) {
+  const bt = b.beat, p = b.player, f = b.foe;
+  bt.fired = true;
+  f.recharge = false; f.queued = null; f.dazed = false;
+  events.push({ kind: 'use', who: 'foe', move: bt.move, index: -1, beat: true });
+  const from = p.hp;
+  const stop = beatStop(p.hp, p.max);
+  p.hp = stop;
+  events.push({ kind: 'snap', who: 'foe', move: bt.move, from, to: Math.min(from, Math.round(p.max * 0.15)), stop, max: p.max });
+  for (const t of [].concat(bt.lines || [])) events.push({ kind: 'line', who: 'narrator', text: String(t) });
+  p.scarUsed = true;
+  events.push({ kind: 'trait', who: 'player', trait: 'scar_tissue', hp: stop, line: bt.held ? String(bt.held) : '' });
+  const th = bt.then || {};
+  if (th.name) f.name = upper(th.name, f.name);
+  if (th.type) f.type = canonicalType(th.type);
+  if (Array.isArray(th.moves) && th.moves.length) {
+    f.moves = th.moves.map(normalizeMove);
+    f.pp = f.moves.map((m) => (m.pp ? m.pp : null));
+    f.lastMove = -1; b.foeIdx = 0; b.lastFoe = null;
+  }
+  if ('weakTo' in th) f.weakTo = Array.isArray(th.weakTo) ? th.weakTo.map(canonicalType) : null;
+  // the strike cost the foe too: its HP falls to this share of max (never rises)
+  if (num(th.foeHp) > 0 && num(th.foeHp) < 1) f.hp = Math.min(f.hp, Math.max(1, Math.round(num(th.foeHp) * f.max)));
+  if ('favour' in th) b.favour = th.favour && Array.isArray(th.favour.ids) ? { ids: th.favour.ids.map(String), mul: Math.max(1, num(th.favour.mul, 1.5)) } : null;
+  if (th.countdown === null) b.cd = { spec: null, base: b.foeTurns };
+  else if (th.countdown && th.countdown.move) b.cd = { spec: th.countdown, base: b.foeTurns };
+  events.push({ kind: 'phase', index: b.phases.length, name: f.name, type: f.type, line: th.line ? String(th.line) : '', hp: f.hp, max: f.max, beat: true });
+  runHooks(b, 'onPhase', events, { phase: th, index: b.phases.length, beat: true });
 }
 
 function checkFaint(b, events) {
@@ -780,6 +866,13 @@ export function resolveTurn(b, moveIndex) {
     let fi = pre;
     // a phase change mid-round swapped the foe's moves: the move LUCID showed still goes off if it can
     if (seenId && f.moves[fi]?.id !== seenId) { const k = f.moves.findIndex((m) => m.id === seenId); fi = k >= 0 ? k : null; }
+    if (beatDue(b)) {
+      fireBeat(b, events);
+      b.foeTurns++;
+      runHooks(b, 'afterMove', events, { who: 'foe', beat: true });
+      checkFaint(b, events);
+      return;
+    }
     if (fi === null && !foeLocked()) fi = chooseFoeMove(b);
     runHooks(b, 'beforeFoeMove', events, { moveIndex: fi });
     takeTurn(b, 'foe', fi ?? 0, events);
@@ -834,6 +927,7 @@ export function battleResult(b) {
     turns: b.turns,
     opener: b.opener,
     typeUsage: { ...b.usage },
+    beat: b.beat ? !!b.beat.fired : null,
   };
 }
 

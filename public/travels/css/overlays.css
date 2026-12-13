@@ -515,3 +515,45 @@
   .minigame .sw .mg-canvas { max-height: 30dvh; }
   .minigame .sw-stop { font-size: 8px; padding: 8px; }
 }
+
+/* ── Phase 5: the Epilogue (js/ui/credits.js) — the credits reel, the final card,
+   the cinematic hold (body.is-cinema hides the HUD while the camera holds a scene) ── */
+body.is-cinema #trainer-pill, body.is-cinema #quest-tracker, body.is-cinema #zone-banner, body.is-cinema #btn-dex,
+body.is-cinema #btn-map, body.is-cinema #btn-menu, body.is-cinema #btn-camera, body.is-cinema #btn-music,
+body.is-cinema #btn-sound, body.is-cinema #btn-theme, body.is-cinema #hint-chip, body.is-cinema #minimap-btn,
+body.is-cinema #minimap, body.is-cinema #touch { visibility: hidden; }
+.credits, .final-card {
+  position: fixed; inset: 0; z-index: 96; background: #07060a; color: #efe6d4;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+  opacity: 0; transition: opacity 0.7s ease; outline: none; padding: 24px; text-align: center;
+}
+.credits.is-on, .final-card.is-on { opacity: 1; }
+.credits__stage { width: min(520px, 86vw); aspect-ratio: 3 / 2; display: flex; align-items: center; justify-content: center; }
+.credits__frame {
+  margin: 0; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: #f4ecd8; padding: 10px 10px 6px; box-shadow: 0 0 0 3px #2a2230, 0 10px 30px rgba(0,0,0,0.6);
+  transform: rotate(-1deg); opacity: 1; transition: opacity 0.26s ease, transform 0.6s ease;
+}
+.credits__frame.is-in { animation: credits-in 0.7s ease both; }
+.credits__frame.is-out { opacity: 0; }
+.credits__frame.is-magnet { background: #1a1620; box-shadow: 0 0 0 3px #c8aa76, 0 10px 30px rgba(0,0,0,0.6); transform: none; }
+.credits__frame.is-card { background: transparent; box-shadow: none; transform: none; }
+.credits__img { width: 100%; flex: 1; min-height: 0; object-fit: contain; image-rendering: pixelated; }
+.credits__cap { font: 12px/1.3 'Inter', system-ui, sans-serif; color: #3a2a1a; padding-top: 4px; }
+.credits__frame.is-magnet .credits__cap { color: #efe6d4; }
+.credits__cardtext { font-size: 14px; line-height: 1.6; color: #efe6d4; margin: 0; }
+.credits__line { font-size: 11px; line-height: 1.8; min-height: 3.6em; max-width: min(620px, 90vw); margin: 0; color: #e8d6a8; }
+.credits__line.is-in { animation: credits-line 0.9s ease both; }
+@keyframes credits-in { from { opacity: 0; transform: rotate(-1deg) translateY(8px); } to { opacity: 1; transform: rotate(-1deg); } }
+@keyframes credits-line { from { opacity: 0; } to { opacity: 1; } }
+.final-card { background: #000; transition-duration: 1.6s; }
+.final-card.is-off { opacity: 0; transition-duration: 1.4s; }
+.final-card__text { font: 300 clamp(18px, 3.2vw, 28px)/1.5 'Inter', system-ui, sans-serif; letter-spacing: 0.02em; margin: 0; max-width: 32ch; }
+@media (prefers-reduced-motion: reduce) {
+  .credits, .final-card, .credits__frame { transition: none; }
+  .credits__frame.is-in, .credits__line.is-in { animation: none; }
+}
+@media (max-width: 640px) {
+  .credits__line { font-size: 9px; }
+  .credits__cardtext { font-size: 11px; }
+}

@@ -399,6 +399,42 @@ export function drawGround(ctx, g, px, py, seed, frame = 0) {
       if (tileHash(seed, 1, 115) > 0.85) p.R(6, 3, 3, 2, '#f2c23e'); // a dropped ticket stub
       break;
     }
+    case G.ICE: {
+      // Jungfraujoch glacier ice: pale blue glass, a long diagonal shine, a hairline crack now and then
+      p.R(0, 0, 16, 16, '#bfe6f4');
+      p.R(0, 15, 16, 1, '#a4d4e8'); p.R(15, 0, 1, 16, '#a4d4e8');
+      const k = Math.floor(tileHash(seed, 1, 120) * 8);
+      for (let i = 0; i < 5; i++) p.P(2 + k + i, 11 - i, '#f4fcff');
+      p.P(3 + k, 12, '#e4f6fc');
+      if (tileHash(seed, 2, 120) > 0.7) { p.R(9, 3 + (k % 4), 3, 1, '#9ccbe0'); p.P(12, 4 + (k % 4), '#9ccbe0'); }
+      break;
+    }
+    case G.MARBLE: {
+      // White marble slabs: big square joints, a faint grey vein
+      p.R(0, 0, 16, 16, '#ece8e0');
+      p.R(0, 0, 16, 1, '#f8f6f2'); p.R(0, 15, 16, 1, '#d4cec4'); p.R(15, 0, 1, 16, '#d4cec4'); p.R(7, 0, 1, 16, '#ddd8ce');
+      const v = Math.floor(tileHash(seed, 1, 121) * 10);
+      p.P(2 + v % 5, 4 + v % 7, '#c8c2b8'); p.P(3 + v % 5, 5 + v % 7, '#c8c2b8'); p.P(4 + v % 5, 5 + v % 7, '#d4cec4');
+      if (tileHash(seed, 3, 121) > 0.86) p.R(10, 9, 3, 2, '#e0dbd2');
+      break;
+    }
+    case G.STEPS: {
+      // pale stone steps: a bright lip and a shadow every half tile, worn in the middle
+      p.R(0, 0, 16, 16, '#d8d0c2');
+      for (const y of [0, 8]) { p.R(0, y, 16, 2, '#ece6da'); p.R(0, y + 7, 16, 1, '#b4aa9a'); }
+      p.R(5, 3, 6, 3, '#d0c8b8'); p.R(5, 11, 6, 3, '#d0c8b8');
+      if (tileHash(seed, 1, 123) > 0.85) p.P(2 + Math.floor(tileHash(seed, 2, 123) * 12), 5, '#a8a090');
+      break;
+    }
+    case G.CLOUDS: {
+      // The sea of cloud far below the plateau: soft white billows on blue
+      p.R(0, 0, 16, 16, '#dce8f6');
+      const k = tileHash(seed, 1, 122);
+      p.R(Math.floor(k * 6), 3, 9, 4, '#f4f8fc'); p.R(Math.floor(k * 6) + 2, 2, 5, 1, '#ffffff');
+      p.R(Math.floor(k * 9) % 10, 10, 7, 3, '#f8fbfe'); p.R(0, 15, 16, 1, '#c8d8ec');
+      if (k > 0.8) p.P(13, 7, '#b8cce4');
+      break;
+    }
     case G.WHITEWASH: {
       // A whitewashed lane: lime-white cobbles, grey seams, now and then a blue-painted step
       p.R(0, 0, 16, 16, '#f4f0e6');
@@ -951,6 +987,25 @@ export function makeObjectSprites() {
     p.R(7, 5, 2, 8, '#2a2a34'); p.R(5, 4, 6, 3, '#c8283c'); p.R(5, 4, 6, 1, '#e85060');    // the lever, up
     p.R(6, 14, 4, 2, '#f2c23e'); p.P(7, 14, '#1a1a22');                                    // key slot
   });
+  // A Duomo spire: a white marble pinnacle on a shaded plinth, crockets up the
+  // sides, a statue on top. One tile high so the roof maze reads at a glance.
+  s[O.SPIRE] = sprite(16, 16, (p) => {
+    p.R(2, 11, 12, 5, '#b8b0a4'); p.R(2, 11, 12, 1, '#d8d2c8'); p.R(2, 15, 12, 1, '#8e867a');  // the plinth (shadowed)
+    p.R(5, 5, 6, 6, '#f0ece4'); p.R(5, 5, 1, 6, '#ffffff'); p.R(10, 5, 1, 6, '#d4cec4');
+    p.P(4, 7, '#e0dbd2'); p.P(11, 7, '#d4cec4'); p.P(4, 9, '#e0dbd2'); p.P(11, 9, '#d4cec4');
+    p.R(6, 7, 4, 3, '#d8d2c8'); p.R(7, 8, 2, 2, '#c8c2b8');                    // a pointed window
+    p.R(6, 2, 4, 3, '#f0ece4'); p.R(7, 0, 2, 2, '#e8e4dc'); p.R(6, 3, 1, 2, '#d4cec4'); // the statue
+  });
+  // A gelato stand: a striped awning, a glass case of colours, a pistachio flag
+  s[O.GELATO] = sprite(16, 24, (p) => {
+    for (let x = 0; x < 16; x += 4) { p.R(x, 2, 2, 4, '#f4f4f4'); p.R(x + 2, 2, 2, 4, '#5ab05a'); }
+    p.R(0, 1, 16, 1, '#3a8a3a'); p.R(1, 6, 1, 6, '#8a8e9a'); p.R(14, 6, 1, 6, '#8a8e9a');
+    p.R(0, 12, 16, 10, '#f4ead8'); p.R(0, 12, 16, 1, '#ffffff'); p.R(0, 21, 16, 1, '#c8bca4');
+    p.R(1, 13, 14, 4, 'rgba(200,230,250,0.75)');
+    const cols = ['#9ad06a', '#f4e0a0', '#e85a7a', '#6a3a1a', '#f2c23e'];
+    for (let i = 0; i < 5; i++) p.R(2 + i * 3, 15, 2, 2, cols[i]);
+    p.R(3, 18, 10, 2, '#5ab05a'); p.R(4, 18, 8, 1, '#9ad06a');                // the stripe on the counter
+  });
   return s;
 }
 
@@ -1237,6 +1292,24 @@ function landmark(p, wins, style, W, H) {
       p.R(0, H - 8, W, 5, '#a87838'); p.R(0, H - 9, W, 1, '#c89858');
       break;
     }
+    case 'sacrecoeur': {
+      // white travertine basilica: a tall central dome, two small domes, a porch of arches
+      const st = '#f4f0e8', sh = '#dcd6ca', dk = '#c8c0b2';
+      p.R(2, 20, W - 4, H - 21, st); p.R(2, 20, W - 4, 1, '#ffffff');
+      const cx = Math.floor(W / 2);
+      p.R(cx - 9, 8, 18, 13, st); p.R(cx + 6, 8, 3, 13, sh);
+      for (let r = 0; r < 7; r++) { const half = Math.round(Math.sqrt(49 - r * r) * 1.3); p.R(cx - half, 8 - r, half * 2, 1, r > 4 ? sh : st); }
+      p.R(cx - 1, -0 + 0, 2, 2, dk); p.R(cx - 2, 2, 4, 1, sh);
+      for (const dx of [-15, 11]) {
+        const x0 = cx + dx;
+        p.R(x0, 14, 6, 7, st); p.R(x0 + 4, 14, 2, 7, sh);
+        for (let r = 0; r < 3; r++) p.R(x0 + r, 13 - r, 6 - r * 2, 1, st);
+        p.R(x0 + 2, 9, 2, 2, dk);
+      }
+      for (let x = 6; x < W - 6; x += 6) { p.R(x, H - 10, 4, 9, '#8a8274'); p.R(x, H - 11, 4, 1, sh); }
+      win(p, wins, cx - 2, 12, 4, 5, sh, '#5a7ab8');
+      break;
+    }
     case 'duomo': {
       p.R(2, 16, W - 4, H - 17, '#f2eee6');
       for (let x = 2; x < W - 2; x += 4) { p.R(x, 6 + (x % 8 ? 4 : 0), 2, 12, '#e6e0d4'); p.R(x, 4 + (x % 8 ? 4 : 0), 2, 2, '#ffffff'); }
@@ -1516,6 +1589,12 @@ export const LOOKS = {
   // the dark, a crimson-gold sash, no face to speak of
   fate: { skin: '#0c0812', skinDark: '#0c0812', hair: '#18121f', hat: 'beanie', cap: '#2a2236', capDark: '#18121f', capLight: '#43385a', shirt: '#2a2236', vest: '#2a2236', vestDark: '#18121f', pants: '#18121f', shoe: '#0c0812', belt: '#f2c23e',
     scarf: '#c8283c', scarfLight: '#f2c23e' },
+  // Chapter 7: Fate on the Jungfraujoch with the hood down: Youssef's own face
+  // over Fate's cloak and sash, the walking boot on (the one who never rebooked)
+  fate_unhooded: { skin: '#d9a070', skinDark: '#b87e52', hair: '#2a1e1a', hat: 'none', shirt: '#2a2236', vest: '#2a2236', vestDark: '#18121f', pants: '#18121f', shoe: '#0c0812', belt: '#f2c23e',
+    scarf: '#c8283c', scarfLight: '#f2c23e', boot: true, bootColor: '#5c7a9e', bootLight: '#8aa8cc', bootSole: '#34445a' },
+  // The last cyan magnet, sitting on the stone at the foot of the Hassan Tower
+  magnet_cyan: { kind: 'magnet', skin: '#4cd2e4', skinDark: '#2a9aac', hair: '#9cf0fa', hat: 'none', shirt: '#4cd2e4', vest: '#9cf0fa', vestDark: '#2a9aac', pants: '#2a2a3a', shoe: '#2a2a3a', belt: '#f8f2e4' },
   final_call: { skin: '#d8a878', skinDark: '#b0845a', hair: '#3a2418', hat: 'captain', cap: '#1c2440', capDark: '#0e1428', capLight: '#2e3a62', badge: '#f2c23e', shirt: '#d8dce6', vest: '#1c2440', vestDark: '#101830', pants: '#1c2440', shoe: '#0e0e12', belt: '#f2c23e',
     headset: '#3a3a48' },
   collector: { skin: '#f0c8a0', skinDark: '#c89c74', hair: '#c8c0b0', hat: 'flat', cap: '#e8dcc0', capDark: '#2a2a34', capLight: '#f8f0dc', shirt: '#9ad0e8', vest: '#e8dcc0', vestDark: '#bfae8a', pants: '#e8dcc0', shoe: '#6a3a1a', belt: '#6a1e3a',
@@ -2070,7 +2149,17 @@ function drawDoor(p, L) {
   p.R(3, 18, 10, 1, '#c8bca4');                                             // step
 }
 
-const CREATURES = { goose: drawGoose, raccoon: drawRaccoon, seal: drawSeal, cone: drawCone, car: drawCar, rack: drawRack, velvet: drawVelvet, cat: drawCat, door: drawDoor };
+// A cyan story magnet resting on the ground (Chapter 7, Rabat): it bobs a pixel
+function drawMagnetCapsule(p, L, dir, frame) {
+  const b = frame === 1 ? -1 : 0;
+  p.R(3, 17, 10, 2, 'rgba(0,0,0,0.25)');
+  p.R(3, 8 + b, 10, 8, L.skin); p.R(3, 8 + b, 10, 1, L.hair); p.R(3, 15 + b, 10, 1, L.skinDark);
+  p.R(4, 9 + b, 8, 3, L.belt); p.R(5, 10 + b, 2, 1, L.skin); p.R(9, 10 + b, 2, 1, L.skin);
+  p.R(5, 12 + b, 6, 2, L.vest); p.P(4, 9 + b, '#ffffff');
+  if (frame === 2) { p.P(13, 6, '#ffffff'); p.P(12, 5, '#9cf0fa'); }
+}
+
+const CREATURES = { goose: drawGoose, magnet: drawMagnetCapsule, raccoon: drawRaccoon, seal: drawSeal, cone: drawCone, car: drawCar, rack: drawRack, velvet: drawVelvet, cat: drawCat, door: drawDoor };
 
 export function makeCharacterSheet(lookKey) {
   const L = LOOKS[lookKey] || LOOKS.youssef;

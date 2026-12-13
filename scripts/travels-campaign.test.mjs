@@ -34,7 +34,7 @@ import { buildWorld } from "../public/travels/js/game/world.js";
 import { buildMaps } from "../public/travels/js/game/maps/index.js";
 import { createGameState, STORAGE_KEY } from "../public/travels/js/game/state.js";
 import { buildStickers } from "../public/travels/js/game/stickers.js";
-import { createStory } from "../public/travels/js/game/story.js";
+import { createStory, MAIN_LINE } from "../public/travels/js/game/story.js";
 import { createLegacyTracker } from "../public/travels/js/story/legacy.js";
 import { createWalker, flyTargets } from "../public/travels/js/game/abilities.js";
 import { findPath } from "../public/travels/js/game/pathfinding.js";
@@ -76,6 +76,14 @@ import { CH6_TEXT as T6, CH6_CARDS, CH6_LABELS, FRONTIER7_TEXT } from "../public
 import { CH6_SPOTS as P6 } from "../public/travels/js/story/ch6.js";
 import { OTTAWA_BOUNDS, onTownLine } from "../public/travels/js/game/comeback.js";
 import { NEWYORK_DREAM } from "../public/travels/js/game/dreams.js";
+import { slide } from "../public/travels/js/game/ice.js";
+import { iceGrid, SACRE_TOP, COMO_STOPS, JUNGFRAU_FATE, ICE_ROOMS, iceRoom } from "../public/travels/js/game/maps/continental.js";
+import { buildReel } from "../public/travels/js/game/credits.js";
+import { tendonHeld } from "../public/travels/js/game/fate.js";
+import { MAGNET_TABLE } from "../public/travels/data/magnets.js";
+import { CH7_TEXT as T7 } from "../public/travels/data/story/ch7.js";
+import { EPILOGUE_TEXT as TE, CREDITS_LINES, POSTGAME_TEXT } from "../public/travels/data/story/epilogue.js";
+import { CH7_SPOTS as P7 } from "../public/travels/js/story/ch7.js";
 
 const world = buildWorld();
 const maps = buildMaps(world);
@@ -185,8 +193,11 @@ function createDriver({ modules = {}, frontier = null, save = null, seed = 7 } =
       d.lastPack = { moves, ...ex };
       const easier = state.hasFlag(`easier_${id}`);
       const foe = easier ? easierFoe(scaleFoe(spec, state.level)) : scaleFoe(spec, state.level);
-      const r = simulateBattle({ player: { name: "YOUSSEF", level: state.level, hp: state.hp, maxHp: state.maxHp, moves, passive: lo.passive, blockTypes: ex.blockTypes, traits: ex.traits }, foe, rng, memory: state.battleMemory(id) || {} });
+      const r = simulateBattle({ player: { name: "YOUSSEF", level: state.level, hp: state.hp, maxHp: state.maxHp, moves, passive: lo.passive, blockTypes: ex.blockTypes, traits: ex.traits }, foe, rng, memory: state.battleMemory(spec.memoryOf || id) || {} });
       const res = { outcome: r.outcome === "won" ? "won" : "lost", events: r.events };
+      // main.js fightFoe(): the opener and the move types used are remembered (Ace's counter-pick reads them)
+      state.rememberBattle(id, { opener: r.battle?.opener?.id || null, openerLabel: r.battle?.opener?.label || null, typeUsage: r.battle?.usage || null });
+      (d.fights ||= []).push({ id, outcome: res.outcome, events: r.events, easier, foe });
       if (res.outcome === "won") {
         state.clearLosses(id);
         story.dispatch("battleWon", id);
@@ -265,14 +276,14 @@ function createDriver({ modules = {}, frontier = null, save = null, seed = 7 } =
     async ask(line) { d.said.push(String(line)); return d.answers.length ? d.answers.shift() : 0; },
     async banner(id) { log.push(`banner:${id}`); },
     toast() {}, passiveName: () => "",
-    async fight(foeId, { id = foeId, soft = false } = {}) {
-      const spec = FOES[foeId] || config.duelists[foeId];
+    async fight(foeId, { id = foeId, soft = false, spec: given = null } = {}) {
+      const spec = given || FOES[foeId] || config.duelists[foeId];
       const res = d.fight(id, spec, { soft });
       if (res.outcome === "won") state.addXp(spec.xp || 0);
       return res.outcome;
     },
     async minigame(id, opts = {}) {
-      if (id === "hoop") return { won: true, score: 100 };
+      if (id === "hoop") { d.hoopOpts = opts; log.push("minigame:hoop"); return { won: true, score: 100 }; }
       const mod = await import(`../public/travels/js/minigames/${id}.js`);
       const r = mod.solve(opts);
       assert.ok(r.won, `${id} solve() wins`);
@@ -509,10 +520,46 @@ function createDriver({ modules = {}, frontier = null, save = null, seed = 7 } =
       if (vehicle !== "car") log.push(`drive:${vehicle}`);
     },
     coastStats: () => coastStats({ world, travellers: state.data.defeatedTravellers || [], photos: state.data.photos || [], sightings: state.data.sightings || {}, wildlife: config.wildlife || [] }),
-    async photo(spotId) { const sp = world.photoSpots.find((p) => p.id === spotId); state.savePhoto({ spotId, title: sp.subject, city: sp.city, zone: sp.city, x: sp.x, y: sp.y, theme: "night", at: 1 }); log.push(`photo:${spotId}`); },
+    async photo(spotId) {
+      // world spots, then the interior maps' (Lake Como's villas): main.js ui.photo
+      const sp = world.photoSpots.find((p) => p.id === spotId) || Object.values(maps).flatMap((m) => m.photoSpots || []).find((p) => p.id === spotId);
+      assert.ok(sp, `photo spot ${spotId} exists`);
+      state.savePhoto({ spotId, title: sp.subject, city: sp.city, zone: sp.zone || sp.city, x: sp.x, y: sp.y, theme: "night", at: (state.data.photos || []).length + 1 });
+      log.push(`photo:${spotId}`);
+    },
     refresh() {},
+    // ── Chapter 7 / the Epilogue ──
+    /** The sliding ice: play the room's solution press by press with ice.js slide(). */
+    async ice(spec, text) {
+      const grid = iceGrid(maps.jungfrau);
+      let cur = { x: spec.entry.x, y: spec.entry.y };
+      assert.ok(spec.solution.length > 0, `ice room ${spec.index + 1} has a solution`);
+      for (const dir of spec.solution) {
+        const r = slide(grid, cur.x, cur.y, dir);
+        assert.ok(r, `ice room ${spec.index + 1}: ${dir} moves`);
+        cur = { x: r.x, y: r.y };
+        assert.ok(!spec.dead.some((t) => t.x === cur.x && t.y === cur.y), `ice room ${spec.index + 1}: never a dead rest`);
+      }
+      assert.ok(spec.inGoal(cur.x, cur.y), `ice room ${spec.index + 1}: the solution ends in the snow`);
+      log.push(`ice:${spec.index + 1}:won`);
+      d.said.push(text.title);
+      d.setMap(maps.jungfrau, cur.x, cur.y, "up");
+      return { won: true, fails: 0 };
+    },
+    cinema(on) { d.cinema = !!on; log.push(`cinema:${on ? "on" : "off"}`); },
+    async credits() {
+      const have = new Set([...(state.data.collected || []), ...(state.data.extraMagnets || [])]);
+      const magnets = MAGNET_TABLE.map((m) => m.id).filter((id) => have.has(id));
+      const cityOf = (id) => { const st = stickers.find((x) => x.id === id); return st ? { city: st.city, image: st.image || `${id}.webp` } : { city: id, image: `${id}.webp` }; };
+      d.reel = buildReel({ photos: state.data.photos || [], magnets, cityOf, lines: CREDITS_LINES, min: CREDITS_LINES.length, max: Math.max(24, CREDITS_LINES.length) });
+      d.creditsQuiet = d.quiet;
+      log.push("credits");
+    },
+    async finalCard(text) { d.finalCard = text; d.finalQuiet = d.quiet; log.push(`final:${text}`); },
   };
   story.setRuntime(ui);
+  // like main.js's HUD: the tracker is read on every state change (a throw here would break a scene mid-way)
+  state.onChange(() => { story.tracker(); });
   story.poll(); // like main.js on boot: steps already satisfied by the save count as done
   d.ui = ui;
   return d;
@@ -713,6 +760,8 @@ describe("story: a Prologue + Pacific chapter as data plus a small module", () =
 // mock runtime: every walk is a real A* path with the abilities and seals
 // of that moment (reachability), every battle a seeded simulation with the
 // packed carry-on, every minigame proven winnable by its solve().
+/** Each phase's straight playthrough, so the full-game test can chain them on one save. */
+const PLAY = {};
 const story2 = (save = null) => createDriver({ modules: CHAPTER_MODULES, frontier: FRONTIER, save });
 
 /** Walk to (x, y); scenes that trigger on the way play out first. */
@@ -742,8 +791,7 @@ async function until(d, id, done, { answers = [], back = null } = {}) {
 const outOfHouse = async (d) => { if (d.map.id === "house") { const m = maps.house.doors[0]; await go(d, m.x, m.y); } };
 
 describe("Phase 2: Prologue → Chapter 1 → Delayed, played on foot through the story", () => {
-  test("a fresh save plays the whole slice into Chapter 2", { timeout: 240000 }, async () => {
-    const d = story2();
+  PLAY.p2 = async (d) => {
     assert.equal(d.story.legacy, false, "the story is on");
     await d.story.begin(); await d.settle();
     assert.ok(d.log.includes("banner:prologue"));
@@ -875,7 +923,8 @@ describe("Phase 2: Prologue → Chapter 1 → Delayed, played on foot through th
     d.fly("tofino");
     assert.equal(world.townAt(d.pos.x, d.pos.y)?.id, "tofino", "fly to any town walked into");
     assert.equal(d.story.hasAbility("ferry_pass"), false, "no legacy kit");
-  });
+  };
+  test("a fresh save plays the whole slice into Chapter 2", { timeout: 240000 }, async () => { await PLAY.p2(story2()); });
 
   test("the long way home: Route 1 on foot through the Rockies ends Chapter 1", { timeout: 120000 }, async () => {
     const d = story2(buildWarpSave("c1-bonfire", { world, maps }));
@@ -952,15 +1001,16 @@ const duelist = async (d, id) => {
 };
 
 describe("Phase 3a: Chapter 2 → the Empty Fridge, on foot through the story", () => {
-  test("an end-of-Phase-2 save drives east, plays every beat, and flies into Chapter 3", { timeout: 240000 }, async () => {
-    const d = story2(buildWarpSave("ch-ch2", { world, maps }));
+  PLAY.p3a = async (d) => {
     assert.equal(d.story.currentId, "ch2");
     assert.equal(d.story.frontier, false);
-    assert.equal(d.story.currentStep().id, "depart", "the save picks up at the car");
     const startMagnets = d.state.collectedCount;
-
-    // ── the car: "Track four stays" ──
-    await d.talk("c2_crew");
+    // ── the car: "Track four stays" (a straight run from a new save already rode it: fly back) ──
+    if (d.story.isStepDone("depart", "ch2")) { const m = world.flyPointById("montreal"); await go(d, m.x, m.y); }
+    else {
+      assert.equal(d.story.currentStep().id, "depart", "the save picks up at the car");
+      await d.talk("c2_crew");
+    }
     assert.ok(d.said.includes("CREW: Five friends, one car, one playlist on repeat. Vote to skip?"));
     assert.ok(d.said.includes("CREW: Motion denied. Track four stays."));
     assert.ok(d.log.includes("banner:ch2"));
@@ -1111,7 +1161,8 @@ describe("Phase 3a: Chapter 2 → the Empty Fridge, on foot through the story", 
     await d.talk("c3_atlas");
     assert.ok(d.log.includes("flight:amsterdam") && d.log.includes("banner:ch3"));
     assert.equal(world.townAt(d.pos.x, d.pos.y)?.id, "amsterdam");
-  });
+  };
+  test("an end-of-Phase-2 save drives east, plays every beat, and flies into Chapter 3", { timeout: 240000 }, async () => { await PLAY.p3a(story2(buildWarpSave("ch-ch2", { world, maps }))); });
 
   test("a reload in the middle of the tide race restarts it from the cave mouth", async () => {
     const d = story2({ ...buildWarpSave("c2-tide", { world, maps }), pos: { x: 7, y: 9, dir: "up", map: "tide_cave" } });
@@ -1173,18 +1224,19 @@ async function toVault(d) {
 }
 
 describe("Phase 3b: Chapter 3 — the Riviera, on foot through the story", () => {
-  test("an end-of-Phase-3a save flies to Amsterdam, pulls the heist and rides the Promenade home", { timeout: 300000 }, async () => {
-    const d = story2(buildWarpSave("ch-ch3", { world, maps }));
+  PLAY.p3b = async (d) => {
     assert.equal(d.story.currentId, "ch3");
     assert.equal(d.story.frontier, false, "Chapter 3 is built: no frontier");
-    assert.equal(d.story.currentStep().id, "fly", "the save picks up at the terminal");
+    // a straight run from a new save already flew at the end of the Empty Fridge
+    const flown = d.log.includes("flight:amsterdam");
+    if (!flown) assert.equal(d.story.currentStep().id, "fly", "the save picks up at the terminal");
     const start = d.state.collectedCount;
     for (const id of STOLEN7) assert.ok(d.state.isStolen(id), `${id} starts stolen`);
     assert.equal(d.story.regionState("france"), "open");
     assert.equal(d.story.regionState("iberia"), "sealed", "Iberia waits for Chapter 4");
 
     // ── Ottawa → Amsterdam ──
-    await d.talk("c3_atlas");
+    if (!flown) await d.talk("c3_atlas");
     assert.ok(d.log.includes("flight:amsterdam") && d.log.includes("banner:ch3"));
     assert.ok(inTown(d, "amsterdam"));
     assert.ok(has(d, T3.arrive));
@@ -1304,7 +1356,8 @@ describe("Phase 3b: Chapter 3 — the Riviera, on foot through the story", () =>
     assert.ok(d.find("c4_racer"), "the Canal Racer at the Nice platform");
     assert.ok(!d.find("f4_racer"), "the frontier stand-in has stepped aside");
     assert.ok(FRONTIER4_TEXT.racer.length, "the Phase 3b stand-in text is kept for registries without Chapter 4");
-  });
+  };
+  test("an end-of-Phase-3a save flies to Amsterdam, pulls the heist and rides the Promenade home", { timeout: 300000 }, async () => { await PLAY.p3b(story2(buildWarpSave("ch-ch3", { world, maps }))); });
 
   test("a reload in the middle of the staff corridor starts it again from the door", async () => {
     const d = story2(buildWarpSave("c3-corridor", { world, maps }));
@@ -1353,8 +1406,7 @@ async function fightUntil(d, flag, town, again) {
 }
 
 describe("Phase 3c: Chapter 4 — Iberia and the Strait, then the Night Before", () => {
-  test("an end-of-Phase-3b save takes the train, earns three stamps and the full passport, and goes home", { timeout: 300000 }, async () => {
-    const d = story2(buildWarpSave("ch-ch4", { world, maps }));
+  PLAY.p3c = async (d) => {
     assert.equal(d.story.currentId, "ch4");
     assert.equal(d.story.frontier, false, "Chapter 4 is built: no frontier");
     assert.equal(d.story.currentStep().id, "train", "the save picks up on the Nice platform");
@@ -1499,10 +1551,12 @@ describe("Phase 3c: Chapter 4 — Iberia and the Strait, then the Night Before",
     assert.ok(has(d, TI3.fridge) && has(d, TI3.passport), "protected lines");
     const key = d.story.flag("synergy_key");
     assert.ok(config.orderSynergies[key], `forged: ${key}`);
-    assert.equal(key.split(">")[0], "pacific", "the Travel Style (water) coast first");
-    const expect = rankCoasts({ style: "water", stats: d.ui.coastStats() });
+    // (the warp save is a water traveller; a straight run's coast order follows how it was played)
+    if (!d.chained) assert.equal(key.split(">")[0], "pacific", "the Travel Style (water) coast first");
+    const style = d.chained ? d.story.flag("travel_style") : "water";
+    const expect = rankCoasts({ style, stats: d.ui.coastStats() });
     assert.equal(key, expect.key);
-    assert.ok(d.said.includes(TI3.why.style("water", "pacific")), "the narrator says why");
+    if (!d.chained) assert.ok(d.said.includes(TI3.why.style("water", "pacific")), "the narrator says why");
     const lo = resolveCarryOn({ state: d.state, config });
     assert.ok(lo.moves.some((m) => m.synergy) || true);
     await go(d, maps.house.doors[0].x, maps.house.doors[0].y);
@@ -1520,7 +1574,8 @@ describe("Phase 3c: Chapter 4 — Iberia and the Strait, then the Night Before",
     assert.ok(d.story.flag("c5:fly") && d.log.includes("drive:plane"), "off to New York");
     // the sandstorm still holds in Chapter 5
     assert.ok(d.story.triggerAt("world", SAND.edge.x, SAND.band.y0), "Rabat stays behind the sand");
-  });
+  };
+  test("an end-of-Phase-3b save takes the train, earns three stamps and the full passport, and goes home", { timeout: 300000 }, async () => { await PLAY.p3c(story2(buildWarpSave("ch-ch4", { world, maps }))); });
 
   test("the forge: every one of the six synergies can be reached", () => {
     const seen = new Set();
@@ -1607,22 +1662,23 @@ async function toCourt(d) {
 }
 
 describe("Phase 4a: Chapter 5 — New York, at the buzzer", () => {
-  test("an end-of-Phase-3c save continues into Chapter 5 and plays it to the clinic: the injury happens exactly once", { timeout: 300000 }, async () => {
-    const d = story2(buildWarpSave("ch-ch5", { world, maps }));
+  PLAY.p4a = async (d) => {
     assert.equal(d.story.currentId, "ch5");
     assert.equal(d.story.frontier, false, "Chapter 5 is built: the Phase 3c stand-in is gone");
-    assert.equal(d.story.currentStep().id, "fly");
-    const ace = actorAt(d, "c5_ace");
-    assert.ok(ace && ace.x === CH5_SPOTS.ace.x && ace.y === CH5_SPOTS.ace.y, "Tower Ace waits where the Night Before left him");
     assert.equal(d.state.injuryStage, "none");
     assert.equal(d.state.tripYear, "2026");
     const fights = {};
 
-    // ── Ottawa → New York ──
-    d.answers.push(1); // ONE MINUTE: the actor stays
-    await d.talk("c5_ace");
-    assert.ok(has(d, T5.goLater) && !d.story.flag("c5:fly"));
-    await d.talk("c5_ace");
+    // ── Ottawa → New York (a straight run already said yes at the end of the Night Before) ──
+    if (!d.story.flag("c5:fly")) {
+      assert.equal(d.story.currentStep().id, "fly");
+      const ace = actorAt(d, "c5_ace");
+      assert.ok(ace && ace.x === CH5_SPOTS.ace.x && ace.y === CH5_SPOTS.ace.y, "Tower Ace waits where the Night Before left him");
+      d.answers.push(1); // ONE MINUTE: the actor stays
+      await d.talk("c5_ace");
+      assert.ok(has(d, T5.goLater) && !d.story.flag("c5:fly"));
+      await d.talk("c5_ace");
+    }
     assert.ok(d.story.flag("c5:fly") && d.log.includes("drive:plane") && d.log.includes("banner:ch5"));
     assert.equal(d.story.regionState("newyork"), "open");
     assert.ok(has(d, T5.arrive) && has(d, T5.ace40) && has(d, T5.lab), "protected lines");
@@ -1722,7 +1778,8 @@ describe("Phase 4a: Chapter 5 — New York, at the buzzer", () => {
     assert.equal(await d.ui.fate({}), null);
     assert.equal(d.log.filter((l) => l === "fate").length, 1);
     assert.ok(fights.standby >= 1 && fights.ushers >= 1 && fights.finalCall >= 1, JSON.stringify(fights));
-  });
+  };
+  test("an end-of-Phase-3c save continues into Chapter 5 and plays it to the clinic: the injury happens exactly once", { timeout: 300000 }, async () => { await PLAY.p4a(story2(buildWarpSave("ch-ch5", { world, maps }))); });
 
   // Phase 4b: the stand-in became Chapter 6 itself (an end-of-4a save resumes
   // into its first scene; the boot rules stay; no stand-in toast, ever)
@@ -1850,14 +1907,14 @@ async function tryLeave(d) {
 }
 
 describe("Phase 4b: Chapter 6 — the comeback, week by week", () => {
-  test("an end-of-4a save plays the whole chapter: the boot holds, then lifts; 2027 at the counter and nowhere before", { timeout: 300000 }, async () => {
-    const d = story2(buildWarpSave("ch-ch6", { world, maps }));
+  PLAY.p4b = async (d) => {
     const toasts = [];
     d.ui.toast = (...a) => toasts.push(a.join(" "));
-    const r = d.story.resume(); await r; await d.settle();
+    // a straight run is already in Week 0 (the clinic hands over live); a 4a save resumes
+    if (!d.chained) { const r = d.story.resume(); await r; await d.settle(); }
 
     // ── Week 0: the clinic, the slow silent walk home ──
-    assert.ok(d.log.includes("banner:ch6"), "a resumed 4a save sees the chapter banner");
+    if (!d.chained) assert.ok(d.log.includes("banner:ch6"), "a resumed 4a save sees the chapter banner");
     assert.ok(has(d, T6.plan) && has(d, T6.walkHome));
     assert.equal(card(d), "card:WEEK 0");
     assert.equal(d.music, "SILENT");
@@ -2001,15 +2058,17 @@ describe("Phase 4b: Chapter 6 — the comeback, week by week", () => {
     assert.equal(d.state.tripYear, "2027", "2027 here, and only here");
     assert.ok(d.state.isStepDone("the_comeback", "rebook_2027"));
 
-    // ── the hand-off: Chapter 7's stand-in, silent until reached ──
+    // ── the hand-off: Chapter 7 starts straight away (Phase 5): the card, the platform, Paris ──
     assert.ok(d.story.isComplete("ch6"));
     assert.equal(d.story.currentId, "ch7");
-    assert.equal(d.story.frontier, true);
+    assert.equal(d.story.frontier, false, "Chapter 7 is built");
     assert.ok(!d.said.includes(FRONTIER6_TEXT.tracker.text) && !toasts.some((t) => /written yet/.test(t)), "never the placeholder line");
-    assert.equal(d.story.tracker()?.text, FRONTIER7_TEXT.tracker.text, "the HUD names Chapter 7 in-fiction");
+    assert.ok(d.story.flag("c7:platform") && d.story.flag("lens_cap_returned"), "the goose hands Item 47 back");
+    assert.ok(d.log.includes("flight:paris") && d.log.includes("banner:ch7"));
     for (const id of ["w0", "w0b", "w2", "w4", "w6", "w8", "w10", "w13", "w14"]) assert.ok(d.log.includes(`card:${CH6_CARDS[id].name}`), `the ${id} card`);
     assert.ok(!d.log.includes("card:WEEK 7"));
-  });
+  };
+  test("an end-of-4a save plays the whole chapter: the boot holds, then lifts; 2027 at the counter and nowhere before", { timeout: 300000 }, async () => { await PLAY.p4b(story2(buildWarpSave("ch-ch6", { world, maps }))); });
 
   test("the jogger: yes costs a week (a Week 7 card, the setback line), then physio 1 as usual", async () => {
     const d = story2(buildWarpSave("c6-w6", { world, maps }));
@@ -2121,13 +2180,260 @@ describe("Phase 4b: Chapter 6 — the comeback, week by week", () => {
     }
   });
 
-  test("the Chapter 7 warp: the rebooked save sits on the frontier, quietly", async () => {
+  test("the Chapter 7 warp: the rebooked save goes straight into the chapter (the platform, then Paris)", async () => {
     const d = story2(buildWarpSave("ch-ch7", { world, maps }));
     assert.equal(d.story.currentId, "ch7");
     assert.equal(d.state.injuryStage, "recovered");
     const r = d.story.resume(); if (r) { await r; await d.settle(); }
-    assert.ok(!d.said.includes(FRONTIER6_TEXT.tracker.text));
-    await d.talk("physio");
-    assert.ok(has(d, FRONTIER7_TEXT.sami));
+    assert.ok(!d.said.includes(FRONTIER6_TEXT.tracker.text) && !d.said.includes(FRONTIER7_TEXT.tracker.text), "never a placeholder");
+    assert.ok(d.log.includes("card:SUMMER 2027") && has(d, T7.platform), "the card, then the platform");
+    assert.ok(d.story.flag("lens_cap_returned"));
+    assert.equal(d.pos.map, "world");
+    assert.ok(Math.abs(d.pos.x - world.flyPointById("paris").x) < 6, "Paris");
+  });
+});
+
+// ─────────────────────────────────────────────────────────────
+// Phase 5: Chapter 7 (Continental '27) and the Epilogue
+// ─────────────────────────────────────────────────────────────
+const quietLog = (d) => d.log.filter((l) => l.startsWith("card:") || l.startsWith("magnet:") || l === "credits");
+/** Play Chapter 7 from wherever the save stands (after the platform) to the Rabat photo. */
+async function playCh7(d) {
+  // ── Paris: the rope is gone; up the five flights ──
+  assert.ok(has(d, T7.parisArrive), "Paris: the rope is gone");
+  assert.ok(d.state.bagCount("croissant") >= 1, "a croissant for Lab Mate");
+  let t = d.story.tracker();
+  assert.ok(t?.target, "the HUD points at Montmartre");
+  d.walkTo(P7.parisSteps.x0 + 1, P7.parisSteps.y0 + 1, { stopOnSpot: false }); await d.settle();
+  assert.equal(d.map.id, "sacrecoeur", "the path north climbs to the steps");
+  // one bench, one traveller on the way (both optional)
+  d.answers.push(0);
+  await d.talk("c7_painter");
+  await d.talk("c7_bench2");
+  assert.ok(has(d, T7.bench));
+  await go(d, SACRE_TOP.x, SACRE_TOP.y);
+  assert.ok(has(d, T7.gmHello), "the top of the steps: Le Grand Maître at sunset");
+  const gm = await fightUntil2(d, "c7:gm", async () => { if (d.map.id !== "sacrecoeur" || d.pos.y > 7) await go(d, SACRE_TOP.x, SACRE_TOP.y); await d.talk("c7_gm"); });
+  assert.ok(gm >= 1 && gm <= 4, `Le Grand Maître: ${gm} tries`);
+  assert.ok(d.state.has("paris") && d.state.bagCount("croissant") >= 3);
+  // down and to the train
+  await go(d, 7, 36);
+  assert.equal(d.map.id, "world");
+  d.answers.push(0);
+  await d.talk("c7_conductor_paris");
+  assert.ok(d.story.flag("c7:milan") && has(d, T7.duomoIn));
+
+  // ── Milan: the roof, then Ace ──
+  await d.talk("Duomo"); await d.settle();
+  assert.ok(d.log.includes("run:duomo_roof:won"), "the maze of spires");
+  assert.equal(d.map.id, "duomo");
+  const ace = await fightUntil2(d, "c7:ace", async () => { await d.talk("c7_ace"); });
+  assert.ok(ace >= 1 && ace <= 4, `Tower Ace: ${ace} tries`);
+  assert.ok(has(d, T7.aceAfter) && d.state.has("milan"));
+  assert.equal(d.map.id, "world");
+
+  // ── Lake Como: no battles ──
+  const fightsBefore = d.log.filter((l) => l.startsWith("fight:")).length;
+  d.answers.push(0);
+  await d.talk("c7_conductor_milan");
+  assert.equal(d.map.id, "como");
+  d.answers.push(0);
+  await d.talk("c7_captain0");
+  for (let i = 1; i <= 3; i++) {
+    assert.equal(d.story.flag("c7:ferry"), i);
+    const stop = COMO_STOPS[i];
+    await go(d, stop.photo.x, stop.photo.y);
+    assert.ok(d.log.includes(`photo:${stop.id}`), `villa ${i}: the postcard`);
+    await d.talk(`c7_captain${i}`);
+  }
+  assert.equal(d.story.flag("c7:ferry"), 4, "the top deck");
+  await d.talk("c7_passenger");
+  assert.ok(d.story.flag("c7:como") && d.state.has("lake_como"));
+  assert.equal(d.log.filter((l) => l.startsWith("fight:")).length, fightsBefore, "no battles on Lake Como");
+
+  // ── the Cinque Terre: five villages, five Keepers ──
+  d.answers.push(0);
+  await d.talk("c7_conductor_como");
+  assert.equal(d.map.id, "cinque");
+  await d.talk("c7_judge");
+  assert.ok(has(d, T7.barJudge));
+  const keeperTries = [];
+  for (let i = 1; i <= 5; i++) keeperTries.push(await fightUntil2(d, `c7:k${i}`, async () => { await d.talk(`c7_keeper${i}`); }));
+  assert.ok(keeperTries.every((n) => n <= 3), `the rematches are short: ${keeperTries}`);
+  assert.ok(d.state.has("la_spezia"));
+  d.answers.push(0);
+  await d.talk("c7_conductor_cinque");
+  assert.ok(d.story.flag("c7:alps") && d.map.id === "world");
+
+  // ── the Jungfraujoch: ice, the summit, Fate ──
+  d.answers.push(0);
+  await d.talk("alpine");
+  assert.equal(d.map.id, "jungfrau");
+  for (let i = 0; i < ICE_ROOMS.length; i++) {
+    const e = iceRoom(i).entryAt;
+    await go(d, e.x, e.y);
+    assert.ok(d.story.flag(`c7:ice${i + 1}`), `ice field ${i + 1}`);
+  }
+  await go(d, JUNGFRAU_FATE.x, JUNGFRAU_FATE.y + 1);
+  assert.ok(has(d, T7.summit));
+  d.quietBefore = quietLog(d).length;
+  const fate = await fightUntil2(d, "c7:fate", async () => {
+    if (d.map.id !== "jungfrau" || d.pos.y > 4) await go(d, JUNGFRAU_FATE.x, JUNGFRAU_FATE.y + 1);
+    await d.talk(d.story.flag("c7:hood") ? "c7_fate_hood" : "c7_fate");
+  });
+  assert.ok(fate >= 1, `RIVAL FATE '27: ${fate} tries`);
+  const won = d.fights.filter((x) => x.id === "fate_2027" && x.outcome === "won");
+  assert.equal(won.length, 1);
+  assert.ok(tendonHeld(won[0].events), "the repaired tendon held in the winning line");
+  assert.ok(won[0].events.some((e) => e.kind === "line" && /Last time you opened with/.test(e.text)), "Fate names the NY opener");
+  assert.ok(has(d, [T7.yearLate, ...T7.rightOnTime, ...T7.hood]), "the protected exchange");
+  assert.ok(d.state.has("interlaken"));
+
+  // ── Lucerne: every plank ──
+  assert.equal(d.map.id, "world");
+  await go(d, P7.bridgeW.x, P7.bridgeW.y);
+  await go(d, P7.bridgeE.x, P7.bridgeE.y);
+  assert.ok(has(d, T7.bridgeDone) && d.state.has("lucerne"), "the Chapel Bridge, end to end");
+  assert.equal(d.pace, 0, "the slow walk ends at the far end");
+  d.answers.push(0);
+  await d.talk("c7_steamer");
+  assert.ok(d.story.flag("c7:larache"));
+
+  // ── Rabat: the sandstorm has lifted ──
+  await go(d, 253, 196);
+  assert.ok(d.story.flag("c7:storm") && has(d, T7.storm));
+  assert.ok(d.story.flag("c7:rabat_in"));
+  await d.talk("rabat_storyteller");
+  assert.ok(has(d, T7.storyteller));
+  await d.talk("c7_magnet");
+}
+
+/** The Epilogue from the bench to the final card. */
+async function playEpilogue(d) {
+  assert.ok(d.story.isComplete("ch7"));
+  assert.equal(d.story.currentId, "epilogue");
+  assert.ok(has(d, [TE.late, TE.seat, TE.kept]), "the bench: three lines");
+  assert.ok(d.log.includes("credits"), "the credits roll");
+  assert.ok(d.creditsQuiet, "no chatter over the credits");
+  assert.equal(d.map.id, "house");
+  assert.ok(d.log.includes("card:OTTAWA"));
+  await d.talk("fridge");
+  assert.ok(has(d, TE.fridge) && has(d, TE.knock) && has(d, TE.magnet), "the knock, the handmade magnet");
+  assert.ok(d.state.has("ottawa"));
+  assert.equal(d.map.id, "world");
+  await d.talk("ep_ace");
+  assert.ok(d.hoopOpts?.cantMiss, "the last shot always goes in");
+  assert.equal(d.finalCard, TE.finalCard);
+  assert.ok(d.finalQuiet, "no toasts over the final card");
+  assert.ok(d.story.flag("ep:done"));
+}
+
+function assertFinished(d) {
+  assert.equal(d.state.stamps.length ?? d.state.data.stamps.length, 8, "eight stamps");
+  for (const m of MAGNET_TABLE) assert.ok(d.state.has(m.id), `magnet ${m.id}`);
+  assert.equal(MAGNET_TABLE.length, 24);
+  assert.equal(d.state.tripYear, "2027");
+  assert.equal(d.state.injuryStage, "recovered");
+  for (const id of MAIN_LINE.filter((x) => CHAPTER_MODULES[x])) assert.ok(d.story.isComplete(id), `${id} complete`);
+  assert.equal(d.story.currentId, "postgame");
+  assert.ok(d.story.hasAbility("fly"), "Fly to anywhere visited");
+  for (const t of ["paris", "milan", "lake_como", "la_spezia", "interlaken", "lucerne", "rabat"]) assert.ok(d.state.visitedTowns.includes(t), `visited ${t}`);
+}
+
+describe("Phase 5: Chapter 7 — Continental '27, then the ending", () => {
+  test("an end-of-4b save plays Chapter 7 and the Epilogue to the final card, then free roam", { timeout: 300000 }, async () => {
+    const d = story2(buildWarpSave("ch-ch7", { world, maps }));
+    const toasts = [];
+    d.ui.toast = (...a) => toasts.push(a.join(" "));
+    const r = d.story.resume(); if (r) await r; await d.settle();
+    await playCh7(d);
+    await playEpilogue(d);
+    assertFinished(d);
+    // free roam: Ace on the lawn, the physio, the terminal: in-fiction, nothing blocks
+    await d.talk("ep_ace");
+    assert.ok(has(d, TE.aceAfter));
+    assert.equal(d.story.tracker()?.text, POSTGAME_TEXT.tracker.text);
+    d.fly("paris");
+    assert.equal(d.pos.map, "world");
+  });
+
+  test("the whole game from a new save: Prologue to the final card on one save, then free roam", { timeout: 600000 }, async () => {
+    const d = story2();
+    d.chained = true;
+    for (const k of ["p2", "p3a", "p3b", "p3c", "p4a", "p4b"]) {
+      await PLAY[k](d);
+      // every phase hands over to the next on the same save: always a next step or a scene
+      assert.ok(d.story.tracker(), `after ${k}: the HUD says what's next`);
+    }
+    await playCh7(d);
+    await playEpilogue(d);
+    assertFinished(d);
+    assert.equal(d.state.data.stamps?.length ?? d.state.stamps.length, 8);
+    for (const id of MAIN_LINE.filter((x) => CHAPTER_MODULES[x])) assert.ok(d.story.isComplete(id), `${id} complete on the one save`);
+    // every reel frame has a picture or a card; the player's own postcards come first, in order taken
+    assert.ok(d.reel.length >= CREDITS_LINES.length && d.reel.every((f) => f.kind === "card" || f.src));
+    const shot = d.reel.filter((f) => f.kind !== "card").map((f) => f.title);
+    assert.ok(shot.length > 0, "the credits show the trip");
+  });
+
+  test("every Chapter 7 and Epilogue warp lands on a walkable tile with a reachable next target", () => {
+    const ids = ["ch-ch7", "c7-paris", "c7-steps", "c7-gm", "c7-milan", "c7-roof", "c7-ace", "c7-como", "c7-deck", "c7-cinque", "c7-mirage", "c7-alps",
+      "c7-ice1", "c7-ice2", "c7-fate", "c7-lucerne", "c7-larache", "c7-rabat", "ch-epilogue", "ep-bench", "ep-credits", "ep-home", "ep-knock", "ep-driveway", "ch-postgame"];
+    for (const id of ids) {
+      const d = story2(buildWarpSave(id, { world, maps }));
+      assert.ok(!d.walker.isSolid(d.pos.x, d.pos.y), `${id}: stands on a walkable tile (${d.pos.map} ${d.pos.x},${d.pos.y})`);
+      assert.equal(d.state.tripYear, "2027", `${id}: 2027`);
+      const t = d.story.tracker();
+      if (t?.target && (t.target.map || "world") === d.map.id) {
+        assert.ok(d.canWalkTo(t.target.x, t.target.y, { adjacent: true }) || d.canWalkTo(t.target.x, t.target.y), `${id}: ${t.text} is reachable`);
+      }
+    }
+  });
+
+  test("warps into the middle of the chapter play on to the end", { timeout: 300000 }, async () => {
+    // the summit: the rematch and everything after it
+    const d = story2(buildWarpSave("c7-fate", { world, maps }));
+    const r = d.story.resume(); if (r) await r; await d.settle();
+    await fightUntil2(d, "c7:fate", async () => {
+      if (d.map.id !== "jungfrau" || d.pos.y > 4) await go(d, JUNGFRAU_FATE.x, JUNGFRAU_FATE.y + 1);
+      await d.talk(d.story.flag("c7:hood") ? "c7_fate_hood" : "c7_fate");
+    });
+    assert.equal(d.map.id, "world");
+    assert.ok(d.story.flag("c7:down"));
+    // the credits warp: rolls again on resume, then home
+    const e = story2(buildWarpSave("ep-credits", { world, maps }));
+    const r2 = e.story.resume(); if (r2) await r2; await e.settle();
+    assert.ok(e.log.includes("credits") && e.map.id === "house");
+    // the driveway: the last input
+    const g = story2(buildWarpSave("ep-driveway", { world, maps }));
+    await g.talk("ep_ace");
+    assert.equal(g.finalCard, TE.finalCard);
+    assertFinished(g);
+  });
+
+  test("reloads: on the ice the field starts again from its edge; mid-exchange the question plays again; the bench replays", async () => {
+    const ice = buildWarpSave("c7-ice1", { world, maps });
+    const e = iceRoom(0);
+    ice.pos = { x: e.entryAt.x, y: e.entryAt.y - 2, dir: "up", map: "jungfrau" };
+    const s2 = story2(ice);
+    const r = s2.story.resume(); assert.ok(r, "a reload on the ice resumes the field"); await r; await s2.settle();
+    assert.ok(s2.log.includes("ice:1:won"));
+    // mid-exchange: Fate beaten (hood flag set), the exchange unfinished
+    const save = buildWarpSave("c7-fate", { world, maps });
+    save.story.flags["c7:hood"] = true;
+    const h = story2(save);
+    h.story.resume();
+    assert.ok(!h.story.flag("c7:hood"), "the exchange plays again from the question");
+    // the RABAT magnet taken, the last photo not yet shot: the scene finishes on reload (the magnet is gone from the pavement)
+    const rs = buildWarpSave("c7-rabat", { world, maps });
+    rs.collected = [...rs.collected, "rabat"];
+    rs.story.flags["c7:story"] = true;
+    const rb = story2(rs);
+    const r4 = rb.story.resume(); assert.ok(r4, "the Rabat scene resumes"); await r4; await rb.settle();
+    assert.ok(rb.story.flag("c7:rabat") && rb.log.includes("photo:photo_rabat") && rb.log.includes("credits"));
+    // the bench
+    const b = story2(buildWarpSave("ep-bench", { world, maps }));
+    const r3 = b.story.resume(); if (r3) await r3; await b.settle();
+    assert.ok(has(b, [TE.late, TE.seat, TE.kept]) && b.log.includes("credits"));
   });
 });

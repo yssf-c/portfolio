@@ -42,6 +42,13 @@
 //                     mode 'aim': a telephoto frame moved with the d-pad (or
 //                     a tap), the subjects (guards) on their rounds.
 //                     → { won, skipped?, fails }
+//   ice(spec, text)   a field of sliding ice (js/game/ice.js; the engine does
+//                     the sliding on a `slide: true` map). Coming to rest
+//                     back on the entry tile, or on a dead rest, is a fail
+//                     (same hint / skip rule: the skip walks you across on
+//                     a rope); reaching spec.inGoal wins; walking back out
+//                     of the room ends it with { won: false, left: true }.
+//                     spec = { entry, exit, bounds, inGoal(x, y), dead?, solution? }
 //
 // Both run with the engine RELEASED from the scene's pause (the player
 // is really playing) and resolve when the set piece ends; the calling
@@ -321,6 +328,45 @@ export function createSetPieces({ engine, renderer, say, ask, audio, toast, el, 
     return out;
   }
 
+  // ── a field of sliding ice ──
+  async function ice(spec, T) {
+    const dead = new Set((spec.dead || []).map((p) => `${p.x},${p.y}`));
+    const a = { kind: 'ice', spec, T, fails: 0, resolve: null, moved: false, dead };
+    active = a;
+    const e0 = spec.entry;
+    const restart = () => { engine.teleport(e0.x, e0.y, e0.dir || 'up'); engine.refreshWalker(); a.moved = false; };
+    if (engine.player.x !== e0.x || engine.player.y !== e0.y) restart();
+    const info0 = T.info ? T.info(spec.index + 1, spec.total || 1) : '';
+    hud(true, T.title, info0);
+    meter(0);
+    // the hint names the first push (the solver's first move)
+    const TT = spec.solution?.length && T.hintMove ? { ...T, hint: [...[].concat(T.hint || []), T.hintMove(spec.solution[0])] } : T;
+    let out = { won: true, fails: 0 };
+    try {
+      for (;;) {
+        const ev = await playUntil();
+        if (ev.type === 'win') { audio.play('questDone'); meter(1); out = { won: true, fails: a.fails }; break; }
+        if (ev.type === 'leave') { out = { won: false, left: true, fails: a.fails }; break; }
+        a.fails++;
+        const next = await afterFail(a.fails, TT, ev.reason === 'stuck' ? T.stuck : T.back);
+        if (next === 'skip') {
+          const x = spec.exit;
+          engine.teleport(x.x, x.y, x.dir || 'up');
+          engine.refreshWalker();
+          out = { won: true, skipped: true, fails: a.fails };
+          break;
+        }
+        restart();
+        hud(true, T.title, info0);
+      }
+    } finally {
+      active = null;
+      engine.refreshWalker();
+      hud(false);
+    }
+    return out;
+  }
+
   // ── a photo brief ──
   async function shoot(spec, T) {
     const s = {
@@ -506,6 +552,7 @@ export function createSetPieces({ engine, renderer, say, ask, audio, toast, el, 
     beam,
     bridges,
     shoot,
+    ice,
     /** The camera button during a photo brief: take the shot. */
     snap() { if (active?.kind === 'shoot') active.snap(); else if (active?.kind === 'run' && active.fire) active.fire(); },
     get active() { return active; },
@@ -584,6 +631,19 @@ export function createSetPieces({ engine, renderer, say, ask, audio, toast, el, 
         return true;
       }
       if (a?.kind === 'shoot') return true; // a photo brief owns the walk: no scenes, no wildlife
+      if (a?.kind === 'ice') {
+        // the engine only reports where a slide comes to rest
+        if (!a.resolve) return true;
+        const sp = a.spec, b = sp.bounds;
+        if (sp.inGoal(x, y)) { finish({ type: 'win' }); return true; }
+        const atEntry = x === sp.entry.x && y === sp.entry.y;
+        if (atEntry) { if (a.moved) finish({ type: 'fail', reason: 'back' }); return true; }
+        if (x < b.x0 || x > b.x1 || y < b.y0 || y > b.y1) { finish({ type: 'leave' }); return false; }
+        a.moved = true;
+        meter(0.5);
+        if (a.dead.has(`${x},${y}`)) finish({ type: 'fail', reason: 'stuck' });
+        return true;
+      }
       if (!a || a.kind !== 'run') return false;
       if (!a.resolve) return true;
       const ev = runArrive(a.r, x, y);

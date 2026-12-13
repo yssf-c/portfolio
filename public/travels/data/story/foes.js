@@ -425,4 +425,174 @@ export const STORY_FOES = {
       { id: 'clipboard', label: 'CLIPBOARD', type: 'GRIT', power: 0, effect: 'guard', line: 'DR. SAMI writes something down. You can\'t see what.' }, // new
     ],
   },
+
+  // ── Chapter 7 · Continental '27 ──
+  // Sacré-Cœur: two optional bouts on the landings (a breather, not a wall).
+  sacre_painter: {
+    id: 'sacre_painter', name: 'PAINTER', title: 'MONTMARTRE', type: 'GEAR', role: 'trainer',
+    level: 20, maxHp: 120, xp: 160, sprite: 'painter', trainerLook: 'local',
+    intro: 'PAINTER: Hold still. No - move. I paint better when you move.', // new
+    victoryLine: 'PAINTER: Good. I will paint you halfway up, mid-stride.', // new
+    defeatLine: 'PAINTER: Ha! Sit a minute. The bench is right there.', // new
+    rematchLine: 'PAINTER: Another sitting?', // new
+    moves: [
+      { id: 'palette_knife', label: 'PALETTE KNIFE', type: 'GEAR', power: 16, line: 'A smear of cadmium yellow, right across your view.' }, // new
+      { id: 'easel_swing', label: 'EASEL SWING', type: 'GRIT', power: 18, line: 'The easel tips. Nearly on purpose.' }, // new
+    ],
+  },
+  sacre_busker: {
+    id: 'sacre_busker', name: 'BUSKER', title: 'MONTMARTRE', type: 'SOUL', role: 'trainer',
+    level: 21, maxHp: 130, xp: 170, sprite: 'busker', trainerLook: 'friend',
+    intro: 'BUSKER: One song, one round. Fair?', // new
+    victoryLine: 'BUSKER: Encore! No, really. The top of the hill deserves one.', // new
+    defeatLine: 'BUSKER: Catch your breath. The song isn\'t going anywhere.', // new
+    rematchLine: 'BUSKER: Same key?', // new
+    moves: [
+      { id: 'minor_key', label: 'MINOR KEY', type: 'SOUL', power: 16, line: 'A sad chord. The whole landing goes quiet.' }, // new
+      { id: 'tempo_up', label: 'TEMPO UP', type: 'SPEED', power: 18, line: 'Double time! The tourists start clapping.' }, // new
+    ],
+  },
+  // The top of the steps at sunset: the Café Regular, now Le Grand Maître.
+  // GRAPH: SPEED blitzes it; DELAY is weak into it.
+  grand_maitre: {
+    id: 'grand_maitre', name: 'LE GRAND MAITRE', title: 'SACRE-COEUR, SUNSET', type: 'GRAPH', role: 'rival',
+    level: 23, maxHp: 260, xp: 420, sprite: 'cafe_regular', trainerLook: 'barista',
+    intro: 'LE GRAND MAÎTRE: Sunset over Paris. Sicilian Defence. Show me your board.',
+    victoryLine: 'LE GRAND MAÎTRE: Magnifique! Take the PARIS magnet. Enjoy the view.',
+    defeatLine: 'Back at the foot of the steps. The board is still set at the top.', // new
+    rematchLine: 'LE GRAND MAÎTRE: Again. The sun is lower; play faster.', // new
+    barks: [
+      { turn: 2, text: 'LE GRAND MAÎTRE: Always watch the knight forks.' },
+      { hp: 0.5, text: 'LE GRAND MAÎTRE: Patient! You stopped rushing the middle game.' },
+    ],
+    moves: [
+      { id: 'sicilian', label: 'SICILIAN DEFENCE', type: 'GRAPH', power: 22, line: 'c5. The oldest reply to the oldest question.' }, // new
+      { id: 'knight_fork', label: 'KNIGHT FORK', type: 'GRAPH', power: 12, hits: 2, line: 'A knight lands on two of your pieces at once.' }, // new
+      { id: 'quiet_move', label: 'QUIET MOVE', type: 'GRAPH', power: 0, effect: 'guard', line: 'He nudges a pawn one square. Somehow everything is defended.' }, // new
+      { id: 'espresso', label: 'ESPRESSO', type: 'SOUL', heal: 24, line: 'A tiny cup, a long sip.' }, // new
+    ],
+  },
+  // The Duomo roof: Tower Ace has studied the whole trip. The spec is
+  // finished at fight time by js/game/counterpick.js aceSpec(): typed as the
+  // counter to Youssef's most-used type, with that type's move in the lead
+  // (data/story/ch7.js ACE_COUNTER_MOVES).
+  ace_spire: {
+    id: 'ace_spire', name: 'TOWER ACE', title: 'DUOMO ROOF', type: 'SPEED', role: 'rival',
+    level: 24, maxHp: 290, xp: 520, sprite: 'tower_ace',
+    intro: 'TOWER ACE: I studied your whole trip. Brought the exact counter to your favourite type.',
+    victoryLine: 'TOWER ACE: Four-zero. Okay, I\'m retiring from racing you. Take the MILAN magnet.',
+    defeatLine: 'TOWER ACE: Three-one! Finally! ...Run it back, the stairs are right there.', // new
+    rematchLine: 'TOWER ACE: Again? Love it.',
+    barks: [
+      { turn: 2, text: 'TOWER ACE: Every battle since Vancouver. I took notes.' }, // new
+      { hp: 0.4, text: 'TOWER ACE: Saw that coming! Come on, hit me with something new!' },
+    ],
+    moves: [
+      { id: 'quick_step', label: 'QUICK STEP', type: 'SPEED', power: 24, line: 'Ace is already behind you. How?' },
+      { id: 'lean_back', label: 'LEAN BACK', type: 'SPEED', effect: 'boost', line: 'Ace leans back on a spire like he\'s 108 metres up. He is.' }, // new
+      { id: 'skyline_glare', label: 'SKYLINE GLARE', type: 'GEAR', power: 14, effect: 'dazzle', chance: 0.3, line: 'Milan sun flashes off his visor!' },
+    ],
+  },
+
+  // The Cinque Terre: five old friends, one short sprint each (two moves,
+  // low HP: three or four turns). Their stamps are long earned.
+  k27_tide: {
+    id: 'k27_tide', name: 'TIDE WARDEN', title: 'VILLAGE ONE', type: 'WAVE', role: 'trainer',
+    level: 20, maxHp: 110, xp: 120, sprite: 'tide_warden',
+    intro: 'TIDE WARDEN: Warm water for once! Quick round before you swim?',
+    victoryLine: 'TIDE WARDEN: Still a local! Next village is up the cliff.',
+    defeatLine: 'Washed back to the gelato stand. The Warden waves you over again.', // new
+    barks: [{ hp: 0.5, text: 'TIDE WARDEN: Still riding clean!' }],
+    moves: [
+      { id: 'cold_plunge', label: 'COLD PLUNGE', type: 'WAVE', power: 18, line: 'A wall of cold water - in July!' },
+      { id: 'surf_slam', label: 'SURF SLAM', type: 'WAVE', power: 22, line: 'The Warden rides a wave straight at you.' },
+    ],
+  },
+  k27_gale: {
+    id: 'k27_gale', name: 'GALE CAPTAIN', title: 'VILLAGE TWO', type: 'WAVE', role: 'trainer',
+    level: 20, maxHp: 110, xp: 120, sprite: 'gale_captain',
+    intro: 'GALE CAPTAIN: Clear skies, zero fog. Let\'s test those rebuilt sea legs!',
+    victoryLine: 'GALE CAPTAIN: Fair winds, sailor! Jump in the cove!',
+    defeatLine: 'Back on the village lane. The Captain is waiting by the jetty.', // new
+    barks: [{ hp: 0.5, text: 'GALE CAPTAIN: Steady footing!' }],
+    moves: [
+      { id: 'fundy_squall', label: 'FUNDY SQUALL', type: 'WAVE', power: 18, line: 'A squall straight off the Bay of Fundy, somehow.' },
+      { id: 'noon_gun', label: 'NOON GUN', type: 'GRIT', power: 22, line: 'BOOM. Halifax\'s noon gun, from memory.' },
+    ],
+  },
+  k27_racer: {
+    id: 'k27_racer', name: 'CANAL RACER', title: 'VILLAGE THREE', type: 'SPEED', role: 'trainer',
+    level: 20, maxHp: 105, xp: 120, sprite: 'canal_racer',
+    intro: 'CANAL RACER: *TRING TRING!* No bikes on these stairs, so I\'m sprinting!',
+    victoryLine: 'CANAL RACER: Still faster than a tram! Go on!',
+    defeatLine: 'Back on the village lane. The Racer rings her bell twice.', // new
+    barks: [{ hp: 0.5, text: 'CANAL RACER: Faster! Don\'t hold up traffic!' }],
+    moves: [
+      { id: 'tram_swerve', label: 'TRAM SWERVE', type: 'SPEED', power: 20, line: 'She swerves round you like you\'re a tram.' },
+      { id: 'bell_ring', label: 'BELL RING', type: 'GEAR', power: 10, effect: 'dazzle', chance: 0.3, line: 'TRING TRING!' },
+    ],
+  },
+  k27_gorge: {
+    id: 'k27_gorge', name: 'GORGE GUARDIAN', title: 'VILLAGE FOUR', type: 'GRIT', role: 'trainer',
+    level: 20, maxHp: 115, xp: 120, sprite: 'gorge_guardian',
+    intro: 'GORGE GUARDIAN: Cliffs again. Narrow trail. Feeling steady?',
+    victoryLine: 'GORGE GUARDIAN: Not even a wobble. One village left.',
+    defeatLine: 'Back on the village lane. The Guardian is still clipped to the railing.', // new
+    barks: [{ hp: 0.5, text: 'GORGE GUARDIAN: Eyes forward. Good.' }],
+    moves: [
+      { id: 'plank_walk', label: 'PLANK WALK', type: 'GRIT', power: 18, line: 'The Guardian strides along the cliff edge.' },
+      { id: 'gorge_gust', label: 'GORGE GUST', type: 'SPEED', power: 20, line: 'A gust funnels up the cliff.' },
+    ],
+  },
+  k27_mirage: {
+    id: 'k27_mirage', name: 'ATLAS MIRAGE', title: 'VILLAGE FIVE', type: 'MIXED', role: 'trainer',
+    level: 21, maxHp: 120, xp: 140, sprite: 'atlas_mirage',
+    intro: 'ATLAS MIRAGE: Five cliffs, five friends. One last shimmer before the snow?',
+    victoryLine: 'ATLAS MIRAGE: Marhba. The mountain is waiting. Take the LA SPEZIA magnet.',
+    defeatLine: 'Back on the village lane. The heat shimmers where the Mirage stood.', // new
+    barks: [{ hp: 0.5, text: 'ATLAS MIRAGE: You don\'t chase decoys anymore.' }],
+    moves: [
+      { id: 'sirocco', label: 'SIROCCO', type: 'GRIT', power: 18, line: 'A hot wind off the Sahara, all the way to Liguria.' },
+      { id: 'strait_current', label: 'STRAIT CURRENT', type: 'WAVE', power: 20, line: 'The Strait\'s current, pulling sideways.' },
+    ],
+  },
+
+  // The Jungfraujoch: RIVAL FATE, Summer '27. Three phases (js/game/fate.js):
+  // the hourglass (a three-turn clock; time moves hit harder), the beat at
+  // half HP (ACHILLES SNAP replayed: the bar drains as in 2026, then stops,
+  // SCAR TISSUE holds), then GRIT and SOUL land super effective. Fate can't
+  // be taken below half until the beat has fired. Recorded under its own
+  // id; reads the 2026 opener from rival_fate's memory.
+  fate_2027: {
+    id: 'fate_2027', name: 'RIVAL FATE', title: "SUMMER '27", type: 'FATE', role: 'boss',
+    level: 27, maxHp: 380, xp: 900, sprite: 'rival_fate', memoryOf: 'rival_fate', quietWin: true,
+    intro: 'RIVAL FATE: Show me what a year taught you.', // new
+    victoryLine: 'The hourglass is empty. Nothing moves on the plateau.', // new
+    defeatLine: 'Snow, silence, the station below. Fate has not moved from the summit.', // new
+    rematchLine: 'RIVAL FATE: Again. Time is the one thing I have.', // new
+    rememberOpener: { line: 'RIVAL FATE: Last time you opened with {move}.' },
+    hourglassLine: 'RIVAL FATE: Three turns. Time runs one way.',
+    countdown: { move: 'hourglass', turns: 3, repeat: true, label: 'HOURGLASS', only: true },
+    favour: { ids: ['patience', 'slow_ferry', 'unfinished_minaret'], mul: 1.5 },
+    moves: [
+      { id: 'sand_fall', label: 'SAND FALL', type: 'FATE', power: 16, line: 'Sand pours down out of a clear sky.' }, // new
+      { id: 'wrong_turn', label: 'WRONG TURN', type: 'FATE', power: 12, effect: 'dazzle', chance: 0.3, line: 'Every path on the plateau looks the same for a moment.' }, // new
+      { id: 'hourglass', label: 'HOURGLASS', type: 'FATE', power: 28, line: 'The last grain drops. Time lands all at once.' }, // new
+    ],
+    beat: {
+      at: 0.5,
+      move: { id: 'achilles_snap', label: 'ACHILLES SNAP', type: 'FATE', power: 0 },
+      lines: ['The screen shakes. HP drops... and stops.'],
+      held: 'SCAR TISSUE activated! The repaired tendon held!',
+      then: {
+        line: 'RIVAL FATE: Still standing. Then finish it.', // new
+        countdown: null, favour: null, weakTo: ['GRIT', 'SOUL'], foeHp: 0.3, // the snap cost the hourglass too
+        moves: [
+          { id: 'sand_fall', label: 'SAND FALL', type: 'FATE', power: 12, line: 'Sand pours down out of a clear sky.' }, // new
+          { id: 'long_way', label: 'THE LONG WAY', type: 'FATE', power: 16, line: 'Fate stretches the road out under your feet.' }, // new
+          { id: 'turned_glass', label: 'TURNED GLASS', type: 'FATE', power: 0, effect: 'guard', line: 'Fate turns the hourglass on its side. Nothing falls.' }, // new
+        ],
+      },
+    },
+  },
 };

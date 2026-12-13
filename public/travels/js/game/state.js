@@ -26,7 +26,8 @@ export const SECOND_STOMACH = 1.25;
 export const MAP_IDS = ['world', 'house', 'cn_tower', 'magnetic_hill', 'tide_cave', 'casino', 'staff_corridor', 'yacht',
   'caminito', 'maro', 'frigiliana', 'hercules', 'kasbah', // Ch 4
   'concourse', 'arena', 'tunnels', 'catwalk', // Ch 5
-  'dream_coxbay', 'dream_hopewell', 'dream_amsterdam', 'dream_tangier']; // Ch 6 (the fridge dreams)
+  'dream_coxbay', 'dream_hopewell', 'dream_amsterdam', 'dream_tangier', // Ch 6 (the fridge dreams)
+  'sacrecoeur', 'duomo', 'como', 'cinque', 'jungfrau']; // Ch 7
 const ID_RE = /^[a-z0-9_:-]{1,48}$/;
 const idList = (a, max = 256) => (Array.isArray(a) ? [...new Set(a.filter((v) => typeof v === 'string' && ID_RE.test(v)))].slice(0, max) : []);
 

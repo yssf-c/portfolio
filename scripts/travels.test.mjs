@@ -2953,7 +2953,7 @@ describe("cross-module wiring: arcs, duels, renderer, minimap", () => {
     const enc = MAIN_SRC.slice(MAIN_SRC.indexOf("async function duelistEncounter"), MAIN_SRC.indexOf("const BUILDING_ACTIONS"));
     // Every battle goes through fightFoe(): the packed carry-on, the foe spec, memory + year
     const fight = MAIN_SRC.slice(MAIN_SRC.indexOf("async function fightFoe"), MAIN_SRC.indexOf("async function battleLost"));
-    for (const k of ["const lo = resolveCarryOn({ state, config });", "moves: lo.moves", "passive: lo.passive", "foe,", "hp: state.hp", "maxHp: state.maxHp", "memory: state.battleMemory(id) || {}", "year: state.tripYear", "foeCanvas,"]) {
+    for (const k of ["const lo = resolveCarryOn({ state, config });", "moves: lo.moves", "passive: lo.passive", "foe,", "hp: state.hp", "maxHp: state.maxHp", "memory: state.battleMemory(spec.memoryOf || id) || {}", "year: state.tripYear", "foeCanvas,"]) {
       assert.ok(fight.includes(k), `duel.battle() is missing ${k}`);
     }
     assert.ok(enc.includes("await fightFoe(d.id, spec, [makeDuelistSprite(d.id, 0), makeDuelistSprite(d.id, 1)])"));

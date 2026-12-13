@@ -28,6 +28,7 @@ const RUN_STAMINA_COST = 0.6;  // per running step
 const WALK_RECOVERY = 1.5;     // stamina / second while walking
 const IDLE_RECOVERY = 3;       // stamina / second while standing still
 const CLICK_MAX_NODES = 24000;  // click-to-walk search budget (big map: stay snappy)
+const SLIDE_MS = 70;           // one tile of sliding on ice (maps with slide: true)
 
 export function dirTo(fx, fy, tx, ty) {
   if (tx > fx) return 'right';
@@ -65,7 +66,7 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
     x: start.x, y: start.y, dir: start.dir || 'down',
     px: start.x * TILE, py: start.y * TILE,
     moving: false, fromX: 0, fromY: 0, toX: 0, toY: 0, t: 0, dur: WALK_MS,
-    frame: 0, parity: false, running: false,
+    frame: 0, parity: false, running: false, sliding: false, hidden: false,
   };
   // A following partner (js/game/follower.js): walks the tile Youssef just left
   let follower = null;
@@ -220,6 +221,8 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
     const runSpeed = !booted && !noRun && (player.running || (path && path.length > 5));
     let dur = booted ? BOOT_WALK_MS : runSpeed ? RUN_MS : WALK_MS;
     if (pace > 0) dur = pace;
+    // Chapter 7's ice: a push off from ice is already a slide
+    if (onIce()) { dur = SLIDE_MS; player.sliding = true; }
     // Bicycle: double speed on roads and paths
     if (!booted && state.hasAbility?.('bicycle') && isRoad(world.groundAt(player.x, player.y)) && isRoad(world.groundAt(nx, ny))) dur = Math.round(dur / 2);
     // Only deliberate running (Shift / B / auto-run) costs stamina; long
@@ -245,6 +248,24 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
     return true;
   }
 
+  /** On a slide map, standing on ice (js/game/ice.js: the same rule, pure). */
+  function onIce() { return !!world.slide && world.groundAt(player.x, player.y) === G.ICE; }
+  /** Keep sliding one more tile the way Youssef is going (nothing else happens mid-slide). */
+  function slideOn() {
+    const [dx, dy] = DELTA[player.dir];
+    const nx = player.x + dx, ny = player.y + dy;
+    if (walk.isSolid(nx, ny)) return false;
+    player.moving = true;
+    player.fromX = player.x; player.fromY = player.y;
+    player.toX = nx; player.toY = ny;
+    player.t = 0;
+    player.dur = SLIDE_MS;
+    player.sliding = true;
+    runStep = false;
+    if (follower) followStep(follower, player.x, player.y, SLIDE_MS);
+    return true;
+  }
+
   function arrive() {
     player.moving = false;
     lastArrive = time;
@@ -252,8 +273,11 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
     player.px = player.x * TILE; player.py = player.y * TILE;
     state.setPos(player.x, player.y, player.dir, world.id);
     state.step();
-    audio.play(stepSound || 'step');
     player.surfing = world.groundAt(player.x, player.y) === G.WATER;
+    // Ice: keep going until something solid (or snow) stops the slide
+    if (onIce() && !busy() && slideOn()) { path = null; pathGoal = null; return; }
+    if (player.sliding) { player.sliding = false; audio.play('bump'); }
+    else audio.play(stepSound || 'step');
 
     // A queued camera / menu press halts the walk right here, so it fires
     // even while an arrow key is still held down
@@ -384,9 +408,20 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
     const solid = walk.isSolid(tx, ty);
     const startX = player.moving ? player.toX : player.x;
     const startY = player.moving ? player.toY : player.y;
+    // A slide map: routes never cross ice (it can't be steered); a tap on or
+    // from the ice is one push in the tap's main direction
+    const grid = world.slide ? { w: walk.w, h: walk.h, isSolid: (x, y) => walk.isSolid(x, y) || world.groundAt(x, y) === G.ICE } : walk;
     let steps;
-    if (!solid) steps = findPath(walk, startX, startY, tx, ty, { maxNodes: CLICK_MAX_NODES });
-    else steps = findPath(walk, startX, startY, tx, ty, { adjacent: true, maxNodes: CLICK_MAX_NODES });
+    if (!solid) steps = findPath(grid, startX, startY, tx, ty, { maxNodes: CLICK_MAX_NODES });
+    else steps = findPath(grid, startX, startY, tx, ty, { adjacent: true, maxNodes: CLICK_MAX_NODES });
+    if (!steps && world.slide && !player.moving && (tx !== player.x || ty !== player.y)) {
+      const dx = tx - player.x, dy = ty - player.y;
+      const dir = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+      marker = { x: tx, y: ty, age: 0, life: 0.8 };
+      path = null; pathGoal = null;
+      tryStep(dir);
+      return true;
+    }
     marker = { x: tx, y: ty, age: 0, life: 1.2 };
     if (!steps) {
       emote = { kind: '?', until: time + 0.9 };
@@ -404,6 +439,7 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
     player.x = x; player.y = y; player.dir = dir;
     player.px = x * TILE; player.py = y * TILE;
     player.moving = false;
+    player.sliding = false;
     path = null; pathGoal = null;
     afterStep = null;
     player.surfing = world.groundAt(x, y) === G.WATER;
@@ -477,7 +513,7 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
       const k = Math.min(1, player.t / player.dur);
       player.px = (player.fromX + (player.toX - player.fromX) * k) * TILE;
       player.py = (player.fromY + (player.toY - player.fromY) * k) * TILE;
-      player.frame = k < 0.5 ? (player.parity ? 1 : 2) : 0;
+      player.frame = player.sliding ? 0 : k < 0.5 ? (player.parity ? 1 : 2) : 0;
       if (k >= 1) arrive();
     }
     if (control && !control.walk && !busy()) {
@@ -564,7 +600,7 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
   // "Press A" bubble over whatever interactive thing Youssef is idly facing,
   // or a camera bubble while he stands on an unsnapped photo spot
   function interactPrompt() {
-    if (player.moving || busy() || path || time - lastArrive < 0.18) return null;
+    if (player.moving || busy() || path || player.hidden || time - lastArrive < 0.18) return null;
     const spot = world.photoSpotAt?.(player.x, player.y);
     if (spot && !state.snappedPhotosSet?.has(spot.id)) return { x: player.x, y: player.y, kind: 'photo' };
     const f = facingTile();
@@ -705,6 +741,8 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
       input.clear();
       try { return await fn(); } finally { paused += k; }
     },
+    /** The camera holds a scene without Youssef (the Epilogue's bench): he isn't drawn. */
+    setPlayerHidden(on) { player.hidden = !!on; },
     /** Point the camera at { px, py } (pixels) instead of Youssef; null = back to him. */
     setFocus(target) { focus = target || null; },
     /** Render one spotless frame (no bubbles, emotes or marker) for renderer.capturePostcard(). */
