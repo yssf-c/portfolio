@@ -133,8 +133,11 @@ async function sightScene(ui, c, id) {
     await ui.say(T.sights[`day${id[0].toUpperCase()}${id.slice(1)}`]);
     return;
   }
-  await ui.say(T.sights[id]);
-  await ui.sight?.(page);
+  ui.sightMusic?.(id); // music: the local tune on G, no percussion, until the postcard closes
+  try {
+    await ui.say(T.sights[id]);
+    await ui.sight?.(page);
+  } finally { ui.sightMusic?.(null); }
   c.setFlag(sightFlag(id));
   ui.toast('📷', T.sightToast(page.name));
 }

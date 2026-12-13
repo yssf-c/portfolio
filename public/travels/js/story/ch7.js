@@ -412,6 +412,7 @@ async function magnetScene(ui, c) {
   ui.refresh?.(); // the magnet leaves the pavement
   await ui.say(T.magnetDone);
   ui.quiet?.(true); // from the last shot on, nothing pops up: the Epilogue's bench follows (it lifts the quiet at the very end)
+  ui.music?.('SILENT'); // music: fade to zero at the framing; the shutter alone hands over to the bench
   await ui.photo('photo_rabat', { calm: true });
   c.setFlag('c7:rabat'); // the last step: the Epilogue takes over (the bench)
 }

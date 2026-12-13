@@ -76,7 +76,7 @@ export function createCredits({ audio = null, reducedMotion = () => false } = {}
     return box;
   }
 
-  async function roll(reel, { title = '' } = {}) {
+  async function roll(reel, { title = '', onFirstFrame = null } = {}) {
     showing++;
     const root = overlay('credits', title || 'Credits');
     const stage = document.createElement('div');
@@ -95,6 +95,7 @@ export function createCredits({ audio = null, reducedMotion = () => false } = {}
         const node = frameNode(f);
         stage.replaceChildren(node);
         line.textContent = f.line || '';
+        if (onFirstFrame) { const go = onFirstFrame; onFirstFrame = null; try { go(); } catch { /* music never stops the reel */ } }
         if (!still) { node.classList.add('is-in'); line.classList.remove('is-in'); void line.offsetWidth; line.classList.add('is-in'); }
         await nextPress(root, HOLD_MS);
         if (!still) { node.classList.add('is-out'); await sleep(260); }
@@ -119,7 +120,6 @@ export function createCredits({ audio = null, reducedMotion = () => false } = {}
     root.focus({ preventScroll: true });
     try {
       await sleep(reducedMotion() ? 300 : 2600);
-      audio?.play?.('select');
       await nextPress(root);
       root.classList.remove('is-on');
       root.classList.add('is-off');

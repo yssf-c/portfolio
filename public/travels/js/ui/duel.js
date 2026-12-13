@@ -340,6 +340,7 @@ export function createDuel(root, audio) {
 
   // ── Narration ──
   function say(msg, { auto = 0 } = {}) {
+    audio.narration?.(true); // −3 dB under duel text, held across adjoining lines
     return wait((done) => {
       const instant = reducedMotion();
       ui.moves.hidden = true;
@@ -413,6 +414,7 @@ export function createDuel(root, audio) {
    *   battle.js availableMoves(): type effectiveness vs the foe + why a move is refused
    */
   function pick(moves, prompt, cautious, start = 0, ppLeft = null, info = null, foeName = '', lucid = false) {
+    audio.narration?.(false); // decisions get the full score back
     return wait((done) => {
       clear(ui.moves);
       const ppOf = (m, i) => (m.pp && Array.isArray(ppLeft) && Number.isInteger(ppLeft[i]) ? `PP ${ppLeft[i]}/${m.pp}` : '');
@@ -655,6 +657,7 @@ export function createDuel(root, audio) {
   }
 
   async function close(step, value) {
+    audio.narration?.(false);
     root.classList.add('is-closing');
     await step(sleep(reducedMotion() ? 0 : CLOSE_MS));
     finish(value);
@@ -740,6 +743,7 @@ export function createDuel(root, audio) {
       await step(say(`Ace is down on the baseline beside you. "Don't move. I've got your bag."`));
 
       // ── Blackout ──
+      audio.duelOutcome?.('lost'); // scripted: the score stays out, no result tune
       audio.play('faint');
       root.classList.add('is-blackout');
       await step(say(`Far above, final boarding for ${city}. Your next flight goes home to Ottawa.`, { auto: 3200 }));
@@ -991,6 +995,7 @@ export function createDuel(root, audio) {
             // Chapter 7: the 2026 ACHILLES SNAP, beat for beat (lunge, crit,
             // shake, flash, the bar draining toward where it went last
             // summer)... then the bar stops where the tendon holds
+            audio.duelEvent?.('snap'); // the score cuts in 35 ms and stays out through the drain
             await flush();
             cur = null;
             const snap = side(async () => {
@@ -1013,6 +1018,7 @@ export function createDuel(root, audio) {
             await flush();
             if (e.trait === 'scar_tissue') {
               audio.play('shield');
+              audio.duelEvent?.('scar'); // after the shield: 33 · Still Standing
               pulse(ui.meMon, 'duel-shield', 900);
               await step(say(e.line || BOOT.scar));
             }
@@ -1020,6 +1026,7 @@ export function createDuel(root, audio) {
           case 'phase': {
             await flush();
             audio.play('buff');
+            audio.duelEvent?.('phase');
             pulse(ui.foeMon, 'duel-buff', 900);
             pulse(ui.arena, 'is-phase', 900);
             ui.foe.nameEl.textContent = e.name;
@@ -1091,6 +1098,7 @@ export function createDuel(root, audio) {
         await play(events);
       }
 
+      audio.duelOutcome?.(battleOver(b) === 'won' ? 'won' : 'lost'); // once, before the knockout line, muted or not
       if (battleOver(b) === 'won') {
         ui.foeMon.classList.add('is-faint');
         if (!F.quietWin) await step(say(`${b.foe.name} is out of steam!`, { auto: reducedMotion() ? 700 : 1200 }));
@@ -1118,6 +1126,8 @@ export function createDuel(root, audio) {
 
   function finish(value) {
     if (!resolveRun) return;
+    audio.narration?.(false);
+    audio.duelEnd?.(); // the field returns only after closing (win, loss, retry or interruption)
     const result = value !== undefined ? value : fallback ? fallback() : 'injured';
     token++;
     cancelAll();
@@ -1189,6 +1199,7 @@ export function createDuel(root, audio) {
       playerCanvas, rivalCanvas,
       moves: storyMoves(moves),
     };
+    audio.duelStart?.(null, { scripted: true }); // 31 · Not Yet: the silence is the cue
     return open({
       ...opts,
       title: 'Story battle', venue: 'court',
@@ -1251,9 +1262,11 @@ export function createDuel(root, audio) {
         victoryLine: spec?.victoryLine ? String(spec.victoryLine) : '',
         afterDefeat: spec?.afterDefeat ? String(spec.afterDefeat) : '',
         defeatLine: spec?.defeatLine ? String(spec.defeatLine) : '',
+        quietWin: !!spec?.quietWin,
       },
     };
     o.cautious = safestIndex(o.moves, o.moves.length - 1);
+    audio.duelStart?.(o.foe.id, { shutter: reducedMotion() ? 0.05 : SHUTTER_MS / 1000, quietWin: o.foe.quietWin }); // its theme lands on the shutter reveal
     return open({
       playerName: o.playerName, level: o.level, playerCanvas, rivalCanvas: foeCanvas,
       title: 'Battle', venue: spec?.id === 'fate_2027' ? 'summit' : '',

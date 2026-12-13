@@ -39,6 +39,7 @@ async function marketScene(ui, c) {
 
 async function terminalScene(ui, c) {
   if (!c.flag('i:terminal')) {
+    ui.musicOnce?.('int1:terminal', { id: '03', at: 'B' }); // music: 03's B once, at the next bar
     await ui.say(T.terminal);
     await ui.say(T.screenOn);
     await ui.screen(T.screen);

@@ -47,12 +47,14 @@ export function createFly(root, planeCanvas, audio, { car = null } = {}) {
       root.className = `fly ${vehicle === 'boat' ? 'is-sea' : rail ? 'is-road is-rail' : road ? 'is-road' : ''}`;
       root.hidden = false;
       audio.play(sound);
+      audio.transit?.(true); // the score fades down 350 ms in transit
       const fast = reduced();
       requestAnimationFrame(() => root.classList.add('is-out'));
       await wait(fast ? 150 : 900);
       try { await mid(); } catch { /* keep going */ }
       root.classList.add('is-in');
       audio.play('land');
+      audio.transit?.(false); // the arrival: the destination's A, tune first, backing rising 500 ms
       await wait(fast ? 150 : 520);
       root.hidden = true;
       root.className = 'fly';
