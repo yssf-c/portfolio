@@ -1085,7 +1085,7 @@ describe("Phase 3a: Chapter 2 → the Empty Fridge, on foot through the story", 
 
     // ── Aya ──
     await d.talk("aya");
-    assert.ok(d.said.includes("AYA: YOUSSEF! Five friends, one car, and somehow everyone's still talking!"));
+    assert.ok(d.said.includes("AYA: Youssef! Five friends, one car, and somehow everyone's still talking!"));
     assert.ok(d.story.flag("c2:aya"));
 
     // ── Hopewell: the tide cave ──
@@ -1154,8 +1154,8 @@ describe("Phase 3a: Chapter 2 → the Empty Fridge, on foot through the story", 
     assert.ok(d.said.includes('"Seven pieces, acquired for the collection. The kilometres were not required. C."'));
     assert.ok(d.said.includes("On the floor by the fridge: one grey-and-white goose feather."));
     await d.talk("i2_lab");
-    assert.ok(d.said.includes("LAB MATE: Thought so. He took the magnets. He can't take the trips."));
-    assert.ok(d.said.includes("PROF. ATLAS: Then go and get them back, YOUSSEF."));
+    assert.ok(d.said.includes("LAB MATE: Thought so. He took the labels, not the graph. Every move is still there."));
+    assert.ok(d.said.includes("PROF. ATLAS: Then go and get them back, Youssef."));
     assert.ok(d.story.isComplete("int2"));
 
     // ── Chapter 3 is built (Phase 3b): Atlas waits at the terminal ──
@@ -1461,7 +1461,7 @@ describe("Phase 3c: Chapter 4 — Iberia and the Strait, then the Night Before",
     fights.gorge = await fightUntil(d, "c4:gorge", "malaga", async () => { await d.talk("c4_guardian"); });
     assert.ok(d.state.hasStamp(stampByKeeper("gorge_guardian").id) && d.story.hasAbility("clip_in"), "GORGE STAMP: Clip-In");
     assert.ok(d.state.has("malaga"));
-    assert.ok(config.duelists.gorge_guardian.intro.includes("A hundred metres of nothing under these planks."), "the Guardian's line");
+    assert.ok(config.duelists.gorge_guardian.intro.includes("A hundred metres of air below."), "the Guardian's line");
 
     // ── Nerja: the kayak, the falls ──
     await d.talk("c4_hire");
@@ -1533,7 +1533,7 @@ describe("Phase 3c: Chapter 4 — Iberia and the Strait, then the Night Before",
     }
     await go(d, KASBAH.wall.x0 + 2, KASBAH.wall.y1);
     assert.ok(has(d, T4.wall));
-    assert.ok(config.duelists.atlas_mirage.intro.includes("Two continents, fourteen kilometres of sea. Which shore is real?"), "the Mirage's line");
+    assert.ok(config.duelists.atlas_mirage.intro.includes("Two continents, fourteen kilometres. Which is real?"), "the Mirage's line");
     fights.mirage = await fightUntil(d, "c4:mirage", "tangier", async () => { if (d.map === world) await d.talk("Tangier Kasbah"); else await d.talk("c4_atlas_wall"); });
     assert.ok(d.state.hasStamp(stampByKeeper("atlas_mirage").id), "the eighth stamp");
     assert.ok(has(d, T4.passport) && has(d, T4.hassan) && has(d, T4.sandstorm));

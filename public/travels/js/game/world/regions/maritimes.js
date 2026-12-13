@@ -19,10 +19,10 @@ export const region = {
         // — QUÉBEC CITY — Château Frontenac inside the old walls
         clearArea(89, 12, 102, 26, G.GRASS);
         plaza(90, 16, 101, 24);
-        building(93, 12, 5, 4, 'chateau', { name: 'Château Frontenac', info: 'Copper roofs over the old walled city. Bonjour!' });
+        building(93, 12, 5, 4, 'chateau', { name: 'Château Frontenac', info: 'Green copper roofs over the old walled city. The doorman nods like he remembers you.' });
         building(89, 16, 2, 3, 'stone', { variant: 0 });
         building(100, 16, 2, 2, 'stone', { variant: 1 });
-        building(89, 21, 2, 2, 'stone', { variant: 1, name: 'Petit-Champlain', info: 'Rue du Petit-Champlain: the oldest shopping street in North America.' });
+        building(89, 21, 2, 2, 'stone', { variant: 1, name: 'Petit-Champlain', info: 'Rue du Petit-Champlain: narrow cobbles, shop bells, a bakery breathing warm air into the lane.' });
         building(99, 20, 2, 3, 'stone', { variant: 0 });
         // Old-city ramparts all the way round, one narrow gate where the road comes in
         for (let x = 88; x <= 102; x++) if (x !== 95) { setG(x, 26, G.WALL); h.obj(x, 26, O.NONE); }
@@ -41,8 +41,8 @@ export const region = {
         h.obj(89, 27, O.MAPLE); h.obj(100, 27, O.MAPLE); h.obj(92, 31, O.MAPLE);
       },
       signs: [
-        { x: 96, y: 25, title: 'QUÉBEC', text: 'QUÉBEC CITY.\nThe old walled city on the St. Lawrence. Château Frontenac ▲' },
-        { x: 96, y: 28, title: 'QUÉBEC CITY', text: 'QUÉBEC CITY - Old walled city. Mind the copper roofs.' },
+        { x: 96, y: 25, title: 'QUÉBEC', text: 'QUÉBEC CITY.\nStone walls over the St. Lawrence. Château Frontenac ▲' },
+        { x: 96, y: 28, title: 'QUÉBEC CITY', text: 'QUÉBEC CITY — LOWER TOWN.\nSteep stairs, slippery cobbles. Take the funicular if you must.' },
       ],
       stickers: [{ id: 'quebec_city', x: 95, y: 19, area: 'Eastern Canada', clue: 'North across the river, behind old walls.' }],
       fly: { id: 'quebec_city', name: 'Québec City', group: 'CANADA', x: 95, y: 22 },
@@ -57,21 +57,21 @@ export const region = {
         clearArea(92, 50, 105, 59, G.GRASS);
         plaza(94, 53, 103, 57);
         building(92, 50, 2, 2, 'na', { variant: 3 });
-        building(101, 50, 3, 3, 'na', { variant: 1, info: 'Aya\'s place — the kettle is always on for the crew.' });
+        building(101, 50, 3, 3, 'na', { variant: 1, info: 'Aya\'s place. The kettle is always on, and there are always too many shoes by the door.' });
         building(92, 56, 2, 2, 'na', { variant: 0 });
         building(95, 50, 3, 2, 'na', { variant: 2, name: 'Magnetic Hill', door: 'magnetic_hill', info: 'Magnetic Hill: park in neutral and your car rolls UPHILL. Physics is on holiday.' });
         lamps([94, 53], [103, 57]);
         obj(95, 57, O.BENCH);
       },
       signs: [
-        { x: 93, y: 58, title: 'MONCTON', text: 'MONCTON, N.B.\nHopewell Rocks: the highest tides on Earth ▼' },
-        { x: 98, y: 52, title: 'MAGNETIC HILL', text: 'MAGNETIC HILL - Put it in neutral. Watch which way is up.' },
+        { x: 93, y: 58, title: 'MONCTON', text: 'MONCTON, N.B.\nHopewell Rocks ▼. Check the tide table first.' },
+        { x: 98, y: 52, title: 'MAGNETIC HILL', text: 'MAGNETIC HILL.\nPut it in neutral. Watch which way is up.' },
       ],
       npcs: [
         { id: 'aya', x: 100, y: 54, dir: 'down', sprite: 'friend', name: 'AYA', questId: 'maritime_road', flag: 'visit_aya', lines: [
-          'YOUSSEF! You made it to Moncton — five friends, one car, and somehow everyone still talking!',
-          'The kettle\'s on. Tide\'s going out — want to walk the ocean floor around the Hopewell Rocks? Just south of here.',
-          'Drive safe to Halifax. And try not to wipe out on your first wave!',
+          'Youssef! Five friends, one car, and somehow everyone\'s still talking.',
+          'Kettle\'s on, tide\'s out. Hopewell Rocks are just south. Walk the sea floor while it lasts.',
+          'Drive safe to Halifax. First wave, you stay on the board. That\'s the rule.',
         ] },
       ],
       stickers: [{ id: 'moncton', x: 97, y: 55, area: 'The Maritimes', clue: 'East of Montreal, near the red-rock tides.' }],
@@ -87,7 +87,7 @@ export const region = {
         // the stairs down the cliff to the seabed (Chapter 2's tide cave)
         h.building(90, 63, 2, 2, 'stairs', { name: 'Seabed Stairs', door: 'tide_cave', info: 'Wooden stairs down the red cliff to the ocean floor. Mind the tide.' });
       },
-      signs: [{ x: 93, y: 67, title: 'BAY OF FUNDY', text: 'BAY OF FUNDY - Highest tides on Earth. Watch the waterline!' }],
+      signs: [{ x: 93, y: 67, title: 'BAY OF FUNDY', text: 'BAY OF FUNDY.\nHighest tides on Earth. The water comes back faster than you walk.' }],
       zone: ['HOPEWELL ROCKS', 'BAY OF FUNDY', 91, 61, 106, 67, 'CANADA'],
     },
     {
@@ -97,11 +97,11 @@ export const region = {
         // — HALIFAX — Citadel Hill, Harbour Terminal, lighthouse, surf beach, Atlantic pier
         clearArea(92, 68, 107, 80);
         plaza(94, 71, 104, 76);
-        building(97, 68, 3, 2, 'stone', { variant: 0, name: 'Citadel Hill', info: 'Halifax Citadel. The noon gun fires right on time.' });
+        building(97, 68, 3, 2, 'stone', { variant: 0, name: 'Citadel Hill', info: 'Halifax Citadel. The noon gun fires at noon. Every gull in the harbour forgets this daily.' });
         building(92, 71, 2, 2, 'na', { variant: 2 });
         building(101, 68, 2, 2, 'na', { variant: 0 });
         building(106, 74, 1, 3, 'lighthouse', { name: 'Lighthouse', action: 'lighthouse', questId: 'maritime_road', flag: 'halifax_surf', info: 'A red-and-white lighthouse keeps watch over the Atlantic.' });
-        building(94, 77, 3, 2, 'terminal', { name: 'Harbour Terminal', info: 'HARBOUR TERMINAL — ferries to Europe. Talk to the captain on the pier.' });
+        building(94, 77, 3, 2, 'terminal', { name: 'Harbour Terminal', info: 'Harbour Terminal. Ferries east to Europe. The captain is out on the pier.' });
         groundRect(96, 79, 106, 80, G.SAND);
         obj(100, 80, O.SURFBOARD); obj(103, 80, O.SURFBOARD); obj(98, 80, O.UMBRELLA);
         lamps([94, 71], [104, 76], [99, 76]);
@@ -113,11 +113,11 @@ export const region = {
       },
       signs: [
         { x: 93, y: 74, title: 'HALIFAX', text: 'HALIFAX, N.S.\nSurf beach ▼ · Lighthouse ▶ · Atlantic pier to Europe ▶' },
-        { x: 101, y: 70, title: 'HALIFAX HARBOUR', text: 'HALIFAX HARBOUR - Two lights in the fog. Only one is real.' },
+        { x: 101, y: 70, title: 'HALIFAX HARBOUR', text: 'HALIFAX HARBOUR.\nTwo lights in the fog. Only one is real.' },
       ],
       npcs: [
         { id: 'ferry', x: 106, y: 69, dir: 'down', sprite: 'captain', name: 'FERRY CAPTAIN', ferryIndex: 0, lines: [
-          'Ahoy, traveller! The pier runs east across the Atlantic to Europe.',
+          'Pier runs east to Lisbon. Keep your coat buttoned past the breakwater.',
         ] },
       ],
       duelists: [{ id: 'gale_captain', x: 105, y: 72, dir: 'up', sprite: 'duelist_gale', name: 'GALE CAPTAIN', title: 'FUNDY SQUALL', arc: 'atlantic', role: 'boss' }],
@@ -131,7 +131,7 @@ export const region = {
     { id: 'route_7', num: 7, name: 'CHEMIN DU ROY', from: 'montreal', to: 'quebec_city', points: [[177, 68], [184, 56], [191, 47]],
       signs: [{ x: 179, y: 62, title: 'ROUTE 138', text: 'CHEMIN DU ROY — ▼ MONTRÉAL · QUÉBEC CITY ▲\nCross the St. Lawrence bridge.' }] },
     { id: 'route_8', num: 8, name: 'MARITIME ROAD', from: 'montreal', to: 'moncton', points: [[183, 80], [195, 90], [205, 103]],
-      signs: [{ x: 197, y: 92, title: 'MARITIME ROAD', text: 'MARITIME ROAD — ◀ MONTRÉAL · MONCTON ▼\nFive friends, one car.' }] },
+      signs: [{ x: 197, y: 92, title: 'MARITIME ROAD', text: 'MARITIME ROAD — ◀ MONTRÉAL · MONCTON ▼\nFive friends, one car, one aux cable.' }] },
     { id: 'route_9', num: 9, name: 'NOVA SCOTIA TRAIL', from: 'moncton', to: 'halifax', points: [[211, 114], [212, 128], [211, 143]],
       signs: [{ x: 213, y: 118, title: 'NOVA SCOTIA', text: 'NOVA SCOTIA TRAIL — ▲ MONCTON · HALIFAX ▼\nHopewell Rocks ◀ at low tide.' }] },
   ],

@@ -6,12 +6,15 @@
 
 const COAST = { pacific: 'the Pacific', atlantic: 'the Atlantic', med: 'the Mediterranean' };
 const STYLE = { water: 'I GO FOR THE WATER', road: 'I GO FOR THE ROAD', table: 'I GO FOR THE TABLE' };
+const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+// at most two counts, joined in plain words (photos first, then sightings or rivals, whichever is bigger)
 const tally = (s) => {
   const parts = [];
-  if (s?.photos) parts.push(`${s.photos} photo${s.photos === 1 ? '' : 's'}`);
-  if (s?.sightings) parts.push(`${s.sightings} sighting${s.sightings === 1 ? '' : 's'}`);
-  if (s?.travellers) parts.push(`${s.travellers} traveller${s.travellers === 1 ? '' : 's'} beaten`);
-  return parts.length ? parts.join(', ') : 'just passing through';
+  if (s?.photos) parts.push(count(s.photos, 'photo'));
+  const other = [s?.sightings ? count(s.sightings, 'sighting') : '', s?.travellers ? count(s.travellers, 'rival') : ''];
+  if ((s?.travellers || 0) > (s?.sightings || 0)) other.reverse();
+  parts.push(...other.filter(Boolean));
+  return parts.length ? parts.slice(0, 2).join(' and ') : 'just passing through';
 };
 
 export const INT3_TEXT = {
@@ -25,13 +28,13 @@ export const INT3_TEXT = {
     style: (style, coast) => (style
       ? `You told Prof. Atlas "${STYLE[style] || style}". So ${COAST[coast]} leads.`
       : `${COAST[coast].replace(/^t/, 'T')} leads. That is where the trip began.`),
-    rank: (a, sa, b, sb) => `Then ${COAST[a]}, where you lingered longest: ${tally(sa)}. Then ${COAST[b]}: ${tally(sb)}.`,
+    rank: (a, sa, b, sb) => `Then ${COAST[a]} — ${tally(sa)} — before ${COAST[b]}.`, // sb stays in the signature (js/story/int3.js passes it)
     tie: (a, b) => `${COAST[a].replace(/^t/, 'T')} and ${COAST[b]} came out even, so they stay in the order you met them.`,
     forged: (style, move) => `SYNERGY: ${style.toUpperCase()}. ${move} joins your moves.`,
     already: (style, move) => `Your synergy: ${style.toUpperCase()}. ${move}.`,
   },
   fridgeAgain: ['Fifteen magnets, seven outlines. The empty ones look patient. Rabat looks the most patient.'],
-  board: ['Departure board: PARIS - ON TIME - 6 DAYS.', 'PROF. ATLAS (TEXT): Text me from Paris. And don\'t lose your charger in New York.'],
+  board: ['Departure board: PARIS - ON TIME - 6 DAYS.', 'PROF. ATLAS (TEXT): Text me from Paris. And don\'t lose your charger on the plane.'],
   boardAgain: ['PARIS - ON TIME - 6 DAYS. Still says so. You check anyway.'],
   ace: [
     'TOWER ACE: Six days to Paris. Which means one free weekend.',

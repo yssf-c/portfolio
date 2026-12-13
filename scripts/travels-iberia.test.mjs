@@ -371,7 +371,7 @@ describe("the synergy forge (the Night Before)", () => {
     const f = forgeSynergy("road", { pacific: { photos: 1 }, med: { photos: 4 } });
     assert.equal(f.key, "atlantic>med>pacific");
     assert.equal(f.why[0], INT3_TEXT.why.style("road", "atlantic"));
-    assert.match(f.why[1], /Mediterranean, where you lingered longest: 4 photos/);
+    assert.equal(f.why[1], "Then the Mediterranean — 4 photos — before the Pacific.");
     const unforged = buildLoadout({ state: { story: { flags: { "story:begun": true } }, collected: [] }, config });
     assert.equal(unforged.synergy, null, "no synergy before the Night Before");
     const forged = buildLoadout({ state: { story: { flags: { "story:begun": true, synergy_key: f.key } }, collected: [] }, config });

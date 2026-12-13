@@ -125,7 +125,7 @@ export function storyFeats({ state, flag, mastery = [] }) {
     'Canada Complete': { ...T.canada, unlocked: CANADA.every(has) },
     'Europe Complete': { ...T.europe, unlocked: europe.every(has) },
     'Morocco Complete': { ...T.morocco, unlocked: MOROCCO.every(has) },
-    'Stickerdex Master': { ...T.stickerdex, unlocked: tally.have === tally.total },
+    'Full Fridge': { ...T.stickerdex, unlocked: tally.have === tally.total },
     'Arc Champion': { ...T.full_passport, unlocked: STAMPS.every((s) => state.hasStamp?.(s.id)) },
     'Rival Slayer': { ...T.home_turf, unlocked: STAMPS.every((s) => !!flag(rematchFlag(s.keeperId))) },
   };

@@ -9,8 +9,8 @@ export const CH7_TEXT = {
   // ── The terminal, summer 2027 ──
   card: { name: 'SUMMER 2027', sub: 'OTTAWA AIR TERMINAL' },
   platform: [
-    'DEE: Now boarding: Paris, on time, track four.',
-    'LAY: Your bag is already on the rack. Really! We checked it twice. Out of habit.',
+    'DEE: Now boarding: Paris, on time, Gate 4.',
+    'LAY: Your bag cleared the sizer. Really! We checked it twice. Out of habit.',
     'CARRY-ON: *waddles forward, very formal*',
     'The goose sets something tiny in your palm. Item 47: your spare lens cap, polished.',
     'DEE: He kept it all winter. Have a good trip, sir. Genuinely.',
@@ -55,7 +55,7 @@ export const CH7_TEXT = {
   // ── Milan ──
   duomoIn: ['White marble spires, a whole forest of them, over the piazza. Up there, someone waves.'],
   duomoIdle: ['The roof is quiet now. The gold Madonnina keeps watch over the pigeons.'],
-  aceHello: ['TOWER ACE: Told you! Top of the next skyline. Been up here ten minutes.', 'TOWER ACE: ...You actually came. Whole ocean, whole year. Okay. Don\'t get used to me saying that.'],
+  aceHello: ['TOWER ACE: Told you! Top of the next skyline. Been up here ten minutes.', 'TOWER ACE: ...You actually came. Whole ocean, whole year.'],
   aceAsk: 'TOWER ACE: Four-zero or three-one. Your call.',
   aceChoices: ['BRING IT', 'NOT YET'],
   aceLater: ['TOWER ACE: I\'ll be right here. On a roof. Where else would I be.'],
@@ -121,7 +121,8 @@ export const CH7_TEXT = {
   larache: ['Larache again. Grilled fish on the port. The road south runs along the sea.'],
   storm: ['South of Larache, the sandstorm has gone. Nothing but clear sky over the Atlantic.'],
   storyteller: [
-    'STORYTELLER: A tendon torn, a summer lost, a year of patience — and still you came. That is the best kind of story.',
+    'STORYTELLER: مرحبا بيك يا يوسف',
+    'STORYTELLER: You made it. Come sit a minute.',
   ],
   storytellerAgain: ['STORYTELLER: Started in 1195, stopped halfway. Eight hundred years, still standing. Go and look.'],
   magnet: ['At the foot of the unfinished Hassan Tower, the last magnet.'],
@@ -157,7 +158,7 @@ export const CH7_TEXT = {
 
 /** The HUD line for each step (what to do next, never a key name). */
 export const CH7_STEPS = {
-  platform: 'Dee and Lay are at the terminal gate',
+  platform: 'Dee and Lay at the terminal gate',
   sacre: 'Climb the steps of Sacré-Cœur',
   gm: 'Le Grand Maître, at the top',
   milan: 'Night train to Milan',
@@ -169,7 +170,7 @@ export const CH7_STEPS = {
   spezia: 'Train to La Spezia',
   trail: 'The ranger at the trailhead',
   villages: 'Five villages, five old friends',
-  alps: 'Mountain train from the last village',
+  alps: 'Mountain train to Interlaken',
   guide: 'The guide at the cog railway',
   ice: 'Cross the ice plateau',
   fate: 'RIVAL FATE, at the top of Europe',
@@ -184,7 +185,7 @@ export const CH7_LABELS = {
   villa: (name) => `Photograph ${name}`,
   backToFerry: 'Back to the ferry captain',
   deck: 'The top deck',
-  keeper: (name) => `${name}, in the next village`,
+  keeper: (name) => `${name}, next village`,
   gelato: 'The gelato stand',
   storyteller: 'The storyteller by the tower',
 };

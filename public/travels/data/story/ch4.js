@@ -140,7 +140,7 @@ export const CH4_TEXT = {
   gateAgain: ['The Kasbah gate is shut. The sun is still high.'],
 
   // ── Larache: the memory with Old Friend ──
-  friend: ['OLD FRIEND: Marhba, YOUSSEF. You took the long way across the strait. Good.', 'OLD FRIEND: Come south to Larache while the sun drops. The short way never has a story in it.'],
+  friend: ['OLD FRIEND: Marhba, Youssef. You took the long way across the strait. Good.', 'OLD FRIEND: Come south to Larache while the sun drops. The short way never has a story in it.'],
   walkSouth: ['The coast road south. Two hours of talk that feel like ten minutes.'],
   walkLabel: 'TANGIER → LARACHE',
   fish: ['OLD FRIEND: Grilled fish at the port first. Then you pour the atay yourself.'],
@@ -257,12 +257,12 @@ export const CH4_MAP_TEXT = {
 export const MAGICSQUARE_TEXT = {
   id: 'magicsquare',
   title: 'THE BASILICA FAÇADE',
-  instructions: 'Fill the empty stones so every row, column and diagonal makes 33. Pick a stone, then its number. Line sums show at the edges.',
+  instructions: 'Make 33 in every row, column and diagonal.',
   hint: 'Find the row with three numbers first. Subtract from 33. Chain it.',
   skip: 'El Arquitecto taps the stones with his set square, one by one. "Like this. And this."',
   speaker: 'EL ARQUITECTO',
   ready: 'Sixteen stones. Some have fallen. Thirty-three in every line.',
-  pick: 'Which number for this stone?',
+  pick: 'Pick a number for the lit stone.',
   placed: (n) => `Carved: ${n}.`,
   wrong: ['Not every line makes 33. The stones that don\'t fit fall out again.', 'One line is off. The loose stones drop out.', 'Stone doesn\'t guess. Add each line again.'],
   win: 'Thirty-three, in every line. Stone respects patience.',

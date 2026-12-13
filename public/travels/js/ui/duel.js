@@ -65,8 +65,8 @@ const FRAME_MS = 400;       // the foe's two-frame idle flicker
 const MOVES_T3 = [
   { id: 'push', label: 'PUSH THROUGH', type: 'GRIT', tried: (n) => `${n} tries to push off…` },
   { id: 'stand', label: 'TRY TO STAND', type: 'GRIT', tried: (n) => `${n} tries to stand…` },
-  { id: 'help', label: 'CALL FOR HELP', type: 'SOS', tried: (n) => `${n} calls for help, then tries one more step…` },
-  { id: 'defer', label: "DEFER TO '27", type: 'PLAN', tried: (n) => `${n} wants one more step before thinking about '27…` },
+  { id: 'help', label: 'CALL FOR HELP', type: 'SOS', tried: (n) => `${n} calls out, tries one step…` },
+  { id: 'defer', label: "DEFER TO '27", type: 'PLAN', tried: (n) => `${n} tests the foot once more…` },
 ];
 const CAUTIOUS_T3 = 3;
 
@@ -76,7 +76,7 @@ const NO_PP_LINE = 'No uses left for this battle!';
 const RED_TAPE_LINE = 'RED TAPE! The same move twice in a row? Denied.';
 // Type-triangle reactions, taken in turn so a long fight never repeats one back to back
 const STRONG_LINES = ['Clean read! Right through the opening!', 'Caught them off-balance!', 'Right on the seam!'];
-const WEAK_LINES = ['They saw it coming. Barely a dent.', 'It barely lands. Wrong side of the triangle.', 'Shrugged off.'];
+const WEAK_LINES = ['They saw it coming. Barely a dent.', 'Didn\'t stick. Wrong match-up.', 'Shrugged off.'];
 const EFFECT_NOTE = {
   dazzle: 'Dazzles the foe: 45% chance its next attack misses!',
   boost: 'Powers up your next attack ×1.35!',
@@ -742,7 +742,7 @@ export function createDuel(root, audio) {
       // ── Blackout ──
       audio.play('faint');
       root.classList.add('is-blackout');
-      await step(say(`Far above, final boarding for ${city}. ${name}'s next flight goes home to OTTAWA.`, { auto: 3200 }));
+      await step(say(`Far above, final boarding for ${city}. Your next flight goes home to Ottawa.`, { auto: 3200 }));
       await close(step, 'injured');
     } catch (e) {
       if (e !== CANCEL) { // never leave the player stuck behind a broken battle
@@ -919,7 +919,7 @@ export function createDuel(root, audio) {
               pulse(monOf(who), 'duel-shield', 900);
               syncStatus();
               await step(say(e.counter > 0
-                ? `${n} braced behind the walls! The next hit is halved — and half comes back.`
+                ? `${n} braced! Next hit halved, half sent back.`
                 : `${n} braced for impact! The next hit will be halved.`));
             } else if (e.effect === 'dazzle') {
               disp[e.target].dazed = true;
@@ -1093,7 +1093,7 @@ export function createDuel(root, audio) {
 
       if (battleOver(b) === 'won') {
         ui.foeMon.classList.add('is-faint');
-        await step(say(`${b.foe.name} is out of steam!`, { auto: reducedMotion() ? 700 : 1200 }));
+        if (!F.quietWin) await step(say(`${b.foe.name} is out of steam!`, { auto: reducedMotion() ? 700 : 1200 }));
         // quietWin (Chapter 7's Fate): no fanfare, the scene after says what matters
         if (!F.quietWin) {
           audio.play('victory');

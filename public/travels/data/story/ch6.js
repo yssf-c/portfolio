@@ -10,7 +10,7 @@
 
 export const CH6_STEPS = {
   w0: 'Walk home.',
-  w0b: 'The departures board at the terminal.',
+  w0b: 'The terminal departures board.',
   w2: 'Someone is at the door.',
   w4: 'The Graph Lab.',
   w6: 'Physio at the clinic.',
@@ -25,7 +25,7 @@ export const CH6_LABELS = {
   home: 'Walk home.',
   fridge: 'The fridge.',
   bed: 'Bed.',
-  board: 'The departures board at the terminal.',
+  board: 'The terminal departures board.',
   door: 'Someone is at the door.',
   table: 'The kitchen table.',
   lab: 'The Graph Lab.',
@@ -87,7 +87,7 @@ export const CH6_TEXT = {
   w2wake: ['Pillows. Ice pack. Orange leaves going past the window sideways. A knock at the door.'],
   acePorch: ['Tower Ace is on the porch, holding a Paris boarding pass. Not torn.'],
   ace: ['TOWER ACE: I got as far as the gate. It\'s not a race if you\'re not in it.'],
-  aceBoard: ['TOWER ACE: Clear the table. I\'m sitting down too, so you can\'t blame the boot. Where\'s the chess set?'],
+  aceBoard: ['TOWER ACE: Clear the table. I\'m sitting too, so you can\'t blame the boot. Grab the chess set.'],
   chessSet: ['The pocket magnetic chess set. It has seen some things. Tonight, it sees Ace.'],
   chessAsk: 'Sit down to play?',
   chessChoices: ['PLAY', 'IN A MINUTE'],
@@ -126,7 +126,7 @@ export const CH6_TEXT = {
   setback: ['DR. SAMI: You ran on it, didn\'t you. Add a week.'],
   // the canal jogger (Week 6, optional)
   jogger: ['JOGGER: Gorgeous morning on the canal! Pavement\'s dry. Fancy a slow one?'],
-  jogChoices: ['SURE, JUST A SLOW ONE', 'DOCTOR SAYS NO'],
+  jogChoices: ['JUST A SLOW ONE', 'DOCTOR SAYS NO'],
   jogYes: ['It feels almost normal for four strides. Then the heel says no.'],
   jogNo: ['JOGGER: Fair. See you out here in the spring!'],
 
@@ -135,7 +135,7 @@ export const CH6_TEXT = {
   w14: ['DR. SAMI: Week fourteen. Tulips are up outside. One last test, then I sign.'],
   testAsk: 'Ready for the test?',
   testChoices: ['READY', 'IN A MINUTE'],
-  testWon: ['DR. SAMI: Clean hop. Both sides match. You\'re cleared.', 'DR. SAMI: Go rebook your flight. And warm up first.'],
+  testWon: ['DR. SAMI: Clean hop. Both sides match. You\'re cleared.', 'DR. SAMI: Go rebook your flight. Don\'t run to the terminal.'],
   testAgain: ['DR. SAMI: Again. Warm up first this time.'],
   cleared: ['DR. SAMI: Summer 2027. Paris, the Alps, Rabat.', 'DR. SAMI: Send me a postcard from Jungfraujoch. And warm up first.'],
 
@@ -186,7 +186,7 @@ export const CH6_TEXT = {
       wake: ['One step is heavier than the other. You put the heel down flat. Morning light on the carpet.'],
     },
     newyork: {
-      arrive: ['You touch the New York magnet. The Arena, empty and orange. The ball bounces once, then stops dead.'],
+      arrive: ['You touch New York. The Arena, empty and orange. The ball bounces once, and stops dead.'],
       run: 'The run button does nothing.',
       wake: ['You wake before a word is spoken. Your pulse is loud in the pillow.'],
     },

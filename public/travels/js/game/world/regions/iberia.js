@@ -18,12 +18,12 @@ export const region = {
         // — ATLANTIC PORT (Lisbon, Iberia) —
         clearArea(124, 57, 133, 66, G.DRY);
         plaza(125, 59, 132, 65);
-        building(127, 57, 3, 2, 'terminal', { name: 'Atlantic Ferry Port', info: 'ATLANTIC FERRY PORT — boats back to Halifax. Europe starts here!' });
-        building(130, 57, 2, 2, 'med', { variant: 3, name: 'Pastelaria', info: 'Pastéis de nata, still warm, dusted with cinnamon. Lisbon says olá!' });
+        building(127, 57, 3, 2, 'terminal', { name: 'Atlantic Ferry Port', info: 'Atlantic Ferry Port. Boats back to Halifax, whenever you\'re ready.' });
+        building(130, 57, 2, 2, 'med', { variant: 3, name: 'Pastelaria', info: 'Warm pastéis de nata, blistered tops, cinnamon shaker on the counter.' });
         lamps([126, 60], [132, 64]);
         obj(131, 60, O.BENCH);
       },
-      signs: [{ x: 125, y: 66, title: 'IBERIA', text: 'WELCOME TO EUROPE! — LISBON PORT.\nBarcelona ▶ · Málaga ▼ · Paris ▲ via the Pyrenees.' }],
+      signs: [{ x: 125, y: 66, title: 'IBERIA', text: 'LISBON PORT — IBERIA.\nBarcelona ▶ · Málaga ▼ · Pyrenees ▲' }],
       fly: { id: 'port', name: 'Atlantic Port', group: 'EUROPE', x: 129, y: 62 },
       zone: ['ATLANTIC PORT', 'LISBON · IBERIA', 124, 56, 134, 66, 'EUROPE'],
       rest: { x: 131, y: 60, kind: 'cafe', name: 'PASTELARIA TERRACE' },
@@ -35,7 +35,7 @@ export const region = {
         // — BARCELONA — Sagrada Família terracotta plaza
         clearArea(137, 54, 150, 63, G.DRY);
         plaza(139, 58, 149, 62, G.PLAZA);
-        building(142, 54, 3, 4, 'sagrada', { name: 'Basílica', info: 'Spires like dripping sandcastles. Sunset picnic at the Bunkers del Carmel.' });
+        building(142, 54, 3, 4, 'sagrada', { name: 'Basílica', info: 'Spires like dripping sandcastles, cranes still beside them. The Bunkers look down on it all.' });
         building(138, 55, 2, 2, 'med', { variant: 0 });
         building(149, 55, 2, 2, 'med', { variant: 1 });
         building(137, 62, 2, 2, 'med', { variant: 2, name: 'Tapas Bar', info: 'Paella night. The pan was the size of a table.' });
@@ -45,9 +45,9 @@ export const region = {
       signs: [{ x: 150, y: 60, title: 'BARCELONA', text: 'BARCELONA.\nBunkers del Carmel ▲ · Camí de Ronda ▶' }],
       npcs: [
         { id: 'bcn_picnicker', x: 148, y: 61, dir: 'left', sprite: 'hiker', name: 'BUNKERS LOCAL', giftItem: 'paella', lines: [
-          'Golden hour at the Bunkers del Carmel — the whole city glows. Best picnic spot in Barcelona.',
-          'Tomorrow? Camí de Ronda on the Costa Brava. Cliff paths, hidden coves, very sweaty.',
-          'Leftover paella? The pan was the size of a table, there\'s plenty. ¡Buen provecho!',
+          'Golden hour at the Bunkers del Carmel. The whole city goes amber, one roof at a time.',
+          'Tomorrow, the Camí de Ronda on the Costa Brava. Cliff paths, small coves, a lot of sweat.',
+          'Leftover paella? The pan was the size of a table. There\'s plenty. ¡Buen provecho!',
         ] },
       ],
       stickers: [{ id: 'barcelona', x: 144, y: 59, area: 'Spain', clue: 'Terracotta plaza on Spain\'s east coast.' }],
@@ -72,9 +72,9 @@ export const region = {
       signs: [{ x: 126, y: 70, title: 'MÁLAGA', text: 'MÁLAGA.\nSardine espetos on the beach. Caminito del Rey inland.' }],
       npcs: [
         { id: 'chef', x: 129, y: 72, dir: 'up', sprite: 'chef', name: 'MÁLAGA CHEF', questId: 'mint_tea_trail', flag: 'malaga_chef', giftItem: 'espeto', lines: [
-          '¡Hola! Sardine espetos, grilled on olive wood right on the sand.',
+          '¡Hola! Sardine espetos, on olive wood, right on the sand.',
           'You ate four plates last summer. The chiringuito still talks about it.',
-          'Take one for the road — the strait to Morocco is just south. Say hi to Tangier for me!',
+          'Take one for the road. The strait is just south. Say hello to Tangier.',
         ] },
       ],
       duelists: [{ id: 'gorge_guardian', x: 134, y: 71, dir: 'left', sprite: 'duelist_gorge', name: 'GORGE GUARDIAN', title: 'CAMINITO DEL REY', arc: 'med', role: 'midboss' }],
@@ -99,9 +99,9 @@ export const region = {
       signs: [{ x: 142, y: 72, title: 'NERJA', text: 'NERJA.\nKayak to the Maro waterfall ▶' }],
       npcs: [
         { id: 'hiker', x: 141, y: 70, dir: 'left', sprite: 'hiker', name: 'HIKER', lines: [
-          'Kayak east past the cliffs and you\'ll find the Maro waterfall pouring into the sea.',
-          'And the Caminito del Rey? Planks bolted to a gorge wall, 100 m up. You did it. Respect.',
-          'Frigiliana is up the hill — white lanes, blue doors, and the best views on the Costa del Sol.',
+          'Kayak east past the cliffs. The Maro waterfall drops straight into the sea.',
+          'The Caminito del Rey? Planks bolted to a gorge wall, a hundred metres up. You did that.',
+          'Frigiliana is up the hill. White lanes, blue doors, and more stairs than the map admits.',
         ] },
       ],
       photos: [{ id: 'photo_nerja', x: 143, y: 68, dir: 'right', city: 'NERJA', subject: 'the Maro Waterfall', questId: 'a7iii_roll' }],

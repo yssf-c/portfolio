@@ -29,22 +29,22 @@ export const region = {
         // `door` = the house is enterable: walking into its door (or pressing A
         // on it) opens the interior map (js/game/maps/house.js).
         building(62, 38, 3, 3, 'na', { variant: 0, name: "Youssef's House", action: 'house', questId: 'ottawa_launch', flag: 'check_house', comeback: 'rehab_rest', door: 'house',
-          info: 'All 47 items on the packing list are crossed out. Sony A7III: charged. Beryl AX router: packed. His Magnet Forensics badge hangs by the door, and on the desk the Chess LLM benchmark notes are still grinding through game 300-something.' });
+          info: 'Packing list on the counter, nearly done. A7III: charged. Beryl AX router: packed. Magnet Forensics badge by the door; on the desk, the Chess LLM benchmark grinds through game 300-something.' });
         building(76, 37, 3, 3, 'na', { variant: 1, name: 'NRC & AI Research Lab',
-          info: 'Where Youssef built smart-building LLM agents (IEEE EPEC 2025), sped up TrendAI prompt scanning 4× in Rust & Go, and tinkered on Ramelli.' });
+          info: 'Where Youssef built smart-building LLM agents (IEEE EPEC 2025), made TrendAI prompt scanning 4× faster in Rust & Go, and tinkered on Ramelli.' });
         building(62, 43, 3, 3, 'campus', { name: 'uOttawa Graph Lab', action: 'uottawa', questId: 'ottawa_launch', flag: 'visit_uottawa',
-          info: 'M.Sc. thesis on the whiteboard: "Minimum Feature Size in Proper Triangulations — a tight logarithmic bound." Next to it, algorithms TA office hours and his M.Sc. thesis draft open in Querno — the local LaTeX editor he built for Mac.' });
+          info: 'On the whiteboard: "Minimum Feature Size in Proper Triangulations — a tight logarithmic bound." Beside it, algorithms TA office hours, and the thesis draft open in Querno, the LaTeX editor he built for Mac.' });
         building(76, 44, 3, 3, 'na', { variant: 3, name: 'Ottawa Air Terminal', action: 'terminal', questId: 'the_comeback', flag: 'rebook_2027', comeback: 'rebook_2027',
           info: 'Departures board: AMSTERDAM · NICE · PARIS (2026). The fast-travel map flies you back to any town you\'ve walked into.',
           info2027: 'Departures board: PARIS · MILAN · LAKE COMO · LA SPEZIA · INTERLAKEN · LUCERNE · RABAT — SUMMER 2027. The Grand Continental is back on the board. The fast-travel map flies you back to any town you\'ve walked into.' });
         obj(75, 44, O.SCREEN ?? O.LAMP); // the big departures screen (Lt. Final Call)
-        building(73, 48, 2, 2, 'stone', { variant: 0, name: 'ByWard Market', info: 'ByWard Market: maple taffy on snow, BeaverTails, and the best people-watching in the capital.' });
+        building(73, 48, 2, 2, 'stone', { variant: 0, name: 'ByWard Market', info: 'ByWard Market: maple taffy rolled on snow, BeaverTails, and a lot of people watching people.' });
         lamps([66, 38], [73, 38], [66, 46], [74, 46], [62, 47]);
         obj(68, 46, O.BENCH); obj(72, 38, O.BENCH); obj(65, 39, O.FLOWERPOT); obj(74, 39, O.FLOWERPOT); obj(75, 46, O.FLOWERPOT);
         // Ottawa Ortho Clinic — south of the plaza, just off the road to Toronto.
         // A cobbled apron (68..74, 51) runs under its door (71, 50).
         building(70, 48, 3, 3, 'clinic', { name: 'Ottawa Ortho Clinic', action: 'clinic', questId: 'the_comeback', flag: 'rehab_physio', comeback: 'rehab_physio',
-          info: 'Ottawa Ortho Clinic — Achilles tendon repair, physio & recovery. Home of the comeback.' });
+          info: 'Ottawa Ortho Clinic: Achilles repair, physio, recovery. A row of crutches by the door.' });
         plaza(68, 51, 74, 51);
         lamps([69, 52]);
         obj(69, 48, O.FLOWERPOT);
@@ -52,24 +52,24 @@ export const region = {
         obj(61, 41, O.HOOP);
       },
       signs: [
-        { x: 61, y: 44, title: 'OTTAWA', text: 'OTTAWA — HOME TOWN.\nWhere every quest begins. uOttawa Graph Lab ◀ · Ortho Clinic ▼ · 22 city stickers are scattered across the world!' },
+        { x: 61, y: 44, title: 'OTTAWA', text: 'OTTAWA — HOME.\nParliament Hill ▲ · Graph Lab ◀ · Ortho Clinic ▼' },
       ],
       npcs: [
         { id: 'prof', x: 68, y: 40, dir: 'down', sprite: 'guide', name: 'PROF. ATLAS', questId: 'ottawa_launch', lines: [
-          'Ah, YOUSSEF! Welcome back to OTTAWA, your home town.',
-          'The world is dotted with 22 CITY STICKERS — gold capsules for places you\'ve been, cyan ones for your 2026 trip.',
-          'Walk onto a capsule, or face it and talk to it, to put it on your fridge.',
-          'Before you go: check the packing list at your house, then drop by the uOttawa Graph Lab just south of it.',
-          'Routes run WEST to the Pacific and EAST to the Atlantic — and a pier crosses the ocean to Europe!',
-          'Tired legs? Lace up and run, or open the map to fly back to any town you\'ve walked into. Now go and fill that fridge.',
+          'Ah, Youssef. Welcome home.',
+          'Twenty-two city magnets on the map. Gold where you\'ve been, cyan for the 2026 trip.',
+          'Walk up to one, or face it and talk to it, and it goes on your fridge.',
+          'Before you go: the packing list at your house, then the uOttawa Graph Lab just south of it.',
+          'Roads run west to the Pacific and east to the Atlantic. A pier at Halifax crosses to Europe.',
+          'Tired legs? The map flies you back to any town you\'ve walked into. Go and fill that fridge.',
         ] },
         // A fictional uOttawa graph-theory lab-mate (not a real person)
         { id: 'graph_colleague', x: 65, y: 45, dir: 'left', sprite: 'researcher', name: 'LAB MATE', questId: 'proper_triangulation', lines: [
-          'YOUSSEF! Good timing — I was just sketching a proper triangulation on the lab whiteboard.',
-          'Your M.Sc. thesis with Vida Dujmović — "Minimum Feature Size in Proper Triangulations." How small can the smallest feature get? A tight logarithmic bound. Very satisfying.',
-          'Fun fact: this whole map is a planar graph. When you click to walk, A* finds the shortest path through it.',
-          'Manhattan distance never overestimates on a grid, so A* stays optimal. My thesis-deadline estimates, on the other hand…',
-          'So here\'s a proof to finish: show your travel graph is CONNECTED. Three continents, 18+ places, 5 wild sightings.',
+          'Youssef. Good timing. I\'m sketching a proper triangulation on the whiteboard.',
+          'Your M.Sc. with Vida Dujmović: minimum feature size in proper triangulations. Tight log bound.',
+          'This whole map is a planar graph, by the way. Tap to walk, and A* finds the shortest path.',
+          'Manhattan distance never overestimates on a grid, so A* stays optimal. Unlike my deadlines.',
+          'A proof for you: your travel graph is connected. Three continents, 18 places, 5 sightings.',
           'Q.E.D. when you\'re back. Bring croissants.',
         ] },
         // Fictional Ottawa orthopaedic surgeon & physio (not a real person).
@@ -77,17 +77,17 @@ export const region = {
         // recoveredLines: after the 2027 trip is rebooked. main.js picks the set
         // (and a one-line reminder in between).
         { id: 'physio', x: 72, y: 51, dir: 'left', sprite: 'doctor', name: 'DR. SAMI', questId: 'the_comeback', lines: [
-          'Oh, hey YOUSSEF! Dr. Sami, Ottawa Ortho. Fixing knees and ankles is the day job; travel stories are the perk.',
-          'Big summer coming up? Warm up those calves before you go sprinting through airports. Achilles tendons hold grudges.',
-          'Have a great trip. Honestly, I hope I don\'t see you in here.',
+          'Hey, Youssef. Dr. Sami, Ottawa Ortho. Knees and ankles by day; travel stories are the perk.',
+          'Big summer? Warm up your calves before any airport sprints. Achilles tendons hold grudges.',
+          'Have a good trip. Honestly, I hope I don\'t see you in here.',
         ], bootLines: [
-          'Easy, you\'re awake — welcome back, YOUSSEF. You ruptured your Achilles tendon; we repaired it in surgery and it went really well.',
-          'That walking boot is your new travel buddy: heel wedges in, weight-bearing as tolerated, no running. Summer 2026 is off — the tendon needs months, not weeks.',
-          'Plan: go home to rest, ice and elevate, then come back here for physio. After that, the Ottawa Air Terminal can rebook you for SUMMER 2027.',
+          'Easy, Youssef. You\'re in Ottawa.',
+          'You tore your Achilles. The surgery went well.',
+          'Keep the boot on. No running. The trip will have to wait.',
         ], recoveredLines: [
-          'Look at you, walking in without the boot! Calf raises on one leg — I saw that.',
-          'Twelve-plus weeks of physio and not one skipped session. That\'s what a real comeback looks like.',
-          'Summer 2027: Paris, the Alps, Rabat. Send me a postcard from Jungfraujoch, and warm up first!',
+          'No boot. Single-leg hop looked even from across the plaza.',
+          'Fourteen weeks, zero skipped sessions. Go pack.',
+          'Paris, the Alps, Rabat. Send a postcard from Jungfraujoch. Warm up first.',
         ] },
       ],
       photos: [{ id: 'photo_ottawa', x: 69, y: 37, dir: 'up', city: 'OTTAWA', subject: 'Parliament Hill', questId: 'a7iii_roll' }],
@@ -118,9 +118,9 @@ export const region = {
       signs: [{ x: 64, y: 64, title: 'TORONTO', text: 'TORONTO.\nCN Tower EdgeWalk ▲ · Kensington Market ◀ · Lake Ontario ▼' }],
       npcs: [
         { id: 'toronto_friend', x: 54, y: 62, dir: 'right', sprite: 'friend', name: 'SQUAD MATE', lines: [
-          'Still can\'t believe we did the CN Tower EdgeWalk. 356 m up, leaning back over Toronto, hands-free!',
-          'Then straight to Kensington Market for the food crawl. Tacos, dumplings, churros… I regret nothing.',
-          'Vancouver next, right? The crew\'s already arguing about who gets the window seat.',
+          'Still can\'t believe we did the EdgeWalk. 356 metres up, leaning back over Toronto, hands-free.',
+          'Then Kensington Market for the food crawl. Tacos, dumplings, churros. No regrets.',
+          'Vancouver next? The crew\'s already arguing about the window seat.',
         ] },
       ],
       duelists: [{ id: 'tower_ace', x: 56, y: 61, dir: 'right', sprite: 'duelist_ace', name: 'TOWER ACE', title: 'SKYLINE RIVAL', arc: 'pacific', role: 'rival' }],
@@ -150,9 +150,9 @@ export const region = {
       signs: [{ x: 81, y: 43, title: 'MONTRÉAL', text: 'MONTRÉAL.\nOld Port, Notre-Dame and the Lachine Canal.' }],
       npcs: [
         { id: 'montreal_baker', x: 85, y: 49, dir: 'left', sprite: 'baker', name: 'BAGEL BAKER', lines: [
-          'Salut Youssef! Ça va? The wood-fired oven\'s been going since 4 a.m.',
-          'Sesame, poppy, everything — hand-rolled, boiled in honey water, then into the fire. C\'est ça, le secret.',
-          'Take one for the road east. Québec City is just north, and the Maritimes are calling!',
+          'Salut Youssef. Ça va? The oven\'s been going since four.',
+          'Hand-rolled, boiled in honey water, then into the fire. C\'est ça, le secret.',
+          'Take one for the road east. Québec City is just north.',
         ] },
       ],
       stickers: [{ id: 'montreal', x: 88, y: 42, area: 'Eastern Canada', clue: 'One town east of home, by the canal.' }],

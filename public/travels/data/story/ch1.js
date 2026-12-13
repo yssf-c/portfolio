@@ -13,14 +13,14 @@ export const CH1_TEXT = {
     'LAY: Please proceed to Carousel Zero. Indefinitely.',
     'CARRY-ON: HONK.',
     'DEE: Per policy, oversized boards have been... redistributed. For safety.',
-    'LAY: Technically they fit the sizer. I just sat on them until they didn\'t.',
+    'LAY: Technically they cleared oversized. I just leaned on the scale until they didn\'t.',
     'LAY: One\'s at Granville Market, one\'s at the Nanaimo ferry, one\'s in Victoria.',
     'DEE: Lay! You don\'t read the manifest out loud!',
   ],
   auditWon: [
     'DEE: Gate change! Run for Terminal B!',
     'LAY: We don\'t even HAVE a Terminal B!',
-    'CARRY-ON: *taps lanyard. Follows them out without hurrying.*',
+    'CARRY-ON: *nudges lanyard with its beak, waddles out without hurrying*',
     'You check your camera strap. Item 47, the spare lens cap, is gone.',
     'CREW: Forget the cap. Help us get the boards back. We\'ll meet you at Cox Bay.',
   ],
@@ -45,7 +45,7 @@ export const CH1_TEXT = {
   seawallSign: 'STANLEY PARK SEAWALL - Mind the bikes. Mind the goose. Lap it before sunset.',
   seawallAsk: 'Run the seawall lap?',
   seawallChoices: ['RUN THE LAP', 'NOT NOW'],
-  seawallMood: ['Rain mist, cedar smell, mountains on one side and the ocean on the other.', 'Somewhere behind you a bike bell starts ringing, and keeps ringing.'],
+  seawallMood: ['Rain mist off the inlet, wet cedar, and mountains half-erased in cloud.', 'Somewhere behind you a bike bell starts ringing, and keeps ringing.'],
   seawallDone: ['Lap done before dusk. The VANCOUVER magnet is yours.'],
   seawallAgain: ['The seawall is yours now. Joggers nod as they pass.'],
   seawallMiss: ['The sun gets to the water first. Breathe. Run it again.'],
@@ -55,7 +55,7 @@ export const CH1_TEXT = {
   judgeIntro: ['BAR JUDGE: You do not taste before you rank. Three bakeries. Three clue cards. Begin.'],
   judgeRight: ['BAR JUDGE: Base crumb firm, custard level, dark glaze crisp. Correct.'],
   judgeFight: ['BAR JUDGE: A palate. Fine. Now let\'s see you get through a heavy custard layer.'],
-  judgeWon: ['BAR JUDGE: Nine and a half. Firm base, level custard, clean snap on the glaze.', 'BAR JUDGE: The NANAIMO stamp and magnet. Don\'t let it go to your head.'],
+  judgeWon: ['BAR JUDGE: Nine and a half. Not a crumb out of place. Still not a ten.', 'BAR JUDGE: The NANAIMO stamp and magnet. Don\'t let it go to your head.'],
   stomach: ['Second Stomach unlocked. Snacks now heal 25% more.'],
   judgeLater: ['BAR JUDGE: Still nine and a half. Nobody gets a ten. Nobody.'],
   judgeRetry: 'BAR JUDGE: The tasting continues. Ready?',
@@ -94,7 +94,7 @@ export const CH1_TEXT = {
   paddle: ['You wait for the lull, then paddle out to the sandbar.'],
 
   // ── Keeper 2: the Tide Warden on the sandbar ──
-  warden: ['TIDE WARDEN: You waited out the big set instead of sprinting into the foam.', 'TIDE WARDEN: The Locals won\'t say it out loud, so I will. Alright.'],
+  warden: ['TIDE WARDEN: You waited out the big set instead of sprinting into the foam.', 'TIDE WARDEN: The Locals won\'t say it out loud, so I will. Good eye.'],
   wardenAsk: 'TIDE WARDEN: Ready?',
   wardenChoices: ['READY', 'PADDLE BACK'],
   wardenBack: ['You paddle back to the beach. The bar will still be here.'],
@@ -102,7 +102,7 @@ export const CH1_TEXT = {
   wardenAfter: ['TIDE WARDEN: Fire\'s going up the beach. Go on. You can stay.'],
 
   // ── Memory: the Cox Bay bonfire ──
-  bonfireCall: ['CREW: YOUSSEF! Fire\'s lit! Down the beach, by the rocks!'],
+  bonfireCall: ['CREW: Youssef! Fire\'s lit! Down the beach, by the rocks!'],
   bonfire: [
     'Night comes down over Cox Bay. More stars than Ottawa has ever shown you.',
     'CREW: Marshmallows burnt. Hands numb. Best trip yet.',

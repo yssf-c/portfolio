@@ -404,7 +404,7 @@ describe("Chapter 5 foes: Director Standby is the hardest fight so far, and fall
   test("the protected lines are the foes' own", () => {
     assert.equal(STORY_FOES.ushers_ny.intro, "DEE: Ushers on duty! Tickets, please! Actually, no tickets allowed!");
     assert.equal(STORY_FOES.ushers_ny.barks[0].text, "LAY: Wait, is that the kid from Vancouver AND Monaco? Small world!");
-    assert.equal(STORY_FOES.final_call.intro, "LT. FINAL CALL: Final call for YOUSSEF. Proceeding to involuntary cancellation.");
+    assert.equal(STORY_FOES.final_call.intro, "LT. FINAL CALL: Final call for Youssef. Proceeding to involuntary cancellation.");
     assert.equal(STORY_FOES.final_call.barks[0].text, "LT. FINAL CALL: Your turn has been delayed due to operational congestion.");
     assert.equal(STORY_FOES.director_standby.intro, "DIRECTOR STANDBY: Please stow your expectations. This flight will not depart.");
     assert.equal(STORY_FOES.director_standby.barks[0].text, "DIRECTOR STANDBY: Twenty-four seconds on the clock. Every plan expires.");
@@ -496,14 +496,14 @@ describe("Chapter 5 text and art", () => {
     assert.equal(CH5_TEXT.defeat[2], "DIRECTOR STANDBY: Gate B22. Rabat. Thirty years ago.");
     assert.equal(CH5_TEXT.defeat[3], "DIRECTOR STANDBY: They cancelled it at the door, and I never rebooked.");
     assert.equal(CH5_TEXT.quiet[3], "TOWER ACE: First to eleven. Then we fly.");
-    assert.equal(CH5_TEXT.wake[0], "DR. SAMI: Easy, you're awake - welcome back, YOUSSEF.");
-    assert.equal(CH5_TEXT.wake[1], "DR. SAMI: You ruptured your Achilles tendon. Surgery went cleanly.");
+    assert.equal(CH5_TEXT.wake[0], "DR. SAMI: Easy, Youssef. You're in Ottawa.");
+    assert.equal(CH5_TEXT.wake[1], "DR. SAMI: You tore your Achilles. The surgery went well.");
     assert.equal(CH5_TEXT.duelOpening, "The court goes silent. Something is standing between you and Paris.");
   });
-  test("no jokes after the admission: the lines after it are plain (no exclamation marks but Ace's game-point call)", () => {
-    const after = [...CH5_TEXT.defeat.slice(4), ...CH5_TEXT.quiet, ...CH5_TEXT.ball, ...CH5_TEXT.prompt, ...CH5_TEXT.gamePoint, CH5_TEXT.duelOpening, ...CH5_TEXT.wake];
+  test("no jokes after the admission: the lines after it are plain (no exclamation marks, Ace's ten-all call included)", () => {
+    const after = [...CH5_TEXT.defeat.slice(4), ...CH5_TEXT.quiet, ...CH5_TEXT.ball, ...CH5_TEXT.prompt, ...CH5_TEXT.gamePoint, ...CH5_TEXT.tenAll, CH5_TEXT.duelOpening, ...CH5_TEXT.wake];
     for (const l of after) assert.doesNotMatch(l, /!/, l);
-    assert.ok(/!$/.test(CH5_TEXT.tenAll[0]), "Ace's ten-all call is the script's");
+    assert.equal(CH5_TEXT.tenAll[0], "TOWER ACE: Ten all. Your ball.");
   });
   test("the NEW YORK fridge magnet: a navy-framed pixel-art sticker about 220×170", () => {
     const p = join(ROOT, "assets", "new_york.webp");

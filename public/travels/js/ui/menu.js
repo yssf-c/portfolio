@@ -20,11 +20,11 @@ import { JOURNAL_TEXT as JT, GREAT_SIGHT_PAGES, REGION_NAMES, POSTGAME_STORY_TEX
 import { withGameAchievements } from '../game/journal.js';
 
 const TABS = [
-  { id: 'dex', label: 'STICKERDEX', short: 'DEX', icon: '★' },
+  { id: 'dex', label: 'FRIDGE', short: 'FRIDGE', icon: '★' },
   { id: 'map', label: 'MAP & FLY', short: 'MAP', icon: '✈' },
   { id: 'quests', label: 'QUESTS', short: 'QUESTS', icon: '❖' },
   { id: 'photos', label: 'POSTCARDS', short: 'PHOTOS', icon: '📷' },
-  { id: 'trainer', label: 'TRAINER', short: 'TRAINER', icon: '☺' },
+  { id: 'trainer', label: 'TRAVEL CARD', short: 'CARD', icon: '☺' },
 ];
 
 const norm = (s) => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z]/g, '');
@@ -484,7 +484,7 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
       'aria-pressed': dexView === id ? 'true' : 'false', text,
       onclick: () => { if (dexView !== id) { dexView = id; audio.play('cursor'); render(); } },
     });
-    return el('div', { class: 'dex-switch seg', role: 'group', 'aria-label': 'Stickerdex view' },
+    return el('div', { class: 'dex-switch seg', role: 'group', 'aria-label': 'Fridge and Field Guide' },
       btn('stickers', 'STICKERS'), btn('guide', `FIELD GUIDE (${seen}/${wild.length})`));
   }
 
@@ -634,7 +634,7 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
       el('div', { class: 'muted', text: show ? `${s.country} · ${REGION_LABEL[s.region]} · ${s.area}` : `${REGION_LABEL[s.region]} · ${s.area}` }),
       show && s.quest ? el('div', { class: 'dex-quest', text: `☞ ${s.quest}` }) : null,
       show ? el('p', { class: 'dex-memory', text: memory }) : el('p', { class: 'dex-memory', text: `CLUE: ${s.clue}` }),
-      got ? el('div', { class: 'gold small', text: '★ Collected — in the Stickerdex' })
+      got ? el('div', { class: 'gold small', text: '★ On the fridge' })
         : state.isStolen?.(s.id) ? el('div', { class: 'small hint', text: DEX_STOLEN_TEXT })
         : locked ? el('div', { class: 'small hint', text: '🔒 Complete rehab & rebook for 2027 to collect this sticker' })
         : el('div', { class: 'small hint', text: dist === 0 ? 'It\'s right here!' : `Not collected yet · head ${compass(dx, dy)} · ~${plural(dist, 'tile')}` }),

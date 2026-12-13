@@ -87,7 +87,7 @@ export const CH2_TEXT = {
 
   // ── Aya (Moncton) ──
   ayaKeep: [
-    'AYA: YOUSSEF! Five friends, one car, and somehow everyone\'s still talking!',
+    'AYA: Youssef! Five friends, one car, and somehow everyone\'s still talking!',
   ],
   ayaNew: [
     'AYA: You drove all the way out and brought me no bagels? Bold. Sit down anyway.',
@@ -95,7 +95,7 @@ export const CH2_TEXT = {
   ],
   ayaHeal: ['Tea, a biscuit, a long sit. Aya refills your mug before you notice it\'s empty.'],
   ayaAgain: ['AYA: The tide waits for nobody. Hopewell is just south. Text me when you\'re dry.'],
-  ayaBeforeHill: ['AYA: YOUSSEF! Five friends, one car, and somehow everyone\'s still talking!', 'AYA: Go roll up Magnetic Hill first. I\'ll put the kettle on.'],
+  ayaBeforeHill: ['AYA: Youssef! Five friends, one car, and somehow everyone\'s still talking!', 'AYA: Go roll up Magnetic Hill first. I\'ll put the kettle on.'],
 
   // ── Hopewell Rocks: the tide cave ──
   stairsEarly: ['The tide is still in. Water slaps the bottom step. Come back after Moncton.'],
@@ -126,7 +126,7 @@ export const CH2_TEXT = {
   tideDry: ['You sit on the top stair, soaked, a towel from the rail round your shoulders. HP restored.'],
 
   // ── Halifax in fog: Old Lantern ──
-  halifaxFog: ['Halifax. Fog thick as chowder. Somewhere out there, two lights blink.'],
+  halifaxFog: ['Halifax. Harbour fog so thick you can taste the salt. Out past the pier, two lights blink.'],
   fogHint: ['LAB MATE (HINT): Wait for the Citadel noon gun. It clears the fog for one beat.'],
   noonGun: ['BOOM. The noon gun cracks the fog open. The second lantern sits on bare rocks.'],
   lighthouseEarly: ['The lighthouse door is open, but which light is real? Wait for the noon gun first.'],
@@ -156,12 +156,12 @@ export const CH2_TEXT = {
   ],
   lanternAgain: 'OLD LANTERN: Back for another detour, friend?',
   lanternChoices: ['FIGHT', 'NOT YET'],
-  fogLifts: ['The fog peels off the harbour like a lid. Somewhere, a gull applauds.'],
+  fogLifts: ['The fog peels off the harbour like a lid. The gulls immediately complain.'],
   fogChowder: ['A harbour cook hands you a paper cup of chowder "for the lighthouse hero". HP restored.'],
 
   // ── Keeper 4: the Gale Captain ──
   galeEarly: ['GALE CAPTAIN: Fog\'s too thick for a duel. Somebody\'s playing with the lights. Find them.'],
-  gale: ['GALE CAPTAIN: You flushed out Old Lantern before I did? Well. I\'ll be.'],
+  gale: ['GALE CAPTAIN: You flushed out Old Lantern before I did? Fair enough. Show me your footing.'],
   galeTide: ['GALE CAPTAIN: Been to Hopewell yet? Fundy moves the whole bay twice a day. Go see it first.'],
   galeStamp: ['GALE CAPTAIN: The ATLANTIC STAMP\'s yours. That\'s your ferry pass to Lisbon.'],
   galeAgain: 'GALE CAPTAIN: Ready for the Atlantic?',

@@ -21,13 +21,13 @@ export const region = {
         plaza(128, 81, 139, 85, G.PLAZA);
         building(134, 79, 2, 2, 'moroccan', { variant: 1, name: 'Tangier Kasbah', info: 'The Kasbah of Tangier, white and blue above the strait.' });
         building(137, 79, 2, 2, 'moroccan', { variant: 0 });
-        building(125, 81, 2, 2, 'cave', { name: 'Caves of Hercules', action: 'cave', questId: 'mint_tea_trail', flag: 'hercules_cave', info: 'The Caves of Hercules. From inside, the sea-opening is shaped like Africa.' });
+        building(125, 81, 2, 2, 'cave', { name: 'Caves of Hercules', action: 'cave', questId: 'mint_tea_trail', flag: 'hercules_cave', info: 'The Caves of Hercules. Cool air, wet rock, and the sea knocking at the far end.' });
         lamps([132, 81], [139, 85]);
         obj(136, 85, O.TEATABLE);
       },
       signs: [
-        { x: 139, y: 86, title: 'TANGIER', text: 'TANGIER.\nCaves of Hercules ◀ — the cave mouth is shaped like Africa!' },
-        { x: 127, y: 84, title: 'CAVES', text: 'CAVES OF HERCULES.\nThe sea-cave opening looks just like a map of Africa.' },
+        { x: 139, y: 86, title: 'TANGIER', text: 'TANGIER.\nFourteen kilometres from Spain. Caves of Hercules ◀' },
+        { x: 127, y: 84, title: 'CAVES', text: 'CAVES OF HERCULES.\nFrom inside, the opening to the sea is the shape of Africa.' },
       ],
       photos: [{ id: 'photo_tangier', x: 127, y: 81, dir: 'left', city: 'TANGIER', subject: 'the Caves of Hercules', questId: 'a7iii_roll' }],
       fly: { id: 'tangier', name: 'Tangier', group: 'AFRICA', x: 133, y: 83 },
@@ -52,10 +52,10 @@ export const region = {
       signs: [{ x: 137, y: 93, title: 'LARACHE', text: 'LARACHE — العرائش.\nPort, medina and Atlantic sunsets.' }],
       npcs: [
         { id: 'friend_ma', x: 128, y: 91, dir: 'right', sprite: 'local', name: 'OLD FRIEND', giftItem: 'mint_tea', lines: [
-          'Marhba, YOUSSEF! Larache missed you.',
-          'Fresh fish at the port, mint tea after, and the Atlantic sunset to finish. Same as always.',
-          'Stop by the Mint Tea Stall right next door — nana mint, lots of sugar, poured from up high. Tell them I sent you!',
-          'Rabat is just south — the Hassan Tower is waiting for you in 2026.',
+          'Marhba, Youssef. Larache missed you.',
+          'Fish at the port, tea after, then the sun goes into the Atlantic. Same as always.',
+          'The stall next door pours it from up high. Nana mint, too much sugar. Don\'t argue.',
+          'Rabat is just south. The Hassan Tower will still be there in 2026.',
         ] },
       ],
       duelists: [{ id: 'atlas_mirage', x: 135, y: 91, dir: 'left', sprite: 'duelist_atlas', name: 'ATLAS MIRAGE', title: 'STRAIT OF GIBRALTAR', arc: 'med', role: 'boss' }],
@@ -81,10 +81,11 @@ export const region = {
       signs: [{ x: 139, y: 101, title: 'RABAT', text: 'RABAT — الرباط.\nHassan Tower and the Kasbah of the Udayas.' }],
       npcs: [
         { id: 'rabat_storyteller', x: 136, y: 96, dir: 'right', sprite: 'local', name: 'STORYTELLER', questId: 'mint_tea_trail', flag: 'rabat_story', lines: [
-          'Marhba bik f Rabat, Youssef! مرحبا بيك — sit, sit.',
-          'This is Hassan Tower. The sultan dreamed of the greatest mosque in the world… and the minaret stopped here, forever unfinished.',
-          'Walk north to the Kasbah of the Udayas. Blue-washed lanes, and the Atlantic crashing below the walls.',
-          'Every traveller leaves a story here. Yours goes from Ottawa to Rabat. Not bad, ya Youssef. Not bad at all.',
+          'Marhba bik f Rabat, Youssef. مرحبا بيك. Sit, sit.',
+          'The Hassan Tower. The sultan meant it for the greatest mosque in the world.',
+          'The minaret stopped where you see it. Nobody ever finished it.',
+          'Walk north to the Kasbah of the Udayas. Blue lanes, and the Atlantic below the walls.',
+          'Ottawa to Rabat. A long way round, ya Youssef. Have some tea first.',
         ] },
       ],
       photos: [{ id: 'photo_rabat', x: 136, y: 97, dir: 'right', city: 'RABAT', subject: 'Hassan Tower', questId: 'a7iii_roll' }],

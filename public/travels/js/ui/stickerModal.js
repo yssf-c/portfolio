@@ -69,7 +69,7 @@ export function createStickerModal(root, audio) {
 
     const card = el('div', { class: `sm-card ${planned ? 'is-planned' : 'is-visited'}`, role: 'dialog', 'aria-modal': 'true', 'aria-label': `${sticker.city} sticker ${result.preview ? 'card' : 'obtained'}`, tabindex: '-1' },
       el('div', { class: 'sm-head' },
-        el('span', { class: 'sm-get', text: result.preview ? 'STICKERDEX' : 'NEW STICKER' }),
+        el('span', { class: 'sm-get', text: result.preview ? 'THE FRIDGE' : 'NEW STICKER' }),
         el('span', { class: `sm-tag ${planned ? 'cyan' : 'gold'}` }, ico(planned ? '✦' : '★'), planned ? plannedTag : ' VISITED'),
       ),
       el('div', { class: 'sm-art' },

@@ -34,12 +34,12 @@ export const INT1_TEXT = {
   fly: [
     'PROF. ATLAS: Splendid. And now the boards are back up, take this.',
     'Prof. Atlas hands over FLY. Any town you\'ve walked into is one hop away.',
-    'PROF. ATLAS: The next road runs east, by car. The east half of my map is embarrassingly blank.',
+    'PROF. ATLAS: Next road runs east, by car. That half of my map is embarrassingly blank.',
     'PROF. ATLAS: Also, your friends are outside. Honking.',
   ],
   tapeRetry: 'LAB MATE: Want another look at the network?',
   tapeChoices: ['SNIP THE TAPE', 'LATER'],
-  atlasWait: ['PROF. ATLAS: The terminal, YOUSSEF. Something is wrong with the boards.'],
+  atlasWait: ['PROF. ATLAS: The terminal, Youssef. Something is wrong with the boards.'],
   labWait: ['LAB MATE: Saw your fridge photo. Spacing\'s uneven. Anyway, come look at this tape.'],
 };
 

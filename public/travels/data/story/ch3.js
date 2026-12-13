@@ -278,7 +278,7 @@ export const CH3_LABELS = {
   concierge: 'Beat CONCIERGE-9 at chess',
   staffDoor: 'Through the staff door',
   rideNice: 'Ride the Promenade back to Nice',
-  hopOn: 'Find the Canal Racer at the harbour',
+  hopOn: 'Meet Canal Racer at the harbour',
 };
 
 // ── The frontier: Chapter 4 hasn't been built yet ──

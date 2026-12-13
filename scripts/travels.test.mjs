@@ -265,7 +265,7 @@ describe("game state", () => {
     assert.equal(r2.level, 2);
   });
 
-  test("region completion bonus fires exactly once, then Stickerdex Master", () => {
+  test("region completion bonus fires exactly once, then Full Fridge", () => {
     const st = newState();
     const morocco = stickers.filter((s) => s.region === "AFRICA");
     assert.equal(st.collect(morocco[0].id).regionCompleted, null);
@@ -275,9 +275,27 @@ describe("game state", () => {
     assert.deepEqual(st.regionProgress("AFRICA"), { have: 2, total: 2 });
     for (const s of stickers) st.collect(s.id);
     assert.equal(st.collectedCount, 22);
-    assert.ok(st.feats().find((f) => f.name === "Stickerdex Master").unlocked);
+    assert.ok(st.feats().find((f) => f.name === "Full Fridge").unlocked);
     assert.ok(st.feats().find((f) => f.name === "Canada Complete").unlocked);
     assert.deepEqual(st.statusProgress("visited"), { have: 15, total: 15 });
+  });
+
+  test("a save made before the Fridge rename still shows the full-fridge feat", () => {
+    // Feats are worked out from the save's collected ids, never stored by name,
+    // so a save written while the feat was called "Stickerdex Master" loads straight into "Full Fridge".
+    const storage = memoryStorage();
+    const st = newState(storage);
+    for (const s of stickers) st.collect(s.id);
+    st.save({ force: true });
+    const saved = [...storage.dump().values()].join("\n");
+    assert.ok(saved.length > 0, "something was saved");
+    assert.ok(!saved.includes("Stickerdex") && !saved.includes("Full Fridge"), "no feat name is written into the save");
+    const reloaded = newState(storage);
+    assert.equal(reloaded.load(), true);
+    assert.equal(reloaded.collectedCount, 22);
+    const feat = reloaded.feats().find((f) => f.name === "Full Fridge");
+    assert.ok(feat?.unlocked, "the old save shows Full Fridge, unlocked");
+    assert.ok(!reloaded.feats().some((f) => /Stickerdex/.test(f.name)), "no feat keeps the old name");
   });
 
   test("allComplete is reported on the 22nd sticker", () => {

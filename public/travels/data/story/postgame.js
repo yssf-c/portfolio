@@ -14,7 +14,7 @@ export const POSTGAME_STORY_TEXT = {
   // The first quiet beat after the final card: one notice, a beat later
   notice: ['Old friends are back. Some sights only show at night.'],
   atlas: [
-    'PROF. ATLAS: YOUSSEF. Back from the long way round.',
+    'PROF. ATLAS: Youssef. Back from the long way round.',
     'PROF. ATLAS: The Keepers are home, and someone is waiting at Gate B22. And look up after dark.',
   ],
   later: 'Another time.',
@@ -51,7 +51,7 @@ export const POSTGAME_STORY_TEXT = {
 
   // ── Summer '28: Fate on the plateau (the notes) ──
   fate: {
-    ask: 'RIVAL FATE: Another year on the clock. Care to see how far you\'ve come?',
+    ask: 'RIVAL FATE: Another year on the clock. Step onto the snow.',
     later: 'RIVAL FATE: The clock is patient. So am I.',
     after: 'RIVAL FATE: Keep moving. The map is bigger than twenty-two cities.',
   },
@@ -158,7 +158,7 @@ export const ACHIEVEMENT_ICONS = {
 export const STORY_FEATS_TEXT = {
   full_passport: { icon: '🛂', name: 'Full Passport', description: 'Earn all eight Keeper stamps' },
   home_turf: { icon: '🏅', name: 'Home Turf', description: 'Beat all eight Keepers again at home' },
-  stickerdex: { icon: '🏆', name: 'Stickerdex Master', description: 'Put all 24 magnets on the fridge' }, // the feat's name, story count
+  stickerdex: { icon: '🏆', name: 'Full Fridge', description: 'Put all 24 magnets on the fridge' }, // the feat's name, story count
   canada: { icon: '🍁', name: 'Canada Complete', description: 'Collect all 7 Canadian magnets' }, // the feat's name, story wording
   europe: { icon: '🏰', name: 'Europe Complete', description: 'Collect all 13 European magnets' }, // the feat's name, story wording
   morocco: { icon: '🕌', name: 'Morocco Complete', description: 'Collect both Moroccan magnets' }, // the feat's name, story wording

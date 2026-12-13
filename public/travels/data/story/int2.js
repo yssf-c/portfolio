@@ -11,7 +11,7 @@ export const INT2_TEXT = {
   doorHint: ['Your front door. You definitely locked it.'],
   fridge: [
     'In the dark, the fridge door looks too white.',
-    'Seven pale rectangles where the magnets were. Dust round the edges, clean steel inside.',
+    'Seven clean patches in the dust.',
     'You touch one. It\'s cooler than the paint around it.',
   ],
   fridgeAgain: ['Seven pale rectangles. You keep looking anyway.'],
@@ -21,16 +21,16 @@ export const INT2_TEXT = {
   arrive2: ['Footsteps on the porch. Lab Mate and Prof. Atlas, out of breath.'],
   lab: ['LAB MATE: Window latch is fine. Back door too. So it was the front, and it was tidy.', 'LAB MATE: Open your carry-on. Are your moves still there?'],
   movesCheck: ['You run through your moves. Every one of them is still there.'],
-  lab2: ['LAB MATE: Thought so. He took the magnets. He can\'t take the trips.'],
+  lab2: ['LAB MATE: Thought so. He took the labels, not the graph. Every move is still there.'],
   atlas: [
     'PROF. ATLAS: This card has a watermark. A casino crest. Monaco.',
     'PROF. ATLAS: Here. Your Amsterdam ticket. The Riviera is on the way down.',
     'You look at the bare fridge. Those were yours. You walked for every one of them.',
-    'PROF. ATLAS: Then go and get them back, YOUSSEF.',
+    'PROF. ATLAS: Then go and get them back, Youssef.',
   ],
   ticket: ['AMSTERDAM TICKET. YOW → AMS.'],
   labBye: ['LAB MATE: I\'ll lock up behind you. Properly. Bring croissants.'],
-  waitAtlas: ['PROF. ATLAS: Stay put, YOUSSEF. We\'re on our way over.'],
+  waitAtlas: ['PROF. ATLAS: Stay put, Youssef. We\'re on our way over.'],
 };
 
 export const INT2_STEPS = {

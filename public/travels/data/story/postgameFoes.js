@@ -45,7 +45,7 @@ export const POSTGAME_FOES = {
     id: 'pg_standby', level: LEVEL, maxHp: 345, xp: 300, phases: undefined,
     moves: STORY_FOES.director_standby.moves.map((m) => (m.power ? { ...m, power: Math.round(m.power * 0.9) } : m)),
     intro: 'DIRECTOR STANDBY: No ground stops this time. Just good timing.',
-    victoryLine: 'DIRECTOR STANDBY: On time, as usual. Have a safe flight, YOUSSEF.',
+    victoryLine: 'DIRECTOR STANDBY: On time, as usual. Have a safe flight, Youssef.',
     defeatLine: 'DIRECTOR STANDBY: Good game. The gate stays open.',
     rematchLine: 'DIRECTOR STANDBY: Another? The next flight boards in ten.',
     barks: [{ turn: 1, text: 'DIRECTOR STANDBY: You really don\'t let a delay rattle you anymore.' }],

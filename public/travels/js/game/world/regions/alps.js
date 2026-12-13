@@ -21,14 +21,14 @@ export const region = {
         clearArea(159, 19, 174, 29, G.SNOW);
         plaza(160, 23, 166, 28);
         building(159, 19, 3, 2, 'chalet', { variant: 1 });
-        building(162, 19, 3, 2, 'chalet', { variant: 0, name: 'Lake Steamer Office', info: 'Paddle steamers cross Lake Lucerne every hour. Mount Pilatus looms behind.' });
-        building(171, 23, 2, 3, 'tower', { name: 'Water Tower', info: 'The old wooden Chapel Bridge and its stone water tower.' });
+        building(162, 19, 3, 2, 'chalet', { variant: 0, name: 'Lake Steamer Office', info: 'Paddle steamers leave on the hour. Pilatus sits behind the lake like it owns it.' });
+        building(171, 23, 2, 3, 'tower', { name: 'Water Tower', info: 'The wooden Chapel Bridge, and the eight-sided stone water tower halfway along.' });
         rect(166, 22, 174, 22, (x, y) => setG(x, y, G.BRIDGE_H)); // Kapellbrücke
         obj(168, 21, O.BOAT);
         lamps([160, 23], [166, 28]);
         obj(161, 28, O.BENCH);
       },
-      signs: [{ x: 159, y: 26, title: 'LUCERNE', text: 'LUCERNE.\nChapel Bridge, lake steamers and Alpine air.' }],
+      signs: [{ x: 159, y: 26, title: 'LUCERNE', text: 'LUCERNE.\nChapel Bridge ▶ · lake steamers on the hour.' }],
       stickers: [{ id: 'lucerne', x: 163, y: 25, area: 'Swiss Alps', clue: 'A lakeside town high in the Alps.' }],
       fly: { id: 'lucerne', name: 'Lucerne', group: 'EUROPE', x: 164, y: 27 },
       zone: ['LUCERNE', 'SWITZERLAND', 158, 18, 174, 30, 'EUROPE'],
@@ -41,17 +41,17 @@ export const region = {
         // — INTERLAKEN — chalets at the Jungfrau gateway
         clearArea(157, 32, 168, 40, G.SNOW);
         plaza(159, 35, 166, 38);
-        building(157, 32, 3, 2, 'chalet', { variant: 0, name: 'Alpine Chalet', info: 'A cosy chalet. Next stop (2026): Jungfraujoch — Top of Europe.' });
+        building(157, 32, 3, 2, 'chalet', { variant: 0, name: 'Alpine Chalet', info: 'A warm chalet, boots drying by the door. Next stop (2026): Jungfraujoch.' });
         building(165, 32, 3, 2, 'chalet', { variant: 1 });
         building(160, 32, 2, 2, 'chalet', { variant: 1 });
         lamps([159, 35], [166, 38]);
         obj(160, 38, O.BENCH);
       },
-      signs: [{ x: 167, y: 37, title: 'INTERLAKEN', text: 'INTERLAKEN.\nGateway to the Jungfrau. Elevation: very.' }],
+      signs: [{ x: 167, y: 37, title: 'INTERLAKEN', text: 'INTERLAKEN.\nGateway to the Jungfrau. Snow in July.' }],
       npcs: [
         { id: 'alpine', x: 162, y: 37, dir: 'down', sprite: 'alpine', name: 'MOUNTAIN GUIDE', lines: [
-          'Grüezi! In summer 2026 you\'re headed up to Jungfraujoch — the Top of Europe.',
-          'Pack layers. It\'s snowing up there even in July!',
+          'Grüezi. Headed up to Jungfraujoch in summer 2026?',
+          'Pack a shell. It snows up there in July.',
         ] },
       ],
       stickers: [{ id: 'interlaken', x: 160, y: 36, area: 'Swiss Alps', clue: 'Between the snowy peaks.' }],
@@ -67,7 +67,7 @@ export const region = {
         clearArea(176, 21, 184, 34, G.GRASS);
         plaza(177, 24, 183, 30);
         building(177, 21, 2, 2, 'italian', { variant: 0 });
-        building(181, 21, 2, 2, 'italian', { variant: 2, name: 'Lakeside Villa', info: 'A villa on the water. The 2026 plan: ferry across Lake Como.' });
+        building(181, 21, 2, 2, 'italian', { variant: 2, name: 'Lakeside Villa', info: 'A villa on the water, shutters half closed. The 2026 plan: the slow ferry across Lake Como.' });
         building(177, 31, 2, 2, 'italian', { variant: 3 });
         rect(184, 27, 185, 27, (x, y) => setG(x, y, G.PIER));
         obj(186, 25, O.BOAT);
@@ -89,7 +89,7 @@ export const region = {
         plaza(177, 40, 188, 46);
         building(181, 37, 4, 3, 'duomo', { name: 'Duomo', info: 'A forest of white marble spires. Rooftop climb: Summer 2026.' });
         building(176, 38, 2, 2, 'italian', { variant: 1 });
-        building(186, 38, 2, 2, 'italian', { variant: 3, name: 'Galleria', info: 'The Galleria Vittorio Emanuele II. Spin on the bull\'s mosaic for luck.' });
+        building(186, 38, 2, 2, 'italian', { variant: 3, name: 'Galleria', info: 'Galleria Vittorio Emanuele II. People spin a heel on the bull\'s mosaic for luck.' });
         lamps([178, 40], [188, 40], [178, 46]);
         obj(187, 46, O.BENCH);
       },

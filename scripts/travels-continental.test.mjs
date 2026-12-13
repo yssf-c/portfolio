@@ -313,7 +313,7 @@ describe("Chapter 7 and the Epilogue as data", () => {
     assert.equal(TE.kept, "PROF. ATLAS: I kept it.");
     assert.ok(TE.magnet.includes("You never buy a magnet of where you live."));
     assert.equal(TE.finalCard, "Some stories are worth finishing late.");
-    assert.ok(T7.storyteller.join(" ").includes("A tendon torn, a summer lost, a year of patience — and still you came. That is the best kind of story."));
+    assert.deepEqual(T7.storyteller, ["STORYTELLER: مرحبا بيك يا يوسف", "STORYTELLER: You made it. Come sit a minute."]);
   });
 
   test("narration never names a key; no new brand names", () => {

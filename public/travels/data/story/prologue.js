@@ -7,15 +7,12 @@
 // ═══════════════════════════════════════════════
 
 export const PROLOGUE_TEXT = {
-  wake: [
-    'Morning light on the fridge door. White steel, twenty-two faint outlines, nothing on it yet.',
-    'Packing list on the counter: 47 items. Forty-four crossed off.',
-  ],
+  wake: ['Forty-seven things on the list. Three still lying around the house.'],
 
-  fridge: ['Twenty-two cities of empty white steel. Start anywhere.'],
+  fridge: ['Twenty-two outlines on cold white steel. You know where the first one goes.'],
   fridgeAgain: ['Still white. Cold under your palm. Not for long.'],
 
-  counter: ['47 items on the list. Forty-four crossed off, in three different pens.', 'Three to go: runners by the shelf, camera on the desk, chess set on the table.'],
+  counter: ['Forty-four items crossed off, in three different pens.', 'Three to go: runners by the shelf, camera on the desk, chess set on the table.'],
   counterDone: ['Item 47: spare lens cap. Already clipped to the camera strap.', 'That\'s the list. All 47, one bag.'],
   runners: ['Item 45: trail runners, laced loose. Hold the run button to run.'],
   camera: ['Item 46: the A7III. Battery full, strap frayed at one lug.', 'At any viewpoint, the camera button turns the view into a postcard.'],
@@ -36,7 +33,7 @@ export const PROLOGUE_TEXT = {
 
   atlas: [
     'PROF. ATLAS: There you are. I\'ve had the west-coast pins out since breakfast.',
-    'PROF. ATLAS: A fresh passport. Eight empty boxes, one stamp per Keeper. Don\'t lose it.',
+    'PROF. ATLAS: Eight spaces. One stamp per Keeper. Go on, put your name in it.',
     'The yellowed corner of an old boarding pass sticks out of Atlas\'s coat pocket.',
     'PROF. ATLAS: Hm? Old receipt. Never mind that.',
   ],
@@ -53,21 +50,19 @@ export const PROLOGUE_TEXT = {
   atlasAfterLab: ['PROF. ATLAS: Someone came all the way from Toronto to see you off. Loudly.'],
   atlasLater: ['PROF. ATLAS: Gate 4. The Air Terminal, east side of the plaza. Go on.'],
 
-  lab: [
-    'LAB MATE: YOUSSEF. Before you fly, one small proof. The whiteboard\'s already up.',
-  ],
-  labFight: ['LAB MATE: Practice bout. Winner gets bragging rights. Loser buys croissants.'],
+  lab: ['LAB MATE: One proof before you go. Loser brings croissants.'],
+  labFight: ['LAB MATE: Whiteboard checked. Now run the proof live.'],
   labWon: ['LAB MATE: Q.E.D. Clean. Go collect data. I\'ll take an almond croissant.'],
   labLost: ['LAB MATE: Counter-example found. Rest, then run the proof again.'],
   labAfter: ['LAB MATE: Send data. Croissants can come later. Not much later.'],
   labBusy: ['LAB MATE: Atlas first. He has your passport, and opinions.'],
 
   ace: [
-    'TOWER ACE: Yo. Walked up from Toronto to beat you to the terminal.',
+    'TOWER ACE: Came up from Toronto just to beat you to the terminal.',
     'TOWER ACE: One backpack, zero bag fees. I\'ll beat you to the next skyline, too.',
   ],
-  aceWon: ['TOWER ACE: One-nil you. I\'m keeping score. See you at the next skyline.'],
-  aceLost: ['TOWER ACE: One-nil me. Don\'t sulk. Atlas brought tea.'],
+  aceWon: ['TOWER ACE: One-zero you. I\'m keeping score. See you at the next skyline.'],
+  aceLost: ['TOWER ACE: One-zero me. Don\'t sulk. Atlas brought tea.'],
   aceHeal: ['PROF. ATLAS: Lovely footwork, both of you. Sit. Drink something before boarding.'],
   aceAfter: ['TOWER ACE: I\'m off home. Come up the CN Tower sometime. The outside of it.'],
   aceWait: ['TOWER ACE: Lab first? Fine. I\'ll stretch.'],

@@ -14,10 +14,7 @@ export const EPILOGUE_TEXT = {
 
   // ── Ottawa, home ──
   homeCard: { name: 'OTTAWA', sub: 'HOME' },
-  fridge: [
-    'The fridge is full. Twenty-two cities. Every outline covered.',
-    'No. One faint outline in the bottom corner, no name under it. You never noticed it before.',
-  ],
+  fridge: ['One outline left. No name underneath.'],
   knock: ['A knock. The crew, Tower Ace, Lab Mate and Prof. Atlas on the step, all hiding something.'],
   magnet: 'CREW: You never buy a magnet of where you live. So we made you one.',
   magnetDone: ['The OTTAWA magnet. It fits the outline exactly. New move: HOMEWARD BOUND.'],
@@ -25,14 +22,10 @@ export const EPILOGUE_TEXT = {
     'LAB MATE: Also. Did you remember my Paris croissant?',
     'You hand over a very squished paper bag. Lab Mate beams anyway.',
   ],
-  outside: ['TOWER ACE: Driveway. One shot. Then we eat.'],
+  outside: ['TOWER ACE: One shot. Then we eat.'],
 
   // ── The driveway (the last input) ──
-  driveway: [
-    'Evening light on the driveway. Ace bounce-passes you the ball.',
-    'The hoop that said "Not yet" all winter says nothing at all.',
-    'Hold to rise. Let go at the top.',
-  ],
+  driveway: ['Evening light on the driveway. Ace bounce-passes you the ball.'],
   shotLater: ['TOWER ACE: Take your time. You\'re good at that now.'],
   finalCard: 'Some stories are worth finishing late.',
 
@@ -62,18 +55,17 @@ export const CREDITS_LINES = [
   'A game by Youssef Chouay',
   'Story, code, maps & pixels — Youssef Chouay',
   'Every postcard shot on the A7III',
-  'PROF. ATLAS',
-  'TOWER ACE',
-  'LAB MATE',
-  'THE CREW',
-  'DEE, LAY & CARRY-ON',
-  'THE KEEPERS: Bar Judge · Tide Warden · Magnetist · Gale Captain',
+  'PROF. ATLAS — Keeper of the map',
+  'TOWER ACE — Skyline scoreboard',
+  'LAB MATE — Proofs & croissants',
+  'THE CREW — Five friends, one car',
+  'DEE, LAY & CARRY-ON — Unlicensed baggage audit',
+  'CONCIERGE-9 — Grandmaster of the ninth file',
+  'KEEPERS — Bar Judge · Tide Warden · Magnetist · Gale Captain',
   'Canal Racer · El Arquitecto · Gorge Guardian · Atlas Mirage',
+  'DR. SAMI — Fourteen weeks, no shortcuts',
   'THE COLLECTOR · LT. FINAL CALL · DIRECTOR STANDBY',
-  'DR. SAMI, and every single physio session',
-  'LE GRAND MAÎTRE',
-  'THE STORYTELLER OF RABAT',
-  'RIVAL FATE',
+  'LE GRAND MAÎTRE · STORYTELLER OF RABAT · RIVAL FATE',
   'Twenty-two cities. Two summers. One tendon.',
   'Thank you for playing.',
 ];

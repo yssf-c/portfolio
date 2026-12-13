@@ -158,7 +158,7 @@ export const CH5_TEXT = {
   playLater: ['TOWER ACE: Take your minute. The court\'s not going anywhere. Neither is your losing record.'],
   prompt: ['Hold to rise. Let go at the top.'],
   aceResume: (me, ace) => [`TOWER ACE: ${me} - ${ace}. Your ball.`],
-  tenAll: ['TOWER ACE: Ten all. Game point. Whoever wins this buys breakfast!'],
+  tenAll: ['TOWER ACE: Ten all. Your ball.'],
   gamePoint: [
     'You plant your back foot and rise for the shot.',
     'The lights go out, one bank at a time.',
@@ -170,9 +170,9 @@ export const CH5_TEXT = {
 
   // ── The clinic: wake-up (short and plain) ──
   wake: [
-    'DR. SAMI: Easy, you\'re awake - welcome back, YOUSSEF.',
-    'DR. SAMI: You ruptured your Achilles tendon. Surgery went cleanly.',
-    'DR. SAMI: The boot stays on. No running. And no Paris this summer. I\'m sorry.',
+    'DR. SAMI: Easy, Youssef. You\'re in Ottawa.',
+    'DR. SAMI: You tore your Achilles. The surgery went well.',
+    'DR. SAMI: Keep the boot on. No running. The trip will have to wait.',
   ],
 };
 
@@ -180,7 +180,7 @@ export const CH5_STEPS = {
   fly: 'Fly to New York with Ace',
   cart: 'Find the last souvenir cart',
   tipoff: 'Find your seats in section 112',
-  ushers: 'Get past the ushers on the concourse',
+  ushers: 'Get past the concourse ushers',
   tunnels: 'Beat the clock in the tunnels',
   booth: 'Take the control room',
   standby: 'Face Director Standby',
@@ -220,7 +220,7 @@ export const CH5_WORLD_TEXT = {
   subway: { title: 'SUBWAY', text: 'SUBWAY. Uptown & Downtown. The map is at the top of the stairs.' },
   stateLine: 'NEW YORK STATE LINE. Manhattan straight ahead.',
   arenaDoor: 'The Arena',
-  pretzel: ['A pretzel cart steams on the corner. The man inside watches the game on a phone the size of a coaster.'],
+  pretzel: ['A pretzel cart steams on the corner. Inside, the vendor watches the game on a tiny phone.'],
 };
 
 // ── The subway map (js/minigames/subway.js, js/game/subway.js) ──
@@ -286,7 +286,7 @@ export const SHOOT_TEXT = {
   missed: { early: 'Short. You let go on the way up.', late: 'Long. You held it on the way down.', rim: 'In and out. Rude.', travel: 'You came down with it. Ace calls travel, loudly.' },
   aceMade: ['Ace: bucket.', 'Ace from the wing: good.', 'Ace banks it in and calls glass after.', 'Ace swears that one was a three.'],
   aceMissed: ['Ace: off the rim.', 'Ace: short.', 'Ace: airball. He blames the air conditioning.'],
-  tenAll: 'Ten all. Game point.',
+  tenAll: 'Ten all. Your ball.',
 };
 
 // ── The stopping point: Chapter 6 isn't built yet ──
@@ -295,7 +295,7 @@ export const FRONTIER6_TEXT = {
     title: 'CHAPTER 6 · THE COMEBACK',
     text: 'Walking boot on. Fourteen weeks to go. The next part of the story isn\'t written yet.',
   },
-  sami: ['DR. SAMI: Go home and rest, YOUSSEF. I\'ll see you for physio.'],
+  sami: ['DR. SAMI: Go home and rest, Youssef. I\'ll see you for physio.'],
   arena: ['The Arena is dark. Chains on the doors. The season goes on without you.'],
   terminal: ['The departures board is green again. You are not on any of the flights.'],
   run: ['The heel says no.'],
