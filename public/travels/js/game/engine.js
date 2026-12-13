@@ -633,6 +633,7 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
         injured: isBooted(),
         emote: emote ? emote.kind : null,
         prompt: emote ? null : interactPrompt(),
+        locked: paused > 0, // a scripted scene holds the field: no roaming marks
       });
       // HD budget: frame interval + CPU work feed the automatic tier fallback;
       // then up to 1.5 ms of speculative ground building ahead of the walk
@@ -764,7 +765,7 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
         defeatedDuelists: state.defeatedDuelistsSet, // cached; the renderer falls back to its shared empty Set
         collected: stickersOn() ? state.collectedSet : ALL_COLLECTED,
         snappedPhotos: state.snappedPhotosSet,
-        particles, marker: null, emote: null, prompt: null,
+        particles, marker: null, emote: null, prompt: null, clean: true,
         injured: isBooted(),
       });
     },

@@ -199,18 +199,28 @@ export const TIERS = [
  * cut after 10 s with work under 15 ms.
  */
 export function createTierController(start = 0, { locked = false } = {}) {
-  const c = { tier: start, pending: start, locked, run: 0, sum: 0, goodMs: 0, log: [] };
+  const c = { tier: start, pending: start, locked, run: 0, sum: 0, goodMs: 0, slow: 0, log: [] };
   c.feed = (intervalMs, workMs, active = true) => {
-    if (c.locked || !active || !(intervalMs > 0) || intervalMs > 100) { c.run = 0; c.sum = 0; return c.tier; }
+    if (c.locked || !active || !(intervalMs > 0)) { c.run = 0; c.sum = 0; c.slow = 0; return c.tier; }
+    if (intervalMs > 100) {
+      // one long frame is a hitch (tab switch, GC); three in a row are the device (E-3)
+      c.slow = (c.slow || 0) + 1;
+      if (c.slow < 3) return c.tier;
+      intervalMs = Math.min(intervalMs, 250);
+    } else c.slow = 0;
     c.run++; c.sum += intervalMs;
     if (workMs < 15) c.goodMs += intervalMs; else c.goodMs = 0;
-    if (c.run >= 60) {
+    // a clearly slow device (> 2× budget) is judged after 20 frames, not 60
+    const need = c.sum / c.run > 36 ? 20 : 60;
+    if (c.run >= need) {
       const avg = c.sum / c.run;
       c.run = 0; c.sum = 0;
       if (avg > 18) {
         c.goodMs = 0;
         if (c.tier === 0) { c.tier = 1; c.pending = Math.max(c.pending, 1); c.log.push({ at: 'frame', tier: 1, avg }); }
         else if (c.pending < 3) { c.pending = Math.max(c.pending, c.tier) + 1; c.log.push({ at: 'queued', tier: c.pending, avg }); }
+        // far over budget: do not wait for a covered cut (it may be minutes away)
+        if (avg > 36 && c.pending > c.tier) { c.tier = c.pending; c.log.push({ at: 'now', tier: c.tier, avg }); }
       }
     }
     return c.tier;
@@ -337,7 +347,7 @@ const REG = {
   look: new Map(), animal: new Map(), vehicle: new Map(), duelist: new Map(), portrait: new Map(),
   light: new Map(), lightSource: new Map(), cue: new Map(),
 };
-const HOOKS = { sun: null, grade: null, weather: null, decorate: null };
+const HOOKS = { sun: null, grade: null, weather: null, decorate: null, light: null };
 let regVersion = 0;
 /** Bumped on every registration; caches keyed on it rebuild. */
 export const registryVersion = () => regVersion;
@@ -390,6 +400,23 @@ export function registerSunHook(fn) { HOOKS.sun = fn; regVersion++; }
 export function registerGradePass(fn) { HOOKS.grade = fn; regVersion++; }
 /** Weather pass (Owner E): (ctx, view, scene) → draws mist / rain / snow / stars in place of the built-in ones. Return false to fall back. */
 export function registerWeatherPass(fn) { HOOKS.weather = fn; regVersion++; }
+/**
+ * Light model (Owner E): registering one retires the renderer's legacy night
+ * (navy fill, the player / pickup / photo / duellist holes, per-pane circles
+ * and the additive glow pass; midpass order A/F 1). Every pass is optional:
+ *   ground(ctx, view, lights, scene)   after ground, marks and set-piece floors, before
+ *                                      the shadow pass and any body: the receiving-ground
+ *                                      response (lamp and fire pools on the ground)
+ *   exposure(ctx, view, lights, scene) after weather and grade: the night exposure, once
+ *   after(ctx, view, lights, scene)    after the emissive masks, before stars, rain,
+ *                                      scripted apertures and cues
+ * ctx carries the world transform (L); view is the weather/grade view. lights =
+ * { lamps, bonfires, windows, near, nearN, player: { x, y } }: lamps / bonfires are
+ * { x, y, kind, seed? } in world L, windows { x, y, w, h, hd, lighthouse } in L,
+ * near[0..nearN) are lamp indices nearest the player (the tier's pool budget).
+ * Indoors the passes still run (scene.interior / scene.sealed tell you where).
+ */
+export function registerLightModel(model) { HOOKS.light = model || null; regVersion++; }
 export const hooks = HOOKS;
 
 export const artGround = (code) => REG.ground.get(code) || null;

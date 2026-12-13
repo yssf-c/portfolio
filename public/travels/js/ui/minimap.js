@@ -57,40 +57,166 @@ const themeKey = () => (typeof document !== 'undefined' && document.documentElem
 /**
  * Whole-map terrain image at `scale` px per tile (ImageData: one pass, no
  * per-tile fills), reduced to what a small map should say: sea, land,
- * contiguous woodland, building masses and the real roads (paper with an
- * ink casing). No single-tree, cone or lamp flecks.
+ * filled woodland and building masses (midpass A/F 5). Connected canopy is
+ * merged into areas, one-cell holes away from routes and water are closed and
+ * lone snow flecks go. Roads are not in the texture: they are stroked at
+ * display density as 2 px paper with a 1 px ink casing (see roadSegments).
  */
 export function renderTerrain(world, scale = MINI_SCALE) {
   const pal = mapPalette();
-  const SEA_C = rgb(pal.sea), LAND_C = rgb(pal.land), FOREST_C = rgb(pal.forest), ROAD_C = rgb(pal.road), INK_C = rgb(INK);
-  const [c, ctx] = makeCanvas(world.w * scale, world.h * scale);
-  const img = ctx.createImageData(world.w * scale, world.h * scale);
+  const SEA_C = rgb(pal.sea), LAND_C = rgb(pal.land), FOREST_C = rgb(pal.forest);
+  const W = world.w, H = world.h, N = W * H;
+  const [c, ctx] = makeCanvas(W * scale, H * scale);
+  const img = ctx.createImageData(W * scale, H * scale);
   const d = img.data;
-  const rowW = world.w * scale;
-  const tree = (x, y) => x >= 0 && y >= 0 && x < world.w && y < world.h && TREES.has(world.objectAt(x, y));
-  const road = (x, y) => x >= 0 && y >= 0 && x < world.w && y < world.h && ROADS.has(world.groundAt(x, y));
-  for (let y = 0; y < world.h; y++) for (let x = 0; x < world.w; x++) {
-    const o = world.objectAt(x, y), g = world.groundAt(x, y);
-    let col = RGB[g] || [0, 0, 0];
-    if (g === G.DEEP) col = SEA_C;
-    else if (g === G.GRASS || g === G.GRASS_DARK || g === G.FLOWERS || g === G.TULIPS || g === G.TALL) col = LAND_C;
-    if (ROADS.has(g)) col = ROAD_C;
-    else if (TREES.has(o)) {
-      // woodland only where trees stand together: a lone tree is not a forest
-      let n = 0;
-      for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if ((i || j) && tree(x + i, y + j)) n++;
-      if (n >= 3) col = g === G.SNOW ? RGB[G.SNOW] : FOREST_C;
-    } else if (!WATERS.has(g) && (road(x - 1, y) || road(x + 1, y) || road(x, y - 1) || road(x, y + 1))) {
-      col = INK_C; // the road's 1-tile ink casing
+  const rowW = W * scale;
+  // kinds: 0 land / other, 1 water, 2 road, 3 forest, 4 snow
+  const kind = new Uint8Array(N);
+  const col = new Array(N);
+  const tree = new Uint8Array(N);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x, g = world.groundAt(x, y);
+    if (TREES.has(world.objectAt(x, y))) tree[i] = 1;
+    let cc = RGB[g] || [0, 0, 0];
+    if (g === G.DEEP) cc = SEA_C;
+    else if (g === G.GRASS || g === G.GRASS_DARK || g === G.FLOWERS || g === G.TULIPS || g === G.TALL || ROADS.has(g)) cc = LAND_C;
+    col[i] = cc;
+    kind[i] = WATERS.has(g) ? 1 : ROADS.has(g) ? 2 : (g === G.SNOW || g === G.PEAK) ? 4 : 0;
+  }
+  const at = (x, y) => (x >= 0 && y >= 0 && x < W && y < H ? y * W + x : -1);
+  const count8 = (arr, x, y, v) => {
+    let n = 0;
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+      if (!i && !j) continue;
+      const k = at(x + i, y + j);
+      if (k >= 0 && arr[k] === v) n++;
     }
+    return n;
+  };
+  const nearRouteOrWater = (x, y) => {
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const k = at(x + i, y + j); if (k >= 0 && (kind[k] === 1 || kind[k] === 2)) return true; }
+    return false;
+  };
+  // woodland: trees standing together, then merged into filled areas
+  const forest = new Uint8Array(N);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x;
+    if (tree[i] && kind[i] !== 1 && kind[i] !== 2 && count8(tree, x, y, 1) >= 2) forest[i] = 1;
+  }
+  for (let pass = 0; pass < 2; pass++) {
+    const add = [];
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = y * W + x;
+      if (!forest[i] && kind[i] !== 1 && kind[i] !== 2 && count8(forest, x, y, 1) >= 5) add.push(i);
+    }
+    for (const i of add) forest[i] = 1;
+  }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x;
+    if (forest[i] && count8(forest, x, y, 1) <= 1) forest[i] = 0; // a lone tree is not a forest
+  }
+  for (let i = 0; i < N; i++) if (forest[i]) { kind[i] = 3; col[i] = FOREST_C; }
+  // lone snow flecks take their surroundings
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x;
+    if (kind[i] !== 4 || count8(kind, x, y, 4) >= 2) continue;
+    for (const [dx, dy] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
+      const k = at(x + dx, y + dy);
+      if (k >= 0 && kind[k] !== 4 && kind[k] !== 1 && kind[k] !== 2) { col[i] = col[k]; kind[i] = kind[k]; break; }
+    }
+  }
+  // one-cell holes away from routes and water: a cell unlike its four equal neighbours joins them
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+    const i = y * W + x;
+    if (kind[i] === 1 || kind[i] === 2 || nearRouteOrWater(x, y)) continue;
+    const a = col[i - 1], b2 = col[i + 1], u = col[i - W], v = col[i + W];
+    if (a === b2 && a === u && a === v && a !== col[i]) { col[i] = a; kind[i] = kind[i - 1]; }
+  }
+  // high ground and woodland flecks: two passes of a 3×3 majority (≥ 5 of the 8
+  // neighbours, water and routes neither change nor vote), so rock, snow and canopy
+  // read as areas rather than noise
+  const key = (c) => (c[0] << 16) | (c[1] << 8) | c[2];
+  const vk = new Int32Array(8), vn = new Uint8Array(8);
+  for (let pass = 0; pass < 2; pass++) {
+    const next = col.slice();
+    const nextKind = kind.slice();
+    for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+      const i = y * W + x;
+      if (kind[i] === 1 || kind[i] === 2) continue;
+      let m = 0, best = -1, bestN = 0, bestI = -1;
+      for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) {
+        if (!j && !k) continue;
+        const q = i + j * W + k;
+        if (kind[q] === 1 || kind[q] === 2) continue;
+        const kk = key(col[q]);
+        let t = 0;
+        while (t < m && vk[t] !== kk) t++;
+        if (t === m) { vk[m] = kk; vn[m] = 0; m++; }
+        const v = ++vn[t];
+        if (v > bestN) { bestN = v; best = kk; bestI = q; }
+      }
+      if (bestN >= 5 && best !== key(col[i])) { next[i] = col[bestI]; nextKind[i] = kind[bestI]; }
+    }
+    for (let i = 0; i < N; i++) { col[i] = next[i]; kind[i] = nextKind[i]; }
+  }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const cc = col[y * W + x];
     for (let sy = 0; sy < scale; sy++) for (let sx = 0; sx < scale; sx++) {
       const i = ((y * scale + sy) * rowW + x * scale + sx) * 4;
-      d[i] = col[0]; d[i + 1] = col[1]; d[i + 2] = col[2]; d[i + 3] = 255;
+      d[i] = cc[0]; d[i + 1] = cc[1]; d[i + 2] = cc[2]; d[i + 3] = 255;
     }
   }
   ctx.putImageData(img, 0, 0);
   ctx.fillStyle = BUILDING;
   for (const b of world.buildings) ctx.fillRect(b.x * scale, b.y * scale, b.w * scale, b.h * scale);
+  return c;
+}
+
+/**
+ * The road network as tile-centre segments [x0, y0, x1, y1, …] (tiles): each
+ * road tile joins its right and lower road neighbours, and a diagonal only
+ * where no orthogonal step connects the pair. A lone road tile is a dot.
+ */
+export function roadSegments(world) {
+  const road = (x, y) => x >= 0 && y >= 0 && x < world.w && y < world.h && ROADS.has(world.groundAt(x, y));
+  const out = [];
+  for (let y = 0; y < world.h; y++) for (let x = 0; x < world.w; x++) {
+    if (!road(x, y)) continue;
+    let linked = false;
+    if (road(x + 1, y)) { out.push(x, y, x + 1, y); linked = true; }
+    if (road(x, y + 1)) { out.push(x, y, x, y + 1); linked = true; }
+    if (road(x + 1, y + 1) && !road(x + 1, y) && !road(x, y + 1)) { out.push(x, y, x + 1, y + 1); linked = true; }
+    if (road(x - 1, y + 1) && !road(x - 1, y) && !road(x, y + 1)) { out.push(x, y, x - 1, y + 1); linked = true; }
+    if (!linked && !road(x - 1, y) && !road(x, y - 1) && !road(x - 1, y - 1) && !road(x + 1, y - 1)) out.push(x, y, x, y);
+  }
+  return out;
+}
+
+/**
+ * The whole map at display density: the terrain texture scaled smoothly, then
+ * the roads as 2 px paper over a 1 px ink casing (u = backing px per CSS px,
+ * tp = backing px per tile).
+ */
+function displayLayer(world, terrain, tp, u) {
+  const [c, g] = makeCanvas(Math.ceil(world.w * tp), Math.ceil(world.h * tp));
+  g.imageSmoothingEnabled = true;
+  g.drawImage(terrain, 0, 0, world.w * tp, world.h * tp);
+  const seg = roadSegments(world);
+  if (seg.length) {
+    const path = () => {
+      g.beginPath();
+      for (let i = 0; i < seg.length; i += 4) {
+        g.moveTo((seg[i] + 0.5) * tp, (seg[i + 1] + 0.5) * tp);
+        g.lineTo((seg[i + 2] + 0.5) * tp + (seg[i] === seg[i + 2] && seg[i + 1] === seg[i + 3] ? 0.01 : 0), (seg[i + 3] + 0.5) * tp);
+      }
+    };
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    path(); g.strokeStyle = INK; g.lineWidth = 4 * u; g.stroke();
+    path(); g.strokeStyle = mapPalette().road; g.lineWidth = 2 * u; g.stroke();
+  }
+  // buildings sit over the road casing
+  g.fillStyle = BUILDING;
+  for (const b of world.buildings) g.fillRect(b.x * tp, b.y * tp, b.w * tp, b.h * tp);
   return c;
 }
 
@@ -128,6 +254,17 @@ export function createMinimap(canvas, world, terrain) {
     if (!terrains.has(id)) terrains.set(id, renderTerrain(w));
     return terrains.get(id);
   };
+  const layers = new Map();
+  const layerOf = (w, tp, u) => {
+    const id = `${w.id || 'world'}:${themeKey()}:${canvas.width}`;
+    let l = layers.get(id);
+    if (!l) {
+      l = displayLayer(w, terrainOf(w), tp, u);
+      if (layers.size > 6) layers.delete(layers.keys().next().value);
+      layers.set(id, l);
+    }
+    return l;
+  };
 
   return {
     /** Switch maps; terrain images are cached per map id and theme. */
@@ -151,7 +288,9 @@ export function createMinimap(canvas, world, terrain) {
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       const sx = Math.max(0, ox), sy = Math.max(0, oy);
       const sw = Math.min(world.w - sx, VIEW_W), sh = Math.min(world.h - sy, VIEW_H);
-      ctx.drawImage(terrain, sx * s, sy * s, sw * s, sh * s, (sx - ox) * s * k, (sy - oy) * s * k, sw * s * k, sh * s * k);
+      const tp = s * k;                       // backing px per tile
+      const layer = layerOf(world, tp, u);
+      ctx.drawImage(layer, sx * tp, sy * tp, sw * tp, sh * tp, (sx - ox) * tp, (sy - oy) * tp, sw * tp, sh * tp);
       const inView = (x, y) => x >= ox && y >= oy && x < ox + VIEW_W && y < oy + VIEW_H;
       const at = (x, y) => [(x - ox + 0.5) * s * k, (y - oy + 0.5) * s * k];
       // 6 px marks with a 1 px ink edge, in the map's shapes: circle, square, diamond

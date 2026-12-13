@@ -378,7 +378,8 @@ body[data-mode]:not([data-mode="play"]) .quest-tracker { opacity: 0; pointer-eve
 .pill-lv { font: var(--w-heavy) var(--t-label)/var(--t-label-lh) var(--font-mixed); }
 .pill-status { font: var(--w-strong) var(--t-small)/var(--t-small-lh) var(--font-mixed); color: var(--error); white-space: nowrap; }
 .meter-lbl { font: var(--w-strong) var(--t-small)/var(--t-small-lh) var(--font-mixed); color: var(--on-surface-2); }
-.trainer-pill:active .meter-lbl, .trainer-pill:active .pill-status { color: inherit; }
+.meter-val { font: var(--w-strong) var(--t-small)/var(--t-small-lh) var(--font-mixed); color: var(--on-surface); min-width: 5ch; } /* HP as text: the meter never relies on hue */
+.trainer-pill:active .meter-lbl, .trainer-pill:active .meter-val, .trainer-pill:active .pill-status { color: inherit; }
 .xpbar, .stabar, .hpbar { display: block; width: 88px; height: var(--meter-compact); border-radius: 2px; overflow: hidden; background: var(--meter-track); }
 .xpbar i, .stabar i, .hpbar i { display: block; height: 100%; width: 0; }
 .xpbar i { background: var(--meter-xp); transition: width var(--dur-meter) var(--ease-out); }
@@ -746,7 +747,7 @@ body.field-camera[data-mode="play"] #btn-camera { visibility: visible; }
     background: var(--surface); border: var(--rule) solid var(--field-edge); border-radius: var(--r-btn);
   }
   .trainer-pill .pill-face, .trainer-pill .pill-row { display: none; }
-  .trainer-pill:not(.is-hurt) .lbl-hp, .trainer-pill:not(.is-hurt) .hpbar { display: none; }
+  .trainer-pill:not(.is-hurt) .lbl-hp, .trainer-pill:not(.is-hurt) .hpbar, .trainer-pill:not(.is-hurt) .meter-val { display: none; }
   .trainer-pill.is-hurt .pill-meters .lbl-sta { margin-left: 6px; }
   .trainer-pill:not(.is-hurt) .pill-meters .lbl-sta { margin-left: 0; }
   .stage #btn-camera { display: inline-flex; }
@@ -930,9 +931,9 @@ body.field-camera[data-mode="play"] #btn-camera { visibility: visible; }
   position: absolute; left: 50%; top: 48%; width: 34px; height: 26px; transform: translate(-50%, -50%);
   border: 2px solid #5aca6a;
 }
-.cf-rec {
-  position: absolute; top: calc(14% - 18px); left: 12%; font-size: 12px; color: #fff;
-}
+/* The stray "● A7III" word (reported over the house on phones during a shutter):
+   world-space text with no place in the field. Gone; E can drop the span itself. */
+.cf-rec { display: none; }
 
 /* ── Postcard (polaroid) modal ── */
 .camera-fx {

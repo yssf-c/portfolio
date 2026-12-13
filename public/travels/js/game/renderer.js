@@ -80,7 +80,6 @@ const EMOTE_CAMERA = ['..XXX...', 'XXXXXXXX', 'XX....XX', 'XX....XX', 'XX....XX'
 const EMOTE_CAMERA_LENS = ['........', '......X.', '..XXXX..', '..X..X..', '..XXXX..', '........'];
 const EMOTE_WAVE = ['.XX...XX', 'X..X.X..', '....X...'];
 const EMOTE_NOTE = ['...XX..', '...X.X.', '...X..X', '...X...', '.XXX...', 'XXXX...', '.XX....'];
-const PROMPT_CAMERA = ['.XX..', 'XXXXX', 'XX.XX', 'XXXXX'];
 // Duel-challenge badge: crossed swords (blades + gold hilts) and a calm ✓
 const DUEL_BLADES = ['X.....X', '.X...X.', '..X.X..', '...X...', '..X.X..', '.......', '.......'];
 const DUEL_HILTS = ['.......', '.......', '.......', '.......', '.......', 'XX...XX', 'X.....X'];
@@ -89,6 +88,7 @@ const DUEL_CHECK = ['.....X', '....XX', 'X..XX.', 'XXXX..', '.XX...'];
 const DIR_ROW = { down: 0, up: 1, left: 2, right: 3 };
 const SHADOW_MAX = 512;      // casters per frame (preallocated)
 const EMISSIVE_MAX = 256;    // emissive surfaces per frame
+const ACT_MAX = 64;          // people drawn this frame, handed to the light model (rim light)
 const POOL_MAX = 16;         // warm light pools per frame
 const SPEC_BUDGET_MS = 1.5;  // speculative chunk work per frame
 const FALLBACK_TINT = 'rgba(255,0,200,0.28)';
@@ -580,6 +580,9 @@ export function createRenderer(canvas, initialWorld) {
   // emissive surfaces seen this frame (drawn after the night mask)
   const emS = new Array(EMISSIVE_MAX), emX = new Float32Array(EMISSIVE_MAX), emY = new Float32Array(EMISSIVE_MAX);
   let emN = 0;
+  // people drawn this frame (surface + pivot), for light.js's fire-facing rim (E-2)
+  const actS = new Array(ACT_MAX), actX = new Float32Array(ACT_MAX), actY = new Float32Array(ACT_MAX);
+  let actN = 0;
   function put(s, wx, wy, flipX = false) {
     drawSurface(ctx, s, wx, wy, flipX);
     if (s.emissive && emN < EMISSIVE_MAX) { emS[emN] = s; emX[emN] = wx; emY[emN] = wy; emN++; }
@@ -593,6 +596,7 @@ export function createRenderer(canvas, initialWorld) {
     const s = cells[col];
     if (s.fallback) noteFallback('look', look);
     put(s, px + 8, py + 16 + bob);
+    if (actN < ACT_MAX) { actS[actN] = s; actX[actN] = px + 8; actY[actN] = py + 16 + bob; actN++; }
   }
 
   // ── Ground shadows (§2): contact ovals now, cast silhouettes into a ½-res buffer ──
@@ -665,6 +669,8 @@ export function createRenderer(canvas, initialWorld) {
     scene.atmosphere = atmo; scene.region = atmoRegion;
     updateSun();
     emN = 0;
+    for (let i = 0; i < actN; i++) actS[i] = null;
+    actN = 0;
 
     const ox = offX(), oy = offY();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -714,16 +720,17 @@ export function createRenderer(canvas, initialWorld) {
       }
     }
 
-    // Photo spots: viewfinder brackets on the ground
+    // Photo spots: a paper camera on the ground (not in saved crops or locked scenes)
     const snapped = s.snappedPhotos || EMPTY_SET;
-    for (let i = 0; i < photoSpots.length; i++) {
+    const quietMarks = !!(s.clean || s.locked); // a saved crop or a scripted (locked) scene: no roaming marks
+    if (!quietMarks) for (let i = 0; i < photoSpots.length; i++) {
       const ps = photoSpots[i];
       if (ps.x < x0 || ps.x > x1 || ps.y < y0 || ps.y > y1) continue;
       drawPhotoSpot(ps, t, snapped.has(ps.id));
     }
 
     // Click-to-walk marker (on the ground)
-    if (s.marker) {
+    if (s.marker && !s.clean) {
       const m = s.marker, a = 1 - m.age / m.life;
       const bounce = Math.abs(Math.sin(t * 8)) * 2;
       ctx.globalAlpha = Math.max(0, a);
@@ -743,6 +750,10 @@ export function createRenderer(canvas, initialWorld) {
     if (spOverlay?.ground) spOverlay.ground(ctx, spView, reducedMotion ? 0 : t);
     const dView = decor ? { x0, y0, x1, y1, ox, oy, w: cam.vw, h: cam.vh, tile: TILE, map: world.id, scene } : null;
     if (decor?.ground) decor.ground(ctx, dView, reducedMotion ? 0 : t);
+    // 2c. light model (light.js): the receiving-ground response goes down before any body
+    const lm = hdDebug.noLight ? null : artHooks.light;
+    const lView = lm ? lightsFor(ox, oy, s) : null;
+    if (lm && lm.ground) lm.ground(ctx, weatherView(ox, oy), lView, scene);
 
     // 3. bucket the people by the row they stand on
     const player = s.player;
@@ -907,8 +918,15 @@ export function createRenderer(canvas, initialWorld) {
       if (lv.sightK > 0.01 && fogHole) drawSightFog(ox, oy, s.player);
     }
     if (!(artHooks.grade && artHooks.grade(ctx, wView, scene) !== false)) drawGrade(ox, oy);
-    if (night > 0.01 && !world.interior && !hdDebug.noLight) drawNight(ox, oy, t, s);
-    if (night > 0.01) drawEmissive();
+    if (lm) {
+      // light.js owns the night: no legacy navy fill, holes or additive pass (midpass A/F 1)
+      if (lm.exposure) lm.exposure(ctx, weatherView(ox, oy), lView, scene);
+      if (night > 0.01) drawEmissive();
+      if (lm.after) lm.after(ctx, weatherView(ox, oy), lView, scene);
+    } else {
+      if (night > 0.01 && !world.interior && !hdDebug.noLight) drawNight(ox, oy, t, s);
+      if (night > 0.01) drawEmissive();
+    }
     if (!world.interior && !ownWeather) {
       if (lv.stars > 0.01 && night > 0.3) drawStars(ox, oy, reducedMotion ? 0 : t);
       if (atmoOverride) drawSight(ctx, atmoOverride, ox, oy, cam.vw, cam.vh, reducedMotion ? 0 : t);
@@ -923,14 +941,14 @@ export function createRenderer(canvas, initialWorld) {
     // 6. duel badges + interact prompt (above the lighting so they read at night too)
     const defeated = s.defeatedDuelists || EMPTY_SET;
     const p = s.prompt;
-    for (let i = 0; i < duelists.length; i++) {
+    if (!quietMarks) for (let i = 0; i < duelists.length; i++) {
       const d = duelists[i];
       if (d.x < x0 || d.x > x1 || d.y < y0 || d.y > y1) continue;
       // the "···" bubble takes the badge's place while Youssef faces the trainer
       if (p && p.kind === 'duelist' && p.x === d.x && p.y === d.y) continue;
       drawDuelBadge(d, t, defeated.has(d.id));
     }
-    if (p) drawPrompt(p, t);
+    if (p && !s.clean) drawPrompt(p, s, playerLook, figs);
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
   }
@@ -958,7 +976,11 @@ export function createRenderer(canvas, initialWorld) {
     const key = scene.raster === 64 ? id : id + '@' + scene.raster;
     let s = actorCache.get(key);
     if (!s) { s = bake(spec, { raster: scene.raster }); actorCache.set(key, s, s.bytes); }
-    drawSurface(ctx, s, wx, wy);
+    if (spec.screen) {
+      // authored at the desktop tile (58.18 px): held at constant CSS size on every screen
+      const k = 58.18 / (cam.tileCss || 58.18);
+      ctx.save(); ctx.translate(wx, wy); ctx.scale(k, k); drawSurface(ctx, s, 0, 0); ctx.restore();
+    } else drawSurface(ctx, s, wx, wy);
     return true;
   }
   const vehicleSurfs = new Map();
@@ -1019,6 +1041,18 @@ export function createRenderer(canvas, initialWorld) {
       emS[i] = null;
     }
     ctx.globalAlpha = 1;
+  }
+  const poolD = new Float32Array(POOL_MAX), poolI = new Int32Array(POOL_MAX);
+  /** The light sources handed to a light model (reused object: no allocation). */
+  const lightsView = { lamps: [], bonfires: [], windows: [], near: poolI, nearN: 0, player: { x: 0, y: 0 }, world: null, actors: actS, actorX: actX, actorY: actY, actorN: 0 };
+  function lightsFor(ox, oy, s) {
+    lightsView.lamps = lamps; lightsView.bonfires = bonfires; lightsView.windows = windows;
+    lightsView.world = world; lightsView.actorN = actN; // actors fill in as bodies draw (complete by exposure / after)
+    const px = s.player.px + 8, py = s.player.py + 8;
+    lightsView.player.x = px; lightsView.player.y = py;
+    const maxPools = Math.min(POOL_MAX, scene.touch ? Art.TIERS[scene.tier].pools : Art.TIERS[scene.tier].pools * 2);
+    lightsView.nearN = nearestLamps(px, py, maxPools);
+    return lightsView;
   }
   /** The view handed to light.js passes: world L rect + the shared transform. */
   const wv = { ox: 0, oy: 0, w: 0, h: 0, tile: TILE, k: 1, e: 0, f: 0, canvasW: 0, canvasH: 0, cssPerBacking: 1 };
@@ -1309,46 +1343,58 @@ export function createRenderer(canvas, initialWorld) {
     ctx.globalAlpha = 1;
   }
 
-  // ── Photo spots ──
-  function drawPhotoSpot(ps, t, done) {
-    const px = ps.x * TILE, py = ps.y * TILE;
-    if (done) {
-      // quiet landmark: a small cream corner tick + film dot, bottom-right
-      ctx.globalAlpha = 0.55;
-      ctx.fillStyle = '#1a1a24';
-      ctx.fillRect(px + 10, py + 14, 5, 1); ctx.fillRect(px + 14, py + 10, 1, 5);
-      ctx.fillStyle = '#f4ecd8';
-      ctx.fillRect(px + 10, py + 13, 4, 1); ctx.fillRect(px + 13, py + 10, 1, 4);
-      ctx.fillRect(px + 11, py + 11, 1, 1);
-      ctx.globalAlpha = 1;
-      return;
-    }
-    const pulse = Math.sin(t * 4 + ps.x * 0.7);
-    const inset = pulse > 0.2 ? 1 : 2; // brackets "breathe" in and out by a pixel
-    const L = 4;
-    const a0 = px + inset, b0 = py + inset, a1 = px + 15 - inset, b1 = py + 15 - inset;
-    ctx.globalAlpha = 0.45;
-    bracket(a0 + 1, b0 + 1, a1 + 1, b1 + 1, L, '#1a1a24'); // drop shadow keeps it readable on sand & snow
-    ctx.globalAlpha = 0.8 + 0.2 * pulse;
-    bracket(a0, b0, a1, b1, L, '#f2c23e');
-    // lens dot in the middle, with a glint that winks every couple of seconds
-    ctx.globalAlpha = 0.85;
-    ctx.fillStyle = '#1a1a24';
-    ctx.fillRect(px + 7, py + 7, 2, 2);
-    const wink = ((t * 0.6 + ps.x * 0.13 + ps.y * 0.07) % 1) < 0.12;
-    ctx.fillStyle = wink ? '#ffffff' : '#ffe48a';
-    ctx.fillRect(px + 7, py + 7, 1, 1);
-    if (wink) { ctx.fillRect(px + 6, py + 7, 1, 1); ctx.fillRect(px + 8, py + 6, 1, 1); }
-    ctx.globalAlpha = 1;
+  // ── Field marks in CSS px (midpass A/F 2): flat paper, 2 px ink, never pulsing ──
+  // Colours are the shell's fixed speech tokens (tokens.css), read once.
+  const tokenOr = (name, fb) => {
+    try { return (typeof getComputedStyle === 'function' && getComputedStyle(document.documentElement).getPropertyValue(name).trim()) || fb; } catch { return fb; }
+  };
+  let markPaper = null, markInk = null;
+  function markColours() {
+    if (!markPaper) { markPaper = tokenOr('--speech-bg', '#FFFDF2'); markInk = tokenOr('--speech-fg', '#142C46'); }
   }
-
-  // Four L-shaped viewfinder corners spanning (a0,b0)–(a1,b1)
-  function bracket(a0, b0, a1, b1, L, color) {
-    ctx.fillStyle = color;
-    ctx.fillRect(a0, b0, L, 1); ctx.fillRect(a0, b0, 1, L);
-    ctx.fillRect(a1 - L + 1, b0, L, 1); ctx.fillRect(a1, b0, 1, L);
-    ctx.fillRect(a0, b1, L, 1); ctx.fillRect(a0, b1 - L + 1, 1, L);
-    ctx.fillRect(a1 - L + 1, b1, L, 1); ctx.fillRect(a1, b1 - L + 1, 1, L);
+  /** Rounded rect path in the current (backing) space. */
+  function rrect(c, x, y, w, h, r) {
+    c.beginPath();
+    c.moveTo(x + r, y); c.lineTo(x + w - r, y); c.arcTo(x + w, y, x + w, y + r, r);
+    c.lineTo(x + w, y + h - r); c.arcTo(x + w, y + h, x + w - r, y + h, r);
+    c.lineTo(x + r, y + h); c.arcTo(x, y + h, x, y + h - r, r);
+    c.lineTo(x, y + r); c.arcTo(x, y, x + r, y, r);
+    c.closePath();
+  }
+  /** One-line camera glyph centred on (cx, cy), w wide, in backing px (u = backing per CSS px). */
+  function cameraGlyph(c, cx, cy, w, u, lens = true) {
+    const h = w * 0.64, x = cx - w / 2, y = cy - h / 2 + w * 0.06;
+    c.beginPath();
+    // body with the viewfinder hump on top
+    const hx = cx - w * 0.2, hw = w * 0.34, hh = w * 0.14, r = w * 0.14;
+    c.moveTo(x + r, y); c.lineTo(hx, y); c.lineTo(hx + hw * 0.18, y - hh); c.lineTo(hx + hw * 0.82, y - hh); c.lineTo(hx + hw, y);
+    c.lineTo(x + w - r, y); c.arcTo(x + w, y, x + w, y + r, r);
+    c.lineTo(x + w, y + h - r); c.arcTo(x + w, y + h, x + w - r, y + h, r);
+    c.lineTo(x + r, y + h); c.arcTo(x, y + h, x, y + h - r, r);
+    c.lineTo(x, y + r); c.arcTo(x, y, x + r, y, r);
+    c.closePath();
+    c.fill(); c.stroke();
+    if (!lens) return;
+    c.beginPath(); c.arc(cx, y + h / 2, w * 0.2, 0, Math.PI * 2); c.stroke();
+  }
+  // ── Photo spots: a stationary 22 px paper camera on the true tile centre; a check once captured ──
+  function drawPhotoSpot(ps, t, done) {
+    markColours();
+    const u = cam.dpr || 1;
+    const cx = (ps.x * TILE + 8) * tr.k + tr.e, cy = (ps.y * TILE + 8) * tr.k + tr.f;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    ctx.fillStyle = markPaper; ctx.strokeStyle = markInk; ctx.lineWidth = 2 * u;
+    if (done) ctx.globalAlpha = 0.72;
+    cameraGlyph(ctx, cx, cy, 22 * u, u, !done);
+    if (done) {
+      // the shot is in the album: a check where the lens was
+      const ly = cy + 22 * u * 0.06;
+      ctx.beginPath(); ctx.moveTo(cx - 3.8 * u, ly + 0.2 * u); ctx.lineTo(cx - 1.1 * u, ly + 2.9 * u); ctx.lineTo(cx + 4 * u, ly - 2.6 * u);
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   // Simple animated fire used only if sprites.js has no bonfire art
@@ -1473,35 +1519,133 @@ export function createRenderer(canvas, initialWorld) {
     mask(DUEL_HILTS, x + 3, y + 2, '#f2c23e');
   }
 
-  // Head-room above each kind of faced entity, in world px
-  const PROMPT_LIFT = { npc: 15, duelist: 15, sign: 12, ferry: 16, building: 4, photo: 10 };
-
-  // Tiny bobbing speech bubble "···" (or a camera at photo spots) — tells
-  // players Space / A will interact
-  function drawPrompt(p, t) {
-    const bob = Math.round(Math.sin(t * 5) * 1);
-    const x = p.x * TILE + 3, y = p.y * TILE - (PROMPT_LIFT[p.kind] ?? 12) + bob;
-    if (cue(p.kind === 'photo' ? 'prompt_photo' : 'prompt', x + 5.5, y + 10)) return;
-    ctx.fillStyle = '#1a1a24';
-    ctx.fillRect(x + 1, y - 1, 9, 1); ctx.fillRect(x + 1, y + 7, 9, 1);
-    ctx.fillRect(x, y, 1, 7); ctx.fillRect(x + 10, y, 1, 7);
-    ctx.fillRect(x + 4, y + 8, 3, 1); ctx.fillRect(x + 5, y + 9, 1, 1);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(x + 1, y, 9, 7);
-    ctx.fillRect(x + 5, y + 7, 1, 1);
-    if (p.kind === 'photo') {
-      // 5×4 camera; the lens glints like a shutter every ~1.3s
-      mask(PROMPT_CAMERA, x + 3, y + 1, '#1a1a24');
-      ctx.fillStyle = (t % 1.3) < 0.15 ? '#ffffff' : '#f2c23e';
-      ctx.fillRect(x + 5, y + 3, 1, 1);
-      return;
+  // ── Interact prompt (midpass A/F 2): one cream speech silhouette, 2 px ink, 24 px tall,
+  // stationary. Its tail tip stays on the real target; when the bubble would cover a
+  // body it moves to the clear side with a 6 px gap and the tail turns to the target.
+  // A registered 'prompt' / 'prompt_photo' cue (props.js) is used when no move is needed.
+  // tail tip (L) above the faced actor's head, or above the faced tile's top (legacy heights)
+  const PROMPT_LIFT = { npc: 1, duelist: 1, photo: 1, sign: 2, ferry: 6, building: -6 };
+  const BUB = { w: 28, h: 19, r: 7, tail: 6, gap: 6 };       // CSS px
+  const obst = [];                                             // reused actor rects (world L)
+  for (let i = 0; i < 12; i++) obst.push({ x0: 0, y0: 0, x1: 0, y1: 0 });
+  function actorRect(i, sf, wx, wy) {
+    const b = sf.bounds, o = obst[i], inset = b.w * 0.2;      // the cell is wider than the body
+    o.x0 = wx + b.x + inset; o.x1 = wx + b.x + b.w - inset; o.y0 = wy + b.y; o.y1 = wy + b.y + b.h;
+    return o;
+  }
+  function drawPrompt(p, s, playerLook, figs = EMPTY_LIST) {
+    const photo = p.kind === 'photo';
+    // the target: the actor's head (npc, duellist, Youssef on a photo spot), else the old tip heights
+    const tx = p.x * TILE + 8;
+    const lift = PROMPT_LIFT[p.kind] ?? 2;
+    let ty = p.y * TILE - lift;
+    let n = 0, tgt = null;
+    const pl = s.player;
+    const plSurf = sheetFor(playerLook).cells[DIR_ROW[pl.dir] ?? 0][0];
+    if (!pl.hidden) n = (actorRect(n, plSurf, pl.px + 8, pl.py + 16), n + 1);
+    const near = (ax, ay) => Math.abs(ax - p.x) <= 2 && Math.abs(ay - p.y) <= 2;
+    for (const a of s.npcs) if (n < obst.length && near(a.x, a.y)) {
+      const sf = sheetFor(a.look).cells[DIR_ROW[a.dir] ?? 0][0];
+      const r = actorRect(n++, sf, a.x * TILE + 8, a.y * TILE + 16 + (a.bob || 0));
+      if (a.x === p.x && a.y === p.y) { ty = r.y0 - lift; tgt = r; }
     }
-    // dots "type" in one by one, then hold
-    const shown = Math.floor(t * 3) % 4 || 3;
-    for (let i = 0; i < 3; i++) {
-      ctx.fillStyle = i < shown ? '#1a1a24' : '#c4c0d0';
-      ctx.fillRect(x + 3 + i * 2, y + 3, 1, 1);
+    const ds = s.duelists || EMPTY_LIST, tv = s.travellers || EMPTY_LIST;
+    const nd = ds.length, nt = nd + tv.length;
+    for (let i = 0; i < nt + figs.length; i++) {
+      const a = i < nd ? ds[i] : i < nt ? tv[i - nd] : figs[i - nt];
+      if (n >= obst.length || !a.look || !near(Math.round(a.x + (a.ox || 0)), Math.round(a.y + (a.oy || 0)))) continue;
+      const sf = sheetFor(a.look).cells[DIR_ROW[a.dir] ?? 0][0];
+      const r = actorRect(n++, sf, (a.x + (a.ox || 0)) * TILE + 8, (a.y + (a.oy || 0)) * TILE + 16);
+      if (a.x === p.x && a.y === p.y) { ty = r.y0 - lift; tgt = r; }
     }
+    if (photo && !pl.hidden) ty = obst[0].y0 - lift;
+    // bubble rect in world L, tip at (tx, ty)
+    const cssPerL = cam.tileCss / TILE;
+    const bw = BUB.w / cssPerL, bh = BUB.h / cssPerL, tl = BUB.tail / cssPerL, gap = BUB.gap / cssPerL;
+    // the bubble's rect: x0 (left) and yb (the bottom edge, where the tail leaves)
+    const blocker = (x0, yb) => {
+      const y0 = yb - bh, x1 = x0 + bw;
+      for (let i = 0; i < n; i++) {
+        const o = obst[i];
+        if (x0 < o.x1 + gap && x1 > o.x0 - gap && y0 < o.y1 + gap && yb > o.y0 - gap) return o;
+      }
+      return null;
+    };
+    const overlap = (x0, yb) => {
+      let a = 0;
+      for (let i = 0; i < n; i++) {
+        const o = obst[i];
+        const w = Math.min(x0 + bw, o.x1) - Math.max(x0, o.x0), h = Math.min(yb, o.y1) - Math.max(yb - bh, o.y0);
+        if (w > 0 && h > 0) a += w * h;
+      }
+      return a;
+    };
+    let bx = tx - bw / 2, by = ty - tl;
+    if (blocker(bx, by)) {
+      // walk out to each side past whoever is in the way, and try just above the heads;
+      // the clear spot nearest the target wins, else the one covering least of anyone
+      const cands = [];
+      for (const dir of [1, -1]) {
+        let x = bx;
+        for (let step = 0; step < 4; step++) {
+          const o = blocker(x, by);
+          if (!o) { cands.push([x, by]); break; }
+          x = dir > 0 ? o.x1 + gap + 0.01 : o.x0 - gap - bw - 0.01;
+        }
+      }
+      let top = by;
+      for (let i = 0; i < n; i++) { const o = obst[i]; if (o.x0 < tx + bw / 2 + gap && o.x1 > tx - bw / 2 - gap && o.y1 > by - bh - gap) top = Math.min(top, o.y0 - gap - 0.01); }
+      if (!blocker(bx, top)) cands.push([bx, top]);
+      // beside the faced person's head, the tail pointing in at it
+      if (tgt) for (const x of [tgt.x1 + gap + 0.01, tgt.x0 - gap - bw - 0.01]) { const yb = tgt.y0 + bh * 0.9; if (!blocker(x, yb)) cands.push([x, yb]); }
+      const cost = (c) => Math.hypot(Math.max(0, c[0] - tx, tx - (c[0] + bw)), ty - c[1]);
+      if (cands.length) {
+        cands.sort((p1, p2) => cost(p1) - cost(p2));
+        [bx, by] = cands[0];
+      } else {
+        const tries = [[bx, by], [bx, top]];
+        for (let i = 0; i < n; i++) { const o = obst[i]; tries.push([o.x1 + gap, by], [o.x0 - gap - bw, by]); }
+        tries.sort((p1, p2) => overlap(p1[0], p1[1]) - overlap(p2[0], p2[1]) || cost(p1) - cost(p2));
+        [bx, by] = tries[0];
+      }
+    }
+    const moved = Math.abs(bx - (tx - bw / 2)) > 0.01 || Math.abs(by - (ty - tl)) > 0.01;
+    if (!moved && cue(photo ? 'prompt_photo' : 'prompt', tx, ty)) return;
+    // paint in backing px
+    markColours();
+    const u = cam.dpr || 1;
+    const X = bx * tr.k + tr.e, Y = (by - bh) * tr.k + tr.f;
+    const W = BUB.w * u, Hh = BUB.h * u, R = BUB.r * u;
+    const TX = tx * tr.k + tr.e, TY = ty * tr.k + tr.f;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    // one silhouette: body + tail as a single path, the tail's base on the bottom edge nearest the target
+    // the tail leaves the bottom edge nearest the target and points at it (≤ 9 px long)
+    const half = 4 * u;
+    const baseC = Math.max(X + R + half, Math.min(X + W - R - half, TX));
+    let ex = TX - baseC, ey = TY - u - (Y + Hh);
+    const el = Math.hypot(ex, ey), maxL = 9 * u;
+    if (el > maxL) { ex *= maxL / el; ey *= maxL / el; }
+    if (ey < 3 * u) ey = 3 * u;
+    ctx.beginPath();
+    ctx.moveTo(X + R, Y); ctx.lineTo(X + W - R, Y); ctx.arcTo(X + W, Y, X + W, Y + R, R);
+    ctx.lineTo(X + W, Y + Hh - R); ctx.arcTo(X + W, Y + Hh, X + W - R, Y + Hh, R);
+    ctx.lineTo(baseC + half, Y + Hh); ctx.lineTo(baseC + ex, Y + Hh + ey); ctx.lineTo(baseC - half, Y + Hh);
+    ctx.lineTo(X + R, Y + Hh); ctx.arcTo(X, Y + Hh, X, Y + Hh - R, R);
+    ctx.lineTo(X, Y + R); ctx.arcTo(X, Y, X + R, Y, R);
+    ctx.closePath();
+    ctx.fillStyle = markPaper; ctx.strokeStyle = markInk; ctx.lineWidth = 2 * u;
+    ctx.fill(); ctx.stroke();
+    const cx = X + W / 2, cy = Y + Hh / 2;
+    if (photo) {
+      ctx.lineWidth = 1.75 * u;
+      cameraGlyph(ctx, cx, cy - 0.5 * u, 14 * u, u);
+    } else {
+      ctx.fillStyle = markInk;
+      for (let i = -1; i <= 1; i++) { ctx.beginPath(); ctx.arc(cx + i * 6 * u, cy, 1.7 * u, 0, Math.PI * 2); ctx.fill(); }
+    }
+    ctx.restore();
   }
 
   // ═══ ATMOSPHERE ═══
@@ -1751,7 +1895,6 @@ export function createRenderer(canvas, initialWorld) {
 
   // Night: a reusable ¼-resolution darkness mask on the shared transform, holes
   // for the nearest light pools, then warm additive glows (§10 night lights)
-  const poolD = new Float32Array(POOL_MAX), poolI = new Int32Array(POOL_MAX);
   function nearestLamps(px, py, max) {
     let n = 0;
     for (let i = 0; i < lamps.length; i++) {
@@ -1970,7 +2113,13 @@ export function createRenderer(canvas, initialWorld) {
     /** Engine timing per frame: interval and CPU work (ms); drives the automatic tier fallback. */
     reportFrame(intervalMs, workMs, active = true) {
       const before = tiers.tier;
-      if (tiers.feed(intervalMs, workMs, active) !== before) applyTier();
+      const now = tiers.feed(intervalMs, workMs, active);
+      if (now !== before) {
+        // tier 1 only thins decor; a far-over-budget jump to 2 / 3 changes density and raster now (one re-bake)
+        const T0 = Art.TIERS[before], T1 = Art.TIERS[now];
+        applyTier();
+        if (T0.densityCap !== T1.densityCap || T0.groundRaster !== T1.groundRaster) resize();
+      }
     },
     /** HD pipeline status for captures and tests. */
     get hd() {

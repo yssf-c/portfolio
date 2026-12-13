@@ -3,4 +3,223 @@
    Fridge, magnets, passport stamps, bag and the sticker reward.
    Scoped to #fridge / .fridge and #sticker-modal / .sticker-modal. Read tokens from tokens.css and components
    from interface-kit.md; linked only by index.html (Owner F).
+
+   §9 fridge: one flat panel; the door is an object, so it keeps its own
+   flat colours in both themes: #E2EEEB face, one #415D70 contour for the
+   door, the left hinges and the side handle, #CADBD8 recesses. Selection is
+   a 2 px #096A68 contour inside radius 4, plus a check. No sheen, light
+   curve, reflection or shadow behind a magnet. Only the artwork tilts
+   (−3°…3°, from fridge.js); the target never moves.
+   Overrides the legacy .fr-* rules in overlays.css (to retire: see
+   stylekey-report-GH.md §8).
    ═══════════════════════════════════════════════ */
+
+#fridge {
+  --door: #E2EEEB;
+  --door-edge: #415D70;
+  --recess: #CADBD8;
+  --door-sel: #096A68;
+  --door-ink: #142C46;
+  --fr-gap: 8px;
+  --fr-cell-w: 92px;
+  --fr-cell-h: 80px;
+}
+
+/* ── panel, head, tabs (§7: one solid surface, heading and text) ── */
+#fridge .fr-panel {
+  width: min(1000px, 100%);
+  max-height: min(94dvh, 800px);
+  gap: var(--gap-m);
+  padding: 20px 24px;
+  background: var(--surface);
+  color: var(--on-surface);
+  border-radius: var(--r-panel);
+  font-family: var(--font-mixed);
+}
+#fridge .fr-head { align-items: center; gap: var(--gap-m); }
+#fridge .fr-title {
+  font: var(--w-heavy) var(--t-panel)/var(--t-panel-lh) var(--font-mixed);
+  color: var(--on-surface);
+  letter-spacing: 0;
+}
+#fridge .fr-subtitle { margin-top: 2px; font: var(--w-body) var(--t-label)/var(--t-label-lh) var(--font-mixed); color: var(--on-surface-2); }
+#fridge .fr-close {
+  display: grid; place-items: center;
+  width: 48px; height: 48px; min-width: 48px; padding: 0;
+  background: var(--surface-raised); color: var(--on-surface);
+  border: 0; border-radius: var(--r-btn);
+}
+#fridge .fr-close:hover { background: var(--hover); }
+#fridge .fr-close:active { background: var(--press); color: var(--on-press); }
+
+#fridge .fr-tabs { gap: 0; border-bottom: 1px solid var(--seam); }
+#fridge .fr-tab {
+  position: relative;
+  min-height: 44px; padding: 0 16px;
+  background: transparent; color: var(--on-surface-2);
+  border: 0; border-radius: 0;
+  font: var(--w-strong) var(--t-menu)/var(--t-menu-lh) var(--font-mixed);
+  letter-spacing: 0;
+  cursor: pointer;
+}
+#fridge .fr-tab:hover { color: var(--on-surface); }
+#fridge .fr-tab.is-on { color: var(--on-surface); font-weight: var(--w-heavy); background: transparent; }
+#fridge .fr-tab.is-on::after { content: ''; position: absolute; left: 12px; right: 12px; bottom: -1px; height: 2px; background: var(--action); }
+#fridge .fr-tab-key { display: none; }
+#fridge .fr-count { margin: 0 0 var(--gap-s); font: var(--w-strong) var(--t-label)/var(--t-label-lh) var(--font-mixed); color: var(--on-surface-2); }
+#fridge .fr-status { font: var(--w-strong) var(--t-small)/var(--t-small-lh) var(--font-mixed); color: var(--action); }
+#fridge .fr-keys { font: var(--w-strong) var(--t-small)/var(--t-small-lh) var(--font-mixed); color: var(--on-surface-2); }
+#fridge .fr-dim { color: var(--on-surface-2); }
+#fridge .fr-small { font-size: var(--t-small); }
+
+/* ── the door ── */
+#fridge .fr-split { grid-template-columns: max-content minmax(0, 1fr); gap: var(--gap-l); align-items: start; }
+#fridge .fr-door {
+  position: relative;
+  padding: 16px 30px 16px 22px;
+  background: var(--door);
+  border: 1px solid var(--door-edge);
+  border-radius: 8px;
+}
+/* hinges: two short contours on the left edge; handle: one long upright on the right */
+#fridge .fr-hinge {
+  position: absolute; left: -1px; width: 7px; height: 26px;
+  border: 1px solid var(--door-edge); border-left: 0; border-radius: 0 3px 3px 0;
+  background: var(--door);
+}
+#fridge .fr-hinge.is-top { top: 22px; }
+#fridge .fr-hinge.is-bottom { bottom: 22px; }
+#fridge .fr-handle {
+  position: absolute; right: 9px; top: 50%; width: 10px; height: min(56%, 220px);
+  transform: translateY(-50%);
+  border: 1px solid var(--door-edge); border-radius: 5px;
+  background: var(--door);
+}
+
+#fridge .fr-magnets {
+  grid-template-columns: repeat(6, var(--fr-cell-w));
+  grid-auto-rows: var(--fr-cell-h);
+  gap: var(--fr-gap);
+}
+#fridge .fr-magnet-cell { min-width: 0; }
+#fridge .fr-magnet {
+  position: relative;
+  display: grid; place-items: center;
+  width: 100%; height: 100%; min-height: 0; padding: 0;
+  background: transparent;
+  border: 0; border-radius: var(--r-small);
+  color: var(--door-ink);
+  cursor: pointer;
+}
+#fridge .fr-magnet:focus { outline: none; }
+#fridge .fr-magnet:focus-visible { outline: 2px solid var(--door-edge); outline-offset: 3px; }
+/* the art hangs inside the target, tilted; the target itself stays square */
+#fridge .fr-hang { display: block; transform: rotate(var(--tilt, 0deg)); line-height: 0; }
+#fridge .fr-art { display: block; object-fit: contain; image-rendering: auto; }
+#fridge .fr-magnet-fallback {
+  display: grid; place-items: center;
+  background: var(--recess); color: var(--door-ink); border-radius: var(--r-small);
+  font: var(--w-strong) var(--t-small)/var(--t-small-lh) var(--font-mixed);
+}
+/* an unearned place: one flat recess, faint */
+#fridge .fr-outline {
+  display: block; width: 76%; height: 76%;
+  background: var(--recess); border: 0; border-radius: var(--r-small);
+  opacity: 0.55;
+  font-size: 0; color: transparent;
+}
+#fridge .fr-magnet.is-planned .fr-outline,
+#fridge .fr-magnet.is-ottawa.is-empty .fr-outline { border: 0; opacity: 0.55; }
+#fridge .fr-magnet.is-ottawa.is-empty .fr-outline { opacity: 0.4; }
+/* a theft ghost: the clean patch where the paint stayed pale, its lower edge broken */
+#fridge .fr-ghost {
+  display: block; width: 76%; height: 76%;
+  background: #F4F9F7;
+  border-radius: var(--r-small) var(--r-small) 0 0;
+  clip-path: polygon(0 0, 100% 0, 100% 84%, 92% 92%, 84% 86%, 73% 96%, 62% 88%, 51% 94%, 40% 86%, 28% 97%, 17% 89%, 8% 95%, 0 88%);
+}
+#fridge .fr-magnet.is-stolen .fr-magnet-name { text-decoration: none; }
+#fridge .fr-taken, #fridge .fr-new { display: none; }
+/* the city lives in the accessible label (and in the detail): no lettering under 96 px */
+#fridge .fr-magnet-name {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap;
+}
+#fridge .fr-magnet:hover { background: transparent; border: 0; }
+#fridge .fr-magnet.is-sel { outline: 2px solid var(--door-sel); outline-offset: -2px; border: 0; }
+#fridge .fr-magnet.is-sel:focus-visible { outline-offset: -2px; }
+#fridge .fr-check {
+  position: absolute; top: 3px; right: 3px;
+  display: grid; place-items: center;
+  width: 20px; height: 20px;
+  background: var(--door-sel); color: #FFFDF2;
+  border-radius: 50%;
+}
+#fridge .fr-check .ui-icon { display: block; }
+
+/* ── the detail: enamel, city, one memory, the move and XP together ── */
+#fridge .fr-detail {
+  position: sticky; top: 0;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 0;
+  min-height: 0; padding: 0;
+  background: transparent; border: 0; border-radius: 0;
+  font: var(--w-body) var(--t-body)/var(--t-body-lh) var(--font-mixed);
+  color: var(--on-surface);
+}
+#fridge .fr-detail p { margin: 0; }
+#fridge .fr-detail-art { display: block; margin: 0 0 12px; line-height: 0; }
+#fridge .fr-detail-art.is-blank { width: 208px; height: 166px; background: var(--recess); border-radius: 8px; opacity: 0.55; }
+#fridge .fr-detail-art.is-blank.is-stolen { background: #F4F9F7; opacity: 1; border: 1px solid var(--seam); }
+#fridge .fr-detail-city { margin: 0; font: var(--w-heavy) var(--t-place)/var(--t-place-lh) var(--font-mixed); color: var(--on-surface); letter-spacing: 0; }
+#fridge .fr-detail-meta { margin-top: 2px !important; font: var(--w-strong) var(--t-label)/var(--t-label-lh) var(--font-mixed); color: var(--on-surface-2); }
+#fridge .fr-detail-text { margin-top: var(--gap-s) !important; font: var(--w-body) var(--t-obj)/var(--t-obj-lh, 21px) var(--font-mixed); max-width: 40ch; }
+#fridge .fr-move { width: 100%; margin-top: var(--gap-m); padding-top: var(--gap-m); border-top: 1px solid var(--seam); }
+#fridge .fr-move-kicker { font: var(--w-strong) var(--t-small)/var(--t-small-lh) var(--font-mixed); color: var(--on-surface-2); }
+#fridge .fr-move-name { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 2px !important; font: var(--w-heavy) var(--t-menu)/var(--t-menu-lh) var(--font-mixed); }
+#fridge .fr-xp { font: var(--w-strong) var(--t-label)/var(--t-label-lh) var(--font-mixed); color: var(--accent-text); }
+#fridge .fr-move-desc { margin-top: 4px !important; font: var(--w-body) var(--t-label)/var(--t-label-lh) var(--font-mixed); color: var(--on-surface-2); }
+#fridge .fr-earned { margin-top: var(--gap-s) !important; font: var(--w-strong) var(--t-small)/var(--t-small-lh) var(--font-mixed); color: var(--on-surface-2); }
+#fridge .ov-type {
+  padding: 2px 6px; border-radius: var(--r-chip);
+  font: var(--w-strong) var(--t-small)/var(--t-small-lh) var(--font-mixed); letter-spacing: 0;
+}
+#fridge .fr-back {
+  display: inline-flex; align-items: center; gap: 8px;
+  min-height: 48px; padding: 0 16px 0 10px; margin: 0 0 var(--gap-m);
+  background: var(--surface-raised); color: var(--on-surface);
+  border: 0; border-radius: var(--r-btn);
+  font: var(--w-strong) var(--t-menu)/var(--t-menu-lh) var(--font-mixed);
+  cursor: pointer;
+}
+#fridge .fr-back:active { background: var(--press); color: var(--on-press); }
+
+/* ── phone: door 4×6 with 76×62 targets, detail on one sheet with Back ── */
+@media (max-width: 700px) {
+  #fridge { --fr-cell-w: 76px; --fr-cell-h: 62px; }
+  #fridge { padding-left: max(8px, env(safe-area-inset-left)); padding-right: max(8px, env(safe-area-inset-right)); }
+  #fridge .fr-panel { padding: 12px 8px; gap: var(--gap-s); max-height: 96dvh; }
+  #fridge .fr-head, #fridge .fr-tabs, #fridge .fr-count { margin-left: 4px; margin-right: 4px; }
+  #fridge .fr-tab { padding: 0 12px; }
+  #fridge .fr-tab-long { display: inline; }
+  #fridge .fr-tab-short { display: none; }
+  #fridge .fr-split { grid-template-columns: 1fr; gap: 0; justify-items: center; }
+  #fridge .fr-door { padding: 12px 17px 12px 11px; }
+  #fridge .fr-magnets { grid-template-columns: repeat(4, var(--fr-cell-w)); }
+  #fridge .fr-handle { right: 4px; width: 8px; }
+  #fridge .fr-hinge { width: 6px; }
+  #fridge .fr-check { width: 18px; height: 18px; top: 2px; right: 2px; }
+  #fridge .fr-detail { position: static; }
+  #fridge .fr-detail.is-sheet {
+    position: absolute; inset: 0; z-index: 2;
+    overflow-y: auto; overscroll-behavior: contain;
+    padding: 12px 16px 60px;
+    background: var(--surface);
+    border-radius: var(--r-panel);
+  }
+  #fridge .fr-detail-art.is-blank { width: 168px; height: 134px; }
+  #fridge .fr-body.has-sheet { overflow: hidden; }
+  #fridge .fr-body.has-sheet .fr-door { visibility: hidden; }
+}
+@media (max-width: 360px) {
+  #fridge { --fr-cell-w: 68px; --fr-cell-h: 56px; }
+}

@@ -26,6 +26,10 @@ import { coastStats } from './game/synergy.js';
 import { createStory, REGION_STATES } from './game/story.js';
 import { CHAPTER_MODULES, FRONTIER } from './story/index.js';
 import * as Sprites from './game/sprites.js';
+import * as Art from './game/art/core.js';
+import { setFridgeDoor } from './game/art/props.js';
+import { speakerLook } from './game/art/portraits.js';
+import { encounterArt } from './game/art/animals.js';
 import { createLegacyTracker } from './story/legacy.js';
 import { findSpotter, approachPath, opposite, DIRS as SIGHT_DIRS } from './game/travellers.js';
 import { buildWarpSave, warpById, warpIds, registerWarp } from './game/warps.js';
@@ -42,7 +46,7 @@ import { FRIDGE_TEXT } from '../data/story/systems.js';
 import { HOUSE_TEXT, REST_TEXT, LOSS_TEXT, GATE_TEXT, FLY_TEXT, TRAVELLER_TEXT, ITEM_TEXT, STAMP_TEXT, TOWN_TEXT, LEGACY_TEXT, WARP_TEXT, STORY_RUNTIME_TEXT } from '../data/story/world.js';
 import { $ } from './ui/dom.js';
 import { initTheme, toggleTheme, getTheme, onThemeChange } from './ui/theme.js';
-import { initToast, showToast, setToastQuiet } from './ui/toast.js';
+import { initToast, showToast, setToastQuiet, yieldNoticeSlot } from './ui/toast.js';
 import { createDialogue } from './ui/dialogue.js';
 import { createStickerModal } from './ui/stickerModal.js';
 import { createMenu } from './ui/menu.js';
@@ -174,6 +178,33 @@ const fridge = createFridge($('#fridge'), {
   },
 });
 initToast($('#toast'));
+
+// Speech busts (§9 F3): a speaker's name → the look its bust is registered under.
+// Built from the people on the maps (NPC and duellist names → their sheets), so a
+// line spoken by "PROF. ATLAS" shows the guide's bust; anything else falls back to
+// the slugged name (dialogue.js's default). D / J may override entries here.
+const speakerKey = (name) => String(name || '').trim().toUpperCase();
+const slugLook = (name) => String(name || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+const SPEAKER_LOOKS = new Map([['YOUSSEF', 'youssef']]);
+for (const m of Object.values(maps || {})) {
+  for (const n of m?.npcs || []) if (n?.name && n.sprite && !SPEAKER_LOOKS.has(speakerKey(n.name))) SPEAKER_LOOKS.set(speakerKey(n.name), n.sprite);
+  for (const d of m?.duelists || []) if (d?.name && (d.look || d.sprite) && !SPEAKER_LOOKS.has(speakerKey(d.name))) SPEAKER_LOOKS.set(speakerKey(d.name), d.look || d.sprite);
+}
+// story-only actors (the Cox Bay locals, CREW, the Ottawa neighbours) resolve through the cast's own map
+dialogue.setPortraitResolver?.((speaker) => SPEAKER_LOOKS.get(speakerKey(speaker)) ?? speakerLook(speaker) ?? slugLook(speaker));
+
+// Encounter art (order 19): Owner D's card illustration first, else a registered
+// animal look matched on the creature id (or a look / kind it names), baked at 128
+// px per tile; CSS fits it to 112 / 88.
+encounter.setArtResolver?.((creature) => {
+  const card = encounterArt(creature); // D's card illustration (112×88 CSS px at the device ratio)
+  if (card) return card;
+  for (const key of [creature?.look, creature?.kind, creature?.id].filter(Boolean)) {
+    if (!Art.artLook(key, key)) continue;
+    return lookFrameCanvas(key, creature.artDir || 'down', 0, { raster: 128 });
+  }
+  return null;
+});
 
 const terrain = renderTerrain(world);
 const minimap = createMinimap($('#minimap'), world, terrain);
@@ -311,10 +342,12 @@ function updateStaminaBar() {
 }
 
 function updateHud() {
-  // the house fridge is drawn bare while the Collector holds magnets
+  // the house fridge is drawn bare while the Collector holds magnets (legacy door);
+  // the HD door draws exactly the owned, extra and stolen magnets (midpass A/F 4)
   if (maps?.house) maps.house.fridgeBare = (state.stolenIds || []).length > 0;
+  paintFridgeDoor();
   const lv = state.levelInfo;
-  $('#pill-lv').textContent = `LV ${lv.level}`;
+  $('#pill-lv').textContent = `Lv ${lv.level}`;
   $('#pill-xp').style.width = `${Math.round((lv.into / lv.need) * 100)}%`;
   // Story mode: the same magnet count as the fridge door (data/magnets.js
   // magnetTally); the legacy campaign kept its 22-sticker count
@@ -324,6 +357,12 @@ function updateHud() {
   updateStaminaBar();
   updatePillFace();
 }
+/** Owned / extra / stolen magnet ids for the kitchen door: only a changed set rebuilds its overlay. */
+function paintFridgeDoor() {
+  const owned = [], extra = [];
+  for (const m of MAGNET_TABLE) if (state.has(m.id)) (m.isNew ? extra : owned).push(m.id);
+  setFridgeDoor({ owned, extra, stolen: state.stolenIds || [] }); // props.js: the door's overlay rebakes only on a changed set
+}
 state.onChange(updateHud);
 updateHud();
 
@@ -331,9 +370,15 @@ updateHud();
 const pillHp = $('#pill-hp');
 let lastHp = state.hp;
 let hurtTimer = 0;
+const pillHpText = $('#pill-hp-text');
 function paintHp() {
   if (!pillHp) return;
-  pillHp.style.width = `${Math.round((state.hp / (state.maxHp || 100)) * 100)}%`;
+  const max = state.maxHp || 100, hp = Math.max(0, Math.round(state.hp));
+  pillHp.style.width = `${Math.round((state.hp / max) * 100)}%`;
+  // the meter never relies on hue: current / max as text and as the meter's value
+  const bar = pillHp.parentElement;
+  if (bar) { bar.setAttribute('aria-valuenow', String(hp)); bar.setAttribute('aria-valuemax', String(max)); }
+  if (pillHpText) { const t = `${hp}/${max}`; if (pillHpText.textContent !== t) pillHpText.textContent = t; }
   if (state.hp < lastHp) {
     const pill = $('#trainer-pill');
     pill?.classList.add('is-hurt');
@@ -358,8 +403,8 @@ let engineReady = false;     // the tracker paints before the engine exists (sav
 function arcTag(step) {
   const a = step?.arc;
   if (!a) return '';
-  if (step.isAct4) return state.injuryStage !== 'none' ? 'ACT IV · COMEBACK' : `ACT IV · ${String(a.short || a.name).toUpperCase()}`;
-  return `ARC ${a.num} · ${String(a.short || a.name).toUpperCase()}`;
+  if (step.isAct4) return state.injuryStage !== 'none' ? 'Act IV · Comeback' : `Act IV · ${String(a.short || a.name)}`;
+  return `Arc ${a.num} · ${String(a.short || a.name)}`;
 }
 
 /** Objectives done / total for a main arc (stickers + its duel trainers). */
@@ -381,7 +426,7 @@ function paintCampaignDir(force = false) {
   let text = '';
   if (!indoors && st && !st.done && Number.isInteger(st.targetX) && Number.isInteger(st.targetY)) {
     const d = describeDirection(pos.x, pos.y, st.targetX, st.targetY);
-    text = `➜ ${d.text}${st.targetName ? ` · ${String(st.targetName).toUpperCase()}` : ''}`;
+    text = `➜ ${d.text}${st.targetName ? ` · ${String(st.targetName)}` : ''}`;
   }
   if (qtDir.textContent !== text) qtDir.textContent = text;
   const hide = !text;
@@ -395,7 +440,7 @@ function updateCampaign() {
   if (!story.legacy) {
     const t = story.tracker();
     campaignStep = t ? { label: t.text, targetX: t.target?.x, targetY: t.target?.y, targetName: t.target?.name, done: !t.text } : null;
-    const tag = t?.title ? String(t.title).toUpperCase() : '';
+    const tag = t?.title ? String(t.title) : '';
     if (qtArcName && qtArcName.textContent !== tag) qtArcName.textContent = tag;
     if (qtArc && qtArc.hidden !== !tag) qtArc.hidden = !tag;
     paintCampaignDir(true);
@@ -463,17 +508,75 @@ function updateQuestTracker() {
 state.onChange(updateQuestTracker);
 updateQuestTracker();
 
+// ── One top-notice slot (midpass A/F 3): chapter card, then place imprint, then toast ──
+// A notice claims the slot (#zone-banner.is-busy) before it appears, waits for a
+// toast it cut to finish its 160 ms exit, and gives the slot back only when its own
+// 220 ms exit fade has completed (transitionend, with a timer fallback for reduced
+// motion or a hidden tab). A chapter card is never cut by a place imprint: the
+// place waits its turn. A newer place replaces a waiting or showing one.
+const bannerEl = $('#zone-banner');
+const bannerQ = [];
+let bannerCur = null;
+let bannerPhase = 'idle'; // idle · wait · in · out
 let bannerTimer = 0;
+let bannerSeq = 0;
 function showBanner(zone, isNew, ms = 1410) { // §7 imprint: 160 in (CSS) + 1250 hold
-  const b = $('#zone-banner');
-  b.querySelector('.zb-name').textContent = zone.name;
-  b.querySelector('.zb-sub').textContent = isNew ? `${zone.sub} · NEW!` : (zone.sub || '');
-  b.classList.toggle('is-chapter', !!zone.chapter);
-  b.classList.remove('is-on');
-  void b.offsetWidth;
-  b.classList.add('is-on');
+  const item = { zone, isNew, ms, chapter: !!zone.chapter };
+  if (item.chapter) {
+    for (let i = bannerQ.length - 1; i >= 0; i--) if (bannerQ[i].chapter) bannerQ.splice(i, 1);
+    bannerQ.unshift(item);
+  } else {
+    for (let i = bannerQ.length - 1; i >= 0; i--) if (!bannerQ[i].chapter) bannerQ.splice(i, 1);
+    bannerQ.push(item);
+  }
+  if (bannerPhase === 'idle') bannerNext();
+  else if (bannerPhase === 'in' && (!bannerCur.chapter || item.chapter)) bannerExit();
+  else if (bannerPhase === 'wait' && !bannerCur.chapter) {
+    // a place imprint still waiting for the slot: a chapter goes first (the place
+    // follows unless a newer one is queued); a newer place simply replaces it
+    if (item.chapter && !bannerQ.some((q) => !q.chapter)) bannerQ.push(bannerCur);
+    bannerNext();
+  }
+}
+function bannerNext() {
+  const item = bannerQ.shift();
+  if (!item) { bannerCur = null; bannerPhase = 'idle'; bannerEl.classList.remove('is-busy'); return; }
+  bannerCur = item;
+  bannerPhase = 'wait';
+  const seq = ++bannerSeq;
+  bannerEl.classList.add('is-busy');      // the slot is ours: no toast starts from here
+  yieldNoticeSlot().then(() => {           // a toast on screen finishes its exit first
+    if (seq !== bannerSeq) return;
+    const { zone, isNew } = item;
+    bannerEl.querySelector('.zb-name').textContent = zone.name;
+    bannerEl.querySelector('.zb-sub').textContent = isNew ? `${zone.sub} · New` : (zone.sub || '');
+    bannerEl.classList.toggle('is-chapter', item.chapter);
+    void bannerEl.offsetWidth;
+    bannerEl.classList.add('is-on');
+    bannerPhase = 'in';
+    clearTimeout(bannerTimer);
+    bannerTimer = setTimeout(bannerExit, item.ms);
+  });
+}
+function bannerExit() {
   clearTimeout(bannerTimer);
-  bannerTimer = setTimeout(() => b.classList.remove('is-on'), ms);
+  if (bannerPhase !== 'in') return;
+  bannerPhase = 'out';
+  const seq = ++bannerSeq;
+  bannerEl.classList.remove('is-on');
+  let fallback = 0, rearm = 0;
+  const done = (e) => {
+    if (e && (e.target !== bannerEl || e.propertyName !== 'opacity')) return;
+    // the timer path: a long frame may have started the fade late, so wait for it to end
+    if (!e && rearm++ < 4 && parseFloat(getComputedStyle(bannerEl).opacity) > 0.01) { fallback = setTimeout(done, 80); return; }
+    bannerEl.removeEventListener('transitionend', done);
+    clearTimeout(fallback);
+    if (seq !== bannerSeq || bannerPhase !== 'out') return;
+    bannerNext();                          // the next notice, or the slot back to the toasts
+  };
+  bannerEl.addEventListener('transitionend', done);
+  const dur = parseFloat(getComputedStyle(bannerEl).transitionDuration) || 0; // seconds (220 ms, 100 reduced)
+  fallback = setTimeout(done, Math.round(dur * 1000) + 60);
 }
 
 /** Chapter title card (data/story/chapters.js `banner: { name, sub }`). */
@@ -666,7 +769,7 @@ function flyTo(fp) {
     showToast('✈', why === FLY_TEXT.locked ? FLY_TEXT.notVisited(fp.name) : why, 2600);
     return Promise.resolve(false);
   }
-  return engine.withPause(() => fly.run(`FLYING TO ${fp.name.toUpperCase()}…`, () => engine.setMap(world, fp.x, fp.y, 'down')))
+  return engine.withPause(() => fly.run(`Flying to ${fp.name}…`, () => engine.setMap(world, fp.x, fp.y, 'down')))
     .then(() => state.save());
 }
 
@@ -722,7 +825,7 @@ function markMastery({ quiet = false } = {}) {
   for (const r of regionProgress()) {
     if (!r.complete || story.flag(masteredFlag(r.id))) continue;
     story.setFlag(masteredFlag(r.id));
-    if (!quiet && !storyQuiet) showToast('★', POSTGAME_STORY_TEXT.mastered(REGION_NAMES[r.id] || r.id.toUpperCase()), 2800, 'good');
+    if (!quiet && !storyQuiet) showToast('★', POSTGAME_STORY_TEXT.mastered(REGION_NAMES[r.id] || r.id), 2800, 'good');
   }
 }
 
@@ -1902,7 +2005,7 @@ function createRuntime() {
       const rebooked = !!state.isStepDone?.('the_comeback', 'rebook_2027');
       if (sticker) { menu.selectSticker(row.id); await stickerModal.show(sticker, { ...res, tripYear: state.tripYear, rebooked, line: STORY_RUNTIME_TEXT.magnetCard(sticker.city) }); }
       const mv = MAGNET_MOVES[row.move];
-      if (mv && !quiet) showToast('🧲', STORY_RUNTIME_TEXT.magnet(sticker?.name || sticker?.city?.toUpperCase() || row.id.toUpperCase(), mv.label), 3200, 'good');
+      if (mv && !quiet) showToast('🧲', STORY_RUNTIME_TEXT.magnet(sticker?.name || sticker?.city || row.id, mv.label), 3200, 'good');
       return row;
     },
     async stamp(keeperId) {
@@ -1949,7 +2052,7 @@ function createRuntime() {
     },
     async flight(townId, at = null) {
       const fp = world.flyPointById(townId);
-      const label = STORY_RUNTIME_TEXT.flight((fp?.name || townId).toUpperCase());
+      const label = STORY_RUNTIME_TEXT.flight(fp?.name || townId);
       await fly.run(label, () => {
         if (at?.map && at.map !== 'world') engine.setMap(mapOf(at.map), at.x, at.y, at.dir || 'down');
         else engine.setMap(world, at?.x ?? fp.x, at?.y ?? fp.y, at?.dir || 'down');

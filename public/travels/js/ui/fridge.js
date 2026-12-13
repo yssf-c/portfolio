@@ -12,7 +12,10 @@
 // / back. All text lives in data/story/systems.js.
 // ═══════════════════════════════════════════════
 
-import { el, clear } from './dom.js';
+import { el, clear, svgIcon, ICONS } from './dom.js';
+import { disp } from './duel.js';
+import { hasSouvenir, souvenirNode, souvenirFontsReady } from '../game/art/souvenirs.js';
+import { XP_REWARD } from '../game/state.js';
 import { FRIDGE_TEXT as T } from '../../data/story/systems.js';
 import { visibleMagnets, MAGNET_MOVES } from '../../data/magnets.js';
 import { STAMPS } from '../../data/stamps.js';
@@ -23,7 +26,20 @@ import { CARRY_SLOTS, carryOnOf, learnedMoves, resolveCarryOn, packSlot } from '
 export const FRIDGE_TABS = ['magnets', 'carryon', 'passport'];
 
 const fmt = (s, vars = {}) => String(s ?? '').replace(/\{(\w+)\}/g, (_, k) => (k in vars ? String(vars[k]) : `{${k}}`));
-const typePill = (type) => el('span', { class: `ov-type t-${String(type || 'mixed').toLowerCase()}`, text: type || '—' });
+const typePill = (type) => el('span', { class: `ov-type t-${String(type || 'mixed').toLowerCase()}`, text: disp(type || '—') });
+// §9 fridge: a phone stacks the door 4×6 and opens the detail on a sheet with Back
+const narrow = () => typeof matchMedia === 'function' && matchMedia('(max-width: 700px)').matches;
+// Each magnet hangs a little off true: −3°…3°, the same every visit (the target never tilts)
+const tiltOf = (id) => { let h = 7; for (const ch of String(id)) h = (Math.imul(h, 31) + ch.charCodeAt(0)) >>> 0; return ((h % 61) - 30) / 10; };
+/** The magnet's face: H's enamel drawing, or the legacy WebP as a fallback. */
+function magnetArt(id, image, cssW, city) {
+  const dpr = Math.min(3, (typeof devicePixelRatio === 'number' && devicePixelRatio) || 1);
+  const c = hasSouvenir(id) ? souvenirNode(id, cssW, { dpr }) : null;
+  const size = { width: `${cssW}px`, height: `${Math.round(cssW * 0.8)}px` };
+  if (c) { Object.assign(c.style, size); c.setAttribute('aria-hidden', 'true'); c.classList.add('fr-art'); return c; }
+  return el('img', { class: 'fr-art', src: `assets/${image || `${id}.webp`}`, alt: '', loading: 'lazy', decoding: 'async', style: size,
+    onerror: (e) => { e.target.replaceWith(el('span', { class: 'fr-magnet-fallback', style: size, text: city })); } });
+}
 
 /**
  * @param {HTMLElement} root  the #fridge.fridge overlay root
@@ -53,16 +69,16 @@ export function createFridge(root, { home = () => false, config, stickers = [], 
   const status = el('p', { class: 'fr-status', 'aria-live': 'polite' });
   const body = el('div', { class: 'fr-body', role: 'tabpanel', tabindex: '-1' });
   const tabBtns = FRIDGE_TABS.map((id, i) => el('button', {
-    type: 'button', class: 'fr-tab px', role: 'tab', id: `fridge-tab-${id}`, 'aria-controls': 'fridge-panel',
+    type: 'button', class: 'fr-tab', role: 'tab', id: `fridge-tab-${id}`, 'aria-controls': 'fridge-panel',
     dataset: { tab: id, nav: 'tab' }, onclick: () => setTab(id, true),
-  }, el('span', { class: 'fr-tab-long', text: T.tabs[id] }), el('span', { class: 'fr-tab-short', 'aria-hidden': 'true', text: T.tabsShort[id] }),
+  }, el('span', { class: 'fr-tab-long', text: disp(T.tabs[id]) }), el('span', { class: 'fr-tab-short', 'aria-hidden': 'true', text: disp(T.tabsShort[id]) }),
   el('span', { class: 'fr-tab-key', 'aria-hidden': 'true', text: String(i + 1) })));
   body.id = 'fridge-panel';
   const subtitle = el('p', { class: 'fr-subtitle' });
-  const closeBtn = el('button', { type: 'button', class: 'fr-close px', 'aria-label': T.close, text: '✕', onclick: () => close() });
+  const closeBtn = el('button', { type: 'button', class: 'fr-close', 'aria-label': T.close, onclick: () => close() }, svgIcon(ICONS.close));
   const panel = el('div', { class: 'fr-panel', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': titleId },
     el('div', { class: 'fr-head' },
-      el('div', { class: 'fr-head-text' }, el('h2', { class: 'fr-title px', id: titleId, text: T.title }), subtitle),
+      el('div', { class: 'fr-head-text' }, el('h2', { class: 'fr-title', id: titleId, text: disp(T.title) }), subtitle),
       closeBtn),
     el('div', { class: 'fr-tabs', role: 'tablist', 'aria-label': T.title }, tabBtns),
     body,
@@ -83,6 +99,7 @@ export function createFridge(root, { home = () => false, config, stickers = [], 
     body.setAttribute('aria-labelledby', `fridge-tab-${tab}`);
     body.dataset.tab = tab;
     clear(body);
+    body.classList.remove('has-sheet');
     if (tab === 'magnets') renderMagnets();
     else if (tab === 'carryon') renderCarryOn();
     else renderPassport();
@@ -110,53 +127,73 @@ export function createFridge(root, { home = () => false, config, stickers = [], 
     const byId = stickerById();
     const infos = visibleMagnets(collected, home()).map((r) => magnetInfo(r, byId));
     const have = infos.filter(m => m.have).length, total = infos.length;
+    const phone = narrow();
+    const artW = phone ? 64 : 84;
     const grid = el('div', { class: 'fr-magnets', role: 'list' });
     for (const m of infos) {
       const id = m.row.id;
       const ottawaHidden = id === 'ottawa' && !m.have;
       const taken = !m.have && m.stolen;
       const label = ottawaHidden ? T.ottawaOutline : m.have ? m.city : taken ? fmt(T.stolenOutline || '{city}', { city: m.city }) : `${m.city} · ${m.planned ? T.magnetMissingPlanned : T.notYet}`;
-      const cls = ['fr-magnet', m.have ? 'is-have' : 'is-empty', taken ? 'is-stolen' : '', !m.have && !taken && m.planned ? 'is-planned' : '', id === 'ottawa' ? 'is-ottawa' : '', selMagnet === id ? 'is-sel' : ''].filter(Boolean).join(' ');
+      const sel = selMagnet === id;
+      const cls = ['fr-magnet', m.have ? 'is-have' : 'is-empty', taken ? 'is-stolen' : '', !m.have && !taken && m.planned ? 'is-planned' : '', id === 'ottawa' ? 'is-ottawa' : '', sel ? 'is-sel' : ''].filter(Boolean).join(' ');
+      // An empty place is a flat recess; a stolen one keeps the clean ghost where the paint stayed
       const face = m.have
-        ? el('img', { src: `assets/${m.sticker?.image || `${id}.webp`}`, alt: '', loading: 'lazy', decoding: 'async', onerror: (e) => { e.target.replaceWith(el('span', { class: 'fr-magnet-fallback px', text: m.city.slice(0, 3).toUpperCase() })); } })
-        : el('span', { class: 'fr-outline', 'aria-hidden': 'true', text: taken ? '' : T.outlineLabel });
+        ? el('span', { class: 'fr-hang', style: { '--tilt': `${tiltOf(id)}deg` } }, magnetArt(id, m.sticker?.image, artW, m.city))
+        : el('span', { class: taken ? 'fr-ghost' : 'fr-outline', 'aria-hidden': 'true' });
       grid.append(el('div', { role: 'listitem', class: 'fr-magnet-cell' },
         el('button', {
-          type: 'button', class: cls, 'aria-label': label, 'aria-pressed': selMagnet === id ? 'true' : 'false',
+          type: 'button', class: cls, 'aria-label': label, 'aria-pressed': sel ? 'true' : 'false',
           dataset: { key: `mag:${id}`, nav: 'item' },
-          onclick: () => { selMagnet = id; audio.play?.('select'); if (m.have) onPreview?.({ kind: 'magnet', id, sticker: m.sticker }); render(); },
+          onclick: () => { selMagnet = id; audio.play?.('select'); if (m.have) onPreview?.({ kind: 'magnet', id, sticker: m.sticker }); render(); if (narrow()) panel.querySelector('.fr-back')?.focus({ preventScroll: true }); },
         }, face, el('span', { class: 'fr-magnet-name', text: ottawaHidden ? '' : m.city }),
-        m.row.isNew && m.have ? el('span', { class: 'fr-new px', text: T.newMagnet }) : null,
-        taken ? el('span', { class: 'fr-taken px', 'aria-hidden': 'true', text: T.stolenLabel }) : null)));
+        sel ? el('span', { class: 'fr-check', 'aria-hidden': 'true' }, svgIcon(ICONS.check, { size: 14, width: 3 })) : null)));
     }
+    const door = el('div', { class: 'fr-door' },
+      el('span', { class: 'fr-hinge is-top', 'aria-hidden': 'true' }), el('span', { class: 'fr-hinge is-bottom', 'aria-hidden': 'true' }),
+      el('span', { class: 'fr-handle', 'aria-hidden': 'true' }), grid);
+    const info = infos.find((mm) => mm.row.id === selMagnet);
+    const sheet = phone && info;
+    body.classList.toggle('has-sheet', !!sheet);
     body.append(
-      el('p', { class: 'fr-count px', text: fmt(T.magnetsCount, { have, total }) }),
-      el('div', { class: 'fr-split' }, grid, magnetDetail(infos.find((m) => m.row.id === selMagnet))));
+      el('p', { class: 'fr-count', text: fmt(T.magnetsCount, { have, total }) }),
+      el('div', { class: 'fr-split' }, door, phone && !info ? null : magnetDetail(info, { sheet })));
   }
 
-  function magnetDetail(m) {
-    const card = el('div', { class: 'fr-detail', 'aria-live': 'polite' });
+  function magnetDetail(m, { sheet = false } = {}) {
+    const card = el('div', { class: `fr-detail${sheet ? ' is-sheet' : ''}`, 'aria-live': 'polite' });
+    if (sheet) {
+      card.append(el('button', {
+        type: 'button', class: 'fr-back', dataset: { key: 'back', nav: 'item' },
+        onclick: () => { const k = `mag:${selMagnet}`; selMagnet = null; audio.play?.('back'); render(); panel.querySelector(`[data-key="${CSS.escape(k)}"]`)?.focus({ preventScroll: true }); },
+      }, svgIcon(ICONS.back, { size: 20 }), el('span', { text: disp(T.tabs.magnets) })));
+    }
     if (!m) { card.append(el('p', { class: 'fr-dim', text: T.selectHint })); return card; }
     const id = m.row.id;
     if (id === 'ottawa' && !m.have) {
-      card.append(el('p', { class: 'fr-detail-text', text: T.ottawaOutlineDetail }));
+      card.append(el('span', { class: 'fr-detail-art is-blank', 'aria-hidden': 'true' }), el('p', { class: 'fr-detail-text', text: T.ottawaOutlineDetail }));
       return card;
     }
     const extra = T.extraMagnets[id];
     const rebooked = !!state?.isStepDone?.('the_comeback', 'rebook_2027');
     const memory = m.sticker ? stickerMemory(m.sticker, { tripYear: String(state?.tripYear || '2026'), rebooked }) : extra?.memory || '';
-    card.append(el('h3', { class: 'fr-detail-city px', text: m.city }), m.country ? el('p', { class: 'fr-dim', text: m.country }) : null);
+    const artW = sheet || narrow() ? 168 : 208;
+    if (m.have) card.append(el('div', { class: 'fr-detail-art' }, magnetArt(id, m.sticker?.image, artW, m.city)));
+    else card.append(el('span', { class: `fr-detail-art is-blank${m.stolen ? ' is-stolen' : ''}`, 'aria-hidden': 'true' }));
+    card.append(el('h3', { class: 'fr-detail-city', text: m.city }), m.country ? el('p', { class: 'fr-detail-meta', text: [disp(m.country), m.row.isNew && m.have ? T.newMagnet : ''].filter(Boolean).join(' · ') }) : null);
     if (m.have) card.append(el('p', { class: 'fr-detail-text', text: memory }));
     else if (m.stolen) card.append(el('p', { class: 'fr-detail-text', text: T.magnetStolen }));
     else card.append(el('p', { class: 'fr-detail-text fr-dim', text: m.planned ? T.magnetMissingPlanned : T.magnetMissing }));
-    card.append(el('p', { class: 'fr-earned', text: fmt(T.earnedBy, { how: m.row.earnedBy }) }));
     const mv = MAGNET_MOVES[m.row.move];
     if (mv && m.have) {
+      // XP the magnet gave: stickers pay the capsule rate (extras have no fixed award)
+      const xp = m.sticker ? (m.planned ? XP_REWARD.planned : XP_REWARD.visited) : 0;
       card.append(el('div', { class: 'fr-move' },
-        el('p', { class: 'fr-dim px fr-small', text: T.teaches }),
-        el('p', { class: 'fr-move-name' }, el('span', { class: 'px', text: mv.label }), ' ', typePill(mv.type)),
+        el('p', { class: 'fr-move-kicker', text: T.teaches }),
+        el('p', { class: 'fr-move-name' }, el('span', { text: disp(mv.label) }), ' ', typePill(mv.type), xp ? el('span', { class: 'fr-xp', text: `+${xp} XP` }) : null),
         el('p', { class: 'fr-move-desc', text: mv.desc || '' })));
     }
+    card.append(el('p', { class: 'fr-earned', text: fmt(T.earnedBy, { how: m.row.earnedBy }) }));
     return card;
   }
 
@@ -308,6 +345,7 @@ export function createFridge(root, { home = () => false, config, stickers = [], 
     tab = FRIDGE_TABS.includes(which) ? which : 'magnets';
     editable = ed !== false;
     selSlot = null;
+    if (narrow()) selMagnet = null; // the phone opens on the door, not on a sheet
     statusMsg = '';
     lastFocus = document.activeElement;
     isOpen = true;
@@ -334,6 +372,7 @@ export function createFridge(root, { home = () => false, config, stickers = [], 
 
   function back() {
     if (!isOpen) return;
+    if (tab === 'magnets' && selMagnet && narrow()) { panel.querySelector('.fr-back')?.click(); return; }
     if (tab === 'carryon' && selSlot !== null) { selSlot = null; statusMsg = T.pickSlot; audio.play?.('back'); render(); return; }
     close();
   }
@@ -344,6 +383,9 @@ export function createFridge(root, { home = () => false, config, stickers = [], 
     if (a && panel.contains(a) && a.tagName === 'BUTTON') a.click();
     else moveFocus(0, 1);
   }
+
+  souvenirFontsReady().then(() => { if (isOpen && tab === 'magnets') render(); });
+  if (typeof matchMedia === 'function') matchMedia('(max-width: 700px)').addEventListener?.('change', () => { if (isOpen) render(); });
 
   // Keep focus inside the dialog
   panel.addEventListener('focusout', (e) => {

@@ -21,11 +21,11 @@ import { withGameAchievements } from '../game/journal.js';
 import { lookFrameCanvas } from '../game/sprites.js';
 
 const TABS = [
-  { id: 'dex', label: 'FRIDGE', short: 'FRIDGE', icon: '★' },
-  { id: 'map', label: 'MAP & FLY', short: 'MAP', icon: '✈' },
-  { id: 'quests', label: 'QUESTS', short: 'QUESTS', icon: '❖' },
-  { id: 'photos', label: 'POSTCARDS', short: 'PHOTOS', icon: '📷' },
-  { id: 'trainer', label: 'TRAVEL CARD', short: 'CARD', icon: '☺' },
+  { id: 'dex', label: 'Fridge', short: 'Fridge', icon: '★' },
+  { id: 'map', label: 'Map & Fly', short: 'Map', icon: '✈' },
+  { id: 'quests', label: 'Quests', short: 'Quests', icon: '❖' },
+  { id: 'photos', label: 'Postcards', short: 'Photos', icon: '📷' },
+  { id: 'trainer', label: 'Travel Card', short: 'Card', icon: '☺' },
 ];
 
 // Original 24-grid icons for the case rail (dom.js ICONS)

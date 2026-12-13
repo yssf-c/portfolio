@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Travel「رحلات」Journal — The Long Way to Rabat</title>
-  <meta name="description" content="Walk Youssef's pixel-art travel RPG — twenty-two real cities from Tofino to Rabat, one ruptured Achilles, a lost summer, and the trip finished a year late.">
+  <meta name="description" content="Walk Youssef's travel RPG: twenty-two real cities from Tofino to Rabat, 24 fridge magnets with New York and Ottawa, one ruptured Achilles, a lost summer, and the trip finished a year late.">
   <link rel="canonical" href="https://youssefchouay.com/travels">
   <meta name="theme-color" content="#10263E">
   <meta name="color-scheme" content="dark light">
@@ -13,7 +13,7 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Youssef Chouay">
   <meta property="og:title" content="Travel「رحلات」Journal — The Long Way to Rabat">
-  <meta property="og:description" content="A pixel-art travel RPG across Canada, Europe, and Morocco — twenty-two real cities, one lost summer, and the long way to Rabat.">
+  <meta property="og:description" content="A travel RPG across Canada, Europe and Morocco: twenty-two real cities, 24 fridge magnets, one lost summer, and the long way to Rabat.">
   <meta property="og:url" content="https://youssefchouay.com/travels">
   <meta property="og:image" content="https://youssefchouay.com/opengraph-image">
   <meta property="og:image:width" content="1200">
@@ -21,7 +21,7 @@
   <meta property="og:image:alt" content="Youssef Chouay · Software Engineer &amp; AI Researcher">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Travel「رحلات」Journal — The Long Way to Rabat">
-  <meta name="twitter:description" content="A pixel-art travel RPG across twenty-two real cities, one lost summer, and the long way to Rabat.">
+  <meta name="twitter:description" content="A travel RPG across twenty-two real cities, 24 fridge magnets, one lost summer, and the long way to Rabat.">
   <meta name="twitter:image" content="https://youssefchouay.com/opengraph-image">
   <meta name="twitter:image:alt" content="Youssef Chouay · Software Engineer &amp; AI Researcher">
 
@@ -52,8 +52,8 @@
 </head>
 <body>
 <main id="stage" class="stage">
-  <h1 class="sr-only">Travel Journal — Youssef's pixel-art story, the long way to Rabat</h1>
-  <canvas id="world" class="world" role="img" aria-label="Pixel-art overworld map. Use the arrow keys or WASD to walk, Space to interact, or click a tile to walk there."></canvas>
+  <h1 class="sr-only">Travel Journal: Youssef's travel story, the long way to Rabat</h1>
+  <canvas id="world" class="world" role="img" aria-label="Overworld map. Walk with the touch pad, a tap on the map, the arrow keys or WASD; interact with the A button or Space."></canvas>
 
   <!-- Boot screen: the wordmark on open sky while the world loads -->
   <div id="boot" class="boot" aria-hidden="true">
@@ -115,9 +115,9 @@
     <button id="trainer-pill" class="trainer-pill" type="button" aria-label="Open Travel Card">
       <canvas id="pill-face" class="pill-face" width="16" height="20" aria-hidden="true"></canvas>
       <span class="pill-main">
-        <span class="pill-row"><span class="pill-name px">YOUSSEF</span><span id="pill-lv" class="pill-lv px">LV 1</span><span id="pill-status" class="pill-status px" hidden>BOOT</span></span>
+        <span class="pill-row"><span class="pill-name px">YOUSSEF</span><span id="pill-lv" class="pill-lv px">Lv 1</span><span id="pill-status" class="pill-status px" hidden>BOOT</span></span>
         <span class="pill-meters" aria-hidden="true">
-          <span class="meter-lbl lbl-hp">HP</span><span class="hpbar"><i id="pill-hp"></i></span>
+          <span class="meter-lbl lbl-hp">HP</span><span class="hpbar"><i id="pill-hp"></i></span><span id="pill-hp-text" class="meter-val">100/100</span>
           <span class="meter-lbl lbl-sta">Stamina</span><span class="stabar"><i id="pill-sta"></i></span>
         </span>
         <span class="xpbar" aria-hidden="true"><i id="pill-xp"></i></span>
@@ -166,7 +166,7 @@
 </main>
 
 <noscript>
-  <div class="noscript">This travel journal is a playable pixel-art RPG — enable JavaScript to step onto the map.</div>
+  <div class="noscript">This travel journal is a playable RPG. Turn on JavaScript to step onto the map.</div>
 </noscript>
 
 <script type="module" src="js/main.js"></script>

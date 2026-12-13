@@ -16,24 +16,35 @@
 // ═══════════════════════════════════════════════
 
 import { registerVehicle } from './core.js';
+import { formGrad, edgeOf, rimFill, rgba } from './plants.js';
 
-// ── Worked example: Youssef's surfboard (shallow water, §6 vehicles) ──
-// The top of the board as a flattened ellipse with a stringer, a rail
-// highlight on the lit edge and a broken wash line downstream.
+// ── Youssef's surfboard under him in shallow water (§6 vehicles) ──
+// The deck seen from the elevated front view: a long flattened pointed oval,
+// a darker rail band on the near (lower) edge for thickness, the stringer,
+// a nose band, and a broken wash line on the water around it. No glints.
+
+function deck(c) {
+  c.beginPath(); c.moveTo(4, 12);
+  c.bezierCurveTo(10, 5, 30, 4.5, 50, 5.5);
+  c.quadraticCurveTo(68, 7, 69, 11.5);
+  c.quadraticCurveTo(67, 17, 46, 17.5);
+  c.bezierCurveTo(26, 18, 10, 17, 4, 12);
+  c.closePath();
+}
 registerVehicle('surfboard', {
   size: [72, 24],
   pivot: [36, 18],
   shadow: null,
   draw(ctx) {
-    ctx.fillStyle = 'rgba(255,253,242,0.55)'; // wash
-    ctx.beginPath(); ctx.ellipse(36, 19, 34, 4, 0, 0, Math.PI * 2); ctx.fill();
-    const g = ctx.createLinearGradient(0, 6, 0, 18);
-    g.addColorStop(0, '#FFFDF2'); g.addColorStop(0.54, '#F2E6C8'); g.addColorStop(1, '#C9B48E');
-    ctx.fillStyle = g;
-    ctx.beginPath(); ctx.moveTo(6, 12); ctx.quadraticCurveTo(18, 4, 46, 5); ctx.quadraticCurveTo(70, 7, 68, 12); ctx.quadraticCurveTo(66, 18, 44, 18); ctx.quadraticCurveTo(14, 18, 6, 12); ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = '#EF5244'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(12, 11.5); ctx.quadraticCurveTo(40, 10, 64, 11); ctx.stroke();
-    ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(14, 8); ctx.quadraticCurveTo(30, 5, 50, 6); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,253,242,0.45)'; // wash: broken, not a full ring
+    for (const [x, w] of [[6, 14], [26, 18], [52, 14]]) { ctx.beginPath(); ctx.ellipse(x + w / 2, 19.5, w / 2, 2.2, 0, 0, Math.PI * 2); ctx.fill(); }
+    rimFill(ctx, deck, formGrad(ctx, 10, 5, 40, 18, ['#FFFDF2', '#EEE6D2', '#BFB39C']), edgeOf('#BFB39C'), 0.6, 1.6);
+    ctx.save(); deck(ctx); ctx.clip();
+    ctx.fillStyle = rgba('#BFB39C', 0.7); ctx.fillRect(0, 14.5, 72, 4);          // the near rail
+    ctx.strokeStyle = '#EF5244'; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(8, 11.2); ctx.quadraticCurveTo(38, 10.4, 66, 11); ctx.stroke(); // stringer
+    ctx.fillStyle = '#EF5244'; ctx.fillRect(54, 4, 3.5, 14);                    // nose band
+    ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.beginPath(); ctx.ellipse(30, 9, 8, 2.2, 0, 0, Math.PI * 2); ctx.fill(); // wax
+    ctx.restore();
   },
 });

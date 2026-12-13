@@ -10,8 +10,11 @@
 // waited too long are dropped as stale. Rewards (tone
 // 'good') are never dropped, only deferred.
 //
-// One transient at a time (interface-orders 05): a chapter
-// card or place imprint on screen holds the toast back.
+// One transient at a time (interface-orders 05, midpass A/F 3):
+// a chapter card or place imprint holds the slot from the moment
+// it is claimed (#zone-banner.is-busy) until its exit fade has
+// finished; a toast it interrupts finishes its own 160 ms exit
+// first (yieldNoticeSlot) and comes back once afterwards.
 // Plain text first: the strip carries no icon column. A
 // gain gets one bare 16 px check (or magnet), a failure a
 // 16 px warning triangle; any other icon input is dropped.
@@ -31,6 +34,7 @@ let holdTimer = 0;
 let outTimer = 0;
 let quiet = false;
 let watching = false;
+let fadeEnd = 0;         // when the strip's exit fade is over (performance.now ms)
 
 /** Story quiet (Chapter 5's last act): no toasts at all until it lifts. */
 export function setToastQuiet(on) {
@@ -77,7 +81,9 @@ function fieldOwns() {
   if (!b) return true;
   const m = b.dataset?.mode;
   if (document.getElementById('boot')) return false;
-  if (document.getElementById('zone-banner')?.classList.contains('is-on')) return false;
+  const banner = document.getElementById('zone-banner');
+  if (banner && (banner.classList.contains('is-busy') || banner.classList.contains('is-on'))) return false;
+  if (now() < fadeEnd) return false;
   return (!m || m === 'play') && !b.classList.contains('overlay-focus');
 }
 
@@ -127,19 +133,50 @@ function next() {
   if (glyph) root.append(svgIcon(glyph === 'magnet' ? MAGNET : glyph === 'warn' ? WARN : CHECK, { width: 2, size: 16, cls: 'toast-glyph' }));
   root.append(el('span', { class: 'toast-text', text: item.text }));
   place(root);
-  requestAnimationFrame(() => { if (showing === item) root.classList.add('is-on'); });
+  // a notice may have claimed the slot in the frame between: then this toast waits its turn
+  requestAnimationFrame(() => { if (showing === item && fieldOwns()) root.classList.add('is-on'); else if (showing === item) { hideNow(); queue.unshift(item); retryLater(); } }); // never shown: it keeps its place
   holdTimer = setTimeout(() => {
+    fadeEnd = now() + OUT_MS + 20;
     root.classList.remove('is-on');
-    outTimer = setTimeout(() => { if (showing === item) { showing = null; next(); } }, OUT_MS + 20);
+    outTimer = setTimeout(() => { if (showing === item) { showing = null; fadeEnd = 0; next(); } }, OUT_MS + 20);
   }, Math.max(HOLD_MS, item.ms) + IN_MS);
 }
 
-/** Take the strip down at once (no fade wait). */
+/** Take the strip down (its 160 ms exit fade runs; nothing new shows until it ends). */
 function hideNow() {
   clearTimeout(holdTimer);
   clearTimeout(outTimer);
+  if (root?.classList.contains('is-on')) fadeEnd = now() + OUT_MS + 20;
   showing = null;
   root?.classList.remove('is-on');
+}
+
+/**
+ * The chapter card / place imprint wants the one notice slot: a toast on screen
+ * is cut (a reward comes back once, later). Resolves when the strip's exit fade
+ * has really ended (its opacity transitionend: a long frame can start the fade
+ * late), with a timer fallback. Call after claiming #zone-banner.is-busy.
+ */
+export function yieldNoticeSlot() {
+  if (showing) {
+    const cut = showing;
+    hideNow();
+    if (!cut.deferred) queue.unshift({ ...cut, deferred: true, at: now() });
+  }
+  return new Promise((resolve) => {
+    const visible = root && typeof getComputedStyle === 'function' && parseFloat(getComputedStyle(root).opacity) > 0.001;
+    if (!visible) { resolve(); return; }
+    let t = 0;
+    const done = (e) => {
+      if (e && (e.target !== root || e.propertyName !== 'opacity')) return;
+      root.removeEventListener('transitionend', done);
+      clearTimeout(t);
+      fadeEnd = 0;
+      resolve();
+    };
+    root.addEventListener('transitionend', done);
+    t = setTimeout(done, Math.max(0, fadeEnd - now()) + 240);
+  });
 }
 
 function onOwnershipChange() {

@@ -5,6 +5,7 @@
 // and blitted with smoothing off.
 // ═══════════════════════════════════════════════
 
+import { setLooks } from './art/people.js';
 import { G, O, TILE } from './tiles.js';
 import { tileHash } from './world.js';
 // HD facade: every public factory below first asks the art registries
@@ -1652,6 +1653,8 @@ export const LOOKS = {
   // The crew's teal road-trip hatchback: roof box + surfboard (non-humanoid)
   car: { kind: 'car', skin: '#2aa8a0', skinDark: '#1a7a74', hair: '#2aa8a0', hat: 'none', shirt: '#9ad6f0', vest: '#2aa8a0', vestDark: '#1a7a74', pants: '#24242e', shoe: '#24242e', belt: '#c8ccd4' },
 };
+// the cast reads a look's colours from here even before its field sheet is baked (D-2)
+setLooks(LOOKS);
 
 function drawHat(p, L, dir, b) {
   const hat = L.hat;
