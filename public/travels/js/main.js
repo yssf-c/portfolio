@@ -52,6 +52,11 @@ import { createEncounter } from './ui/encounter.js';
 import { createCamera } from './ui/camera.js';
 import { createDuel } from './ui/duel.js';
 import { renderTerrain, createMinimap } from './ui/minimap.js';
+import { battleExtras, seatedMoves } from './game/comeback.js';
+import { learnedMoves } from './game/carryon.js';
+import { DREAMS, footstep } from './game/dreams.js';
+import { CH6_TEXT } from '../data/story/ch6.js';
+import { createDreamDecor } from './ui/dreamdecor.js';
 
 // ── 1. Theme first (no flash) ──
 initTheme(config.site.defaultTheme);
@@ -236,7 +241,8 @@ const pillFace = $('#pill-face');
 const pillStatus = $('#pill-status');
 const playerSheet = makeCharacterSheet('youssef');
 const playerBootSheet = makeCharacterSheet('youssef_boot'); // Achilles walking boot
-const currentSheet = () => (state.isInjured ? playerBootSheet : playerSheet);
+const currentSheet = () => (state.isInjured && !engineDreaming() ? playerBootSheet : playerSheet);
+const engineDreaming = () => { try { return !!engine?.dreaming; } catch { return false; } };
 
 /** One standing frame of Youssef as a tiny 16×20 canvas (row: 0 down · 1 up · 2 left · 3 right). */
 function playerFrameCanvas(sheet = playerSheet, row = 0) {
@@ -252,13 +258,14 @@ const makePlayerDuelCanvas = () => playerFrameCanvas(playerSheet, 1);
 let lastInjured = null;
 function updatePillFace() {
   const injured = !!state.isInjured;
-  if (injured === lastInjured) return;
-  lastInjured = injured;
+  const shown = injured && !engineDreaming(); // a dream: no boot (it comes back on waking)
+  if (shown === lastInjured) return;
+  lastInjured = shown;
   const g = pillFace.getContext('2d');
   g.clearRect(0, 0, pillFace.width, pillFace.height);
   g.drawImage(currentSheet(), 0, 0, CHAR_W, CHAR_H, 0, 0, CHAR_W, CHAR_H);
-  if (pillStatus) pillStatus.hidden = !injured;
-  $('#trainer-pill')?.setAttribute('aria-label', injured ? 'Open Trainer Card (injured: walking boot)' : 'Open Trainer Card');
+  if (pillStatus) pillStatus.hidden = !injured || !shown;
+  $('#trainer-pill')?.setAttribute('aria-label', shown ? 'Open Trainer Card (injured: walking boot)' : 'Open Trainer Card');
 }
 
 // Live stamina gauge: the DOM is only touched when the rounded % changes
@@ -553,6 +560,8 @@ function saveGame() {
 /** true when Fly can take Youssef to `fp`, else a short reason (menu lock chip). */
 function flyBlock(fp) {
   if (!story.hasAbility('fly')) return FLY_TEXT.needAbility;
+  // Chapter 6: no flying in the walking boot (story mode; the legacy campaign keeps its own rules)
+  if (state.isInjured && !story.legacy) return CH6_TEXT.fly;
   if (!state.hasVisitedTown?.(fp.town || fp.id)) return FLY_TEXT.locked;
   const r = world.regionAt?.(fp.x, fp.y);
   if (r && !story.canEnter(r)) return GATE_TEXT.sealed[r] || GATE_TEXT.sealed.default;
@@ -629,8 +638,10 @@ function checkAutoQuests(opts) {
   if (d.discovered.includes('HOPEWELL ROCKS')) advanceQuest('maritime_road', 'see_hopewell', opts);
   const continents = new Set(d.discovered.map((n) => CONTINENT_OF_ZONE.get(n)).filter(Boolean));
   const p = engine.player;
-  const here = world.continentAt ? world.continentAt(p.x, p.y) : null;
-  if (continents.has('EUROPE') || here === 'EUROPE' || (p.x >= EUROPE_MIN_X && p.y < AFRICA_MIN_Y)) advanceQuest('maritime_road', 'cross_atlantic', opts);
+  // position counts only on the overworld (an interior's or a dream's tiles are not the globe's)
+  const onWorld = engine.world === world;
+  const here = onWorld && world.continentAt ? world.continentAt(p.x, p.y) : null;
+  if (continents.has('EUROPE') || here === 'EUROPE' || (onWorld && p.x >= EUROPE_MIN_X && p.y < AFRICA_MIN_Y)) advanceQuest('maritime_road', 'cross_atlantic', opts);
   if (continents.has('CANADA') && continents.has('EUROPE') && continents.has('AFRICA')) advanceQuest('proper_triangulation', 'three_continents', opts);
   if (d.discovered.length >= 18) advanceQuest('proper_triangulation', 'discover_18', opts);
   if (state.sightingCount >= 5) advanceQuest('proper_triangulation', 'sightings_5', opts);
@@ -1127,8 +1138,16 @@ const placeName = (r) => (r.map === 'house' ? HOUSE_TEXT.name
  * your opener, the easier attempt after three losses, and remembering it all.
  * Returns duel.battle()'s result (null / interrupted = closed mid-battle).
  */
+/** The battle pack + rules: the boot's seated pack (WAVE / GRIT / SPEED stay in the bag), LUCID, SCAR TISSUE. */
+function battlePack(lo) {
+  const extras = battleExtras({ injuryStage: story.legacy ? 'none' : state.injuryStage, learnedMoveIds: state.learnedMoveIds, dreaming: !!engine?.dreaming });
+  const moves = extras.blockTypes.length ? seatedMoves(lo.moves, learnedMoves({ state, config }), extras.blockTypes) : lo.moves;
+  return { ...lo, moves, ...extras };
+}
+
 async function fightFoe(id, spec, foeCanvas) {
   const lo = resolveCarryOn({ state, config });
+  Object.assign(lo, battlePack(lo));
   const easier = state.hasFlag(easierFlag(id));
   const foe = easier ? easierFoe(scaleFoe(spec, state.level)) : spec;
   const res = await duel.battle({
@@ -1138,6 +1157,8 @@ async function fightFoe(id, spec, foeCanvas) {
     maxHp: state.maxHp,
     moves: lo.moves,
     passive: lo.passive,
+    blockTypes: lo.blockTypes,
+    traits: lo.traits,
     foe,
     scale: !easier,
     memory: state.battleMemory(id) || {},
@@ -1739,7 +1760,11 @@ function createRuntime() {
       else state.learnMove(moveId);
       engine.refreshWalker();
     },
-    heal() { state.restoreAll(); audio.play('heal'); const t = playerTop(); particles.hearts(t.x, t.y); },
+    heal(o = null) {
+      state.restoreAll();
+      if (o?.quiet) return;
+      audio.play('heal'); const t = playerTop(); particles.hearts(t.x, t.y);
+    },
     hurt(n) {
       audio.play('splash');
       const p = playerTop();
@@ -1828,6 +1853,49 @@ function createRuntime() {
     board(b) { renderer.setBoard(b || null); },
     /** Pin the music to a motif, 'SILENT', or null (back to the map's own). */
     music(key) { audio.hold(key || null); },
+
+    // ── Chapter 6 ──
+    /** A week card: the chapter banner's two lines ({ name, sub }). */
+    async card(c) { if (!c) return; showBanner({ name: c.name, sub: c.sub || '', chapter: true }, false, 2600); await wait(1200); },
+    /** Every step takes `ms` (0 = normal), with an optional footstep sound (the boot's thud). */
+    pace(ms, sound = null) { engine.setPace(ms); engine.setStepSound(sound); },
+    /** Inside a dream (its id) or awake (null): no boot, the dream's own rules. */
+    dream(id) {
+      const d = id ? DREAMS[id] : null;
+      const was = engine.dreaming;
+      engine.setDreaming(!!d);
+      engine.setNoRun(!!d?.noRun);
+      if (d?.follower) { if (engine.follower?.look !== d.follower) engine.setFollower(d.follower); engine.setFollowerSteps([footstep(0), footstep(1)]); }
+      else if (was || engine.follower?.look === 'fate') { engine.setFollowerSteps(null); if (engine.follower?.look === 'fate') engine.setFollower(null); }
+      if (was !== !!d) { lastInjured = null; updatePillFace(); }
+    },
+    /** The dream scenery layer (js/ui/dreamdecor.js): { fridge, ball, reset }. */
+    decor(o) { dreamDecor.set(o || {}); },
+    /** Put Youssef on (x, y) of the current map without a fade (the town line). */
+    place(x, y, dir) { engine.teleport(x, y, dir || engine.player.dir); },
+    /** Sleep / waking: a short fade through black. */
+    async wake() {
+      const black = document.createElement('div');
+      black.className = 'blackout';
+      black.setAttribute('aria-hidden', 'true');
+      document.body.append(black);
+      void black.offsetWidth;
+      black.classList.add('is-on');
+      await wait(650);
+      black.classList.add('is-lifting');
+      black.classList.remove('is-on');
+      setTimeout(() => black.remove(), 1600);
+    },
+    /** Tick a step of the owner's Comeback quest (rehab_rest · rehab_physio · rebook_2027). */
+    comeback(step) { advanceQuest('the_comeback', step, { quiet: true }); menu.refresh(); },
+    /** Week 10: the boot comes off (HP and stamina full, the sprite changes back). */
+    bootOff() {
+      if (state.injuryStage !== 'boot') return;
+      advanceQuest('the_comeback', 'rehab_physio', { quiet: true });
+      state.setInjuryStage('recovered');
+      engine.setPace(0); engine.setStepSound(null);
+      updatePillFace(); updateHud(); menu.refresh();
+    },
     /** No toasts, banners or level-up fanfare while on. */
     quiet(on) { storyQuiet = !!on; setToastQuiet(storyQuiet); },
     /**
@@ -2165,18 +2233,25 @@ const hooks = {
   zone(zone) {
     const w = engine.world;
     engine.setLook(w.looks?.[w.regionAt?.(engine.player.x, engine.player.y)] || w.look || null);
-    const isNew = state.discover(zone.name);
+    // a dream (Chapter 6) is never a place visited: no discovery, no travel milestones
+    const dreamt = !!w.dream || engineDreaming();
+    const isNew = dreamt ? false : state.discover(zone.name);
     showBanner(zone, isNew);
     audio.setRegion(musicRegionAt(engine.player.x, engine.player.y));
     if (isNew && booted) {
       const r = state.addXp(XP_REWARD.zone);
       levelUp(r);
     }
-    if (booted) { checkAutoQuests(); updateCampaign(); }
+    if (booted && !dreamt) { checkAutoQuests(); updateCampaign(); }
   },
 
   bootRun() {
+    if (!story.legacy) { showToast('🩹', CH6_TEXT.run, 2600); return; } // Chapter 6: "The heel says no."
     showToast('🩹', BOOT_RUN_HINT, 2600);
+  },
+  // Chapter 6, the last dream: the run button does nothing
+  noRun() {
+    showToast('🌙', CH6_TEXT.dreams.newyork.run, 2200);
   },
 
   exhausted() {
@@ -2286,6 +2361,8 @@ function onFrame(now) {
 }
 
 let booted = false;
+const dreamDecor = createDreamDecor({ player: () => engine?.player || null });
+renderer.setDecor(dreamDecor);
 const engine = createEngine({
   world: startMap, state, renderer, particles, input, audio, hooks, blocked: () => mode() !== 'play', onFrame, walkerFor,
   story: { actors: (mapId) => story.actors(mapId), hidden: () => story.hidden(), stickers: () => story.legacy },

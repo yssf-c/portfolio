@@ -32,6 +32,14 @@
 //   countdownLeft(b)                      → null | { left, total, move, label } (the clock)
 //   simulateBattle({ player, foe, policy, rng, maxTurns, year, memory })
 //                                         → { outcome, turns, events, battle }
+//   lucidPeek(b) / lucidReady(b)          LUCID (Phase 4b): once per battle, see
+//                                           (and commit) the foe's next move first
+//
+// Phase 4b, player options: player.blockTypes ['WAVE', …] — moves of those
+// types are refused ('seated': the walking boot); player.traits — 'scar_tissue'
+// (once per battle, a hit that would take Youssef from above a quarter of his
+// HP to below it stops at a quarter: event { kind: 'trait', trait, hp }) and
+// 'lucid' (lucidPeek).
 //
 // Move contract: id, label, type (WAVE GRIT GEAR SPEED GRAPH DELAY SOUL
 // FATE MIXED), power, hits (1–5), crit (0–1), heal, healFull,
@@ -55,7 +63,7 @@
 //   status {who, status: 'veil', on: false, seen?}   the veil lifts (seen: a camera move saw through)
 //   status {who, status, on: true|false, turns}
 //   queued {who, move}            DELAYED: the pick lands next turn
-//   blocked {who, move, reason: 'pp'|'redtape'}   refused pick (not a turn)
+//   blocked {who, move, reason: 'pp'|'redtape'|'seated'}   refused pick (not a turn)
 //   rest {who}                    recharge turn
 //   line {who?, text}             hook / phase / countdown narration / spec.barks
 //   phase {index, name, type, line, hp, max}
@@ -227,7 +235,21 @@ function makeSide(who, o) {
     status: { delayed: 0, jetlag: 0, redtape: 0 },
     queued: null, lastMove: -1, recharge: false, regen: null,
     uses: {},
+    blockTypes: Array.isArray(o.blockTypes) ? o.blockTypes.map(canonicalType) : [],
+    traits: new Set(Array.isArray(o.traits) || o.traits instanceof Set ? o.traits : []),
+    scarUsed: false, lucidUsed: false,
   };
+}
+
+export const SCAR_FLOOR = 0.25;
+// SCAR TISSUE: the repaired tendon holds once per battle (Phase 4b)
+function scarHold(target, d, events, who) {
+  if (who !== 'player' || !target.traits?.has('scar_tissue') || target.scarUsed) return d;
+  const floor = Math.ceil(target.max * SCAR_FLOOR);
+  if (target.hp <= floor || target.hp - d >= floor) return d;
+  target.scarUsed = true;
+  events.push({ kind: 'trait', who: 'player', trait: 'scar_tissue', hp: floor });
+  return target.hp - floor;
 }
 
 /**
@@ -264,6 +286,7 @@ const DEFAULT_FOE_MOVES = [{ id: 'tackle', label: 'TACKLE', type: 'NORMAL', powe
 export function createBattle({ player = {}, foe = {}, rng = Math.random, memory = {}, year = '2026' } = {}) {
   const pMoves = (Array.isArray(player.moves) && player.moves.length ? player.moves : DEFAULT_PLAYER_MOVES).filter(Boolean).slice(0, 4);
   const p = makeSide('player', { ...player, moves: pMoves.length ? pMoves : DEFAULT_PLAYER_MOVES });
+  p.lucidUsed = false;
   p.passive = player.passive && player.passive.name ? { name: upper(player.passive.name, 'TRAVELER'), desc: player.passive.desc ? String(player.passive.desc) : '', kind: player.passive.kind || null } : null;
   let fMoves = Array.isArray(foe.moves) && foe.moves.length ? foe.moves.filter(Boolean) : DEFAULT_FOE_MOVES;
   if (foe.copyLoadout) fMoves = copyLoadout(p.moves, num(foe.copyLoadout.factor, 0.5));
@@ -282,7 +305,7 @@ export function createBattle({ player = {}, foe = {}, rng = Math.random, memory 
     spec: foe,
     player: p, foe: f,
     turns: 0, round: 0, foeTurns: 0,
-    foeHeals: 0, foeIdx: 0, lastFoe: null,
+    foeHeals: 0, foeIdx: 0, lastFoe: null, foeNext: null,
     phases, phaseIdx: -1,
     hooks: hookIds.map((id) => HOOKS.get(id)).filter(Boolean),
     usage: {}, opener: null, over: null, started: false,
@@ -322,7 +345,22 @@ function blockReason(side, i) {
   if (!m) return 'pp';
   if (Number.isInteger(side.pp[i]) && side.pp[i] <= 0) return 'pp';
   if (side.status.redtape > 0 && side.lastMove === i) return 'redtape';
+  if (side.blockTypes?.length && side.blockTypes.includes(m.type)) return 'seated';
   return null;
+}
+
+/** LUCID is held and unused, and the foe will pick a move this round. */
+export function lucidReady(b) {
+  const p = b.player, f = b.foe;
+  if (b.over || !p.traits?.has('lucid') || p.lucidUsed || b.foeNext != null) return false;
+  return !(f.recharge || (f.queued !== null && f.status.delayed <= 0));
+}
+/** LUCID: commit the foe's next move now and show it (once per battle). → move | null */
+export function lucidPeek(b) {
+  if (!lucidReady(b)) return null;
+  b.player.lucidUsed = true;
+  b.foeNext = chooseFoeMove(b);
+  return b.foe.moves[b.foeNext] || null;
 }
 
 /** Why the player can't pick this turn: 'recharge' | 'queued' (a DELAYED move lands) | null. */
@@ -453,6 +491,7 @@ function act(b, who, i, events) {
         d = Math.max(minD, Math.round(raw));
         if (guarded) blocked += Math.round(raw / GUARD_MUL) - Math.round(raw);
       }
+      d = scarHold(them, d, events, foeKey);
       them.hp = Math.max(0, them.hp - d);
       total += d;
       events.push({ kind: 'hit', who, target: foeKey, move: m, damage: d, hp: them.hp, max: them.max, crit, mult: typeMul, eff: effectiveness(typeMul), hitNo: k + 1, hits: m.hits, guarded });
@@ -728,13 +767,19 @@ export function resolveTurn(b, moveIndex) {
   const f = b.foe;
   const foeLocked = () => f.recharge || (f.queued !== null && f.status.delayed <= 0);
   let pre = null;
-  if (!foeLocked() && f.moves.some((m) => m.priority)) pre = chooseFoeMove(b);
+  // LUCID committed the foe's move before the pick (it stands, whatever happens)
+  const seenId = b.foeNext != null ? f.moves[b.foeNext]?.id : null;
+  if (b.foeNext != null && !foeLocked()) pre = b.foeNext;
+  else if (!foeLocked() && f.moves.some((m) => m.priority)) pre = chooseFoeMove(b);
+  b.foeNext = null;
   const playerMove = resting ? null : moveIndex === STRUGGLE_INDEX ? STRUGGLE : p.moves[moveIndex];
   const foeFirst = pre !== null && f.moves[pre]?.priority && !(playerMove?.priority) && f.status.delayed === 0;
 
   const foeAct = () => {
     if (b.over) return;
     let fi = pre;
+    // a phase change mid-round swapped the foe's moves: the move LUCID showed still goes off if it can
+    if (seenId && f.moves[fi]?.id !== seenId) { const k = f.moves.findIndex((m) => m.id === seenId); fi = k >= 0 ? k : null; }
     if (fi === null && !foeLocked()) fi = chooseFoeMove(b);
     runHooks(b, 'beforeFoeMove', events, { moveIndex: fi });
     takeTurn(b, 'foe', fi ?? 0, events);

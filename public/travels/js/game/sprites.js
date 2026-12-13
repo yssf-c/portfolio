@@ -1428,6 +1428,10 @@ export const LOOKS = {
   // Ottawa orthopaedic surgeon / physio: white coat over teal scrubs + stethoscope
   doctor: { skin: '#c8946a', skinDark: '#a27048', hair: '#1e1612', hat: 'none', shirt: '#2aa89a', vest: '#fafbfd', vestDark: '#d2d8e2', pants: '#238a80', shoe: '#f4f4f4', belt: '#fafbfd',
     stethoscope: '#3a3e4c', stethoscopeBell: '#c8ccd4' },
+  // Chapter 6: the terminal's gate agent in a plain blue uniform (no headset now)
+  gate_agent: { skin: '#d8a878', skinDark: '#b0845a', hair: '#3a2418', hat: 'none', shirt: '#e8ecf4', vest: '#3a5a9a', vestDark: '#2a4278', pants: '#3a5a9a', shoe: '#1a1a22', belt: '#2a4278' },
+  // Chapter 6: the canal jogger in winter running gear
+  jogger: { skin: '#e8b890', skinDark: '#c09068', hair: '#5a3a1a', hat: 'beanie', cap: '#e84848', capDark: '#a82c2c', capLight: '#ff8080', shirt: '#2ab0c8', vest: '#2ab0c8', vestDark: '#1a8aa0', pants: '#1a1a22', shoe: '#f8d030', belt: '#1a1a22' },
   // ── Duel trainers (world.duelists[].sprite) ──
   // Tide Warden: deep-teal wetsuit jacket, seafoam crest, surf goggles, barefoot
   duelist_tide: { skin: '#c88a5c', skinDark: '#a06a40', hair: '#a8f4e0', hat: 'none', shirt: '#16888c', vest: '#0f6a6e', vestDark: '#0a4a4e', pants: '#0a4a4e', shoe: '#c88a5c', belt: '#a8f4e0',

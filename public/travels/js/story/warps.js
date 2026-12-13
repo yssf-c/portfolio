@@ -21,7 +21,10 @@
 //   ch-ch5 (Tower Ace at the terminal, end of Phase 3c) · c5-subway ·
 //   c5-tipoff · c5-concourse · c5-tunnels · c5-tunnels3 · c5-catwalk ·
 //   c5-finalcall · c5-standby · c5-eleven · c5-gamepoint · c5-clinic   Chapter 5
-//   ch-ch6                                           the Chapter 6 frontier (the boot)
+//   ch-ch6 (the clinic in the boot, end of Phase 4a) · c6-w0b · c6-w2 · c6-w4 ·
+//   c6-w6 · c6-w7 · c6-w8 · c6-w10 · c6-w13 · c6-w14 · c6-physio1 · c6-physio2 ·
+//   c6-physio3 · c6-dream1 … c6-dream5 · c6-test · c6-rebook     Chapter 6
+//   ch-ch7 (Summer 2027 booked, end of Phase 4b)      the Chapter 7 frontier
 // (+ the automatic ch-<chapterId> warps from js/game/warps.js)
 // ═══════════════════════════════════════════════
 
@@ -357,5 +360,92 @@ registerWarp('ch-ch6', { label: 'Chapter 6 frontier: the Ottawa clinic, the walk
       extraMagnets: ['new_york'], injuryStage: 'boot', hp: 15, stamina: 40,
       battleMemory: { rival_fate: { opener: 'flight', openerLabel: 'BOOK FLIGHT' } },
       respawn: null,
+    };
+  } });
+
+// ── Chapter 6: the comeback. One warp per week (in bed at dawn), per physio
+// session (at the clinic), per dream (inside it: a reload restarts the dream
+// from its first tile), Dr. Sami's test and the rebooking ──
+const C6_DAYS = ['w0', 'w0b', 'w2', 'w4', 'w6', 'w7', 'w8', 'w10', 'w13', 'w14'];
+/** The flags, learned moves and boot state a player holds at dawn on `day` (no jog unless `jog`). */
+export function c6State(day, { jog = false } = {}) {
+  const k = C6_DAYS.indexOf(day);
+  const past = (id) => k > C6_DAYS.indexOf(id);
+  const flags = { 'c6:start': true, 'c6:day': k, 'c6:eve': day === 'w13' };
+  const learned = [];
+  let dreams = 0;
+  if (past('w0')) Object.assign(flags, { 'c6:home': true, 'c6:fridge0': true });
+  if (past('w0b')) Object.assign(flags, { 'c6:board': true, 'trigger:c6_hoop': true });
+  if (past('w2')) { Object.assign(flags, { 'c6:ace': true, 'c6:chess_set': true, 'c6:chess': true }); dreams |= 1; }
+  if (past('w4')) { Object.assign(flags, { 'c6:lab': true, 'c6:tri': true }); dreams |= 2; learned.push('tight_bound'); }
+  if (jog && past('w4')) flags['c6:jog'] = 'yes';
+  if (past('w6')) { dreams |= 4; if (!jog) Object.assign(flags, { 'c6:jog': 'no', 'c6:physio1': true, 'c6:cap': 60 }); }
+  if (past('w7')) Object.assign(flags, { 'c6:physio1': true, 'c6:cap': 60, ...(jog ? { 'c6:setback': true } : {}) });
+  if (past('w6') && !jog) learned.push('heel_drop');
+  if (past('w7') && jog) learned.push('heel_drop');
+  if (past('w8')) { Object.assign(flags, { 'c6:physio2': true, 'c6:cap': 80 }); dreams |= 8; learned.push('patience'); }
+  if (past('w10')) Object.assign(flags, { 'c6:physio3': true, 'c6:cap': 100, 'c6:boot_off': true, 'c6:photo': true });
+  if (past('w13')) { dreams |= 16; learned.push('lucid'); }
+  if (dreams) flags['c6:dreams'] = dreams;
+  const booted = !past('w10');
+  const steps = ['rehab_rest', ...(booted ? [] : ['rehab_physio'])];
+  return { flags, learned, booted, steps };
+}
+function c6Save(ctx, day, { map = 'house', x = 2, y = 3, dir = 'down', jog = false, flags = {}, learned = [], booted = null } = {}) {
+  const st = c6State(day, { jog });
+  const boot = booted == null ? st.booted : booted;
+  const s = storySave(ctx, { chapter: 'ch6', flags: [], x, y, dir, map, visited: VISITED.ch6, extra: { ...END_OF_CH4, xp: C5_XP['c5:standby'] + 400 } });
+  return {
+    ...s,
+    story: { ...s.story, flags: { ...s.story.flags, ...WARP_FLAGS.ch6, ...st.flags, ...flags } },
+    extraMagnets: ['new_york'], injuryStage: boot ? 'boot' : 'recovered', hp: 100,
+    stamina: boot ? Math.max(40, Number({ ...st.flags, ...flags }['c6:cap']) || 40) : 100,
+    learnedMoves: [...new Set([...st.learned, ...learned])],
+    questSteps: { the_comeback: st.steps },
+    battleMemory: { rival_fate: { opener: 'flight', openerLabel: 'BOOK FLIGHT' } },
+    respawn: { map: 'house', x: 2, y: 3, dir: 'down', town: 'ottawa' },
+  };
+}
+const WEEK_LABEL = { w0b: 'six days later (the board)', w2: 'Week 2 (Ace at the door)', w4: 'Week 4 (the Graph Lab)', w6: 'Week 6 (physio 1, the jogger)',
+  w7: 'Week 7 (after the jog)', w8: 'Week 8 (physio 2)', w10: 'Week 10 (physio 3, the thaw)', w13: 'Week 13 (the night before)', w14: 'Week 14 (tulips, the test)' };
+for (const day of Object.keys(WEEK_LABEL)) {
+  registerWarp(`c6-${day}`, { label: `Chapter 6: ${WEEK_LABEL[day]}, at dawn`, build: (ctx) => c6Save(ctx, day, { jog: day === 'w7' }) });
+}
+const CLINIC = { map: 'world', x: 141, y: 81, dir: 'right' };
+registerWarp('c6-physio1', { label: 'Chapter 6: physio 1, heel raises (Week 6, at the clinic)', build: (ctx) => c6Save(ctx, 'w6', CLINIC) });
+registerWarp('c6-physio2', { label: 'Chapter 6: physio 2, the balance board (Week 8)', build: (ctx) => c6Save(ctx, 'w8', CLINIC) });
+registerWarp('c6-physio3', { label: 'Chapter 6: physio 3, eccentric drops (Week 10)', build: (ctx) => c6Save(ctx, 'w10', CLINIC) });
+const DREAM_WARPS = [
+  ['c6-dream1', 'coxbay', 'w2', { 'c6:ace': true, 'c6:chess_set': true, 'c6:chess': true }, 'dream_coxbay', { x: 1, y: 7, dir: 'right' }, []],
+  ['c6-dream2', 'hopewell', 'w4', { 'c6:lab': true, 'c6:tri': true }, 'dream_hopewell', { x: 7, y: 2, dir: 'down' }, ['tight_bound']],
+  ['c6-dream3', 'amsterdam', 'w6', { 'c6:jog': 'no', 'c6:physio1': true, 'c6:cap': 60 }, 'dream_amsterdam', { x: 6, y: 2, dir: 'down' }, ['heel_drop']],
+  ['c6-dream4', 'tangier', 'w8', { 'c6:physio2': true, 'c6:cap': 80 }, 'dream_tangier', { x: 8, y: 13, dir: 'up' }, ['patience']],
+  ['c6-dream5', 'newyork', 'w13', {}, 'arena', { x: 20, y: 12, dir: 'left' }, []],
+];
+for (const [id, dream, day, flags, map, at, learned] of DREAM_WARPS) {
+  registerWarp(id, { label: `Chapter 6: the ${dream} dream (inside it)`,
+    build: (ctx) => c6Save(ctx, day, { map, ...at, learned, flags: { ...flags, 'c6:eve': true, 'c6:dreaming': dream } }) });
+}
+registerWarp('c6-test', { label: 'Chapter 6: Dr. Sami\'s return-to-travel test (Week 14, at the clinic)', build: (ctx) => c6Save(ctx, 'w14', CLINIC) });
+registerWarp('c6-rebook', { label: 'Chapter 6: the rebooking (Week 14, cleared, at the terminal)',
+  build: (ctx) => c6Save(ctx, 'w14', { map: 'world', x: 146, y: 78, dir: 'up', flags: { 'c6:w14': true, 'c6:sami': true }, learned: ['scar_tissue'] }) });
+
+// ── The Chapter 7 frontier: Summer 2027 booked (end of Phase 4b) ──
+const CH6_DONE = { ...c6State('w14').flags, 'c6:w14': true, 'c6:sami': true, 'c6:agent': true, 'c6:rebook': true, 'trip:2027': true };
+WARP_FLAGS.ch7 = { ...WARP_FLAGS.ch6, ...CH6_DONE };
+VISITED.ch7 = VISITED.ch6;
+registerWarp('ch-ch7', { label: 'Chapter 7 frontier: Summer 2027 booked, at the terminal (end of Phase 4b)',
+  build: (ctx) => {
+    const st = c6State('w14');
+    const s = storySave(ctx, { chapter: 'ch7', flags: [], x: 147, y: 78, dir: 'up', visited: VISITED.ch7, extra: { ...END_OF_CH4, xp: C5_XP['c5:standby'] + 900 } });
+    return {
+      ...s,
+      story: { ...s.story, flags: { ...s.story.flags, ...WARP_FLAGS.ch7 } },
+      extraMagnets: ['new_york'], injuryStage: 'recovered', hp: 100, stamina: 100,
+      learnedMoves: [...st.learned, 'scar_tissue'],
+      questSteps: { the_comeback: ['rehab_rest', 'rehab_physio', 'rebook_2027'] },
+      completedQuests: ['the_comeback'],
+      battleMemory: { rival_fate: { opener: 'flight', openerLabel: 'BOOK FLIGHT' } },
+      respawn: { map: 'house', x: 2, y: 3, dir: 'down', town: 'ottawa' },
     };
   } });

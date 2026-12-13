@@ -2061,7 +2061,8 @@ describe("achilles arc: review fixes", () => {
     st.load();
     assert.equal(st.stamina, BOOT_MAX_STAMINA);
     assert.equal(st.maxStamina, BOOT_MAX_STAMINA);
-    assert.match(STATE_SRC, /const staCap = \(\) => \(data\.injuryStage === 'boot' \? BOOT_MAX_STAMINA : MAX_STAT\);/);
+    // Phase 4b: physio raises the boot's cap (story flag c6:cap, never under BOOT_MAX_STAMINA)
+    assert.match(STATE_SRC, /const staCap = \(\) => \(data\.injuryStage === 'boot' \? Math\.min\(MAX_STAT, bootStaminaCap\(data\.story\?\.flags\)\) : MAX_STAT\);/);
   });
 
   test("homeRecovery's toast reports only the real HP / STA gains", () => {

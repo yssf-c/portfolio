@@ -9,8 +9,12 @@
 //        train to Barcelona not boarding yet (Phase 3b's stop)
 //   ch5  after the Night Before: Tower Ace at the Ottawa Air Terminal,
 //        the New York flight not boarding yet (Phase 3c's stop)
-//   ch6  after New York: Youssef wakes at the Ottawa clinic in the
-//        walking boot (Phase 4a's stop). The boot rules are state's own
+//   ch7  after the comeback: Summer 2027 is booked; the Paris flight is on
+//        the board, boarding opens in summer (Phase 4b's stop). Silent: no
+//        toast at the hand-off, only the HUD line and the terminal board.
+//   ch6  (Phase 4a's stop, gone since Phase 4b registered js/story/ch6.js:)
+//        after New York: Youssef wakes at the Ottawa clinic in the
+//        walking boot. The boot rules are state's own
 //        (injuryStage 'boot': HP floor, stamina cap 40, no running, no
 //        trainer duels — main.js); this stand-in keeps the clinic, Dr. Sami
 //        and the terminal from running the legacy comeback flow (no
@@ -33,6 +37,7 @@ import { CH2_TEXT } from '../../data/story/ch2.js';
 import { FRONTIER4_TEXT as T4 } from '../../data/story/ch3.js';
 import { FRONTIER5_TEXT as T5 } from '../../data/story/int3.js';
 import { FRONTIER6_TEXT as T6 } from '../../data/story/ch5.js';
+import { FRONTIER7_TEXT as T7 } from '../../data/story/ch6.js';
 import { sandstormTrigger } from './ch4.js';
 import { play, at } from './kit.js';
 
@@ -46,8 +51,10 @@ const ACE = { x: 144, y: 77 }; // beside the Ottawa Air Terminal doors
 const at5 = (c) => c.story.frontier && c.story.currentId === 'ch5';
 const at6 = (c) => c.story.frontier && c.story.currentId === 'ch6';
 const HOME = { x: 133, y: 72 }; // the front door: "go home and rest"
+const at7 = (c) => c.story.frontier && c.story.currentId === 'ch7';
+const GATE = { x: 147, y: 77 }; // the Ottawa Air Terminal's doorstep
 // Rabat waits for Chapter 7: the sandstorm holds on every frontier past Chapter 4
-const PAST4 = ['ch5', 'ch6'];
+const PAST4 = ['ch5', 'ch6', 'ch7'];
 
 export default {
   id: 'frontier',
@@ -65,6 +72,7 @@ export default {
   hides: (c) => (at3(c) ? ['prof'] : []),
 
   tracker: (c) => {
+    if (c.story.currentId === 'ch7') return { title: T7.tracker.title, text: T7.tracker.text, target: at(GATE.x, GATE.y) };
     if (c.story.currentId === 'ch6') return { title: T6.tracker.title, text: T6.tracker.text, target: at(HOME.x, HOME.y) };
     if (c.story.currentId === 'ch5') return { title: T5.tracker.title, text: T5.tracker.text, target: at(ACE.x + 1, ACE.y) };
     if (c.story.currentId === 'ch4') return { title: T4.tracker.title, text: T4.tracker.text, target: at(RACER.x + 1, RACER.y) };
@@ -74,6 +82,7 @@ export default {
   },
 
   onStart: (c) => play(c, async (ui) => {
+    if (c.story.currentId === 'ch7') return; // the hand-off is silent: the rebooking scene was the beat
     if (c.story.currentId === 'ch6') { ui.toast('🩹', T6.tracker.text); return; }
     if (c.story.currentId === 'ch5') { ui.toast('🎟', T5.tracker.text); return; }
     if (c.story.currentId === 'ch4') { ui.toast('🚆', T4.tracker.text); return; }
@@ -111,6 +120,8 @@ export default {
       return false;
     },
     npc(c, npc) {
+      if (at7(c) && npc.id === 'physio') return play(c, (ui) => ui.say(T7.sami));
+      if (at7(c)) return false;
       // Dr. Sami: no legacy physio clearance — the comeback is Chapter 6's
       if (at6(c) && npc.id === 'physio') return play(c, (ui) => ui.say(T6.sami));
       if (c.story.currentId === 'ch5' || at6(c)) return false;
@@ -122,6 +133,7 @@ export default {
       return false;
     },
     building(c, b) {
+      if (at7(c) && b.action === 'terminal') return play(c, (ui) => ui.say(T7.board));
       if (!at6(c)) return false;
       if (b.action === 'clinic') return play(c, (ui) => ui.say(T6.sami));
       if (b.action === 'terminal') return play(c, (ui) => ui.say(T6.terminal));

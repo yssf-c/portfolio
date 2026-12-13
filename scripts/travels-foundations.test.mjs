@@ -304,8 +304,9 @@ describe("story engine", () => {
     }
     // Phase 2 built the Prologue, Chapter 1, the Delayed interlude and the Toronto side quest;
     // Phase 3a adds Chapter 2 and the Empty Fridge; Phase 3b adds Chapter 3 (the Riviera);
-    // Phase 3c adds Chapter 4 (Iberia and the Strait) and the Night Before; Phase 4a adds Chapter 5 (New York)
-    assert.deepEqual(Object.keys(CHAPTER_MODULES), ["prologue", "ch1", "int1", "side_toronto", "ch2", "int2", "ch3", "ch4", "int3", "ch5"]);
+    // Phase 3c adds Chapter 4 (Iberia and the Strait) and the Night Before; Phase 4a adds Chapter 5 (New York);
+    // Phase 4b adds Chapter 6 (the comeback)
+    assert.deepEqual(Object.keys(CHAPTER_MODULES), ["prologue", "ch1", "int1", "side_toronto", "ch2", "int2", "ch3", "ch4", "int3", "ch5", "ch6"]);
     for (const id of Object.keys(CHAPTER_MODULES)) assert.equal(CHAPTERS.find((c) => c.id === id).built, true, id);
   });
 

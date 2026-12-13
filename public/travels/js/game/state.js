@@ -25,7 +25,8 @@ export const SAVE_VERSION = 2;
 export const SECOND_STOMACH = 1.25;
 export const MAP_IDS = ['world', 'house', 'cn_tower', 'magnetic_hill', 'tide_cave', 'casino', 'staff_corridor', 'yacht',
   'caminito', 'maro', 'frigiliana', 'hercules', 'kasbah', // Ch 4
-  'concourse', 'arena', 'tunnels', 'catwalk']; // Ch 5
+  'concourse', 'arena', 'tunnels', 'catwalk', // Ch 5
+  'dream_coxbay', 'dream_hopewell', 'dream_amsterdam', 'dream_tangier']; // Ch 6 (the fridge dreams)
 const ID_RE = /^[a-z0-9_:-]{1,48}$/;
 const idList = (a, max = 256) => (Array.isArray(a) ? [...new Set(a.filter((v) => typeof v === 'string' && ID_RE.test(v)))].slice(0, max) : []);
 
@@ -52,6 +53,13 @@ export const MIN_HP = 15; // cozy travel stat: bumps sting, nobody ever faints
 // RIVAL FATE's duel → Achilles tear → walking boot → recovered (2027 trip)
 export const INJURY_STAGES = ['none', 'boot', 'recovered'];
 export const BOOT_MAX_STAMINA = 40; // the walking boot caps how fast you bounce back
+// Chapter 6 physio raises the boot's cap (story flag 'c6:cap': 60 / 80 / 100)
+export const bootStaminaCap = (flags) => {
+  const n = Math.floor(Number(flags?.['c6:cap']));
+  return Number.isFinite(n) ? Math.max(BOOT_MAX_STAMINA, Math.min(MAX_STAT, n)) : BOOT_MAX_STAMINA;
+};
+// Story flags kept per save (Phase 4b: 256 → 1024; Chapter 5 ended at ~152)
+export const MAX_STORY_FLAGS = 1024;
 
 // XP needed to go from `level` to `level + 1`
 export function xpToNext(level) {
@@ -207,7 +215,7 @@ export function createGameState({
 
   const questDone = (id) => data.completedQuests.includes(id);
   // The walking boot is a real stamina cap: 40 until Dr. Sami takes it off
-  const staCap = () => (data.injuryStage === 'boot' ? BOOT_MAX_STAMINA : MAX_STAT);
+  const staCap = () => (data.injuryStage === 'boot' ? Math.min(MAX_STAT, bootStaminaCap(data.story?.flags)) : MAX_STAT);
   // Story quests (the_comeback) stay invisible until RIVAL FATE's duel
   const questHidden = (q, stage = data.injuryStage) => !!q?.hiddenUntilInjured && stage === 'none';
   const firstOpenQuest = (after = null) => {
@@ -350,6 +358,7 @@ export function createGameState({
       ? raw.activeQuestId : null;
     out.activeQuestId = active;
     sanitizeV2(raw, out);
+    if (out.injuryStage === 'boot') out.stamina = Math.min(out.stamina, bootStaminaCap(out.story?.flags));
     return out;
   }
 
@@ -360,7 +369,7 @@ export function createGameState({
     if (st.done && typeof st.done === 'object') for (const [k, v] of Object.entries(st.done)) if (ID_RE.test(k)) done[k] = idList(v, 64);
     const flags = {};
     if (st.flags && typeof st.flags === 'object') {
-      for (const [k, v] of Object.entries(st.flags).slice(0, 256)) {
+      for (const [k, v] of Object.entries(st.flags).slice(0, MAX_STORY_FLAGS)) {
         if (!ID_RE.test(k)) continue;
         if (typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v))) flags[k] = v;
         else if (typeof v === 'string') flags[k] = v.slice(0, 80);

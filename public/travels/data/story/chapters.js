@@ -93,8 +93,8 @@ export const CHAPTERS = [
     outline: 'Tourist hour, the subway graph, GROUND STOP, the arena, Lt. Final Call, the Director, the game to eleven, RIVAL FATE.',
   },
   {
-    id: 'ch6', kind: 'chapter', num: 6, title: 'The comeback', phase: 4, built: false,
-    banner: { name: 'CHAPTER 6 · THE COMEBACK', sub: 'OTTAWA, FOUR SEASONS' },
+    id: 'ch6', kind: 'chapter', num: 6, title: 'The comeback', phase: 4, built: true,
+    banner: { name: 'CHAPTER 6: THE COMEBACK', sub: 'OTTAWA - LATE SUMMER' }, hud: 'CH 6 · THE COMEBACK',
     region: 'ontario', mood: 'Quiet by day, surreal by night', minutes: 18,
     opens: [], grants: [], stamps: [], magnets: [],
     outline: 'The boot, weeks 0–14, chess with Ace, the Graph Lab, physio, five dreams through the fridge, Dr. Sami, rebooking.',

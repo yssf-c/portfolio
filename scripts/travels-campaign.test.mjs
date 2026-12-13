@@ -41,6 +41,7 @@ import { findPath } from "../public/travels/js/game/pathfinding.js";
 import { findSpotter } from "../public/travels/js/game/travellers.js";
 import { simulateBattle, seededRng, scaleFoe, easierFoe } from "../public/travels/js/game/battle.js";
 import { resolveCarryOn, learnedMoves } from "../public/travels/js/game/carryon.js";
+import { battleExtras, seatedMoves } from "../public/travels/js/game/comeback.js";
 import { buildWarpSave } from "../public/travels/js/game/warps.js";
 import { CHAPTER_MODULES, FRONTIER } from "../public/travels/js/story/index.js";
 import { magnetByMoment } from "../public/travels/data/magnets.js";
@@ -71,6 +72,10 @@ import { CH5_SPOTS, TUNNEL_RUN, tunnelRun, arenaMood } from "../public/travels/j
 import { NY_SPOTS } from "../public/travels/js/game/world/regions/newyork.js";
 import { SEAT_AISLE, TUNNEL_ROOMS } from "../public/travels/js/game/maps/arena.js";
 import { SHOT_CLOCK_MS } from "../public/travels/js/game/shotclock.js";
+import { CH6_TEXT as T6, CH6_CARDS, CH6_LABELS, FRONTIER7_TEXT } from "../public/travels/data/story/ch6.js";
+import { CH6_SPOTS as P6 } from "../public/travels/js/story/ch6.js";
+import { OTTAWA_BOUNDS, onTownLine } from "../public/travels/js/game/comeback.js";
+import { NEWYORK_DREAM } from "../public/travels/js/game/dreams.js";
 
 const world = buildWorld();
 const maps = buildMaps(world);
@@ -174,9 +179,13 @@ function createDriver({ modules = {}, frontier = null, save = null, seed = 7 } =
     /** Seeded battle with the packed carry-on; the same loss rules as main.js. */
     fight(id, spec, { soft = false } = {}) {
       const lo = resolveCarryOn({ state, config });
+      // the walking boot's seated pack + learned traits, exactly as main.js battlePack()
+      const ex = battleExtras({ injuryStage: state.injuryStage, learnedMoveIds: state.learnedMoveIds, dreaming: !!d.dreaming });
+      const moves = ex.blockTypes.length ? seatedMoves(lo.moves, learnedMoves({ state, config }), ex.blockTypes) : lo.moves;
+      d.lastPack = { moves, ...ex };
       const easier = state.hasFlag(`easier_${id}`);
       const foe = easier ? easierFoe(scaleFoe(spec, state.level)) : scaleFoe(spec, state.level);
-      const r = simulateBattle({ player: { name: "YOUSSEF", level: state.level, hp: state.hp, maxHp: state.maxHp, moves: lo.moves, passive: lo.passive }, foe, rng, memory: state.battleMemory(id) || {} });
+      const r = simulateBattle({ player: { name: "YOUSSEF", level: state.level, hp: state.hp, maxHp: state.maxHp, moves, passive: lo.passive, blockTypes: ex.blockTypes, traits: ex.traits }, foe, rng, memory: state.battleMemory(id) || {} });
       const res = { outcome: r.outcome === "won" ? "won" : "lost", events: r.events };
       if (res.outcome === "won") {
         state.clearLosses(id);
@@ -279,6 +288,15 @@ function createDriver({ modules = {}, frontier = null, save = null, seed = 7 } =
     grant(id) { state.grantAbility(id); },
     learn(id) { if (id === "skyline_focus") state.defeatDuelist("tower_ace", 0); else state.learnMove(id); },
     heal() { state.restoreAll(); },
+    // Chapter 6: week cards, the boot's pace, the dreams, the town line, the owner's Comeback quest
+    async card(c) { if (c) log.push(`card:${c.name}`); },
+    pace(ms, sound) { d.pace = ms || 0; d.stepSound = sound || null; },
+    dream(id) { d.dreaming = id || null; },
+    decor(o) { d.decor = { ...(d.decor || {}), ...(o || {}) }; },
+    place(x, y, dir) { state.setPos(x, y, dir || pos().dir, map.id); log.push(`place:${x},${y}`); },
+    async wake() { log.push("wake"); },
+    comeback(step) { state.completeStep("the_comeback", step); },
+    bootOff() { if (state.injuryStage !== "boot") return; state.completeStep("the_comeback", "rehab_physio"); state.setInjuryStage("recovered"); log.push("boot:off"); },
     hurt(n) { return state.damageHp(n); },
     xp(n) { state.addXp(n); },
     items(list) { for (const [id, n] of list) { const have = state.bagCount(id); if (have < n) state.addItem(id, n - have); } },
@@ -391,7 +409,7 @@ function createDriver({ modules = {}, frontier = null, save = null, seed = 7 } =
       const base = createWalker(m, story.walkerOptions(m));
       const st = createCrossing(spec.graph);
       const start = { x: spec.start.x, y: spec.start.y };
-      const startBank = "outer"; // the JORDAAN sign stands on the outer bank
+      const startBank = spec.startBank || "outer"; // the JORDAAN sign stands on the outer bank
       assert.ok(oddBanks(spec.graph).includes(startBank), "the ring starts on an odd bank");
       const order = eulerPath(spec.graph, startBank);
       assert.ok(order, "an Euler path exists from the start bank");
@@ -1695,8 +1713,10 @@ describe("Phase 4a: Chapter 5 — New York, at the buzzer", () => {
     assert.deepEqual([d.pos.x, d.pos.y], [world.clinicSpawn.x, world.clinicSpawn.y]);
     assert.ok(d.story.isComplete("ch5"));
     assert.equal(d.story.currentId, "ch6");
-    assert.equal(d.story.frontier, true, "the Chapter 6 stand-in");
-    assert.deepEqual([d.follower, d.crowd, d.board, d.music, d.quiet], [null, 0, null, null, false], "the Arena's mood is gone");
+    // Phase 4b: Chapter 6 is built and starts at once (no stand-in toast); its Week 0 is silent
+    assert.equal(d.story.frontier, false, "Chapter 6 takes over");
+    assert.ok(!d.said.includes(FRONTIER6_TEXT.tracker.text), "the old stand-in line never shows");
+    assert.deepEqual([d.follower, d.crowd, d.board, d.music, d.quiet], [null, 0, null, "SILENT", false], "the Arena's mood is gone; Week 0 has no music");
     assert.ok(d.state.has("new_york"));
     // nothing can fire it a second time
     assert.equal(await d.ui.fate({}), null);
@@ -1704,25 +1724,26 @@ describe("Phase 4a: Chapter 5 — New York, at the buzzer", () => {
     assert.ok(fights.standby >= 1 && fights.ushers >= 1 && fights.finalCall >= 1, JSON.stringify(fights));
   });
 
-  test("the Chapter 6 stand-in: the boot rules, Dr. Sami, the terminal, and an open world", async () => {
+  // Phase 4b: the stand-in became Chapter 6 itself (an end-of-4a save resumes
+  // into its first scene; the boot rules stay; no stand-in toast, ever)
+  test("after the clinic: Chapter 6 picks the save up, the boot rules hold, Dr. Sami and the terminal never clear it early", async () => {
     const d = story2(buildWarpSave("ch-ch6", { world, maps }));
     assert.equal(d.story.currentId, "ch6");
-    assert.equal(d.story.frontier, true);
+    assert.equal(d.story.frontier, false);
     assert.equal(d.state.injuryStage, "boot");
     assert.ok(d.state.maxStamina <= 40);
     assert.equal(d.state.tripYear, "2026");
+    const r = d.story.resume(); assert.ok(r, "an end-of-4a save starts Chapter 6"); await r; await d.settle();
+    assert.ok(!d.said.includes(FRONTIER6_TEXT.tracker.text), "never the stand-in line");
     await d.talk("physio");
-    assert.ok(has(d, FRONTIER6_TEXT.sami));
     assert.equal(d.state.injuryStage, "boot", "no legacy physio clearance");
     await d.talk("terminal");
-    assert.ok(has(d, FRONTIER6_TEXT.terminal));
     assert.equal(d.state.injuryStage, "boot");
+    assert.equal(d.state.tripYear, "2026");
     const t = d.story.tracker();
-    assert.ok(t && t.text === FRONTIER6_TEXT.tracker.text);
+    assert.ok(t && t.target, "the HUD says where");
     assert.ok(d.canWalkTo(t.target.x, t.target.y, { adjacent: true }), "home is a walk away");
-    for (const town of ["toronto", "montreal"]) { const f = world.flyPointById(town); assert.ok(d.canWalkTo(f.x, f.y), `the world stays walkable: ${town}`); }
     assert.ok(d.story.triggerAt("world", SAND.edge.x, SAND.band.y0), "Rabat stays behind the sand");
-    assert.equal(d.story.resume(), null);
   });
 
   test("a reload in a shot-clock room starts that room again; the rooms before stay cleared", async () => {
@@ -1796,5 +1817,317 @@ describe("Phase 4a: Chapter 5 — New York, at the buzzer", () => {
     assert.deepEqual([fall.follower, fall.crowd, fall.music, fall.quiet], [null, 0, "SILENT", true]);
     assert.equal(arenaMood(c({ ...on(["c5:doors", "c5:tipoff", "c5:quarter", "c5:lockdown", "c5:standby", "c5:quiet", "c5:eleven", "c5:gamepoint"]) })).board.mode, "hourglass");
     assert.deepEqual(arenaMood({ story: { currentId: "ch6" }, flag: () => true }), { follower: null, crowd: 0, board: null, music: null, quiet: false });
+  });
+});
+
+// ─────────────────────────────────────────────────────────────
+// PHASE 4b — Chapter 6 (the comeback), played week by week
+const HOUSE = world.buildings.find((b) => b.action === "house");
+const BED = maps.house.restStops[0];
+/** Go to bed (beside it, then lie down): the day ends, or the fridge says no. */
+async function bed(d) {
+  if (d.map.id !== "house") { d.door(HOUSE); await d.settle(); }
+  await go(d, P6.bedside.x, P6.bedside.y);
+  const r = d.story.dispatch("rest", BED);
+  assert.ok(r, "the bed is the story's in Chapter 6");
+  await r; await d.settle();
+}
+const goHome = async (d) => { if (d.map.id !== "house") { d.door(HOUSE); await d.settle(); } assert.equal(d.map.id, "house"); };
+/** The fridge at night: the dream plays (the mock runs each set piece at a run). */
+async function dream(d) {
+  await goHome(d);
+  d.runPace = 90;
+  await d.talk("fridge");
+  d.runPace = 0;
+}
+const card = (d) => d.log.filter((l) => l.startsWith("card:")).at(-1);
+const inOttawa = (p) => p.x >= OTTAWA_BOUNDS.x0 && p.x <= OTTAWA_BOUNDS.x1 && p.y >= OTTAWA_BOUNDS.y0 && p.y <= OTTAWA_BOUNDS.y1;
+/** Walk at the town line; the boot turns Youssef round. */
+async function tryLeave(d) {
+  const r = d.walkTo(OTTAWA_BOUNDS.x0 - 4, 70, { stopOnSpot: false });
+  await d.settle();
+  return r;
+}
+
+describe("Phase 4b: Chapter 6 — the comeback, week by week", () => {
+  test("an end-of-4a save plays the whole chapter: the boot holds, then lifts; 2027 at the counter and nowhere before", { timeout: 300000 }, async () => {
+    const d = story2(buildWarpSave("ch-ch6", { world, maps }));
+    const toasts = [];
+    d.ui.toast = (...a) => toasts.push(a.join(" "));
+    const r = d.story.resume(); await r; await d.settle();
+
+    // ── Week 0: the clinic, the slow silent walk home ──
+    assert.ok(d.log.includes("banner:ch6"), "a resumed 4a save sees the chapter banner");
+    assert.ok(has(d, T6.plan) && has(d, T6.walkHome));
+    assert.equal(card(d), "card:WEEK 0");
+    assert.equal(d.music, "SILENT");
+    assert.equal(d.pace, 900, "the first walk home is slow");
+    assert.equal(d.stepSound, "thud");
+    assert.equal(d.state.maxStamina, 40, "the boot caps stamina at 40");
+    assert.equal(d.state.respawn?.map, "house", "a loss wakes Youssef in his own bed");
+    // the boot's leash
+    await tryLeave(d);
+    assert.ok(has(d, T6.leave), "Dr. Sami: Route 1 will still be there");
+    assert.ok(inOttawa(d.pos), `turned round at the town line (${d.pos.x},${d.pos.y})`);
+    assert.ok(d.log.some((l) => l.startsWith("place:")));
+    // the fight pack: no WAVE / GRIT / SPEED while booted
+    const ex = battleExtras({ injuryStage: d.state.injuryStage, learnedMoveIds: d.state.learnedMoveIds });
+    assert.deepEqual(ex.blockTypes, ["WAVE", "GRIT", "SPEED"]);
+    await bed(d);
+    assert.ok(has(d, T6.bedEarly), "not tired before the walk home");
+    d.door(HOUSE); await d.settle();
+    assert.ok(has(d, T6.homeRest) && d.story.flag("c6:home"));
+    assert.ok(d.state.isStepDone("the_comeback", "rehab_rest"), "the owner's Comeback quest moves on");
+    assert.equal(d.pace, 0, "home: the slow walk is over");
+    await bed(d);
+    assert.ok(d.said.filter((l) => l === T6.bedEarly[0]).length === 2, "the fridge first");
+    await d.talk("fridge");
+    assert.ok(has(d, T6.fridge));
+    await bed(d);
+    assert.ok(has(d, T6.sixDays) && card(d) === "card:SIX DAYS LATER");
+
+    // ── six days later: the hoop, the board ──
+    await outOfHouse(d);
+    await go(d, 133, 72);
+    assert.ok(has(d, T6.hoop), "the hoop: Not yet.");
+    await d.talk("terminal");
+    assert.ok(has(d, T6.board) && has(d, T6.evening));
+    assert.equal(d.map.id, "house", "the evening is at home");
+    await outOfHouse(d);
+    assert.equal(d.map.id, "house", "no going out after dark");
+    assert.ok(has(d, T6.night));
+    await bed(d);
+    assert.equal(card(d), "card:WEEK 2");
+    assert.ok(has(d, T6.w2wake));
+
+    // ── Week 2: Ace, the chess set, the seated duel ──
+    await d.talk("c6_ace");
+    assert.ok(has(d, T6.ace) && has(d, T6.acePorch) && has(d, T6.aceBoard), "protected lines");
+    const chess = await fightUntil2(d, "c6:chess", async () => { await goHome(d); await d.talk("c6_ace_table"); });
+    assert.ok(has(d, T6.chessSet));
+    assert.ok(d.lastPack.blockTypes.includes("GRIT"));
+    for (const m of d.lastPack.moves) assert.ok(!["WAVE", "GRIT", "SPEED"].includes(m.type), `seated: ${m.id} is ${m.type}`);
+    assert.ok(chess >= 1 && chess <= 3, `the chess duel is winnable (${chess} tries)`);
+    assert.ok(has(d, T6.aceLeaves));
+    await bed(d);
+    assert.ok(has(d, T6.bedFridge), "the fridge hums: a dream is due");
+    await dream(d);
+    assert.ok(d.log.includes("run:dream_coxbay:won") || d.log.some((l) => /^run:.*coxbay.*:won$/.test(l)), d.log.filter((l) => l.startsWith("run:")).join());
+    assert.ok(has(d, T6.dreams.coxbay.arrive) && has(d, T6.dreams.coxbay.wake));
+    assert.equal(d.dreaming, null, "awake");
+    assert.equal(card(d), "card:WEEK 4");
+
+    // ── Week 4: the whiteboard ──
+    await outOfHouse(d);
+    await d.talk("graph_colleague");
+    assert.ok(d.log.includes("minigame:delaunay"));
+    assert.ok(d.state.learnedMoveIds.includes("tight_bound"));
+    assert.ok(has(d, T6.labHello) && has(d, T6.labSolved) && has(d, T6.labAfter));
+    await dream(d);
+    assert.ok(has(d, T6.dreams.hopewell.arrive) && has(d, T6.dreams.hopewell.wake));
+    assert.equal(card(d), "card:WEEK 6");
+
+    // ── Week 6: no jog; heel raises ──
+    await outOfHouse(d);
+    d.answers.push(1);
+    await d.talk("c6_jogger");
+    assert.equal(d.story.flag("c6:jog"), "no");
+    assert.ok(has(d, T6.jogNo));
+    // fail the set once on purpose: nothing moves on
+    const real = d.ui.minigame;
+    d.ui.minigame = async () => ({ won: false });
+    await d.talk("physio");
+    assert.ok(has(d, T6.physioLater) && !d.story.flag("c6:physio1"));
+    assert.equal(d.state.maxStamina, 40);
+    d.ui.minigame = real;
+    await d.talk("physio");
+    assert.ok(d.log.includes("minigame:heelraise") && d.story.flag("c6:physio1"));
+    assert.equal(d.state.maxStamina, 60);
+    assert.ok(d.state.learnedMoveIds.includes("heel_drop"));
+    await dream(d);
+    assert.ok(d.log.includes("bridges:dream_amsterdam:won") || d.log.some((l) => /^bridges:.*:won$/.test(l)));
+    assert.equal(card(d), "card:WEEK 8", "no jog, no lost week");
+
+    // ── Week 8: the balance board ──
+    await outOfHouse(d);
+    await d.talk("physio");
+    assert.ok(d.log.includes("minigame:balance"));
+    assert.equal(d.state.maxStamina, 80);
+    assert.ok(d.state.learnedMoveIds.includes("patience"));
+    await dream(d);
+    assert.ok(has(d, T6.dreams.tangier.wake));
+    assert.equal(card(d), "card:WEEK 10");
+
+    // ── Week 10: eccentric drops, the boot comes off, Parliament Hill ──
+    assert.equal(d.state.injuryStage, "boot");
+    await outOfHouse(d);
+    await d.talk("physio");
+    assert.ok(d.log.includes("minigame:eccentric") && d.log.includes("boot:off"));
+    assert.equal(d.state.injuryStage, "recovered");
+    assert.equal(d.state.maxStamina, 100);
+    assert.deepEqual(battleExtras({ injuryStage: d.state.injuryStage, learnedMoveIds: d.state.learnedMoveIds }).blockTypes, [], "the full pack is back");
+    assert.equal(d.state.tripYear, "2026", "the boot is off, the trip is not rebooked yet");
+    const leash = d.log.filter((l) => l.startsWith("place:")).length;
+    await go(d, P6.photo.x, P6.photo.y);
+    assert.ok(d.log.includes("photo:photo_ottawa"), "the first photo since New York");
+    assert.ok(has(d, T6.bootOff));
+    await bed(d);
+    assert.equal(card(d), "card:WEEK 13");
+    assert.ok(has(d, T6.w13));
+    assert.equal(d.log.filter((l) => l.startsWith("place:")).length, leash, "no leash out of the boot");
+
+    // ── Week 13: the night before: New York ──
+    await d.talk("fridge");
+    assert.equal(d.map.id, "arena");
+    assert.equal(d.dreaming, "newyork");
+    await go(d, NEWYORK_DREAM.ball.x, NEWYORK_DREAM.ball.y);
+    assert.ok(d.story.flag("c6:ball"));
+    await go(d, NEWYORK_DREAM.fate.x + 1, NEWYORK_DREAM.fate.y);
+    assert.equal(d.map.id, "house");
+    assert.ok(has(d, T6.dreams.newyork.wake));
+    assert.ok(d.state.learnedMoveIds.includes("lucid"), "five dreams: LUCID");
+    assert.equal(card(d), "card:WEEK 14");
+
+    // ── Week 14: Dr. Sami's test, the counter ──
+    await outOfHouse(d);
+    const test14 = await fightUntil2(d, "c6:sami", async () => { await outOfHouse(d); await d.talk("physio"); });
+    assert.ok(test14 >= 1 && test14 <= 4, `firm and fair (${test14} tries)`);
+    assert.ok(d.state.learnedMoveIds.includes("scar_tissue"));
+    assert.ok(has(d, T6.testWon.slice(1)));
+    assert.equal(d.state.tripYear, "2026", "cleared, but not yet rebooked");
+    d.answers.push(0);
+    await d.talk("c6_agent");
+    assert.ok(has(d, T6.agentUniform) && has(d, T6.agent) && has(d, T6.yellowed) && has(d, T6.reissued), "protected lines");
+    assert.equal(d.state.tripYear, "2027", "2027 here, and only here");
+    assert.ok(d.state.isStepDone("the_comeback", "rebook_2027"));
+
+    // ── the hand-off: Chapter 7's stand-in, silent until reached ──
+    assert.ok(d.story.isComplete("ch6"));
+    assert.equal(d.story.currentId, "ch7");
+    assert.equal(d.story.frontier, true);
+    assert.ok(!d.said.includes(FRONTIER6_TEXT.tracker.text) && !toasts.some((t) => /written yet/.test(t)), "never the placeholder line");
+    assert.equal(d.story.tracker()?.text, FRONTIER7_TEXT.tracker.text, "the HUD names Chapter 7 in-fiction");
+    for (const id of ["w0", "w0b", "w2", "w4", "w6", "w8", "w10", "w13", "w14"]) assert.ok(d.log.includes(`card:${CH6_CARDS[id].name}`), `the ${id} card`);
+    assert.ok(!d.log.includes("card:WEEK 7"));
+  });
+
+  test("the jogger: yes costs a week (a Week 7 card, the setback line), then physio 1 as usual", async () => {
+    const d = story2(buildWarpSave("c6-w6", { world, maps }));
+    await d.story.resume(); await d.settle();
+    await outOfHouse(d);
+    d.answers.push(0);
+    await d.talk("c6_jogger");
+    assert.equal(d.story.flag("c6:jog"), "yes");
+    assert.ok(has(d, T6.jogYes) && d.map.id === "house", "four strides, then home");
+    await dream(d);
+    assert.equal(card(d), "card:WEEK 7");
+    await outOfHouse(d);
+    await d.talk("physio");
+    assert.ok(has(d, T6.setback) && d.story.flag("c6:physio1"));
+    assert.equal(d.state.maxStamina, 60);
+    await bed(d);
+    assert.equal(card(d), "card:WEEK 8");
+  });
+
+  test("reloads: inside a dream it starts again from its first tile; at physio and mid-week the day carries on", async () => {
+    for (const id of ["c6-dream1", "c6-dream2", "c6-dream3", "c6-dream4"]) {
+      const d = story2(buildWarpSave(id, { world, maps }));
+      d.runPace = 90;
+      const r = d.story.resume(); assert.ok(r, id); await r; await d.settle();
+      assert.equal(d.map.id, "house", `${id}: dreamt through, awake`);
+      assert.equal(d.story.flag("c6:dreaming"), false);
+      assert.ok(Number(d.story.flag("c6:dreams")) > 0);
+    }
+    const ny = story2(buildWarpSave("c6-dream5", { world, maps }));
+    await ny.story.resume(); await ny.settle();
+    assert.equal(ny.map.id, "arena");
+    assert.deepEqual([ny.pos.x, ny.pos.y], [NEWYORK_DREAM.start.x, NEWYORK_DREAM.start.y]);
+    assert.equal(ny.dreaming, "newyork");
+    // physio: the warp stands at the clinic; the set plays as usual
+    const p = story2(buildWarpSave("c6-physio2", { world, maps }));
+    await p.story.resume(); await p.settle();
+    assert.equal(p.state.maxStamina, 60);
+    await p.talk("physio");
+    assert.equal(p.state.maxStamina, 80);
+    // mid-week (Week 4 at dawn, then a reload): the lab is still the errand
+    const m = story2(buildWarpSave("c6-w4", { world, maps }));
+    await m.story.resume(); await m.settle();
+    assert.equal(m.story.tracker().text, CH6_LABELS.lab, "the HUD still names the Lab");
+    await outOfHouse(m);
+    await m.talk("graph_colleague");
+    assert.ok(m.state.learnedMoveIds.includes("tight_bound"));
+  });
+
+  test("the boot: no leaving town, no duels for the boot's moves, stamina caps from the save", async () => {
+    const d = story2(buildWarpSave("c6-w8", { world, maps }));
+    await d.story.resume(); await d.settle();
+    assert.equal(d.state.maxStamina, 60);
+    await outOfHouse(d);
+    await tryLeave(d);
+    assert.ok(inOttawa(d.pos) && has(d, T6.leave));
+    for (let y = OTTAWA_BOUNDS.y0 - 1; y <= OTTAWA_BOUNDS.y1 + 1; y++) assert.ok(onTownLine(OTTAWA_BOUNDS.x0 - 1, y));
+    // after the boot: no leash
+    const f = story2(buildWarpSave("c6-w13", { world, maps }));
+    assert.equal(f.state.injuryStage, "recovered");
+    assert.equal(f.story.triggerAt("world", OTTAWA_BOUNDS.x0 - 1, 70), null);
+  });
+
+  test("every Chapter 6 warp lands on a walkable tile with a reachable next target", () => {
+    const ids = ["ch-ch6", "c6-w0b", "c6-w2", "c6-w4", "c6-w6", "c6-w7", "c6-w8", "c6-w10", "c6-w13", "c6-w14", "c6-physio1", "c6-physio2", "c6-physio3",
+      "c6-dream1", "c6-dream2", "c6-dream3", "c6-dream4", "c6-dream5", "c6-test", "c6-rebook", "ch-ch7"];
+    for (const id of ids) {
+      const d = story2(buildWarpSave(id, { world, maps }));
+      assert.ok(!d.walker.isSolid(d.pos.x, d.pos.y), `${id}: stands on a walkable tile`);
+      const t = d.story.tracker();
+      assert.ok(t, `${id}: the HUD says what's next`);
+      if (t.target && (t.target.map || "world") === d.map.id) {
+        assert.ok(d.canWalkTo(t.target.x, t.target.y, { adjacent: true }) || d.canWalkTo(t.target.x, t.target.y), `${id}: ${t.text} is reachable`);
+      }
+      const want = id === "ch-ch7" ? "2027" : "2026";
+      assert.equal(d.state.tripYear, want, `${id}: tripYear ${want}`);
+    }
+  });
+
+  test("balance from every travel style: Ace's seated chess is winnable; Dr. Sami's test is firm but fair", () => {
+    const odds = (warp, foe, style, blockedSlots = false) => {
+      const save = buildWarpSave(warp, { world, maps });
+      save.story.flags.travel_style = style;
+      const d = story2(save);
+      if (blockedSlots) {
+        const bad = learnedMoves({ state: d.state, config }).filter((m) => ["WAVE", "GRIT", "SPEED"].includes(m.type)).map((m) => m.id);
+        d.state.setCarryOn({ auto: false, slots: bad.slice(0, 4) });
+      }
+      const lo = resolveCarryOn({ state: d.state, config });
+      const ex = battleExtras({ injuryStage: d.state.injuryStage, learnedMoveIds: d.state.learnedMoveIds });
+      const moves = ex.blockTypes.length ? seatedMoves(lo.moves, learnedMoves({ state: d.state, config }), ex.blockTypes) : lo.moves;
+      let wins = 0, turns = 0;
+      const N = 120;
+      for (let seed = 1; seed <= N; seed++) {
+        const r = simulateBattle({ player: { name: "Y", level: d.state.level, hp: d.state.maxHp, maxHp: d.state.maxHp, moves, passive: lo.passive, blockTypes: ex.blockTypes, traits: ex.traits }, foe: scaleFoe(STORY_FOES[foe], d.state.level), rng: seededRng(seed) });
+        if (r.outcome === "won") wins++;
+        turns += r.turns;
+      }
+      return { win: wins / N, turns: turns / N, moves };
+    };
+    for (const style of ["water", "road", "table"]) {
+      for (const blocked of [false, true]) {
+        const c = odds("c6-w2", "ace_chess", style, blocked);
+        assert.ok(c.moves.every((m) => !["WAVE", "GRIT", "SPEED"].includes(m.type)), "seated: GRAPH / SOUL / GEAR only");
+        assert.ok(c.win >= 0.75, `${style}${blocked ? " (a WAVE/GRIT/SPEED carry-on)" : ""}: Ace's chess ${c.win}`);
+      }
+      const s = odds("c6-test", "dr_sami", style);
+      assert.ok(s.win >= 0.7 && s.win < 1, `${style}: Dr. Sami wins ${s.win} (fair, not a walkover)`);
+      assert.ok(s.turns >= 4, `${style}: Dr. Sami lasts ${s.turns} turns`);
+    }
+  });
+
+  test("the Chapter 7 warp: the rebooked save sits on the frontier, quietly", async () => {
+    const d = story2(buildWarpSave("ch-ch7", { world, maps }));
+    assert.equal(d.story.currentId, "ch7");
+    assert.equal(d.state.injuryStage, "recovered");
+    const r = d.story.resume(); if (r) { await r; await d.settle(); }
+    assert.ok(!d.said.includes(FRONTIER6_TEXT.tracker.text));
+    await d.talk("physio");
+    assert.ok(has(d, FRONTIER7_TEXT.sami));
   });
 });

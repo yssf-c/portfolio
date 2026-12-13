@@ -389,4 +389,40 @@ export const STORY_FOES = {
       },
     ],
   },
+
+  // Chapter 6, Week 2 — Tower Ace at the kitchen table, the travel chess set
+  // between you. A seated duel: GRAPH moves only on his side; in the boot
+  // Youssef's WAVE, GRIT and SPEED stay in the bag (js/game/comeback.js).
+  ace_chess: {
+    id: 'ace_chess', name: 'TOWER ACE', title: 'KITCHEN TABLE', type: 'GRAPH', role: 'rival',
+    level: 15, maxHp: 150, xp: 260, sprite: 'tower_ace',
+    intro: 'TOWER ACE: Seated match. White to move. No running required.',
+    victoryLine: 'TOWER ACE: Checkmate. Okay, three-zero. I\'m coming back next week.',
+    defeatLine: 'TOWER ACE: Mate in four. Set them up again.', // new
+    rematchLine: 'TOWER ACE: Again? Board\'s set.', // new
+    barks: [{ turn: 2, text: 'TOWER ACE: Hey - did that café guy in Paris teach you that line?' }],
+    moves: [
+      { id: 'opening_book', label: 'OPENING BOOK', type: 'GRAPH', power: 16, line: 'Ace plays the first ten moves without looking up.' }, // new
+      { id: 'knight_fork', label: 'KNIGHT FORK', type: 'GRAPH', power: 22, line: 'A knight lands on two of your pieces at once.' }, // new
+      { id: 'castle', label: 'CASTLE', type: 'GRAPH', power: 0, effect: 'guard', line: 'Ace castles. The king tucks in behind a wall of pawns.' }, // new
+      { id: 'pin', label: 'PIN', type: 'GRAPH', power: 12, inflict: 'delayed', inflictChance: 0.3, line: 'Your bishop is pinned. Moving it would cost the queen.' }, // new
+    ],
+  },
+
+  // Chapter 6, Week 14 — Dr. Sami's return-to-travel test. Firm and fair:
+  // no clock, no tricks, a long fight that only asks the calf to hold up.
+  dr_sami: {
+    id: 'dr_sami', name: 'DR. SAMI', title: 'RETURN-TO-TRAVEL TEST', type: 'GRIT', role: 'boss',
+    level: 23, maxHp: 360, xp: 480, sprite: 'dr_sami', trainerLook: 'doctor', // ~6 turns, ~90% first try (simulated, every style)
+    intro: 'DR. SAMI: Return-to-travel test. Show me that calf holds up.',
+    victoryLine: 'DR. SAMI: Twelve-plus weeks and not one skipped session. You\'re cleared.',
+    defeatLine: 'DR. SAMI: Not yet. Rest tonight. We go again tomorrow.', // new
+    rematchLine: 'DR. SAMI: Again. Warm up first.', // new
+    moves: [
+      { id: 'resistance_band', label: 'RESISTANCE BAND', type: 'GRIT', power: 18, line: 'DR. SAMI: Resistance band. Push through cleanly.' },
+      { id: 'hop_test', label: 'SINGLE-LEG HOP TEST', type: 'SPEED', power: 24, line: 'DR. SAMI: Single-leg hop test. Land soft, knees bent.' },
+      { id: 'one_more_set', label: 'ONE MORE SET', type: 'GRIT', power: 10, ramp: 6, line: 'DR. SAMI: One more set.' },
+      { id: 'clipboard', label: 'CLIPBOARD', type: 'GRIT', power: 0, effect: 'guard', line: 'DR. SAMI writes something down. You can\'t see what.' }, // new
+    ],
+  },
 };

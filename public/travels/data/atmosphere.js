@@ -21,6 +21,8 @@
 //   lightning  occasional sheet lightning (skipped for reduced motion)
 //   clouds   0..1 multiplier for the drifting daytime cloud shadows
 //   leaves   0..1 autumn leaves drifting across the view (Québec in October)
+//   snow     0..1 snowflakes falling across the view (Ottawa, Weeks 6-8)
+//   petals   0..1 tulip petals drifting across the view (Ottawa, Week 14)
 // ═══════════════════════════════════════════════════════════════
 
 export const ATMOSPHERE_DEFAULTS = {
@@ -39,6 +41,8 @@ export const ATMOSPHERE_DEFAULTS = {
   lightning: false,
   clouds: 1,
   leaves: 0,
+  snow: 0,
+  petals: 0,
 };
 
 export const REGION_ATMOSPHERE = {
@@ -174,4 +178,37 @@ export const ATMOSPHERE_PRESETS = {
     weather: 'clear', time: 'dusk',
     grade: [255, 210, 170, 0.22], wash: [255, 170, 120, 0.03], wind: 0.05, clouds: 0.3,
   },
+  // ── Chapter 6: Ottawa through four seasons (story areas over the town) ──
+  ottawa_late_summer: {
+    weather: 'clear', time: 'golden',
+    grade: [255, 222, 176, 0.16], wash: [255, 190, 120, 0.03], wind: 0.05, clouds: 0.5,
+  },
+  ottawa_leaves: {
+    weather: 'clear', time: 'golden',
+    grade: [255, 200, 150, 0.22], wash: [230, 140, 70, 0.04], wind: 0.35, clouds: 0.7, leaves: 0.6,
+  },
+  ottawa_bare: {
+    weather: 'overcast', time: 'day',
+    grade: [176, 178, 190, 0.34], wash: [120, 120, 130, 0.06], wind: 0.4, clouds: 1, leaves: 0.08,
+  },
+  ottawa_snow: {
+    weather: 'snow', time: 'day',
+    grade: [214, 228, 255, 0.34], wash: [236, 244, 255, 0.26], wind: -0.15, clouds: 0, snow: 0.75,
+  },
+  ottawa_thaw: {
+    weather: 'clear', time: 'golden',
+    grade: [236, 226, 206, 0.18], wash: [250, 240, 220, 0.08], mist: 0.12, wind: 0.1, clouds: 0.6,
+  },
+  ottawa_tulips: {
+    weather: 'clear', time: 'day', night: 0,
+    grade: [255, 236, 236, 0.12], wind: 0.2, clouds: 0.4, petals: 0.35,
+  },
+  // the house after dark (interiors keep a forced night)
+  house_night: { weather: 'clear', time: 'night', night: 1, nightDepth: 0.5 },
+  // ── The fridge dreams (open-air dream maps: the grade applies) ──
+  dream_coxbay: { weather: 'clear', time: 'night', night: 1, nightDepth: 0.62, grade: [120, 130, 230, 0.32], wash: [30, 20, 80, 0.12] },
+  dream_hopewell: { weather: 'clear', time: 'dusk', night: 1, nightDepth: 0.45, grade: [190, 120, 210, 0.3], wash: [60, 20, 90, 0.1] },
+  dream_amsterdam: { weather: 'clear', time: 'night', night: 1, nightDepth: 0.5, grade: [110, 210, 200, 0.3], wash: [10, 50, 60, 0.12] },
+  dream_tangier: { weather: 'clear', time: 'dusk', night: 1, nightDepth: 0.4, grade: [255, 170, 120, 0.34], wash: [90, 30, 40, 0.1] },
+  dream_newyork: { weather: 'clear', time: 'night', night: 1, nightDepth: 0.85 },
 };

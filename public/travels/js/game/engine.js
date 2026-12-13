@@ -15,6 +15,9 @@ import { createFollower, placeFollower, followStep, followTick } from './followe
 const DELTA = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 const AUTUMN = ['#d8572a', '#e8a33a', '#b8402a', '#f0c05a'];
 const FLIP = { up: 'down', down: 'up', left: 'right', right: 'left' };
+// world.invertControls 'y' / 'x': only that axis is flipped (a dream's upside-down canals)
+const FLIP_AXIS = { y: { up: 'down', down: 'up' }, x: { left: 'right', right: 'left' } };
+const flipDir = (mode, dir) => (mode === true ? FLIP[dir] : FLIP_AXIS[mode]?.[dir] || dir);
 const WALK_MS = 150;
 const RUN_MS = 90;
 const BOOT_WALK_MS = 185; // steady walking-boot pace while the Achilles heals
@@ -138,6 +141,13 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
   let afterStep = null;  // queued action (camera / menu) for when the current step lands
   let lastBootHint = -Infinity; // throttles hooks.bootRun
   let bootAutoHinted = false;   // auto-run users hear it once per boot
+  // Chapter 6: a dream lifts the boot (no boot sprite, running allowed); a
+  // story pace slows every step (the first walk home); noRun makes the run
+  // button do nothing (with hooks.noRun); stepSound replaces the footstep;
+  // followerSteps alternates the follower's footsteps (one heavier)
+  let dreaming = false, pace = 0, noRun = false, stepSound = null, followerSteps = null, followerStepN = 0;
+  let lastNoRun = -Infinity;
+  const isBooted = () => !!state.isInjured && !dreaming;
   let look = null;              // region look descriptor (renderer tint)
   let region = null;            // current region id (renderer atmosphere)
   const walks = [];             // scripted actor walks in progress
@@ -190,7 +200,7 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
     player.toX = nx; player.toY = ny;
     player.t = 0;
     // The walking boot: no running, no jogging long routes — one steady pace
-    const booted = !!state.isInjured;
+    const booted = isBooted();
     if (!booted) bootAutoHinted = false;
     else if (player.running) {
       // Holding Shift / B: a gentle hint every few seconds. Auto-run left
@@ -203,22 +213,33 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
         hooks.bootRun?.();
       }
     }
-    const runSpeed = !booted && (player.running || (path && path.length > 5));
+    if (noRun && player.running) {
+      const now = performance.now();
+      if (now - lastNoRun > BOOT_HINT_MS) { lastNoRun = now; hooks.noRun?.(); }
+    }
+    const runSpeed = !booted && !noRun && (player.running || (path && path.length > 5));
     let dur = booted ? BOOT_WALK_MS : runSpeed ? RUN_MS : WALK_MS;
+    if (pace > 0) dur = pace;
     // Bicycle: double speed on roads and paths
     if (!booted && state.hasAbility?.('bicycle') && isRoad(world.groundAt(player.x, player.y)) && isRoad(world.groundAt(nx, ny))) dur = Math.round(dur / 2);
     // Only deliberate running (Shift / B / auto-run) costs stamina; long
     // click-to-walk routes still jog for free.
-    if (!booted && player.running && state.drainStamina) {
+    if (!booted && !dreaming && !noRun && pace <= 0 && player.running && state.drainStamina) {
       const left = state.drainStamina(RUN_STAMINA_COST);
       if (left <= 0) {
         dur = TIRED_RUN_MS;
         if (!winded) { winded = true; hooks.exhausted?.(); }
       }
     }
-    runStep = !booted && !!player.running;
+    runStep = !booted && !noRun && !!player.running;
     player.dur = dur;
-    if (follower) followStep(follower, player.x, player.y, dur);
+    if (follower) {
+      followStep(follower, player.x, player.y, dur);
+      if (followerSteps) {
+        const snd = followerSteps[followerStepN++ % followerSteps.length];
+        setTimeout(() => audio.play(snd), Math.round(dur * 0.6));
+      }
+    }
     player.parity = !player.parity;
     if (runSpeed) particles.dust(player.px + 8, player.py + 15);
     return true;
@@ -231,7 +252,7 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
     player.px = player.x * TILE; player.py = player.y * TILE;
     state.setPos(player.x, player.y, player.dir, world.id);
     state.step();
-    audio.play('step');
+    audio.play(stepSound || 'step');
     player.surfing = world.groundAt(player.x, player.y) === G.WATER;
 
     // A queued camera / menu press halts the walk right here, so it fires
@@ -465,7 +486,7 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
       if (!player.moving && !busy()) {
         const raw = input.current();
         // Magnetic Hill: the room's pull reverses every direction
-        const held = raw && world.invertControls ? { ...raw, dir: FLIP[raw.dir] } : raw;
+        const held = raw && world.invertControls ? { ...raw, dir: flipDir(world.invertControls, raw.dir) } : raw;
         if (held) {
           path = null; pathGoal = null;
           const walking = time - lastArrive < 0.06; // mid-stride: no turn pause
@@ -518,6 +539,11 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
       // Autumn (story weather): maple leaves drift across the view
       const lf = renderer.atmosphere?.leaves || 0;
       if (lf > 0.01 && Math.random() < lf) particles.petal(v.x + Math.random() * v.w, v.y + Math.random() * v.h * 0.6, AUTUMN);
+      // Chapter 6: snowfall over Ottawa, tulip petals in May
+      const sn = renderer.atmosphere?.snow || 0;
+      for (let k = 0; k < 3; k++) if (sn > 0.01 && Math.random() < sn) particles.snowflake(v.x + Math.random() * v.w, v.y + Math.random() * v.h * 0.7);
+      const pt = renderer.atmosphere?.petals || 0;
+      if (pt > 0.01 && Math.random() < pt) particles.petal(v.x + Math.random() * v.w, v.y + Math.random() * v.h * 0.6);
       if (renderer.night > 0.5) {
         if (Math.random() < 0.5) {
           const x = v.x + Math.random() * v.w, y = v.y + Math.random() * v.h;
@@ -561,7 +587,7 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
         collected: stickersOn() ? state.collectedSet : ALL_COLLECTED,
         snappedPhotos: state.snappedPhotosSet,
         particles, marker,
-        injured: !!state.isInjured,
+        injured: isBooted(),
         emote: emote ? emote.kind : null,
         prompt: emote ? null : interactPrompt(),
       });
@@ -634,6 +660,17 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
       loadActors();
     },
     get follower() { return follower; },
+    /** Chapter 6: the follower's footsteps, e.g. ['step', 'heavy'] (null = silent). */
+    setFollowerSteps(list) { followerSteps = Array.isArray(list) && list.length ? list : null; followerStepN = 0; },
+    /** A dream: no boot (sprite, pace, run rule) while on. */
+    setDreaming(on) { dreaming = !!on; },
+    get dreaming() { return dreaming; },
+    /** Every step takes `ms` (0 = normal pacing). */
+    setPace(ms) { pace = Math.max(0, Number(ms) || 0); },
+    /** The run button does nothing (hooks.noRun says so, throttled). */
+    setNoRun(on) { noRun = !!on; },
+    /** The footstep sound id (null = the normal step). */
+    setStepSound(id) { stepSound = id || null; },
     setMap,
     start() {
       renderer.follow(player.px, player.py, 0, true);
@@ -679,7 +716,7 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
         collected: stickersOn() ? state.collectedSet : ALL_COLLECTED,
         snappedPhotos: state.snappedPhotosSet,
         particles, marker: null, emote: null, prompt: null,
-        injured: !!state.isInjured,
+        injured: isBooted(),
       });
     },
     get paused() { return busy(); },

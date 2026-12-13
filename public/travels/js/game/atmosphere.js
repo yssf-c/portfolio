@@ -165,6 +165,8 @@ export function resolveAtmosphere({ regionId = null, look = null, override = nul
     lightning: !!a.lightning,
     clouds: clamp01(num(a.clouds, 1)),
     leaves: clamp01(num(a.leaves)),
+    snow: clamp01(num(a.snow)),
+    petals: clamp01(num(a.petals)),
   };
   if (interior) {
     // indoors: no weather, no outdoor grade; forced night/day still applies
@@ -172,7 +174,7 @@ export function resolveAtmosphere({ regionId = null, look = null, override = nul
       out.grade = null; out.gradeCss = null; out.wash = null; out.washCss = null; out.tint = null;
       out.overlayCss = null; out.tintCss = null;
     }
-    out.rain = 0; out.mist = 0; out.fog = 0; out.sight = 0; out.stars = false; out.lightning = false; out.clouds = 0; out.leaves = 0;
+    out.rain = 0; out.mist = 0; out.fog = 0; out.sight = 0; out.stars = false; out.lightning = false; out.clouds = 0; out.leaves = 0; out.snow = 0; out.petals = 0;
   }
   return out;
 }

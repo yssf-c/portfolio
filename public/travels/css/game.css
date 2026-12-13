@@ -1063,6 +1063,9 @@ body[data-mode]:not([data-mode="play"]) .quest-tracker { opacity: 0; pointer-eve
   border: 2px solid transparent; border-radius: 5px;
 }
 .duel-move:hover, .duel-move.is-active { border-color: var(--dlg-border); background: rgba(44,58,106,0.08); }
+/* Chapter 6: LUCID, a slim fifth button under the 2×2 grid */
+.duel-move.is-lucid { grid-column: 1 / -1; min-height: 32px; grid-template-rows: auto; }
+.duel-move.is-lucid .duel-move-lbl { color: #6a4ab8; letter-spacing: 1px; }
 .duel-move.is-active { box-shadow: inset 0 0 0 1px var(--dlg-inner); }
 .duel-move:focus { outline: none; }
 .duel-move:focus-visible { outline: 2px solid var(--capsule-cyan); outline-offset: 1px; }

@@ -112,7 +112,7 @@ export function createSetPieces({ engine, renderer, say, ask, audio, toast, el, 
     const r = createRun(spec, { isSolid: sightSolid });
     const a = { kind: 'run', r, spec, T, resolve: null, phase: 'calm', firedAt: null, flashAt: null };
     active = a;
-    if (spec.terrain) renderer.setTerrainOverlay({ covers: (x, y) => runCovers(r, x, y) });
+    if (spec.terrain) renderer.setTerrainOverlay({ covers: (x, y) => runCovers(r, x, y), style: spec.terrainStyle || null, color: spec.terrainColor || null });
     if (spec.guards || spec.marker || spec.gusts || r.sc) renderer.setSetPieceOverlay(runOverlay(r));
     const baseVis = renderer.visibility;
     // the dark cave: black but for Youssef's tile, the flash lights r tiles

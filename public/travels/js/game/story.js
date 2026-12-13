@@ -308,7 +308,8 @@ export function createStory({ state, chapters = CHAPTERS, modules = {}, legacyTr
       const hiddenTiles = new Set();
       if (hid.size) for (const list of [map.npcs, map.duelists, map.travellers]) for (const e of list || []) if (hid.has(e.id)) hiddenTiles.add(e.y * w + e.x);
       return {
-        has: api.hasAbility, canEnter: api.canEnter,
+        // a dream (Chapter 6) borrows a region's look, never its story seal
+        has: api.hasAbility, canEnter: map.dream ? () => true : api.canEnter,
         extraSolid: actorTiles.size ? (x, y) => actorTiles.has(y * w + x) : null,
         ignore: hiddenTiles.size ? (x, y) => hiddenTiles.has(y * w + x) : null,
       };

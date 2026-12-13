@@ -26,8 +26,9 @@
 
 import { el, clear } from './dom.js';
 import { VEIL_TEXT } from '../../data/story/ch4.js';
+import { BOOT_BATTLE_TEXT as BOOT } from '../../data/story/ch6.js';
 import {
-  normalizeMove, createBattle, startEvents, resolveTurn, availableMoves, playerLocked,
+  normalizeMove, createBattle, startEvents, resolveTurn, availableMoves, playerLocked, lucidReady, lucidPeek,
   battleOver, battleResult, scaleFoe,
 } from '../game/battle.js';
 
@@ -403,7 +404,7 @@ export function createDuel(root, audio) {
    * @param {Array<{eff:'strong'|'weak'|'neutral',reason:string|null}>|null} [info]
    *   battle.js availableMoves(): type effectiveness vs the foe + why a move is refused
    */
-  function pick(moves, prompt, cautious, start = 0, ppLeft = null, info = null, foeName = '') {
+  function pick(moves, prompt, cautious, start = 0, ppLeft = null, info = null, foeName = '', lucid = false) {
     return wait((done) => {
       clear(ui.moves);
       const ppOf = (m, i) => (m.pp && Array.isArray(ppLeft) && Number.isInteger(ppLeft[i]) ? `PP ${ppLeft[i]}/${m.pp}` : '');
@@ -420,8 +421,8 @@ export function createDuel(root, audio) {
       const btns = moves.map((m, i) => {
         const pp = ppOf(m, i);
         const reason = info && info[i] ? info[i].reason : null;
-        const spent = (!!pp && ppLeft[i] <= 0) || reason === 'redtape' || reason === 'pp';
-        const why = reason === 'redtape' ? '. Blocked by red tape this turn' : spent ? '. No uses left' : '';
+        const spent = (!!pp && ppLeft[i] <= 0) || reason === 'redtape' || reason === 'pp' || reason === 'seated';
+        const why = reason === 'redtape' ? '. Blocked by red tape this turn' : reason === 'seated' ? `. ${BOOT.seated}` : spent ? '. No uses left' : '';
         const eff = effOf(i);
         const type = el('span', { class: 'duel-move-type px', 'aria-hidden': 'true', text: m.type });
         const hint = EFF_HINT[eff] ? el('span', { class: `duel-move-eff px is-${eff}`, 'aria-hidden': 'true', text: EFF_HINT[eff] }) : null;
@@ -438,6 +439,18 @@ export function createDuel(root, audio) {
         el('span', { class: 'duel-move-lbl px', text: m.label }),
         meta.length > 1 ? el('span', { class: 'duel-move-meta' }, ...meta) : type);
       });
+      // LUCID (Chapter 6): once per battle, see the foe's next move first
+      if (lucid) {
+        const i = btns.length;
+        details.push(BOOT.lucidDesc);
+        btns.push(el('button', {
+          type: 'button', class: 'duel-move is-lucid',
+          'aria-label': `${BOOT.lucidBtn}. ${BOOT.lucidDesc}`,
+          dataset: { move: 'lucid' },
+          onpointerenter: () => moveCursor(i, { focus: false }),
+          onclick: (e) => { e.stopPropagation(); pickNow(i); },
+        }, el('span', { class: 'duel-caret', 'aria-hidden': 'true', text: '▶' }), el('span', { class: 'duel-move-lbl px', text: BOOT.lucidBtn })));
+      }
       ui.desc.hidden = !hasDetail;
       ui.moves.classList.toggle('has-desc', hasDetail);
       ui.moves.append(ui.desc, ...btns);
@@ -451,7 +464,7 @@ export function createDuel(root, audio) {
       const active = Math.max(0, Math.min(btns.length - 1, start | 0));
       beat = {
         kind: 'pick', btns, active, cautious, done,
-        details: hasDetail ? details : null, labels: moves.map((m) => m.label),
+        details: hasDetail ? details : null, labels: [...moves.map((m) => m.label), ...(lucid ? [BOOT.lucidBtn] : [])],
       };
       beatAt = performance.now();
       paintMoves();
@@ -948,6 +961,10 @@ export function createDuel(root, audio) {
             await flush();
             await step(say(String(e.text)));
             break;
+          case 'trait':
+            await flush();
+            if (e.trait === 'scar_tissue') { audio.play('shield'); await step(say(BOOT.scar)); }
+            break;
           case 'phase': {
             await flush();
             audio.play('buff');
@@ -993,10 +1010,22 @@ export function createDuel(root, audio) {
         const av = availableMoves(b);
         // Escape's cautious move falls back to the first usable one once it's spent / taped
         const cautious = spent(o.cautious) ? Math.max(0, av.findIndex((a) => a.usable)) : o.cautious;
-        const i = await step(pick(o.moves, `What will ${P} do?`, cautious, lastPick, b.player.pp, av, b.foe.name));
+        const canLucid = lucidReady(b);
+        const i = await step(pick(o.moves, `What will ${P} do?`, cautious, lastPick, b.player.pp, av, b.foe.name, canLucid));
+        if (canLucid && i === o.moves.length) {
+          const m = lucidPeek(b);
+          audio.play('buff');
+          if (m) await step(say(BOOT.lucid(b.foe.name, m.label)));
+          continue;
+        }
         lastPick = i;
         const events = resolveTurn(b, i);
         const refused = events.find((e) => e.kind === 'blocked');
+        if (refused?.reason === 'seated') { // the walking boot (Chapter 6): not a turn either
+          audio.play('bump');
+          await step(say(BOOT.seated, { auto: auto() }));
+          continue;
+        }
         if (refused) { // a refused pick is not a turn: nothing was spent
           audio.play('bump');
           await step(say(refused.reason === 'redtape' ? RED_TAPE_LINE : NO_PP_LINE, { auto: auto() }));
@@ -1135,7 +1164,7 @@ export function createDuel(root, audio) {
   function battle({
     playerName = 'YOUSSEF', level = 1, hp = 100, maxHp = 100, moves = [], passive = null,
     foe = {}, playerCanvas = null, foeCanvas = null,
-    rng = Math.random, memory = {}, year = '2026', scale = true,
+    rng = Math.random, memory = {}, year = '2026', scale = true, blockTypes = [], traits = [],
   } = {}) {
     const max = Math.max(1, Math.round(num(maxHp, 100)));
     const lv = Math.max(1, Math.floor(Number(level)) || 1);
@@ -1143,7 +1172,7 @@ export function createDuel(root, audio) {
     const list = (Array.isArray(moves) && moves.length ? moves : DEFAULT_BATTLE_MOVES).filter(Boolean).slice(0, 4);
     const startHp = Math.max(1, Math.min(max, Math.round(num(hp, max))));
     const b = createBattle({
-      player: { name: playerName, level: lv, hp: startHp, maxHp: max, moves: list.length ? list : DEFAULT_BATTLE_MOVES, passive },
+      player: { name: playerName, level: lv, hp: startHp, maxHp: max, moves: list.length ? list : DEFAULT_BATTLE_MOVES, passive, blockTypes, traits },
       foe: spec, rng, memory, year,
     });
     const o = {
@@ -1198,9 +1227,18 @@ export function createDuel(root, audio) {
         return true;
       }
       if (b && b.kind === 'pick') {
+        const n = b.btns.length;
         const row = b.active >> 1, col = b.active & 1;
-        if (KEY_LEFT.includes(c) || KEY_RIGHT.includes(c)) { e.preventDefault(); moveCursor(row * 2 + (col ^ 1)); return true; }
-        if (KEY_UP.includes(c) || KEY_DOWN.includes(c)) { e.preventDefault(); moveCursor((row ^ 1) * 2 + col); return true; }
+        // a fifth button (LUCID) sits on its own row under the 2×2 grid
+        if (n > 4) {
+          if (b.active === 4) {
+            if (KEY_UP.includes(c)) { e.preventDefault(); moveCursor(2); return true; }
+            if (KEY_DOWN.includes(c)) { e.preventDefault(); moveCursor(0); return true; }
+            if (KEY_LEFT.includes(c) || KEY_RIGHT.includes(c)) { e.preventDefault(); return true; }
+          } else if (KEY_DOWN.includes(c) && row === 1) { e.preventDefault(); moveCursor(4); return true; }
+        }
+        if (KEY_LEFT.includes(c) || KEY_RIGHT.includes(c)) { e.preventDefault(); moveCursor(Math.min(n - 1, row * 2 + (col ^ 1))); return true; }
+        if (KEY_UP.includes(c) || KEY_DOWN.includes(c)) { e.preventDefault(); moveCursor(Math.min(n - 1, (row ^ 1) * 2 + col)); return true; }
       }
       if (KEY_CONFIRM.includes(c)) { e.preventDefault(); if (!e.repeat) this.confirm(); return true; }
       if (KEY_CANCEL.includes(c)) { e.preventDefault(); if (!e.repeat) this.back(); return true; }

@@ -72,6 +72,9 @@ export function createRenderer(canvas, initialWorld) {
   let chunkClock = 0;
   let terrainOverlay = null;   // set piece: { covers(x, y), color? }
   let spOverlay = null;
+  // Chapter 6: a story's own scenery layer (the dreams' skies, the fridge's
+  // glow): { ground, figures, air, top } like a set piece's, never cleared by one
+  let decor = null;
   let board = null;            // the Arena scoreboard face (setBoard), null = the sprite's own
   let crowd = 0;               // the Arena crowd on the seats: 0 empty · 1 seated · 2 on its feet        // set piece drawing: { ground(ctx, view, t), figures(t), top(ctx, view, t) }
   let vis = null;              // set piece: visibility spec (fog / dark + lights)
@@ -346,6 +349,8 @@ export function createRenderer(canvas, initialWorld) {
     if (terrainOverlay) drawTerrainOverlay(x0, y0, x1, y1, t);
     const spView = spOverlay ? { x0, y0, x1, y1, ox, oy, w: cam.vw, h: cam.vh, tile: TILE } : null;
     if (spOverlay?.ground) spOverlay.ground(ctx, spView, t);
+    const dView = decor ? { x0, y0, x1, y1, ox, oy, w: cam.vw, h: cam.vh, tile: TILE, map: world.id } : null;
+    if (decor?.ground) decor.ground(ctx, dView, t);
 
     // 3. y-sorted world
     const player = s.player;
@@ -378,7 +383,9 @@ export function createRenderer(canvas, initialWorld) {
       row.push(d);
     }
     // set-piece figures (guards on their rounds) sort in with the people
-    const figs = spOverlay?.figures ? spOverlay.figures(t) : EMPTY_LIST;
+    const spFigs = spOverlay?.figures ? spOverlay.figures(t) : EMPTY_LIST;
+    const dFigs = decor?.figures ? decor.figures(t, world.id) : EMPTY_LIST;
+    const figs = dFigs.length ? [...spFigs, ...dFigs] : spFigs;
     for (let i = 0; i < figs.length; i++) {
       const d = figs[i];
       const ty = Math.round(d.y);
@@ -470,6 +477,7 @@ export function createRenderer(canvas, initialWorld) {
 
     // 4. particles
     s.particles.draw(ctx, { x: ox, y: oy, w: cam.vw, h: cam.vh });
+    if (decor?.air) decor.air(ctx, dView, t);
 
     // 5. atmosphere + lighting: mist & fog, colour grade (region tint folded
     //    in), night, then rain / lightning / stars on top
@@ -488,6 +496,7 @@ export function createRenderer(canvas, initialWorld) {
     if (world.dark) drawDark(ox, oy, s);
     if (vis) drawVisibility(ox, oy, s);
     if (spOverlay?.top) spOverlay.top(ctx, spView, t);
+    if (decor?.top) decor.top(ctx, dView, t);
 
     // 6. duel badges + interact prompt (above the lighting so they read at night too)
     const defeated = s.defeatedDuelists || EMPTY_SET;
@@ -596,9 +605,11 @@ export function createRenderer(canvas, initialWorld) {
     const cov = terrainOverlay.covers;
     const deep = terrainOverlay.color || '#2f6fb8';
     const ph = reducedMotion ? 0 : t;
+    const stars = terrainOverlay.style === 'stars';
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
       if (!cov(x, y)) continue;
       const px = x * TILE, py = y * TILE;
+      if (stars) { drawStarTile(px, py, x, y, ph, cov); continue; }
       ctx.fillStyle = deep;
       ctx.fillRect(px, py, TILE, TILE);
       ctx.fillStyle = 'rgba(140,200,240,0.55)';
@@ -612,6 +623,20 @@ export function createRenderer(canvas, initialWorld) {
       if (!cov(x - 1, y)) ctx.fillRect(px, py, 1, TILE);
       if (!cov(x + 1, y)) ctx.fillRect(px + TILE - 1, py, 1, TILE);
     }
+  }
+
+  // A dream's tide made of stars: deep night water full of points of light
+  function drawStarTile(px, py, x, y, ph, cov) {
+    ctx.fillStyle = '#141a4a';
+    ctx.fillRect(px, py, TILE, TILE);
+    for (let k = 0; k < 3; k++) {
+      const h = tileHash(x, y, 11 + k);
+      const on = (Math.sin(ph * (1.5 + h * 3) + h * 20) + 1) / 2;
+      ctx.fillStyle = on > 0.6 ? '#ffffff' : on > 0.3 ? '#cfd8ff' : '#6f7ccf';
+      ctx.fillRect(px + Math.floor(h * 14) + 1, py + Math.floor(tileHash(x, y, 21 + k) * 14) + 1, 1, 1);
+    }
+    ctx.fillStyle = 'rgba(200,214,255,0.8)';
+    if (!cov(x + 1, y)) ctx.fillRect(px + TILE - 2, py + ((Math.floor(ph * 3) + y) % 4) * 4, 2, 2);
   }
 
   // The veil: a screen-sized layer of fog (or darkness) with holes cut out
@@ -1325,6 +1350,9 @@ export function createRenderer(canvas, initialWorld) {
      * ctx is in world pixels; view = { x0, y0, x1, y1 (tiles), ox, oy, w, h, tile }.
      */
     setSetPieceOverlay(o = null) { spOverlay = o || null; },
+    /** A story's scenery layer (Chapter 6): { ground, figures(t, mapId), air, top } or null. */
+    setDecor(o = null) { decor = o || null; },
+    get decor() { return decor; },
     /** The Arena crowd on every SEAT tile: 0 empty, 1 seated, 2 on its feet. */
     setBoard(b = null) { board = b && typeof b === 'object' ? { ...b } : null; },
     get board() { return board; },

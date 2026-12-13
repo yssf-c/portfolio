@@ -9,6 +9,7 @@
 //   caminito · maro · frigiliana      Chapter 4, Iberia (./iberia.js)
 //   hercules · kasbah                 Chapter 4, Tangier (./morocco.js)
 //   concourse · arena · tunnels · catwalk   Chapter 5, the Arena, New York (./arena.js)
+//   dream_coxbay · dream_hopewell · dream_amsterdam · dream_tangier   Chapter 6, the fridge dreams (./dreams.js)
 // Add an interior: write maps/<id>.js returning finalizeWorld({...}) with
 // `doors` back out, give the overworld building `door: '<id>'`, and
 // register it below. Map ids are saved in state.pos.map / respawn.map
@@ -24,6 +25,7 @@ import { buildCasino, buildCorridor, buildYacht } from './monaco.js';
 import { buildCaminito, buildMaro, buildFrigiliana } from './iberia.js';
 import { buildHercules, buildKasbah } from './morocco.js';
 import { buildConcourse, buildArena, buildTunnels, buildCatwalk } from './arena.js';
+import { buildDreams } from './dreams.js';
 
 /** Overworld tile in front of a building's door (centre bottom). */
 export function doorstep(b) {
@@ -81,5 +83,7 @@ export function buildMaps(world = buildWorld()) {
   maps.arena = buildArena();
   maps.tunnels = buildTunnels();
   maps.catwalk = buildCatwalk();
+  // Chapter 6: the dreams have no doors (they end by waking)
+  Object.assign(maps, buildDreams());
   return maps;
 }
