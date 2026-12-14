@@ -68,10 +68,19 @@ function initClearance(doc = document) {
   const strip = doc.querySelector('.hud-bl');
   const tl = doc.querySelector('.hud-tl');
   if (!tracker || !tl) return;
+  let probe = doc.getElementById('hud-safe-probe');
+  if (!probe && doc.body) {
+    probe = doc.createElement('div');
+    probe.id = 'hud-safe-probe';
+    probe.setAttribute('aria-hidden', 'true');
+    probe.style.cssText = 'position:fixed;top:0;left:0;width:0;height:var(--safe-t);padding:0;margin:0;border:0;visibility:hidden;pointer-events:none;';
+    doc.body.append(probe);
+  }
   let raf = 0;
   const measure = () => {
     raf = 0;
     const visible = (n) => !!n && n.offsetParent !== null && getComputedStyle(n).display !== 'none';
+    const safeT = probe ? probe.getBoundingClientRect().height : 0;
     const tlTop = tl.getBoundingClientRect().top;
     const tb = visible(tracker) ? tracker.getBoundingClientRect().bottom : tlTop - GAP;
     let notice = tb + GAP;
@@ -80,16 +89,17 @@ function initClearance(doc = document) {
       const r = strip.getBoundingClientRect();
       if (r.height > 1 && visible(strip)) notice = Math.max(notice, r.bottom + GAP);
     }
-    const nextTb = `${Math.round(tb)}px`;
-    const nextNotice = `${Math.round(notice)}px`;
+    const nextTb = `calc(var(--safe-t) + ${Math.round(tb - safeT)}px)`;
+    const nextNotice = `calc(var(--safe-t) + ${Math.round(notice - safeT)}px)`;
     if (root.style.getPropertyValue('--hud-tracker-b') !== nextTb) root.style.setProperty('--hud-tracker-b', nextTb);
     if (root.style.getPropertyValue('--hud-notice-top') !== nextNotice) root.style.setProperty('--hud-notice-top', nextNotice);
   };
   const soon = () => { if (!raf) raf = requestAnimationFrame(() => measure()); };
   if (typeof ResizeObserver !== 'undefined') {
-    const ro = new ResizeObserver(soon);
+    const ro = new ResizeObserver(() => measure());
     ro.observe(tracker);
     if (strip) ro.observe(strip);
+    if (probe) ro.observe(probe);
   }
   new MutationObserver(soon).observe(root, { attributes: true, attributeFilter: ['style'] });
   new MutationObserver(soon).observe(tracker, { attributes: true, attributeFilter: ['hidden', 'class'] });

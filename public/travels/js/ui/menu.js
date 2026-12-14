@@ -1308,7 +1308,7 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
           q.objectives?.length ? el('div', { class: 'quest-obj' },
             el('h4', { text: q.status === 'completed' ? 'OBJECTIVES (ALL COMPLETE)' : 'OBJECTIVES' }),
             q.objectives.map((o) => el('div', { class: `obj${o.done ? ' done' : ''}` }, el('span', { class: 'obj-box', 'aria-hidden': 'true', text: o.done ? '✓' : '○' }), el('span', { text: o.text })))) : null,
-          q.rewards?.length ? el('div', { class: 'quest-rewards' }, q.rewards.map((r) => el('span', { class: 'reward', text: `★ ${r}` }))) : null,
+          q.rewards?.length ? el('div', { class: 'quest-rewards' }, q.rewards.map((r) => el('span', { class: 'reward', text: /^Title:/i.test(r) ? r : `★ ${r}` }))) : null,
           qs.length ? el('div', { class: 'quest-stickers' },
             el('h4', { text: `Trip magnets · ${have}/${qs.length}` }),
             el('div', { class: 'quest-sticker-row' }, qs.map((s) => el('button', {
