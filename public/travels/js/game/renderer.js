@@ -18,6 +18,12 @@ import {
   makeCanvas, drawGround, drawEdges, makeWaterGlints, makeObjectSprites, makeCapsule,
   makeSign, makeFerry, makeBuilding, makeCharacterSheet, CHAR_W, CHAR_H, DIRS,
 } from './sprites.js';
+import {
+  HI, HI_TILE, HI_CHAR_W, HI_CHAR_H,
+  drawGroundHi, drawEdgesHi, makeWaterGlintsHi, makeObjectSpritesHi,
+  makeSignHi, makeBonfireFramesHi, makeCapsuleHi, makeFerryHi,
+  makeBuildingHi, makeCharacterSheetHi,
+} from './pixelart.js';
 
 const WATER_OBJECTS = new Set([O.BOAT, O.YACHT, O.WHALE, O.SEASTACK]);
 const O_BONFIRE = O.BONFIRE ?? 20;
@@ -45,8 +51,8 @@ const FOG_RGB = [176, 194, 190];
 const FOG_CSS = 'rgb(176,194,190)';
 const MIST_SPACING = 38;     // world px between mist bands
 const STAR_N = 64;
-const CHUNK = 32;            // tiles per ground chunk side
-const MAX_CHUNKS = 28;       // ~28 MB of 512×512 chunks at most
+const CHUNK = 16;            // tiles per ground chunk side (16×32 = 512×512 hi-res pixel canvas)
+const MAX_CHUNKS = 36;       // ~36 MB of 512×512 chunks at most
 
 // Pixel glyphs (row strings, 'X' = on)
 const EMOTE_QUESTION = ['.XXXX.', 'XX..XX', '....XX', '..XXX.', '..XX..', '......', '..XX..'];
@@ -79,15 +85,29 @@ export function createRenderer(canvas, initialWorld) {
   let board = null;            // the Arena scoreboard face (setBoard), null = the sprite's own
   let crowd = 0;               // the Arena crowd on the seats: 0 empty · 1 seated · 2 on its feet        // set piece drawing: { ground(ctx, view, t), figures(t), top(ctx, view, t) }
   let vis = null;              // set piece: visibility spec (fog / dark + lights)
+  const [tmp16, tctx16] = makeCanvas(TILE, TILE);
   function buildChunk(cx, cy) {
     const tw = Math.min(CHUNK, world.w - cx * CHUNK), th = Math.min(CHUNK, world.h - cy * CHUNK);
-    const [c, cctx] = makeCanvas(tw * TILE, th * TILE);
+    const [c, cctx] = makeCanvas(tw * HI_TILE, th * HI_TILE);
     cctx.save();
-    cctx.translate(-cx * CHUNK * TILE, -cy * CHUNK * TILE);
+    cctx.translate(-cx * CHUNK * HI_TILE, -cy * CHUNK * HI_TILE);
     for (let y = cy * CHUNK; y < cy * CHUNK + th; y++) for (let x = cx * CHUNK; x < cx * CHUNK + tw; x++) {
-      drawGround(cctx, world.groundAt(x, y), x * TILE, y * TILE, (x * 73856093) ^ (y * 19349663), 0);
+      const g = world.groundAt(x, y);
+      const seed = (x * 73856093) ^ (y * 19349663);
+      if (!drawGroundHi(cctx, g, x * HI_TILE, y * HI_TILE, seed, 0)) {
+        tctx16.clearRect(0, 0, TILE, TILE);
+        drawGround(tctx16, g, 0, 0, seed, 0);
+        cctx.drawImage(tmp16, 0, 0, TILE, TILE, x * HI_TILE, y * HI_TILE, HI_TILE, HI_TILE);
+      }
     }
-    for (let y = cy * CHUNK; y < cy * CHUNK + th; y++) for (let x = cx * CHUNK; x < cx * CHUNK + tw; x++) drawEdges(cctx, world, x, y);
+    for (let y = cy * CHUNK; y < cy * CHUNK + th; y++) for (let x = cx * CHUNK; x < cx * CHUNK + tw; x++) {
+      if (!drawEdgesHi(cctx, world, x, y)) {
+        cctx.save();
+        cctx.scale(HI, HI);
+        drawEdges(cctx, world, x, y);
+        cctx.restore();
+      }
+    }
     cctx.restore();
     return c;
   }
@@ -112,22 +132,26 @@ export function createRenderer(canvas, initialWorld) {
     chunks.delete(Math.floor(y / CHUNK) * 1024 + Math.floor(x / CHUNK));
   }
 
-  // Animated tile frames
-  const tallFrames = [0, 1].map((f) => { const [c, c2] = makeCanvas(16, 16); drawGround(c2, G.TALL, 0, 0, 1, f); return c; });
-  const fallFrames = [0, 1, 2, 3].map((f) => { const [c, c2] = makeCanvas(16, 16); drawGround(c2, G.WATERFALL, 0, 0, 1, f); return c; });
+  // Animated tile frames (32×32 crisp pixel art)
+  const tallFrames = [0, 1].map((f) => { const [c, c2] = makeCanvas(HI_TILE, HI_TILE); drawGroundHi(c2, G.TALL, 0, 0, 1, f); return c; });
+  const fallFrames = [0, 1, 2, 3].map((f) => { const [c, c2] = makeCanvas(HI_TILE, HI_TILE); drawGroundHi(c2, G.WATERFALL, 0, 0, 1, f); return c; });
   const flowerFrames = new Map();
-  const glints = makeWaterGlints();
+  const glints = makeWaterGlintsHi() || makeWaterGlints();
 
   const objects = makeObjectSprites();
-  const capsules = { visited: makeCapsule('visited'), planned: makeCapsule('planned') };
-  const signSprite = makeSign();
-  const ferrySprite = makeFerry();
+  const objectsHi = makeObjectSpritesHi();
+  const capsules = { visited: makeCapsuleHi('visited') || makeCapsule('visited'), planned: makeCapsuleHi('planned') || makeCapsule('planned') };
+  const signSprite = makeSignHi() || makeSign();
+  const ferrySprite = makeFerryHi() || makeFerry();
   const sheets = {};
-  const sheet = (look) => (sheets[look] ||= makeCharacterSheet(look));
+  const sheet = (look) => (sheets[look] ||= (() => {
+    const hi = makeCharacterSheetHi(look);
+    return hi ? { canvas: hi, w: HI_CHAR_W, h: HI_CHAR_H } : { canvas: makeCharacterSheet(look), w: CHAR_W, h: CHAR_H };
+  })());
   const buildingSpriteCache = new Map(); // building → sprite (kept across map switches)
   let buildingSprites = new Map();
-  let bonfireFrames = null;
-  if (typeof Sprites.makeBonfireFrames === 'function') {
+  let bonfireFrames = makeBonfireFramesHi();
+  if (!bonfireFrames && typeof Sprites.makeBonfireFrames === 'function') {
     try {
       const f = Sprites.makeBonfireFrames();
       if (Array.isArray(f) && f.length) bonfireFrames = f;
@@ -174,7 +198,7 @@ export function createRenderer(canvas, initialWorld) {
     }
     buildingSprites = new Map(world.buildings.map((b) => {
       let spr = buildingSpriteCache.get(b);
-      if (!spr) { spr = makeBuilding(b); buildingSpriteCache.set(b, spr); }
+      if (!spr) { spr = makeBuildingHi(b) || makeBuilding(b); buildingSpriteCache.set(b, spr); }
       return [b, spr];
     }));
     photoSpots = Array.isArray(world.photoSpots) ? world.photoSpots : [];
@@ -223,12 +247,12 @@ export function createRenderer(canvas, initialWorld) {
     canvas.width = Math.max(1, Math.round(cssW * dpr));
     canvas.height = Math.max(1, Math.round(cssH * dpr));
     cam.dpr = dpr;
-    const target = cssW < 700 ? 12 : cssW < 1100 ? 18 : 24; // tiles across
-    let zoom = Math.max(1, Math.round(canvas.width / (TILE * target)));
-    zoom = Math.max(1, Math.min(zoom, Math.floor(canvas.height / (TILE * 9))));
-    cam.zoom = zoom;
-    cam.vw = canvas.width / zoom;
-    cam.vh = canvas.height / zoom;
+    const target = cssW < 700 ? 12 : cssW < 1100 ? 18 : 22; // tiles across
+    let pxScale = Math.max(1, Math.round(canvas.width / (HI_TILE * target)));
+    pxScale = Math.max(1, Math.min(pxScale, Math.floor(canvas.height / (HI_TILE * 9))));
+    cam.zoom = pxScale * HI; // exact integer square pixels per 32×32 art pixel!
+    cam.vw = canvas.width / cam.zoom;
+    cam.vh = canvas.height / cam.zoom;
     [light, lctx] = makeCanvas(Math.ceil(cam.vw) + 2, Math.ceil(cam.vh) + 2);
     ctx.imageSmoothingEnabled = false;
   }
@@ -252,17 +276,18 @@ export function createRenderer(canvas, initialWorld) {
     const sy = (clientY - rect.top) * cam.dpr / cam.zoom + offY();
     return { x: Math.floor(sx / TILE), y: Math.floor(sy / TILE) };
   }
-  // Snap the camera to whole device pixels so tiles stay crisp
-  const offX = () => Math.round(cam.x * cam.zoom) / cam.zoom;
-  const offY = () => Math.round(cam.y * cam.zoom) / cam.zoom;
+  // Snap the camera to whole art pixels so 32×32 pixel art never swims
+  const offX = () => Math.round(cam.x * HI) / HI;
+  const offY = () => Math.round(cam.y * HI) / HI;
 
   function drawChar(look, dir, frame, px, py, bob = 0) {
     const row = DIRS.indexOf(dir);
-    // shadow
-    ctx.fillStyle = 'rgba(0,0,0,0.22)';
-    ctx.fillRect(px + 3, py + 13, 10, 3);
-    ctx.fillRect(px + 4, py + 12, 8, 5);
-    ctx.drawImage(sheet(look), frame * CHAR_W, row * CHAR_H, CHAR_W, CHAR_H, px, py - 4 + bob, CHAR_W, CHAR_H);
+    const sh = sheet(look);
+    // crisp stepped pixel oval shadow
+    ctx.fillStyle = 'rgba(16,22,36,0.26)';
+    ctx.fillRect(px + 3, py + 13.5, 10, 2);
+    ctx.fillRect(px + 4.5, py + 12.5, 7, 4);
+    ctx.drawImage(sh.canvas, frame * sh.w, row * sh.h, sh.w, sh.h, px, py - 4 + bob, CHAR_W, CHAR_H);
   }
 
   /**
@@ -302,8 +327,8 @@ export function createRenderer(canvas, initialWorld) {
       const c = chunk(cx, cy);
       const bx = cx * cpx, by = cy * cpx;
       const sx = Math.max(0, Math.floor(ox) - bx), sy = Math.max(0, Math.floor(oy) - by);
-      const sw = Math.min(c.width - sx, Math.ceil(cam.vw) + 2), sh = Math.min(c.height - sy, Math.ceil(cam.vh) + 2);
-      if (sw > 0 && sh > 0) ctx.drawImage(c, sx, sy, sw, sh, bx + sx, by + sy, sw, sh);
+      const sw = Math.min(c.width / HI - sx, Math.ceil(cam.vw) + 2), sh = Math.min(c.height / HI - sy, Math.ceil(cam.vh) + 2);
+      if (sw > 0 && sh > 0) ctx.drawImage(c, sx * HI, sy * HI, sw * HI, sh * HI, bx + sx, by + sy, sw, sh);
     }
 
     // 2. animated tiles
@@ -312,16 +337,16 @@ export function createRenderer(canvas, initialWorld) {
       const g = world.groundAt(x, y);
       if (g === G.WATER || g === G.DEEP) {
         const h = tileHash(x, y, 3);
-        if (h < 0.55) ctx.drawImage(glints[(Math.floor(t * 2 + h * 8)) % 4], x * TILE, y * TILE);
+        if (h < 0.55) ctx.drawImage(glints[(Math.floor(t * 2 + h * 8)) % 4], x * TILE, y * TILE, TILE, TILE);
       } else if (g === G.TALL) {
-        ctx.drawImage(tallFrames[(tallF + ((x + y) & 1)) % 2], x * TILE, y * TILE);
+        ctx.drawImage(tallFrames[(tallF + ((x + y) & 1)) % 2], x * TILE, y * TILE, TILE, TILE);
       } else if (g === G.WATERFALL) {
-        ctx.drawImage(fallFrames[Math.floor(t * 8) % 4], x * TILE, y * TILE);
+        ctx.drawImage(fallFrames[Math.floor(t * 8) % 4], x * TILE, y * TILE, TILE, TILE);
       } else if (g === G.FLOWERS && Math.floor(t * 1.5 + x) % 2) {
         const key = (x * 73856093) ^ (y * 19349663);
         let fc = flowerFrames.get(key);
-        if (!fc) { const [c, c2] = makeCanvas(16, 16); drawGround(c2, G.FLOWERS, 0, 0, key, 1); fc = c; flowerFrames.set(key, fc); }
-        ctx.drawImage(fc, x * TILE, y * TILE);
+        if (!fc) { const [c, c2] = makeCanvas(HI_TILE, HI_TILE); drawGroundHi(c2, G.FLOWERS, 0, 0, key, 1); fc = c; flowerFrames.set(key, fc); }
+        ctx.drawImage(fc, x * TILE, y * TILE, TILE, TILE);
       }
     }
 
@@ -402,36 +427,42 @@ export function createRenderer(canvas, initialWorld) {
         if (o === O_BONFIRE) {
           if (bonfireFrames) {
             const bf = bonfireFrames[Math.floor(t * 6) % bonfireFrames.length];
-            ctx.drawImage(bf, x * TILE + Math.floor((16 - bf.width) / 2), y * TILE + 16 - bf.height);
+            const bw = bf.width / HI, bh = bf.height / HI;
+            ctx.drawImage(bf, x * TILE + (16 - bw) / 2, y * TILE + 16 - bh, bw, bh);
           } else if (objects[o]) {
             ctx.drawImage(objects[o], x * TILE + Math.floor((16 - objects[o].width) / 2), y * TILE + 16 - objects[o].height);
           } else drawBonfireFallback(x * TILE, y * TILE, t);
           continue;
         }
-        const spr = (o === O.FRIDGE && world.fridgeBare && objects[O.FRIDGE_BARE]) || objects[o];
+        const hiSpr = (o === O.FRIDGE && world.fridgeBare) ? objectsHi[O.FRIDGE_BARE] : objectsHi[o];
+        const spr = hiSpr || (o === O.FRIDGE && world.fridgeBare && objects[O.FRIDGE_BARE]) || objects[o];
         if (!spr) continue;
+        const sw = hiSpr ? spr.width / HI : spr.width;
+        const sh = hiSpr ? spr.height / HI : spr.height;
         let dy = 0;
         if (WATER_OBJECTS.has(o)) dy = Math.round(Math.sin(t * 2 + x) * 1);
-        const dx = x * TILE + Math.floor((16 - spr.width) / 2);
-        ctx.drawImage(spr, dx, y * TILE + 16 - spr.height + dy + (TALL_OBJECTS.has(o) ? 0 : 0));
+        const dx = x * TILE + (16 - sw) / 2;
+        ctx.drawImage(spr, dx, y * TILE + 16 - sh + dy, sw, sh);
         if (o === O.SEAT && crowd > 0) drawFan(x, y, t);
-        else if (o === O.SCOREBOARD && board) drawBoard(dx, y * TILE + 16 - spr.height, t);
+        else if (o === O.SCOREBOARD && board) drawBoard(dx, y * TILE + 16 - sh, t);
       }
       for (const e of byRow[y]) {
         if (e.kind === 'building') {
           const b = e.b, spr = buildingSprites.get(b);
           if (b.x * TILE > ox + cam.vw || (b.x + b.w) * TILE < ox) continue;
-          ctx.drawImage(spr.canvas, b.x * TILE, b.y * TILE);
+          ctx.drawImage(spr.canvas, b.x * TILE, b.y * TILE, b.w * TILE, b.h * TILE);
           if (b.style === 'windmill') drawWindmillSails(b, t);
         } else if (e.kind === 'sign') {
-          ctx.drawImage(signSprite, e.s.x * TILE, e.s.y * TILE - 2);
+          const sw = signSprite.width / HI, sh = signSprite.height / HI;
+          ctx.drawImage(signSprite, e.s.x * TILE, e.s.y * TILE - 2, sw, sh);
         } else if (e.kind === 'ferry') {
           const f = e.f, flip = f.dest === 'HALIFAX'; // the westbound boat faces home
           const bob = Math.round(Math.sin(t * 1.6) * 1);
+          const fw = ferrySprite.width / HI, fh = ferrySprite.height / HI;
           if (flip) {
             ctx.save(); ctx.translate(f.x * TILE + 16, 0); ctx.scale(-1, 1);
-            ctx.drawImage(ferrySprite, 0, f.y * TILE - 8 + bob); ctx.restore();
-          } else ctx.drawImage(ferrySprite, f.x * TILE, f.y * TILE - 8 + bob);
+            ctx.drawImage(ferrySprite, 0, f.y * TILE - 8 + bob, fw, fh); ctx.restore();
+          } else ctx.drawImage(ferrySprite, f.x * TILE, f.y * TILE - 8 + bob, fw, fh);
         } else if (e.kind === 'sticker') {
           const st = e.s;
           if (s.collected.has(st.id)) continue;
@@ -467,7 +498,7 @@ export function createRenderer(canvas, initialWorld) {
         drawChar(s.injured ? 'youssef_boot' : 'youssef', player.dir, player.frame, Math.round(player.px), Math.round(player.py));
         // Tall grass hides Youssef's feet
         if (!player.moving && world.groundAt(player.x, player.y) === G.TALL) {
-          ctx.drawImage(tallFrames[(tallF + ((player.x + player.y) & 1)) % 2], 0, 9, 16, 7, player.x * TILE, player.y * TILE + 9, 16, 7);
+          ctx.drawImage(tallFrames[(tallF + ((player.x + player.y) & 1)) % 2], 0, 9 * HI, 16 * HI, 7 * HI, player.x * TILE, player.y * TILE + 9, 16, 7);
         }
         if (s.emote) drawEmote(s.emote, player, t);
       }
@@ -735,7 +766,8 @@ export function createRenderer(canvas, initialWorld) {
     ctx.fillStyle = `rgba(${color},0.25)`;
     ctx.fillRect(px + 2, py + 12, 12, 3);
     const bob = Math.round(Math.sin(t * 3 + st.order) * 1.5) - 3;
-    ctx.drawImage(capsules[st.status === 'planned' ? 'planned' : 'visited'], px, py + bob);
+    const cap = capsules[st.status === 'planned' ? 'planned' : 'visited'];
+    ctx.drawImage(cap, px, py + bob, cap.width / HI, cap.height / HI);
   }
 
   // ── Cloud shadows ──

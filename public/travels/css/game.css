@@ -944,6 +944,13 @@ body[data-mode]:not([data-mode="play"]) .quest-tracker { opacity: 0; pointer-eve
     linear-gradient(180deg, var(--duel-sky-a) 0, var(--duel-sky-b) 40%, transparent 40%),
     repeating-linear-gradient(0deg, var(--duel-ground-a) 0 8px, var(--duel-ground-b) 8px 16px);
 }
+.duel-bg {
+  display: block; width: 100%; height: 100%;
+  image-rendering: pixelated; image-rendering: crisp-edges;
+}
+.duel-arena.has-pixel-bg .duel-sky::before,
+.duel-arena.has-pixel-bg .duel-sky::after,
+.duel-arena.has-pixel-bg .duel-plat { display: none; }
 .duel-sky::before { /* pixel horizon ridge */
   content: ''; position: absolute; left: 0; right: 0; top: calc(40% - 6px); height: 6px;
   background: repeating-linear-gradient(90deg, var(--duel-ground-b) 0 12px, transparent 12px 20px, var(--duel-ground-b) 20px 28px, transparent 28px 44px);

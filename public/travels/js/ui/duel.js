@@ -25,6 +25,10 @@
 // ═══════════════════════════════════════════════
 
 import { el, clear } from './dom.js';
+import {
+  makeDuelBackdropHi, makeYoussefBackSpriteHi, makeRivalSpriteHi,
+  makeDuelistSpriteHi, makeTrainerBattleSpriteHi, resolveDuelVenue,
+} from '../game/pixelart.js';
 import { TURN_TEXT } from '../../data/story/foes.js';
 import { VEIL_TEXT } from '../../data/story/ch4.js';
 import { BOOT_BATTLE_TEXT as BOOT } from '../../data/story/ch6.js';
@@ -565,10 +569,19 @@ export function createDuel(root, audio) {
     const frames = (Array.isArray(rivalCanvas) ? rivalCanvas : [rivalCanvas]).filter(Boolean);
     const foeSprite = spriteFrom(frames[0], foePx, 'duel-sprite');
     const foeMon = el('div', { class: 'duel-mon foe' }, foeSprite);
-    const meMon = el('div', { class: 'duel-mon player' }, spriteFrom(playerCanvas, TRAINER_PX, 'duel-sprite'));
+    // Upgrade tiny 16×20 overworld player sprite to 64×64 GBA/DS Pokémon back-sprite
+    let pSrc = playerCanvas;
+    if (pSrc && (pSrc.width || 0) <= 24) {
+      try { pSrc = makeYoussefBackSpriteHi(); } catch { /* headless fallback */ }
+    }
+    const meMon = el('div', { class: 'duel-mon player' }, spriteFrom(pSrc, TRAINER_PX, 'duel-sprite'));
 
-    const arena = el('div', { class: `duel-arena ${venue}` },
-      el('span', { class: 'duel-sky', 'aria-hidden': 'true' }),
+    const isNight = typeof document !== 'undefined' && document.documentElement.getAttribute('data-theme') !== 'day';
+    const bgCanvas = makeDuelBackdropHi(venue, isNight);
+    bgCanvas.className = 'duel-bg';
+    bgCanvas.setAttribute('aria-hidden', 'true');
+    const arena = el('div', { class: `duel-arena has-pixel-bg ${venue}` },
+      el('span', { class: 'duel-sky', 'aria-hidden': 'true' }, bgCanvas),
       el('span', { class: 'duel-plat foe', 'aria-hidden': 'true' }),
       el('span', { class: 'duel-plat player', 'aria-hidden': 'true' }),
       foeMon, meMon, foeHud.box, meHud.box,
@@ -1199,9 +1212,14 @@ export function createDuel(root, audio) {
       playerCanvas, rivalCanvas,
       moves: storyMoves(moves),
     };
+    let storyRival = rivalCanvas;
+    if (typeof document !== 'undefined') {
+      try { storyRival = [makeRivalSpriteHi(0), makeRivalSpriteHi(1)]; } catch { /* fallback */ }
+    }
     audio.duelStart?.(null, { scripted: true }); // 31 · Not Yet: the silence is the cue
     return open({
       ...opts,
+      rivalCanvas: storyRival,
       title: 'Story battle', venue: 'court',
       foe: { name: FOE.name, level: FOE.level, sub: FOE.sub, max: 100, hp: 100 },
       me: { max: 100, hp: 100 },
@@ -1267,9 +1285,22 @@ export function createDuel(root, audio) {
     };
     o.cautious = safestIndex(o.moves, o.moves.length - 1);
     audio.duelStart?.(o.foe.id, { shutter: reducedMotion() ? 0.05 : SHUTTER_MS / 1000, quietWin: o.foe.quietWin }); // its theme lands on the shutter reveal
+    let rivalSrc = foeCanvas;
+    if (typeof document !== 'undefined') {
+      try {
+        const hi0 = makeDuelistSpriteHi(spec?.id, 0) || makeDuelistSpriteHi(spec?.sprite, 0);
+        if (hi0) {
+          const hiKey = makeDuelistSpriteHi(spec?.id, 0) ? spec?.id : spec?.sprite;
+          rivalSrc = [hi0, makeDuelistSpriteHi(hiKey, 1)];
+        } else if (spec?.trainerLook) {
+          rivalSrc = [makeTrainerBattleSpriteHi(spec.trainerLook, 0), makeTrainerBattleSpriteHi(spec.trainerLook, 1)];
+        }
+      } catch { /* fallback to caller canvas */ }
+    }
+    const venue = resolveDuelVenue(spec);
     return open({
-      playerName: o.playerName, level: o.level, playerCanvas, rivalCanvas: foeCanvas,
-      title: 'Battle', venue: spec?.id === 'fate_2027' ? 'summit' : '',
+      playerName: o.playerName, level: o.level, playerCanvas, rivalCanvas: rivalSrc,
+      title: 'Battle', venue,
       foe: { name: o.foe.name, level: o.foe.level, sub: o.foe.title, type: o.foe.type, max: b.foe.max, hp: b.foe.max },
       me: { max, hp: startHp },
       passive: o.passive,
