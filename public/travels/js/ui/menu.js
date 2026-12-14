@@ -1012,7 +1012,7 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
             el('div', { class: 'oq-foot' },
               el('div', { class: 'quest-rewards' },
                 el('span', { class: 'reward', text: `+${q.xp} XP` }),
-                q.titleReward ? el('span', { class: 'reward title', text: `🏆 Title: ${q.titleReward}` }) : null),
+                q.titleReward ? el('span', { class: 'reward title', text: `Title: ${q.titleReward}` }) : null),
               isClear ? el('span', { class: 'green small px', text: '✓ COMPLETE' })
                 : storyOn() ? null : el('button', {
                   type: 'button', class: `btn${tracking ? '' : ' ghost'} oq-track`,
@@ -1195,7 +1195,7 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
       el('i', { style: { width: `${pctDone}%` } })),
     foeLine(a.midBossId, 'Mid-boss'),
     foeLine(a.bossId, 'Boss'),
-    isAct(a) ? el('div', { class: `arc-boss${prog.cleared ? ' is-beaten' : ''}`, text: prog.cleared ? `✓ ${a.badge} earned` : locked ? `🔒 Clear ${plural(mainLeft, 'more Arc')} to board` : `🏆 Collect every sticker to earn the ${badgeName}` }) : null,
+    isAct(a) ? el('div', { class: `arc-boss${prog.cleared ? ' is-beaten' : ''}`, text: prog.cleared ? `✓ ${a.badge} earned` : locked ? `Clear ${plural(mainLeft, 'more Arc')} to board` : `Collect every sticker to earn the ${badgeName}` }) : null,
     el('div', { class: 'arc-actions' },
       el('button', {
         type: 'button', class: `btn${active ? '' : ' ghost'}`,
@@ -1412,7 +1412,7 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
     const titleRow = titles.length
       ? el('div', { class: 'tc-titles', role: 'group', 'aria-label': 'Equip a title' }, titles.map((t) => el('button', {
         type: 'button', class: `chip title-chip${t === equipped ? ' is-active' : ''}`,
-        'aria-pressed': t === equipped ? 'true' : 'false', text: `🏆 ${t}`,
+        'aria-pressed': t === equipped ? 'true' : 'false', text: t,
         title: t === equipped ? 'Equipped' : 'Click to equip this title',
         onclick: () => { if (t !== equipped) { state.equipTitle?.(t); audio.play('select'); rerender(); } },
       })))
@@ -1423,9 +1423,9 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
       el('div', { class: 'tc-id' },
         el('div', { class: 'tc-name' }, el('span', { class: 'px', text: c.name }), c.nameArabic ? el('span', { class: 'arabic', lang: 'ar', dir: 'rtl', text: c.nameArabic }) : null),
         el('div', { class: 'muted small', text: c.class }),
-        state.isInjured ? el('div', { class: 'tc-status injured', text: '🥾 INJURED · WALKING BOOT' })
-          : state.injuryStage === 'recovered' ? el('div', { class: 'tc-status recovered', text: '✨ COMEBACK · 2027 READY' }) : null,
-        el('div', { class: 'tc-title-badge px', title: 'Equipped title' }, el('span', { 'aria-hidden': 'true', text: '🏆 ' }), equipped || 'Rookie Traveller'),
+        state.isInjured ? el('div', { class: 'tc-status injured', text: 'Injured · Walking Boot' })
+          : state.injuryStage === 'recovered' ? el('div', { class: 'tc-status recovered', text: 'Comeback · 2027 Ready' }) : null,
+        el('div', { class: 'tc-title-badge px', title: 'Equipped title', text: equipped || 'Rookie Traveller' }),
         el('div', { class: 'tc-lv' }, el('span', { class: 'px gold', text: `LV ${lv.level}` }), el('span', { class: 'small muted', text: `${state.xp} XP total · ${lv.need - lv.into} to next` })),
         bar('XP', lv.into, lv.need, 'xp'),
         bar('HP', hp, maxHp, 'hp'),

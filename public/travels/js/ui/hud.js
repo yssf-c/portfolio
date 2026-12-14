@@ -80,8 +80,10 @@ function initClearance(doc = document) {
       const r = strip.getBoundingClientRect();
       if (r.height > 1 && visible(strip)) notice = Math.max(notice, r.bottom + GAP);
     }
-    root.style.setProperty('--hud-tracker-b', `${Math.round(tb)}px`);
-    root.style.setProperty('--hud-notice-top', `${Math.round(notice)}px`);
+    const nextTb = `${Math.round(tb)}px`;
+    const nextNotice = `${Math.round(notice)}px`;
+    if (root.style.getPropertyValue('--hud-tracker-b') !== nextTb) root.style.setProperty('--hud-tracker-b', nextTb);
+    if (root.style.getPropertyValue('--hud-notice-top') !== nextNotice) root.style.setProperty('--hud-notice-top', nextNotice);
   };
   const soon = () => { if (!raf) raf = requestAnimationFrame(() => measure()); };
   if (typeof ResizeObserver !== 'undefined') {
@@ -89,6 +91,7 @@ function initClearance(doc = document) {
     ro.observe(tracker);
     if (strip) ro.observe(strip);
   }
+  new MutationObserver(soon).observe(root, { attributes: true, attributeFilter: ['style'] });
   new MutationObserver(soon).observe(tracker, { attributes: true, attributeFilter: ['hidden', 'class'] });
   if (strip) new MutationObserver(soon).observe(strip, { attributes: true, subtree: true, attributeFilter: ['class'] });
   new MutationObserver(soon).observe(doc.body, { attributes: true, attributeFilter: ['data-mode'] });
