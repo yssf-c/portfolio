@@ -69,6 +69,95 @@ import { HINT_AFTER, SKIP_AFTER } from '../minigames/frame.js';
 
 const TURN = 1.7; // beam rad / s while a direction is held
 
+// ── HD field marks (§1, §7 field frames). The ctx is on the world transform in
+// L (16 per tile, 4 A per L), smoothing on: every mark is an antialiased path
+// with real thickness in A, never a 1-unit fillRect. Flat colour, no glow, no
+// gloss; a lamp that means something in play stays a lamp. Colours: the
+// shell's brass #FFCE58, ink #142C46, paper #FFFDF2, teal #096A68.
+const A = 0.25; // 1 A in L
+const TAU = Math.PI * 2;
+function rrect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(x, y, w, h, r);
+  else { ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+}
+/** A set of tiles as one flat region with a 1.5 A edge only on its outside. */
+function tileRegion(ctx, tiles, fill, edge, has) {
+  if (!tiles.length) return;
+  ctx.fillStyle = fill;
+  ctx.beginPath();
+  for (const c of tiles) ctx.rect(c.x * 16, c.y * 16, 16, 16);
+  ctx.fill();
+  ctx.strokeStyle = edge; ctx.lineWidth = 1.5 * A; ctx.lineCap = 'round';
+  ctx.beginPath();
+  for (const c of tiles) {
+    const x = c.x * 16, y = c.y * 16, i = 0.75 * A;
+    if (!has(c.x, c.y - 1)) { ctx.moveTo(x, y + i); ctx.lineTo(x + 16, y + i); }
+    if (!has(c.x, c.y + 1)) { ctx.moveTo(x, y + 16 - i); ctx.lineTo(x + 16, y + 16 - i); }
+    if (!has(c.x - 1, c.y)) { ctx.moveTo(x + i, y); ctx.lineTo(x + i, y + 16); }
+    if (!has(c.x + 1, c.y)) { ctx.moveTo(x + 16 - i, y); ctx.lineTo(x + 16 - i, y + 16); }
+  }
+  ctx.stroke();
+}
+/** A floor switch: a recessed steel plate with a round lamp (green once pressed). */
+function floorSwitch(ctx, x, y, on, warn) {
+  const cx = x * 16 + 8, cy = y * 16 + 9;
+  ctx.fillStyle = 'rgba(20,36,60,0.32)';
+  ctx.beginPath(); ctx.ellipse(cx, cy + 4.2, 6.4, 1.8, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#344F68'; rrect(ctx, cx - 6, cy - 5, 12, 10, 1.6); ctx.fill();
+  ctx.fillStyle = '#82A5B0'; rrect(ctx, cx - 5.2, cy - 5, 10.4, 8.6, 1.3); ctx.fill();
+  ctx.fillStyle = '#A9C3CB'; rrect(ctx, cx - 5.2, cy - 5, 10.4, 2.4, 1.2); ctx.fill();
+  ctx.fillStyle = '#22384E'; ctx.beginPath(); ctx.arc(cx, cy - 0.6, 2.6, 0, TAU); ctx.fill();
+  ctx.fillStyle = on ? '#80E7B5' : warn ? '#FF6759' : '#A0333C';
+  ctx.beginPath(); ctx.arc(cx, cy - 0.6, 1.9, 0, TAU); ctx.fill();
+  ctx.fillStyle = 'rgba(255,253,242,0.55)';
+  ctx.beginPath(); ctx.arc(cx - 0.6, cy - 1.3, 0.55, 0, TAU); ctx.fill();
+}
+/** A shut room door: a steel shutter in the doorway with a red stop lamp. */
+function shutDoor(ctx, x, y) {
+  const px = x * 16, py = y * 16;
+  ctx.fillStyle = '#26385A'; rrect(ctx, px + 0.5, py + 1, 15, 14.5, 1.2); ctx.fill();
+  ctx.strokeStyle = '#4A6584'; ctx.lineWidth = 1.5 * A;
+  ctx.beginPath();
+  for (let k = 0; k < 5; k++) { ctx.moveTo(px + 1.5, py + 3.6 + k * 2.6); ctx.lineTo(px + 14.5, py + 3.6 + k * 2.6); }
+  ctx.stroke();
+  ctx.fillStyle = '#FF6759'; ctx.beginPath(); ctx.arc(px + 8, py + 2.6, 1.2, 0, TAU); ctx.fill();
+}
+/** A channel buoy: red and white, a short mast with a brass cap, ripples at the waterline. */
+function buoy(ctx, x, y, bob) {
+  const cx = x * 16 + 8, wl = y * 16 + 13 + bob;
+  if (typeof ctx.beginPath !== 'function') {
+    // a context with no path API (a capture stub, an old canvas): flat blocks,
+    // the lamp still last and on top
+    ctx.fillStyle = '#EF5244'; ctx.fillRect(cx - 4, wl - 9, 8, 9);
+    ctx.fillStyle = '#FFFDF2'; ctx.fillRect(cx - 4, wl - 5.6, 8, 2.4);
+    ctx.fillStyle = '#344F68'; ctx.fillRect(cx - 0.45, wl - 13.5, 0.9, 4.8);
+    ctx.fillStyle = '#ffe48a'; ctx.fillRect(cx - 1.2, wl - 15, 2.4, 2.4);
+    return;
+  }
+  ctx.strokeStyle = 'rgba(255,253,242,0.55)'; ctx.lineWidth = 1.5 * A; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.ellipse(cx, wl + 0.6, 6.2, 1.5, 0, 0.15, Math.PI - 0.15); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(cx - 8, wl + 2.4); ctx.lineTo(cx - 5.4, wl + 2.4); ctx.moveTo(cx + 4.6, wl + 2.6); ctx.lineTo(cx + 7.8, wl + 2.6); ctx.stroke();
+  // body: a rounded can, lit from the upper left
+  ctx.fillStyle = '#A73743'; rrect(ctx, cx - 4.4, wl - 9, 8.8, 9.6, 3.2); ctx.fill();
+  ctx.fillStyle = '#EF5244'; rrect(ctx, cx - 4.4, wl - 9, 6.6, 9.6, 3.2); ctx.fill();
+  ctx.fillStyle = '#FFFDF2'; ctx.fillRect(cx - 4.4, wl - 5.6, 8.8, 2.4);
+  ctx.fillStyle = 'rgba(20,44,70,0.22)'; ctx.fillRect(cx + 2.2, wl - 5.6, 2.2, 2.4);
+  ctx.fillStyle = '#344F68'; ctx.fillRect(cx - 0.45, wl - 13.5, 0.9, 4.8);
+  // the buoy's own light (a lamp, not a glow)
+  ctx.fillStyle = '#ffe48a'; ctx.beginPath(); ctx.arc(cx, wl - 13.8, 1.3, 0, TAU); ctx.fill();
+}
+/** A bolted anchor ring on the rock face (brass once reached). */
+function anchorRing(ctx, x, y, reached) {
+  const cx = x * 16 + 8, cy = y * 16 + 4;
+  ctx.fillStyle = '#5E6C78'; rrect(ctx, cx - 2.6, cy - 2.2, 5.2, 4.4, 1); ctx.fill();
+  ctx.fillStyle = '#9AAAB4'; ctx.beginPath(); ctx.arc(cx, cy, 0.9, 0, TAU); ctx.fill();
+  ctx.strokeStyle = reached ? '#FFCE58' : '#C8D2D8'; ctx.lineWidth = 3 * A;
+  ctx.beginPath(); ctx.ellipse(cx, cy + 3.2, 2.4, 2.8, 0, 0, TAU); ctx.stroke();
+  ctx.strokeStyle = reached ? '#B76B2B' : '#5E6C78'; ctx.lineWidth = 1.2 * A;
+  ctx.beginPath(); ctx.ellipse(cx, cy + 3.2, 2.4, 2.8, 0, 0.2, Math.PI * 0.9); ctx.stroke();
+}
+
 export function createSetPieces({ engine, renderer, say, ask, audio, toast, el, flash, held = () => false, reducedMotion = () => false }) {
   let active = null;
   const sightSolid = (x, y) => sightSolidOf(engine.world)(x, y);
@@ -190,64 +279,45 @@ export function createSetPieces({ engine, renderer, say, ask, audio, toast, el, 
     return {
       ground(ctx, v, t) {
         if (r.sc) {
-          // this room's switches: a floor plate with a lamp, green once pressed;
-          // the decoys look the same (that's the point); shut doors glow red
+          // this room's switches: a steel floor plate with a lamp, green once
+          // pressed; the decoys look the same (that's the point); shut doors
+          // are steel shutters with a red stop lamp
           const room = scRoom(r.sc);
-          const plate = (p, on) => {
-            const px = p.x * 16, py = p.y * 16;
-            ctx.fillStyle = '#2a2e36'; ctx.fillRect(px + 2, py + 2, 12, 12);
-            ctx.fillStyle = '#5a606c'; ctx.fillRect(px + 3, py + 3, 10, 10);
-            ctx.fillStyle = on ? '#5fe07a' : (Math.sin(t * 6) > 0 ? '#ff5a3c' : '#a8321e');
-            ctx.fillRect(px + 6, py + 6, 4, 4);
-          };
-          (room?.switches || []).forEach((p, i) => plate(p, r.sc.pressed.has(i)));
-          (room?.decoys || []).forEach((p) => plate(p, false));
+          const warn = Math.sin(t * 6) > 0;
+          (room?.switches || []).forEach((p, i) => floorSwitch(ctx, p.x, p.y, r.sc.pressed.has(i), warn));
+          (room?.decoys || []).forEach((p) => floorSwitch(ctx, p.x, p.y, false, warn));
           for (let i = r.sc.room; i < spec.rooms.length; i++) {
-            for (const dd of spec.rooms[i].door || []) {
-              if (!scClosed(r.sc, dd.x, dd.y)) continue;
-              ctx.fillStyle = 'rgba(255,90,60,0.35)'; ctx.fillRect(dd.x * 16, dd.y * 16, 16, 16);
-              ctx.fillStyle = '#3a3e48'; ctx.fillRect(dd.x * 16 + 1, dd.y * 16 + 2, 14, 12);
-              ctx.fillStyle = '#ff5a3c'; ctx.fillRect(dd.x * 16 + 7, dd.y * 16 + 5, 2, 2);
-            }
+            for (const dd of spec.rooms[i].door || []) if (scClosed(r.sc, dd.x, dd.y)) shutDoor(ctx, dd.x, dd.y);
           }
         }
         if (spec.guards && r.status === 'running') {
+          // each guard's sight as one flat amber region on the floor, edged
+          // only on its outside: the tiles stay countable, nothing pulses
           for (const g of spec.guards) {
-            for (const c of coneTiles(g, r.t, sightSolid)) {
-              if (c.x < v.x0 || c.x > v.x1 || c.y < v.y0 || c.y > v.y1) continue;
-              ctx.fillStyle = 'rgba(255,208,64,0.30)';
-              ctx.fillRect(c.x * 16, c.y * 16, 16, 16);
-              ctx.fillStyle = 'rgba(255,232,140,0.55)';
-              ctx.fillRect(c.x * 16 + 7, c.y * 16 + 7, 2, 2);
-            }
+            const tiles = coneTiles(g, r.t, sightSolid).filter((c) => c.x >= v.x0 - 1 && c.x <= v.x1 + 1 && c.y >= v.y0 - 1 && c.y <= v.y1 + 1);
+            const set = new Set(tiles.map((c) => c.x * 4096 + c.y));
+            tileRegion(ctx, tiles, 'rgba(255,206,88,0.27)', 'rgba(255,224,150,0.75)', (x, y) => set.has(x * 4096 + y));
           }
         }
         if (spec.marker === 'buoy') {
           (spec.checkpoints || []).forEach((c, i) => {
             if (r.hits.has(i)) return;
-            const bob = Math.round(Math.sin(t * 3 + i) * 1);
-            const px = c.x * 16, py = c.y * 16 + bob;
-            ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.fillRect(px + 2, py + 13, 12, 1);
-            ctx.fillStyle = '#e83c3c'; ctx.fillRect(px + 4, py + 5, 8, 8);
-            ctx.fillStyle = '#f4f4f4'; ctx.fillRect(px + 4, py + 8, 8, 2);
-            ctx.fillStyle = '#ff8a8a'; ctx.fillRect(px + 5, py + 5, 2, 2);
-            ctx.fillStyle = '#3a3a48'; ctx.fillRect(px + 7, py + 1, 2, 4);
-            ctx.fillStyle = '#ffe48a'; ctx.fillRect(px + 7, py, 2, 1);
+            buoy(ctx, c.x, c.y, reducedMotion() ? 0 : Math.sin(t * 3 + i) * 0.6);
           });
         }
         if (spec.gusts) {
-          // the bolted anchor ledges: a steel ring on the rock, gold once reached
-          (spec.checkpoints || []).forEach((c, i) => {
-            const px = c.x * 16, py = c.y * 16;
-            ctx.fillStyle = r.hits.has(i) ? '#f2c23e' : '#c8ccd4';
-            ctx.fillRect(px + 6, py + 1, 4, 1); ctx.fillRect(px + 5, py + 2, 1, 3); ctx.fillRect(px + 10, py + 2, 1, 3); ctx.fillRect(px + 6, py + 5, 4, 1);
-          });
-          // clipped in: the lanyard from the harness up to the cable
+          // the bolted anchor rings on the rock, brass once reached
+          (spec.checkpoints || []).forEach((c, i) => anchorRing(ctx, c.x, c.y, r.hits.has(i)));
+          // clipped in: the lanyard from the harness up to the cable, slack
           if (r.clipped) {
             const p = engine.player;
-            ctx.fillStyle = '#f2c23e';
-            ctx.fillRect(p.x * 16 + 11, p.y * 16 - 6, 1, 10);
-            ctx.fillRect(p.x * 16 + 10, p.y * 16 - 7, 3, 2);
+            const hx = p.x * 16 + 10.5, hy = p.y * 16 + 4, ax = p.x * 16 + 12, ay = p.y * 16 - 7;
+            ctx.strokeStyle = '#B76B2B'; ctx.lineWidth = 2 * A; ctx.lineCap = 'round';
+            ctx.beginPath(); ctx.moveTo(hx, hy); ctx.quadraticCurveTo(hx + 3, (hy + ay) / 2, ax, ay); ctx.stroke();
+            ctx.strokeStyle = '#FFCE58'; ctx.lineWidth = 1.2 * A;
+            ctx.beginPath(); ctx.moveTo(hx, hy); ctx.quadraticCurveTo(hx + 3, (hy + ay) / 2, ax, ay); ctx.stroke();
+            ctx.strokeStyle = '#C8D2D8'; ctx.lineWidth = 1.6 * A;
+            ctx.beginPath(); ctx.ellipse(ax, ay + 0.6, 1.3, 1.6, 0, 0, TAU); ctx.stroke();
           }
         }
       },
@@ -259,17 +329,20 @@ export function createSetPieces({ engine, renderer, say, ask, audio, toast, el, 
         if (!spec.gusts || r.status !== 'running') return;
         const ph = gustPhase(spec.gusts, r.t);
         if (ph === 'calm') return;
-        // wind streaks across the screen: a few on the whistle, a gale in the gust
-        const n = ph === 'gust' ? 16 : 5;
+        // wind across the gorge: thin tapered streaks, a few on the whistle,
+        // more in the gust (no full-field wash); still under reduced motion
+        const n = ph === 'gust' ? 14 : 5;
         const still = reducedMotion();
-        ctx.fillStyle = ph === 'gust' ? 'rgba(240,248,255,0.55)' : 'rgba(240,248,255,0.28)';
+        const speed = ph === 'gust' ? 420 : 160;
+        ctx.lineCap = 'round';
         for (let i = 0; i < n; i++) {
-          const yy = v.oy + ((i * 53) % Math.max(1, v.h));
-          const speed = ph === 'gust' ? 420 : 160;
+          const yy = v.oy + 6 + ((i * 53.7) % Math.max(1, v.h - 12));
           const xx = v.ox + ((i * 97 + (still ? 0 : t * speed)) % (v.w + 60)) - 30;
-          ctx.fillRect(Math.round(xx), Math.round(yy), ph === 'gust' ? 26 : 14, 1);
+          const len = (ph === 'gust' ? 22 : 12) * (0.7 + 0.3 * ((i * 0.618) % 1));
+          ctx.strokeStyle = ph === 'gust' ? 'rgba(240,248,255,0.5)' : 'rgba(240,248,255,0.26)';
+          ctx.lineWidth = (ph === 'gust' ? 1.6 : 1.2) * A;
+          ctx.beginPath(); ctx.moveTo(xx, yy); ctx.quadraticCurveTo(xx + len * 0.5, yy - 0.8, xx + len, yy + 0.3); ctx.stroke();
         }
-        if (ph === 'gust') { ctx.fillStyle = 'rgba(200,220,240,0.10)'; ctx.fillRect(v.ox, v.oy, v.w, v.h); }
       },
     };
   }
@@ -284,31 +357,39 @@ export function createSetPieces({ engine, renderer, say, ask, audio, toast, el, 
     renderer.setSetPieceOverlay({
       ground(ctx, v, t) {
         spec.graph.bridges.forEach((br, i) => {
+          const x = br.x * 16, y = br.y * 16;
           if (!st.used.has(i)) {
-            // a lowered bridge still to cross: a soft gold pulse on the planks
-            const a = 0.18 + 0.14 * Math.sin(t * 4 + i);
-            ctx.fillStyle = `rgba(255,214,90,${a.toFixed(3)})`;
-            ctx.fillRect(br.x * 16 + 1, br.y * 16 + 1, 14, 14);
+            // a lowered bridge still to cross: a steady brass edge on its deck
+            ctx.fillStyle = 'rgba(255,206,88,0.14)'; rrect(ctx, x + 1, y + 1, 14, 14, 2); ctx.fill();
+            ctx.strokeStyle = 'rgba(255,206,88,0.85)'; ctx.lineWidth = 2 * A; rrect(ctx, x + 1.2, y + 1.2, 13.6, 13.6, 2); ctx.stroke();
             return;
           }
           if (v.map === 'dream_amsterdam') {
-            const x = br.x * 16, y = br.y * 16;
-            ctx.fillStyle = '#262337'; ctx.fillRect(x, y, 16, 16);
-            for (let n = 1; n < 16; n += 4) {
-              ctx.fillStyle = '#544357'; ctx.fillRect(x + 1, y + n, 14, 2);
-              ctx.fillStyle = '#ecd9b0'; ctx.fillRect(x + 7, y + n, 2, 2);
-            }
+            // crossed in the dream: the planks go dark and two lanterns stay lit
+            ctx.fillStyle = '#262337'; rrect(ctx, x + 0.5, y + 0.5, 15, 15, 1.5); ctx.fill();
+            ctx.strokeStyle = '#4A3D55'; ctx.lineWidth = 1.5 * A; ctx.beginPath();
+            for (let n = 3.5; n < 16; n += 4) { ctx.moveTo(x + 1.5, y + n); ctx.lineTo(x + 14.5, y + n); }
+            ctx.stroke();
+            ctx.fillStyle = '#ECD9B0';
+            ctx.beginPath(); ctx.arc(x + 2.5, y + 2.5, 1, 0, TAU); ctx.arc(x + 13.5, y + 13.5, 1, 0, TAU); ctx.fill();
             return;
           }
-          // raised: canal water under it, the deck tipped up on its hinge
-          const px = br.x * 16, py = br.y * 16;
-          ctx.fillStyle = '#2f6fb8'; ctx.fillRect(px, py, 16, 16);
-          ctx.fillStyle = 'rgba(140,200,240,0.55)'; ctx.fillRect(px + 3, py + 10, 6, 1);
-          ctx.fillStyle = '#5a3a1e'; ctx.fillRect(px + 2, py - 10, 12, 14);
-          ctx.fillStyle = '#8a5a2e'; ctx.fillRect(px + 3, py - 9, 10, 12);
-          ctx.fillStyle = '#c8283c'; ctx.fillRect(px + 3, py - 9, 10, 2);
-          ctx.fillStyle = '#f4f4f4'; ctx.fillRect(px + 5, py - 9, 2, 2); ctx.fillRect(px + 9, py - 9, 2, 2);
-          ctx.fillStyle = '#2a2a34'; ctx.fillRect(px + 1, py + 3, 14, 1);
+          // raised: canal water under it, the bascule leaf tipped up on its hinge
+          ctx.fillStyle = '#236399'; ctx.fillRect(x, y, 16, 16);
+          ctx.fillStyle = '#39B9BD'; ctx.globalAlpha = 0.35; ctx.fillRect(x, y + 12, 16, 4); ctx.globalAlpha = 1;
+          ctx.strokeStyle = 'rgba(152,244,223,0.6)'; ctx.lineWidth = 1.5 * A; ctx.lineCap = 'round';
+          const ph = reducedMotion() ? 0 : Math.sin(t * 2 + i) * 1.2;
+          ctx.beginPath(); ctx.moveTo(x + 2 + ph, y + 10.5); ctx.lineTo(x + 7 + ph, y + 10.5); ctx.moveTo(x + 9 - ph, y + 13.5); ctx.lineTo(x + 13 - ph, y + 13.5); ctx.stroke();
+          // the leaf: timber, lit from the upper left, a red and white bar on top
+          ctx.fillStyle = 'rgba(20,36,60,0.3)'; ctx.fillRect(x + 2, y + 3.4, 12.5, 1.4);
+          ctx.fillStyle = '#754039'; rrect(ctx, x + 2, y - 10, 12, 14, 1.2); ctx.fill();
+          ctx.fillStyle = '#BC7546'; rrect(ctx, x + 2, y - 10, 10.5, 13.2, 1.2); ctx.fill();
+          ctx.strokeStyle = '#8E5536'; ctx.lineWidth = 1.5 * A; ctx.beginPath();
+          for (let n = -6; n < 3; n += 3.2) { ctx.moveTo(x + 3, y + n); ctx.lineTo(x + 11.5, y + n); }
+          ctx.stroke();
+          ctx.fillStyle = '#EF5244'; rrect(ctx, x + 2, y - 10, 12, 2.4, 1); ctx.fill();
+          ctx.fillStyle = '#FFFDF2'; ctx.fillRect(x + 5, y - 10, 2, 2.4); ctx.fillRect(x + 9, y - 10, 2, 2.4);
+          ctx.fillStyle = '#344F68'; ctx.fillRect(x + 1, y + 3.6, 14, 1.2);
         });
       },
     });
@@ -438,16 +519,20 @@ export function createSetPieces({ engine, renderer, say, ask, audio, toast, el, 
     renderer.setSetPieceOverlay({
       ground(ctx) {
         if (active !== s) return;
+        // the shot ahead: a thin brass frame on the ground with heavier
+        // corners (a working viewfinder, not decoration); golden hour doubles
+        // the corner weight. No fill pulse, no glow.
         const f = frame();
         const x = f.x0 * 16, y = f.y0 * 16, w = (f.x1 - f.x0 + 1) * 16, h = (f.y1 - f.y0 + 1) * 16;
-        ctx.fillStyle = 'rgba(255,228,138,0.10)'; ctx.fillRect(x, y, w, h);
-        ctx.fillStyle = s.golden ? '#ffbf32' : '#ffe48a';
-        const L = 6;
-        for (const [cx, cy, sx, sy] of [[x, y, 1, 1], [x + w, y, -1, 1], [x, y + h, 1, -1], [x + w, y + h, -1, -1]]) {
-          if (s.golden) ctx.fillRect(cx - sx * 4, cy - sy * 4, 2, 2);
-          ctx.fillRect(sx > 0 ? cx : cx - L, sy > 0 ? cy : cy - 2, L, 2);
-          ctx.fillRect(sx > 0 ? cx : cx - 2, sy > 0 ? cy : cy - L, 2, L);
+        ctx.fillStyle = 'rgba(255,206,88,0.09)'; rrect(ctx, x, y, w, h, 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,206,88,0.55)'; ctx.lineWidth = 1.5 * A; rrect(ctx, x + 0.5, y + 0.5, w - 1, h - 1, 2); ctx.stroke();
+        ctx.strokeStyle = s.golden ? '#FFB547' : '#FFCE58'; ctx.lineWidth = (s.golden ? 4 : 3) * A; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        const L = Math.min(7, w / 4, h / 4), i = 0.8;
+        ctx.beginPath();
+        for (const [cx, cy, sx, sy] of [[x + i, y + i, 1, 1], [x + w - i, y + i, -1, 1], [x + i, y + h - i, 1, -1], [x + w - i, y + h - i, -1, -1]]) {
+          ctx.moveTo(cx + sx * L, cy); ctx.lineTo(cx, cy); ctx.lineTo(cx, cy + sy * L);
         }
+        ctx.stroke();
       },
       figures() {
         if (!spec.guards) return [];

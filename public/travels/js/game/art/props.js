@@ -6,7 +6,7 @@
 // registerCue(id, ArtSpec)         — gameplay cues drawn above the lighting:
 //   'prompt' (talk bubble), 'prompt_photo', 'duel' (challenge ticket corners),
 //   'duel_done' (check), 'item' (luggage tag pickup), 'capsule_visited',
-//   'capsule_planned', 'marker' (tap target), 'photo_spot', 'sign'.
+//   'capsule_planned', 'marker' (tap target), 'photo_spot', 'sign', 'emote:*'.
 //   Pivot = the point it stands on (ground for item / sign / capsule; for a
 //   badge, the point above the head it hangs from).
 // Light sources (lamps, fires, windows) are declared in light.js; here you
@@ -37,7 +37,7 @@
 
 import { O } from '../tiles.js';
 import { registerObject, registerCue, bake } from './core.js';
-import { rng, mix, rgba, edgeOf, rimFill, formGrad, cylGrad, leafPair, INK, OCC } from './plants.js';
+import { rng, mix, rgba, edgeOf, rimFill, formGrad, cylGrad, leafPair, INK, OCC, conifer, CONIFER } from './plants.js';
 
 export const MAT = {
   limestone: ['#FFF0CE', '#DFBD91', '#A47F70'],
@@ -277,49 +277,94 @@ registerObject(O.BENCH, {
   },
 });
 
-// ── rock: a rounded boulder in broad planes ──
+// ── rock: a rounded boulder in broad planes, its stone from the region ──
+// Pacific basalt with moss, Rockies slate, Fundy red sandstone, Mediterranean
+// and Moroccan ochre, Alpine granite (snow-capped on the Jungfrau), else grey.
+const ROCK_P = [
+  { s: MAT.stone, moss: 'rgba(160,190,110,0.45)' },                                  // 0 default grey
+  { s: ['#9AA6AE', '#5E6C78', '#36424F'], moss: 'rgba(96,160,96,0.7)' },             // 1 Pacific basalt
+  { s: ['#B4BCC8', '#7A8698', '#465368'], moss: null },                              // 2 Rockies slate
+  { s: ['#F0A07E', '#C46244', '#723E42'], moss: 'rgba(130,160,90,0.4)' },             // 3 Fundy red
+  { s: ['#F6D3A0', '#D29363', '#8E5A44'], moss: null },                              // 4 ochre
+  { s: ['#ECEAE4', '#B4B2AE', '#6E717A'], moss: 'rgba(170,190,120,0.35)', snow: false }, // 5 granite
+  { s: ['#ECEAE4', '#B4B2AE', '#6E717A'], moss: null, snow: true },                  // 6 granite under snow
+  { s: ['#FFF0CE', '#DFBD91', '#A47F70'], moss: 'rgba(150,180,100,0.35)' },           // 7 limestone (France, Benelux)
+];
+function rockKind(w) {
+  if (w.map === 'jungfrau') return 6;
+  switch (w.region) {
+    case 'pacific': return 1; case 'rockies': return 2; case 'maritimes': return 3;
+    case 'iberia': case 'morocco': return 4; case 'alps': return 5; case 'france': case 'benelux': return 7;
+    default: return 0;
+  }
+}
 registerObject(O.ROCK, {
-  size: [64, 44], pivot: [32, 40], variants: 3,
+  size: [64, 44], pivot: [32, 40], variants: 3, kinds: [0, 1, 2, 3, 4, 5, 6, 7], kind: rockKind,
   shadow: { contact: [24, 6], cast: true },
   draw(ctx, a) {
     T(ctx, 0, 32, 40);
+    const RP = ROCK_P[a.kind || 0] || ROCK_P[0], S = RP.s;
     const r = rng(a.variant * 31 + 3);
     const pts = [];
     const n = 9;
+    const flat = a.kind === 2 ? 0.8 : 1; // slate breaks lower and sharper
     for (let i = 0; i < n; i++) {
       const t = Math.PI + (i / (n - 1)) * Math.PI;
       const rad = 1 + (r() - 0.5) * 0.18;
-      pts.push([Math.cos(t) * 25 * rad, Math.sin(t) * 26 * rad * (i > 2 && i < 6 ? 1 : 0.9)]);
+      pts.push([Math.cos(t) * 25 * rad, Math.sin(t) * 26 * rad * flat * (i > 2 && i < 6 ? 1 : 0.9)]);
     }
     const shape = (c) => {
       c.beginPath(); c.moveTo(-25, 0);
       for (let i = 0; i < n; i++) {
         const [x, y] = pts[i], [nx, ny] = pts[Math.min(n - 1, i + 1)];
-        c.quadraticCurveTo(x, y, (x + nx) / 2, (y + ny) / 2);
+        if (a.kind === 2) c.lineTo(x, y); else c.quadraticCurveTo(x, y, (x + nx) / 2, (y + ny) / 2);
       }
       c.lineTo(25, 0); c.quadraticCurveTo(0, 3, -25, 0); c.closePath();
     };
-    rimFill(ctx, shape, formGrad(ctx, -20, -26, 20, 0, MAT.stone), edgeOf(MAT.stone[2]), 1.4, 1.2);
+    rimFill(ctx, shape, formGrad(ctx, -20, -26, 20, 0, S), edgeOf(S[2]), 1.4, 1.2);
     ctx.save(); shape(ctx); ctx.clip();
-    // a lit top plane, a facet seam, the cool lower band, lichen
-    ctx.fillStyle = rgba(MAT.stone[0], 0.75);
-    ctx.beginPath(); ctx.moveTo(-20, -15); ctx.quadraticCurveTo(-12, -27, 4, -26); ctx.lineTo(8, -17); ctx.quadraticCurveTo(-6, -12, -20, -15); ctx.fill();
-    ctx.strokeStyle = rgba(MAT.stone[2], 0.45); ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.moveTo(8, -17); ctx.quadraticCurveTo(14, -10, 12, -1); ctx.moveTo(-20, -15); ctx.quadraticCurveTo(-12, -8, -14, -1); ctx.stroke();
+    // a lit top plane, a facet seam, the cool lower band
+    ctx.fillStyle = rgba(S[0], 0.75);
+    ctx.beginPath(); ctx.moveTo(-20, -15 * flat); ctx.quadraticCurveTo(-12, -27 * flat, 4, -26 * flat); ctx.lineTo(8, -17 * flat); ctx.quadraticCurveTo(-6, -12 * flat, -20, -15 * flat); ctx.fill();
+    ctx.strokeStyle = rgba(S[2], 0.45); ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(8, -17 * flat); ctx.quadraticCurveTo(14, -10, 12, -1); ctx.moveTo(-20, -15 * flat); ctx.quadraticCurveTo(-12, -8, -14, -1); ctx.stroke();
+    if (a.kind === 3 || a.kind === 4) { // sandstone beds
+      ctx.strokeStyle = rgba(S[2], 0.3); ctx.lineWidth = 1.2;
+      ctx.beginPath(); for (const y of [-8, -13, -19]) { ctx.moveTo(-24, y); ctx.quadraticCurveTo(0, y + 1.5, 24, y - 1); } ctx.stroke();
+    }
     const lg = ctx.createLinearGradient(0, -9, 0, 1);
     lg.addColorStop(0, 'rgba(36,32,62,0)'); lg.addColorStop(1, 'rgba(36,32,62,0.35)');
     ctx.fillStyle = lg; ctx.fillRect(-30, -9, 60, 10);
-    ctx.fillStyle = 'rgba(160,190,110,0.45)';
-    ctx.beginPath(); ctx.ellipse(-8 + r() * 10, -22, 4, 2, 0, 0, Math.PI * 2); ctx.ellipse(-16, -12, 3, 1.5, 0, 0, Math.PI * 2); ctx.fill();
+    if (RP.moss) {
+      ctx.fillStyle = RP.moss;
+      ctx.beginPath(); ctx.ellipse(-8 + r() * 10, -22 * flat, 5, 2.2, 0, 0, Math.PI * 2); ctx.ellipse(-16, -12, 3.5, 1.6, 0, 0, Math.PI * 2);
+      if (a.kind === 1) ctx.ellipse(-2, -24, 10, 3.5, -0.1, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (RP.snow) { // a broken cap of snow with a blue pocket
+      ctx.fillStyle = '#F8FCFC';
+      ctx.beginPath(); ctx.moveTo(-22, -16); ctx.quadraticCurveTo(-12, -30, 4, -28); ctx.quadraticCurveTo(18, -26, 22, -14);
+      ctx.quadraticCurveTo(14, -17, 9, -14); ctx.quadraticCurveTo(2, -19, -6, -15); ctx.quadraticCurveTo(-14, -18, -22, -16); ctx.fill();
+      ctx.fillStyle = 'rgba(188,216,239,0.9)'; ctx.beginPath(); ctx.ellipse(10, -17, 6, 1.6, 0, 0, Math.PI * 2); ctx.fill();
+    }
     ctx.restore();
   },
 });
 
 // ── beach umbrella: striped canopy, scalloped hem, pole leaning into the wind ──
+// Umbrella cloth by place: Pacific red, Nice blue stripes, Iberian yellow, Ligurian green
+const UMB = [
+  { a: MAT.fabric, b: ['#FFF8E8', '#F2E4C8', '#C9B08E'], far: '#B8404A' },
+  { a: ['#7CC0E8', '#328EB5', '#215E86'], b: ['#FFF8E8', '#F2E4C8', '#C9B08E'], far: '#26668F' },
+  { a: ['#FFE07A', '#F2B52E', '#B07A22'], b: ['#FFF8E8', '#F2E4C8', '#C9B08E'], far: '#A8741E' },
+  { a: ['#9EDC8A', '#4FA35A', '#2E6A46'], b: ['#FFF8E8', '#F2E4C8', '#C9B08E'], far: '#326E48' },
+];
 registerObject(O.UMBRELLA, {
-  size: [96, 110], pivot: [48, 106],
+  size: [96, 110], pivot: [48, 106], kinds: [0, 1, 2, 3],
+  kind: (w) => (w.region === 'france' ? 1 : w.region === 'iberia' ? 2 : w.map === 'cinque' ? 3 : 0),
   shadow: { contact: [5, 2], cast: true },
-  draw(ctx) {
+  draw(ctx, a) {
+    const U = UMB[a.kind || 0] || UMB[0];
     T(ctx, 0, 48, 106);
     const lean = 0.07;
     // pole
@@ -351,7 +396,7 @@ registerObject(O.UMBRELLA, {
       const xm = Math.cos((t0 + t1) / 2) * R * 0.92, ym = hemY - 6 + Math.sin((t0 + t1) / 2) * 10 - 3.5;
       const red = i % 2 === 0;
       const lightT = 1 - i / 7;
-      const base = red ? MAT.fabric : ['#FFF8E8', '#F2E4C8', '#C9B08E'];
+      const base = red ? U.a : U.b;
       ctx.fillStyle = mix(mix(base[1], base[0], lightT * 0.8), base[2], (1 - lightT) * 0.55);
       ctx.beginPath(); ctx.moveTo(0, apexY); ctx.quadraticCurveTo((x0 * 0.5), (apexY + y0) / 2 - 4, x0, y0); ctx.quadraticCurveTo(xm, ym + 1, x1, y1); ctx.quadraticCurveTo((x1 * 0.5), (apexY + y1) / 2 - 4, 0, apexY); ctx.closePath(); ctx.fill();
     }
@@ -359,7 +404,7 @@ registerObject(O.UMBRELLA, {
     ctx.fillStyle = mix('#F2E4C8', '#CBE9FF', 0.2);
     ctx.beginPath(); ctx.moveTo(-R, hemY - 6); ctx.quadraticCurveTo(-R * 0.55, apexY - 2, 0, apexY); ctx.quadraticCurveTo(-R * 0.2, apexY + 6, -R, hemY - 6); ctx.fill();
     ctx.fillStyle = '#EF5244';
-    ctx.beginPath(); ctx.moveTo(R, hemY - 6); ctx.quadraticCurveTo(R * 0.55, apexY - 2, 0, apexY); ctx.quadraticCurveTo(R * 0.25, apexY + 6, R, hemY - 6); ctx.fillStyle = '#B8404A'; ctx.fill();
+    ctx.beginPath(); ctx.moveTo(R, hemY - 6); ctx.quadraticCurveTo(R * 0.55, apexY - 2, 0, apexY); ctx.quadraticCurveTo(R * 0.25, apexY + 6, R, hemY - 6); ctx.fillStyle = U.far; ctx.fill();
     // finial
     ctx.fillStyle = MAT.timber[1]; ctx.beginPath(); ctx.arc(0, apexY - 1.5, 2.4, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
@@ -869,10 +914,10 @@ function bubblePath(c, w, h, r, tail, tipDx = 0) {
   c.lineTo(x, y + r); c.arcTo(x, y, x + r, y, r);
   c.closePath();
 }
-function promptCue(photo) {
+function paperCue(mark, lift = 0) {
   const w = 28 * PX, h = 19 * PX, r = 7 * PX, tail = 6 * PX, pad = 1.5 * PX;
   return {
-    size: [w + pad * 2, h + tail + pad * 2], pivot: [pad + w / 2, pad + h + tail],
+    size: [w + pad * 2, h + tail + pad * 2], pivot: [pad + w / 2, pad + h + tail + lift * PX],
     screen: [28, 25], shadow: null,
     draw(ctx) {
       ctx.lineJoin = 'round'; ctx.lineCap = 'round';
@@ -880,9 +925,14 @@ function promptCue(photo) {
       ctx.fillStyle = PAPER; ctx.fill();
       ctx.strokeStyle = PINK; ctx.lineWidth = 2 * PX; ctx.stroke();
       const cx = pad + w / 2, cy = pad + h / 2;
-      if (!photo) {
+      if (mark === 'talk') {
         ctx.fillStyle = PINK;
         for (let i = -1; i <= 1; i++) { ctx.beginPath(); ctx.arc(cx + i * 6 * PX, cy, 1.7 * PX, 0, Math.PI * 2); ctx.fill(); }
+        return;
+      }
+      if (mark !== 'camera') {
+        ctx.translate(cx, cy); ctx.scale(PX, PX);
+        emoteMark(ctx, mark);
         return;
       }
       // a one-line camera: body with the viewfinder hump, a round lens
@@ -900,8 +950,42 @@ function promptCue(photo) {
     },
   };
 }
-registerCue('prompt', promptCue(false));
-registerCue('prompt_photo', promptCue(true));
+function emoteMark(ctx, mark) {
+  ctx.lineWidth = 2.5;
+  ctx.fillStyle = PINK;
+  if (mark === '!' || mark === '?') {
+    if (mark === '!') {
+      ctx.fillStyle = '#BD352F';
+      rr(ctx, -1.8, -7, 3.6, 8.5, 1.8); ctx.fill();
+    } else {
+      ctx.beginPath(); ctx.moveTo(-3.6, -3.4);
+      ctx.bezierCurveTo(-3.2, -7.8, 3.7, -7.5, 3.7, -3.6);
+      ctx.bezierCurveTo(3.7, -0.8, 0, -1.1, 0, 1); ctx.stroke();
+    }
+    ctx.beginPath(); ctx.arc(0, 5.2, 1.7, 0, Math.PI * 2); ctx.fill();
+  } else if (mark === 'heart') {
+    ctx.fillStyle = '#CE3857';
+    ctx.beginPath(); ctx.moveTo(0, 6.7);
+    ctx.bezierCurveTo(-15, -2, -5.5, -10.5, 0, -4);
+    ctx.bezierCurveTo(5.5, -10.5, 15, -2, 0, 6.7); ctx.fill();
+  } else if (mark === 'shiver') {
+    ctx.strokeStyle = '#136B90'; ctx.lineWidth = 2.1;
+    for (const x of [-6, 0, 6]) {
+      ctx.beginPath(); ctx.moveTo(x + 1.5, -5.5); ctx.lineTo(x - 1.5, -1);
+      ctx.lineTo(x + 1.5, 1); ctx.lineTo(x - 1.5, 5.5); ctx.stroke();
+    }
+  } else if (mark === 'music') {
+    ctx.beginPath(); ctx.moveTo(-3, 4.5); ctx.lineTo(-3, -4);
+    ctx.lineTo(6, -6); ctx.lineTo(6, 2.5); ctx.stroke();
+    for (const x of [-5, 4]) {
+      ctx.beginPath(); ctx.ellipse(x, x < 0 ? 4.5 : 2.5, 3.3, 2.4, -0.4, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+}
+registerCue('prompt', paperCue('talk'));
+registerCue('prompt_photo', paperCue('camera'));
+// The emote anchor is the top of the unpadded cell. Clear the cap and its bill.
+for (const mark of ['!', '?', 'heart', 'camera', 'shiver', 'music']) registerCue('emote:' + mark, paperCue(mark, 13));
 
 // ── loose sign (cue 'sign'; §4: 54×45 shaped board with a bolt) ──
 registerCue('sign', {
@@ -921,5 +1005,942 @@ registerCue('sign', {
     ctx.fillStyle = 'rgba(52,79,104,0.65)'; ctx.fillRect(-16, -39, 24, 2); ctx.fillRect(-16, -34, 18, 2);
     ctx.fillStyle = '#D24C45'; ctx.beginPath(); ctx.moveTo(12, -40.5); ctx.lineTo(17, -36); ctx.lineTo(12, -31.5); ctx.closePath(); ctx.fill(); // broad arrow
     ctx.fillStyle = MAT.steel[1]; for (const x of [-23, 21]) { ctx.beginPath(); ctx.arc(x, -35, 1.6, 0, Math.PI * 2); ctx.fill(); }
+  },
+});
+
+// ═══ PRODUCTION (C1): every remaining object code except BOAT / YACHT (C2) ═══
+
+// ── fence (§4: posts 9×36, bevel caps, two 6 A rails joined to neighbours) ──
+// kind = material × 16 + neighbour bits (1 left, 2 right, 4 up, 8 down), so a
+// run joins and a lone end stops at its post. Materials: 0 split-rail timber
+// (Canada, Alps), 1 wrought iron (France, Benelux, New York), 2 whitewashed
+// wall with a tile coping (Iberia), 3 whitewash with a blue foot (Morocco).
+const FENCE_MAT = (w) => (w.region === 'france' || w.region === 'benelux' || w.region === 'newyork' ? 1 : w.region === 'iberia' ? 2 : w.region === 'morocco' ? 3 : 0);
+function fenceKind(w) {
+  const W = w.world, isF = (dx, dy) => !!(W && W.objectAt && W.objectAt(w.x + dx, w.y + dy) === O.FENCE);
+  const bits = (isF(-1, 0) ? 1 : 0) + (isF(1, 0) ? 2 : 0) + (isF(0, -1) ? 4 : 0) + (isF(0, 1) ? 8 : 0);
+  // a tile with no fence neighbours reads as a short run through its tile, so kind 0
+  // (which the renderer passes as no kind at all) never has to mean anything else
+  return FENCE_MAT(w) * 16 + (bits || 3);
+}
+const IRON = ['#5E6E7C', '#2E3A46', '#161E28'];
+const WASH = ['#FFFDF6', '#EEE6D8', '#B9AE9E'];
+function fenceDraw(ctx, a) {
+  const k = a.kind || 3; // kind 0 / none: a timber run through the tile (fenceKind never returns 0)
+  const mat = k >> 4, L = !!(k & 1), R = !!(k & 2), U = !!(k & 4);
+  const base = -10; // post foot, a little above the tile's bottom edge
+  const x0 = L ? -33 : 0, x1 = R ? 33 : 0;
+  if (mat === 2 || mat === 3) { // low whitewashed wall, 26 high, 10 deep
+    const h = 26, d = 10, top = base - h;
+    const xa = L ? -33 : -9, xb = R ? 33 : 9;
+    if (U) { // the wall running north: only its coping and slim lit side show from above
+      ctx.fillStyle = WASH[2]; ctx.fillRect(6, top - 64, 3, 64);
+      ctx.fillStyle = mat === 2 ? MAT.terracotta[1] : WASH[0]; ctx.fillRect(-6, top - d - 56, 12, 58);
+      ctx.fillStyle = mat === 2 ? MAT.terracotta[0] : 'rgba(203,233,255,0.3)'; ctx.fillRect(-6, top - d - 56, 4, 58);
+      if (mat === 2) { ctx.fillStyle = rgba(MAT.terracotta[2], 0.6); for (let y = top - d - 54; y < top; y += 7) ctx.fillRect(-6, y, 12, 1.2); }
+    }
+    ctx.fillStyle = formGrad(ctx, xa, top, xb, base, WASH); ctx.fillRect(xa, top, xb - xa, h);
+    ctx.fillStyle = rgba(OCC, 0.12); ctx.fillRect(xa, top, xb - xa, 3);
+    if (!R) { ctx.fillStyle = WASH[2]; ctx.beginPath(); ctx.moveTo(xb, top); ctx.lineTo(xb + 4, top - 3); ctx.lineTo(xb + 4, base - 3); ctx.lineTo(xb, base); ctx.closePath(); ctx.fill(); }
+    // coping: terracotta half-round tiles (Iberia) or a plain lime cap (Morocco)
+    if (mat === 2) {
+      ctx.fillStyle = MAT.terracotta[2]; ctx.fillRect(xa, top - d, xb - xa, d);
+      for (let x = xa; x < xb; x += 7) { ctx.fillStyle = formGrad(ctx, x, top - d, x + 7, top, MAT.terracotta); ctx.beginPath(); ctx.ellipse(x + 3.5, top - d / 2, 3.6, d / 2 + 1, 0, 0, Math.PI * 2); ctx.fill(); }
+    } else {
+      ctx.fillStyle = WASH[0]; ctx.fillRect(xa, top - d, xb - xa, d);
+      ctx.fillStyle = 'rgba(203,233,255,0.25)'; ctx.fillRect(xa, top - d, xb - xa, 3);
+      ctx.fillStyle = '#2F78B8'; ctx.fillRect(xa, base - 6, xb - xa, 6); // a blue painted foot
+      ctx.fillStyle = rgba('#1E4E80', 0.5); ctx.fillRect(xa, base - 6, xb - xa, 1.2);
+    }
+    // a chip of lime off the face (use)
+    ctx.fillStyle = rgba('#C9B79E', 0.8); ctx.beginPath(); ctx.ellipse((xa + xb) / 2 + 5, top + 9, 2.5, 1.6, 0.3, 0, Math.PI * 2); ctx.fill();
+    return;
+  }
+  if (mat === 1) { // wrought iron: top and bottom rails, bars with spear finials, square posts
+    const rt = base - 30, rb = base - 6;
+    ctx.lineCap = 'round';
+    if (U) { ctx.strokeStyle = IRON[1]; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, rt); ctx.lineTo(0, rt - 64); ctx.moveTo(2, rb); ctx.lineTo(2, rb - 64); ctx.stroke(); }
+    ctx.strokeStyle = IRON[1]; ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    for (let x = Math.ceil((x0 - 1) / 6) * 6; x <= x1 + 0.1; x += 6) { if (Math.abs(x) < 3) continue; ctx.moveTo(x, rb + 4); ctx.lineTo(x, rt - 4); }
+    ctx.stroke();
+    ctx.fillStyle = IRON[0];
+    for (let x = Math.ceil((x0 - 1) / 6) * 6; x <= x1 + 0.1; x += 6) { if (Math.abs(x) < 3) continue; ctx.beginPath(); ctx.moveTo(x - 1.6, rt - 3); ctx.lineTo(x, rt - 7.5); ctx.lineTo(x + 1.6, rt - 3); ctx.closePath(); ctx.fill(); }
+    if (x1 > x0) { ctx.fillStyle = IRON[1]; ctx.fillRect(x0, rt - 1, x1 - x0, 3); ctx.fillRect(x0, rb - 1, x1 - x0, 3); ctx.fillStyle = IRON[0]; ctx.fillRect(x0, rt - 1, x1 - x0, 1); }
+    rimFill(ctx, (c) => rr(c, -3.5, base - 38, 7, 38, 1), cylGrad(ctx, -3.5, 3.5, IRON), edgeOf(IRON[2]), 0.8, 0);
+    ctx.fillStyle = IRON[0]; ctx.beginPath(); ctx.arc(0, base - 40, 3.4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = rgba('#8A5A44', 0.6); ctx.fillRect(-2.5, base - 8, 2, 4); // rust at the foot
+    return;
+  }
+  // split-rail timber
+  const rails = [base - 12, base - 26];
+  if (U) { // two rails running north: seen from above as a pair of thin lit tops with the gap between
+    ctx.fillStyle = MAT.timber[2]; ctx.fillRect(-4.5, base - 90, 2.6, 60); ctx.fillRect(2.2, base - 90, 2.6, 60);
+    ctx.fillStyle = MAT.timber[0]; ctx.fillRect(-4.5, base - 90, 1.3, 60); ctx.fillRect(2.2, base - 90, 1.3, 60);
+  }
+  for (const ry of rails) if (x1 > x0) {
+    rimFill(ctx, (c) => { c.beginPath(); c.moveTo(x0, ry - 3); c.quadraticCurveTo((x0 + x1) / 2, ry - 4, x1, ry - 3); c.lineTo(x1, ry + 3); c.quadraticCurveTo((x0 + x1) / 2, ry + 2, x0, ry + 3); c.closePath(); },
+      formGrad(ctx, 0, ry - 3, 0, ry + 3, MAT.timber), edgeOf(MAT.timber[2]), 0, 1.2);
+    ctx.strokeStyle = rgba(MAT.timber[2], 0.35); ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x0 + 4, ry); ctx.quadraticCurveTo((x0 + x1) / 2, ry - 1, x1 - 6, ry + 0.5); ctx.stroke();
+  }
+  const post = (c) => { c.beginPath(); c.moveTo(-4.5, base); c.lineTo(-4.5, base - 33); c.lineTo(0, base - 37); c.lineTo(4.5, base - 33); c.lineTo(4.5, base); c.closePath(); };
+  rimFill(ctx, post, cylGrad(ctx, -4.5, 4.5, MAT.timber), edgeOf(MAT.timber[2]), 1, 0);
+  ctx.fillStyle = MAT.timber[0]; ctx.beginPath(); ctx.moveTo(-4.5, base - 33); ctx.lineTo(0, base - 37); ctx.lineTo(0.5, base - 33.5); ctx.closePath(); ctx.fill(); // lit bevel
+  ctx.fillStyle = rgba(OCC, 0.35); for (const ry of rails) ctx.fillRect(-4.5, ry + 3, 9, 2); // rail shade on the post
+  ctx.fillStyle = rgba('#7E8E6A', 0.5); ctx.fillRect(-4.5, base - 5, 9, 5); // damp, greened foot
+}
+const FENCE_KINDS = [3, 0, 1, 2, 7, 15, 16 + 3, 16, 32 + 3, 32 + 4, 48 + 3, 48 + 6];
+registerObject(O.FENCE, {
+  size: [72, 120], pivot: [36, 116], kinds: FENCE_KINDS, kind: fenceKind,
+  shadow: { contact: null, cast: true },
+  draw(ctx, a) { T(ctx, 0, 36, 116); fenceDraw(ctx, a); },
+});
+
+// ── barrel: staves, two iron hoops, a lid ellipse (40 %) ──
+registerObject(O.BARREL, {
+  size: [44, 52], pivot: [22, 48],
+  shadow: { contact: [15, 4], cast: true },
+  draw(ctx) {
+    T(ctx, 0, 22, 48);
+    const body = (c) => { c.beginPath(); c.moveTo(-14, -40); c.quadraticCurveTo(-18.5, -20, -14, -1); c.quadraticCurveTo(0, 2, 14, -1); c.quadraticCurveTo(18.5, -20, 14, -40); c.closePath(); };
+    rimFill(ctx, body, cylGrad(ctx, -18, 18, MAT.timber), edgeOf(MAT.timber[2]));
+    ctx.save(); body(ctx); ctx.clip();
+    ctx.strokeStyle = rgba(MAT.timber[2], 0.45); ctx.lineWidth = 1.2;
+    for (const x of [-9, -3, 3, 9]) { ctx.beginPath(); ctx.moveTo(x * 0.85, -40); ctx.quadraticCurveTo(x * 1.2, -20, x * 0.85, 0); ctx.stroke(); }
+    for (const y of [-33, -8]) { ctx.fillStyle = cylGrad(ctx, -18, 18, IRON); ctx.fillRect(-20, y, 40, 3.5); }
+    ctx.restore();
+    ctx.fillStyle = MAT.timber[2]; ctx.beginPath(); ctx.ellipse(0, -40, 14, 5.6, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = formGrad(ctx, -12, -45, 12, -35, MAT.timber); ctx.beginPath(); ctx.ellipse(0, -40.5, 12.2, 4.6, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = rgba(MAT.timber[2], 0.5); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(-10, -41.5); ctx.lineTo(10, -41.5); ctx.moveTo(-11, -39); ctx.lineTo(11, -39); ctx.stroke();
+  },
+});
+
+// ── crate: a slatted box, top plane, a stencilled mark, one split board ──
+registerObject(O.CRATE, {
+  size: [56, 56], pivot: [26, 52],
+  shadow: { contact: [20, 5], cast: true },
+  draw(ctx) {
+    T(ctx, 0, 26, 52);
+    const W = ['#F2C88C', '#C48A52', '#7A4C36'];
+    box(ctx, -20, 0, 40, 34, 13, W, { ret: 6, radius: 1.5 });
+    ctx.strokeStyle = rgba(W[2], 0.6); ctx.lineWidth = 1.5;
+    ctx.beginPath(); for (const y of [-23, -12]) { ctx.moveTo(-20, y); ctx.lineTo(20, y); } ctx.stroke();
+    ctx.fillStyle = mix(W[1], W[2], 0.25); ctx.fillRect(-20, -34, 4, 34); ctx.fillRect(16, -34, 4, 34);
+    ctx.strokeStyle = mix(W[1], W[2], 0.35); ctx.lineWidth = 3.5; ctx.beginPath(); ctx.moveTo(-17, -2); ctx.lineTo(17, -32); ctx.stroke();
+    ctx.strokeStyle = rgba('#344F68', 0.55); ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(-6, -20, 4, 0, Math.PI * 2); ctx.moveTo(4, -24); ctx.lineTo(10, -24); ctx.moveTo(4, -19); ctx.lineTo(9, -19); ctx.stroke();
+    ctx.strokeStyle = W[2]; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(-12, -46); ctx.lineTo(-4, -44); ctx.lineTo(2, -46.5); ctx.stroke(); // a split in the lid board
+  },
+});
+
+// ── traffic cone (the lying detour): orange, a broad white band, a square foot ──
+registerObject(O.CONE, {
+  size: [44, 52], pivot: [22, 48],
+  shadow: { contact: [14, 4], cast: true },
+  draw(ctx) {
+    T(ctx, 0, 22, 48);
+    const O_ = ['#FFAA66', '#F07828', '#A94A1C'];
+    ctx.fillStyle = O_[2]; ctx.beginPath(); ctx.moveTo(-16, -1); ctx.lineTo(16, -1); ctx.lineTo(19, -4); ctx.lineTo(19, -8); ctx.lineTo(-13, -8); ctx.lineTo(-16, -5); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = formGrad(ctx, -16, -9, 16, -1, O_); rr(ctx, -16, -8, 32, 6, 1.5); ctx.fill();
+    ctx.fillStyle = mix(O_[0], '#FFFFFF', 0.2); ctx.fillRect(-15, -9, 30, 2);
+    const body = (c) => { c.beginPath(); c.moveTo(-11, -8); c.lineTo(-3, -42); c.quadraticCurveTo(0, -44, 3, -42); c.lineTo(11, -8); c.closePath(); };
+    rimFill(ctx, body, cylGrad(ctx, -11, 11, O_), edgeOf(O_[2]));
+    ctx.save(); body(ctx); ctx.clip();
+    ctx.fillStyle = cylGrad(ctx, -11, 11, ['#FFFFFF', '#EEF0F2', '#B8BEC8']); ctx.fillRect(-12, -30, 24, 8);
+    ctx.fillStyle = rgba('#5A4A40', 0.3); ctx.fillRect(-3, -18, 6, 2); // a scuff from the road
+    ctx.restore();
+  },
+});
+
+// ── red tape cordon (Min-Cut clears it): two posts, a sagging striped tape, a DENIED tag ──
+registerObject(O.REDTAPE, {
+  size: [72, 60], pivot: [36, 56],
+  shadow: { contact: null, cast: true },
+  draw(ctx) {
+    T(ctx, 0, 36, 56);
+    const post = (x) => {
+      ctx.fillStyle = cylGrad(ctx, x - 9, x + 9, IRON); ctx.beginPath(); ctx.ellipse(x, -3, 9, 3.6, 0, 0, Math.PI * 2); ctx.fill();
+      rimFill(ctx, (c) => rr(c, x - 2.5, -42, 5, 40, 2), cylGrad(ctx, x - 2.5, x + 2.5, MAT.metal), edgeOf(MAT.metal[2]), 0.8, 0);
+      ctx.fillStyle = MAT.brass[1]; ctx.beginPath(); ctx.ellipse(x, -42, 3.6, 2, 0, 0, Math.PI * 2); ctx.fill();
+    };
+    post(-28); post(28);
+    // the tape: a sagging ribbon, red and cream bands along its length
+    const tape = (c) => { c.beginPath(); c.moveTo(-26, -38); c.quadraticCurveTo(0, -27, 26, -38); c.lineTo(26, -32); c.quadraticCurveTo(0, -21, -26, -32); c.closePath(); };
+    ctx.save(); tape(ctx); ctx.clip();
+    ctx.fillStyle = '#F6EEDC'; ctx.fillRect(-30, -42, 60, 24);
+    ctx.fillStyle = '#D9363E';
+    for (let x = -34; x < 30; x += 10) { ctx.beginPath(); ctx.moveTo(x, -18); ctx.lineTo(x + 5, -18); ctx.lineTo(x + 13, -42); ctx.lineTo(x + 8, -42); ctx.closePath(); ctx.fill(); }
+    ctx.fillStyle = rgba(OCC, 0.18); ctx.fillRect(-30, -29, 60, 12);
+    ctx.restore();
+    // the hanging DENIED tag
+    ctx.save(); ctx.translate(4, -27); ctx.rotate(0.12);
+    ctx.strokeStyle = '#7A6A5C'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, 4); ctx.stroke();
+    rimFill(ctx, (c) => rr(c, -9, 4, 18, 11, 1.5), '#FFFDF2', edgeOf('#C9C3B6'), 0.6, 0.8);
+    ctx.strokeStyle = '#C4303A'; ctx.lineWidth = 1.6; ctx.strokeRect(-7, 6, 14, 7);
+    ctx.fillStyle = '#C4303A'; ctx.fillRect(-5, 8.6, 10, 1.6);
+    ctx.restore();
+  },
+});
+
+// ── ferry-pass turnstile (§5 Atlantic: a brass turnstile): steel pedestal, brass arms, a pass reader ──
+registerObject(O.TURNSTILE, {
+  size: [72, 72], pivot: [36, 66],
+  shadow: { contact: [22, 5], cast: true },
+  draw(ctx) {
+    T(ctx, 0, 36, 66);
+    box(ctx, -12, 0, 24, 40, 10, MAT.metal, { ret: 5, radius: 3 });
+    ctx.fillStyle = '#1E2A36'; rr(ctx, -8, -36, 16, 10, 1.5); ctx.fill();
+    ctx.fillStyle = '#4FB7C4'; rr(ctx, -6, -34, 12, 6, 1); ctx.fill(); // the pass reader, dimly lit
+    ctx.fillStyle = '#D9363E'; ctx.beginPath(); ctx.arc(5, -24, 1.6, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = rgba(OCC, 0.25); ctx.fillRect(-12, -4, 24, 4);
+    // three brass arms from the hub: one straight across the way, two angled back
+    const hub = [10, -26];
+    ctx.lineCap = 'round';
+    for (const [dx, dy, w, c] of [[16, -9, 4, MAT.brass[2]], [8, 8, 4.5, MAT.brass[1]], [26, 1, 5, MAT.brass[1]]]) {
+      ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(hub[0], hub[1]); ctx.lineTo(hub[0] + dx, hub[1] + dy); ctx.stroke();
+      ctx.strokeStyle = rgba(MAT.brass[0], 0.9); ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(hub[0], hub[1] - 1.4); ctx.lineTo(hub[0] + dx, hub[1] + dy - 1.4); ctx.stroke();
+    }
+    ctx.fillStyle = formGrad(ctx, 6, -30, 14, -22, MAT.brass); ctx.beginPath(); ctx.arc(hub[0], hub[1], 4.6, 0, Math.PI * 2); ctx.fill();
+  },
+  emissive(ctx) { T(ctx, 0, 36, 66); ctx.fillStyle = 'rgba(110,220,230,0.8)'; rr(ctx, -6, -34, 12, 6, 1); ctx.fill(); },
+});
+
+// ── the false lantern (Halifax fog, §4: hooked hanger, no beam) ──
+function lanternGlass(c) { c.beginPath(); c.moveTo(14, -86); c.lineTo(26, -86); c.lineTo(28, -72); c.lineTo(12, -72); c.closePath(); }
+registerObject(O.LANTERN, {
+  size: [60, 132], pivot: [18, 128],
+  shadow: { contact: [10, 3], cast: true },
+  draw(ctx) {
+    T(ctx, 0, 18, 128);
+    const W = ['#C9A27A', '#7E5A40', '#4A3430'];
+    ctx.fillStyle = formGrad(ctx, -10, -6, 10, 0, MAT.stone); ctx.beginPath(); ctx.ellipse(0, -2, 11, 4, 0, 0, Math.PI * 2); ctx.fill();
+    rimFill(ctx, (c) => { c.beginPath(); c.moveTo(-4.5, -2); c.lineTo(-3.5, -116); c.lineTo(3.5, -116); c.lineTo(4.5, -2); c.closePath(); }, cylGrad(ctx, -4.5, 4.5, W), edgeOf(W[2]), 1, 0);
+    ctx.strokeStyle = rgba(W[2], 0.5); ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(-1, -110); ctx.lineTo(-1.5, -10); ctx.stroke();
+    // crossarm and brace, then the hooked hanger
+    rimFill(ctx, (c) => rr(c, -4, -118, 40, 5, 1), formGrad(ctx, 0, -118, 0, -113, W), edgeOf(W[2]), 0, 1);
+    ctx.strokeStyle = W[1]; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(2, -100); ctx.lineTo(16, -114); ctx.stroke();
+    ctx.strokeStyle = IRON[1]; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(20, -113); ctx.lineTo(20, -100); ctx.arc(20, -96, 3.5, -Math.PI / 2, Math.PI / 2, true); ctx.stroke();
+    // a ship's lantern: cap, glass with two ribs, base
+    ctx.fillStyle = IRON[1]; ctx.beginPath(); ctx.moveTo(11, -86); ctx.lineTo(20, -93); ctx.lineTo(29, -86); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = IRON[0]; ctx.beginPath(); ctx.moveTo(11, -86); ctx.lineTo(20, -93); ctx.lineTo(19, -86); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = formGrad(ctx, 0, -86, 0, -72, MAT.glass, 0.34); lanternGlass(ctx); ctx.fill();
+    ctx.strokeStyle = IRON[1]; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(17, -86); ctx.lineTo(16.5, -72); ctx.moveTo(23, -86); ctx.lineTo(23.5, -72); ctx.stroke();
+    ctx.fillStyle = IRON[1]; rr(ctx, 11, -72, 18, 4, 1); ctx.fill();
+  },
+  emissive(ctx) {
+    T(ctx, 0, 18, 128);
+    ctx.fillStyle = formGrad(ctx, 0, -86, 0, -72, ['#FFF2B0', '#FFD45C', '#FF9A3A']); lanternGlass(ctx); ctx.fill();
+    ctx.strokeStyle = 'rgba(22,30,40,0.8)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(17, -86); ctx.lineTo(16.5, -72); ctx.moveTo(23, -86); ctx.lineTo(23.5, -72); ctx.stroke();
+  },
+});
+
+// ── the roadside moose statue (§6: stays still): painted fibreglass on a stone plinth ──
+registerObject(O.MOOSE, {
+  size: [96, 124], pivot: [48, 120],
+  shadow: { contact: null, cast: true },
+  draw(ctx) {
+    T(ctx, 0, 48, 120);
+    box(ctx, -34, 0, 68, 14, 14, MAT.stone, { ret: 6, radius: 2 });
+    ctx.fillStyle = formGrad(ctx, -10, -11, 10, -4, MAT.brass); rr(ctx, -10, -11, 20, 7, 1); ctx.fill();
+    ctx.fillStyle = rgba(MAT.brass[2], 0.7); ctx.fillRect(-7, -8.5, 14, 1); ctx.fillRect(-7, -6.5, 10, 1);
+    const fur = ['#9A6A48', '#6A4024', '#3E2618'];
+    const y0 = -28;
+    // far legs, body, near legs (pale stockings), the hump, then neck, head, dewlap, antlers
+    ctx.lineCap = 'round';
+    const leg = (x, far) => { ctx.strokeStyle = far ? fur[2] : fur[1]; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(x, y0 - 30); ctx.lineTo(x + 1, y0 + 4); ctx.stroke(); ctx.strokeStyle = far ? '#8E7A64' : '#C4AA88'; ctx.lineWidth = 4.6; ctx.beginPath(); ctx.moveTo(x + 1, y0 - 4); ctx.lineTo(x + 1, y0 + 6); ctx.stroke(); };
+    leg(-6, true); leg(24, true);
+    const body = (c) => { c.beginPath(); c.moveTo(-16, -66); c.quadraticCurveTo(-10, -84, 4, -78); c.quadraticCurveTo(22, -74, 30, -66); c.quadraticCurveTo(34, -52, 28, -46); c.quadraticCurveTo(8, -42, -12, -46); c.quadraticCurveTo(-20, -52, -16, -66); c.closePath(); };
+    rimFill(ctx, body, formGrad(ctx, -18, -84, 30, -44, fur), edgeOf(fur[2]));
+    leg(-12, false); leg(20, false);
+    const head = (c) => { c.beginPath(); c.moveTo(-14, -72); c.quadraticCurveTo(-24, -80, -30, -74); c.quadraticCurveTo(-42, -68, -40, -58); c.quadraticCurveTo(-36, -54, -30, -58); c.quadraticCurveTo(-22, -60, -14, -56); c.closePath(); };
+    rimFill(ctx, head, formGrad(ctx, -40, -80, -14, -56, fur), edgeOf(fur[2]));
+    ctx.fillStyle = fur[2]; ctx.beginPath(); ctx.moveTo(-24, -58); ctx.quadraticCurveTo(-26, -48, -22, -44); ctx.quadraticCurveTo(-20, -50, -18, -57); ctx.closePath(); ctx.fill(); // the dewlap bell
+    ctx.fillStyle = '#1A1418'; ctx.beginPath(); ctx.ellipse(-27, -70, 1.6, 1.4, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = fur[2]; ctx.beginPath(); ctx.ellipse(-38, -62, 1.4, 1, 0.4, 0, Math.PI * 2); ctx.fill();
+    // broad palmate antlers, lit on top
+    const ant = ['#F2E2BE', '#D8C49A', '#9A855E'];
+    for (const [sx, k] of [[-1, 0], [1, 1]]) {
+      const ax = -22 + sx * 3, ay = -77;
+      const palmA = (c) => { c.beginPath(); c.moveTo(ax, ay); c.quadraticCurveTo(ax + sx * 6 - 4, ay - 6, ax + sx * 14 - 6, ay - 10); for (let i = 0; i < 4; i++) { const tx = ax + sx * (12 - i * 3) - 6 + i * (sx > 0 ? 3 : -2), ty = ay - 12 - i * 2.4; c.lineTo(tx + sx * 3, ty - 4); c.lineTo(tx + sx * 1, ty); } c.quadraticCurveTo(ax + sx * 2 - 3, ay - 8, ax + 2, ay - 2); c.closePath(); };
+      rimFill(ctx, palmA, formGrad(ctx, ax - 16, ay - 24, ax + 16, ay, k ? [ant[1], ant[1], ant[2]] : ant), edgeOf(ant[2]), 0.6, 0.8);
+    }
+    ctx.fillStyle = rgba('#FFFFFF', 0.12); ctx.fillRect(-12, -80, 26, 3); // bird-white on the back (use)
+  },
+});
+
+// ── Victoria's harbour whale: an orca surfacing, curved dorsal, white eye patch, broken reflection ──
+registerObject(O.WHALE, {
+  size: [100, 64], pivot: [50, 58], variants: 2,
+  shadow: null,
+  draw(ctx, a) {
+    T(ctx, 0, 50, 58);
+    if (a.variant) ctx.scale(-1, 1);
+    const blk = ['#4A5A72', '#1E2838', '#0E141E'];
+    // broken reflection under it first
+    ctx.fillStyle = 'rgba(14,20,30,0.18)';
+    for (const [x, w, y] of [[-30, 26, 2], [2, 22, 3], [-14, 18, 6], [16, 12, 7]]) { ctx.beginPath(); ctx.ellipse(x + w / 2, y, w / 2, 1.6, 0, 0, Math.PI * 2); ctx.fill(); }
+    const back = (c) => { c.beginPath(); c.moveTo(-40, -2); c.quadraticCurveTo(-30, -18, -6, -20); c.quadraticCurveTo(22, -22, 40, -6); c.lineTo(40, -2); c.closePath(); };
+    rimFill(ctx, back, formGrad(ctx, -30, -22, 30, -2, blk), edgeOf(blk[2]), 1, 1);
+    // curved dorsal fin
+    const fin = (c) => { c.beginPath(); c.moveTo(-2, -19); c.quadraticCurveTo(-2, -36, 6, -52); c.quadraticCurveTo(10, -40, 16, -20); c.closePath(); };
+    rimFill(ctx, fin, formGrad(ctx, -2, -52, 16, -19, blk), edgeOf(blk[2]), 1, 0.6);
+    ctx.save(); back(ctx); ctx.clip();
+    ctx.fillStyle = '#F2F4F6'; ctx.beginPath(); ctx.ellipse(-24, -12, 7, 2.8, -0.25, 0, Math.PI * 2); ctx.fill(); // white eye patch
+    ctx.fillStyle = '#C9CED6'; ctx.beginPath(); ctx.ellipse(14, -17, 9, 2.4, 0.1, 0, Math.PI * 2); ctx.fill(); // grey saddle
+    ctx.restore();
+    // the waterline: a broken foam rim where it breaks the surface
+    ctx.fillStyle = 'rgba(255,253,242,0.85)';
+    for (const [x, w] of [[-42, 12], [-26, 16], [-6, 10], [10, 18], [32, 10]]) { ctx.beginPath(); ctx.ellipse(x + w / 2, -1.5, w / 2, 1.6, 0, 0, Math.PI * 2); ctx.fill(); }
+  },
+});
+
+// ── Hopewell sea stack (flowerpot rock): red sandstone, undercut at the tide line, trees on top ──
+registerObject(O.SEASTACK, {
+  size: [80, 164], pivot: [40, 156], variants: 3,
+  shadow: { contact: [22, 6], cast: true },
+  draw(ctx, a) {
+    T(ctx, 0, 40, 156);
+    const r = rng(a.variant * 19 + 7);
+    const F = ['#F09A72', '#C46244', '#723E42'];
+    const s = 0.9 + a.variant * 0.06;
+    const stack = (c) => {
+      c.beginPath(); c.moveTo(-12, 0);
+      c.quadraticCurveTo(-10 * s, -18, -16 * s, -30);                   // the tide-worn waist
+      c.quadraticCurveTo(-28 * s, -56, -24 * s, -90 * s);
+      c.quadraticCurveTo(-22 * s, -100 * s, -10, -102 * s);
+      c.lineTo(14, -103 * s); c.quadraticCurveTo(26 * s, -100 * s, 26 * s, -86 * s);
+      c.quadraticCurveTo(30 * s, -54, 16 * s, -30);
+      c.quadraticCurveTo(10 * s, -16, 12, 0);
+      c.quadraticCurveTo(0, 3, -12, 0); c.closePath();
+    };
+    rimFill(ctx, stack, formGrad(ctx, -26, -100, 26, -10, F), edgeOf(F[2]), 1.5, 1);
+    ctx.save(); stack(ctx); ctx.clip();
+    ctx.strokeStyle = rgba(F[2], 0.35); ctx.lineWidth = 1.5; // bedding planes
+    for (let y = -94; y < -8; y += 9 + r() * 5) { ctx.beginPath(); ctx.moveTo(-30, y); ctx.quadraticCurveTo(0, y + (r() - 0.5) * 4, 30, y - 1); ctx.stroke(); }
+    ctx.fillStyle = rgba('#5A2E38', 0.55); ctx.fillRect(-30, -30, 60, 30); // the dark undercut, wet below the tide line
+    ctx.fillStyle = rgba('#3C5A4E', 0.35); ctx.fillRect(-30, -12, 60, 12); // weed at the foot
+    ctx.fillStyle = rgba(F[0], 0.55); ctx.beginPath(); ctx.ellipse(-14, -70, 6, 18, 0.1, 0, Math.PI * 2); ctx.fill(); // lit flank
+    ctx.restore();
+    // spruce and shrubs on the cap
+    ctx.save(); ctx.translate(2, -100 * s);
+    for (const [x, sc] of [[-12, 0.24], [6, 0.3], [16, 0.2]]) { ctx.save(); ctx.translate(x, 2); conifer(ctx, a.variant * 7 + x, CONIFER.spruce, { scale: sc, trunk: sc }); ctx.restore(); }
+    ctx.fillStyle = formGrad(ctx, -24, -8, 24, 4, ['#9FD07A', '#4F9A56', '#1F5E4E']);
+    ctx.beginPath(); ctx.ellipse(0, 0, 26 * s, 6, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  },
+});
+
+// ── Amsterdam omafiets (§4: negative space between tubes, rack, two thin tyres) with a tulip crate ──
+registerObject(O.BIKE, {
+  size: [92, 64], pivot: [46, 58], variants: 2,
+  shadow: { contact: [34, 4], cast: true },
+  draw(ctx, a) {
+    T(ctx, 0, 46, 58);
+    if (a.variant) ctx.scale(-1, 1);
+    const frame = a.variant ? '#2E4E7A' : '#1F6A5A', fr2 = mix(frame, '#FFFFFF', 0.3);
+    const wheel = (x) => {
+      ctx.strokeStyle = '#1E222A'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(x, -15, 14.5, 14.5, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = '#9AA4AE'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.ellipse(x, -15, 12, 12, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = 'rgba(200,206,214,0.6)'; ctx.lineWidth = 0.7; ctx.beginPath();
+      for (let i = 0; i < 8; i++) { const t = i / 8 * Math.PI; ctx.moveTo(x - Math.cos(t) * 12, -15 - Math.sin(t) * 12); ctx.lineTo(x + Math.cos(t) * 12, -15 + Math.sin(t) * 12); }
+      ctx.stroke();
+      ctx.fillStyle = '#5A6470'; ctx.beginPath(); ctx.arc(x, -15, 2, 0, Math.PI * 2); ctx.fill();
+    };
+    wheel(-26); wheel(26);
+    // mudguards
+    ctx.strokeStyle = frame; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.arc(-26, -15, 17, Math.PI * 1.05, Math.PI * 1.75); ctx.moveTo(26 + 17 * Math.cos(Math.PI * 1.3), -15 + 17 * Math.sin(Math.PI * 1.3)); ctx.arc(26, -15, 17, Math.PI * 1.3, Math.PI * 1.95); ctx.stroke();
+    // step-through frame: a swooping down tube, seat tube, stays, fork, rear rack
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.strokeStyle = frame; ctx.lineWidth = 3.4;
+    ctx.beginPath(); ctx.moveTo(18, -44); ctx.quadraticCurveTo(0, -12, -6, -15); ctx.lineTo(-12, -40); ctx.moveTo(-6, -15); ctx.lineTo(-26, -15); ctx.lineTo(-12, -38); ctx.moveTo(18, -44); ctx.lineTo(26, -15); ctx.stroke();
+    ctx.strokeStyle = fr2; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(17, -45); ctx.quadraticCurveTo(-1, -14, -7, -17); ctx.stroke();
+    ctx.strokeStyle = '#3A4450'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-14, -38); ctx.lineTo(-38, -36); ctx.moveTo(-38, -36); ctx.lineTo(-32, -22); ctx.stroke(); // rack
+    // chain guard, chainring, saddle, bars
+    ctx.fillStyle = mix(frame, INK, 0.3); rr(ctx, -26, -19, 22, 6, 3); ctx.fill();
+    ctx.fillStyle = '#8A949E'; ctx.beginPath(); ctx.arc(-6, -15, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#4A3024'; ctx.beginPath(); ctx.ellipse(-12, -42, 7, 2.6, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#2A2E36'; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(18, -44); ctx.lineTo(16, -52); ctx.quadraticCurveTo(10, -56, 6, -52); ctx.stroke();
+    // a wicker crate on the front with tulips (red, yellow, pink)
+    const W = ['#E8C890', '#BE8E54', '#7A5534'];
+    box(ctx, 20, -38, 20, 12, 6, W, { ret: 3, radius: 1.5 });
+    ctx.strokeStyle = rgba(W[2], 0.5); ctx.lineWidth = 0.8; ctx.beginPath(); for (let x = 24; x < 40; x += 4) { ctx.moveTo(x, -50); ctx.lineTo(x, -38); } ctx.stroke();
+    for (const [x, c] of [[24, '#E83C48'], [28.5, '#F8C838'], [33, '#F070B0'], [37, '#E83C48']]) {
+      ctx.strokeStyle = '#3A8A40'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(x, -50); ctx.lineTo(x - 0.5, -58); ctx.stroke();
+      ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(x - 2.4, -58); ctx.lineTo(x - 2.4, -62); ctx.lineTo(x - 1.2, -60.5); ctx.lineTo(x, -63); ctx.lineTo(x + 1.2, -60.5); ctx.lineTo(x + 2.4, -62); ctx.lineTo(x + 2.4, -58); ctx.quadraticCurveTo(x, -55.5, x - 2.4, -58); ctx.fill();
+    }
+  },
+});
+
+// ── Moroccan mint tea table (§4: darker elliptical return, three tiny glass feet) ──
+registerObject(O.TEATABLE, {
+  size: [68, 64], pivot: [34, 58],
+  shadow: { contact: [22, 5], cast: true },
+  draw(ctx) {
+    T(ctx, 0, 34, 58);
+    const W = ['#C98C5E', '#8A5A3A', '#55362C'];
+    // low carved stand: three legs with a scalloped apron
+    for (const x of [-18, 0, 18]) rimFill(ctx, (c) => rr(c, x - 2.5, -20, 5, 20, 1.5), cylGrad(ctx, x - 2.5, x + 2.5, W), edgeOf(W[2]), 0.6, 0);
+    ctx.fillStyle = W[1]; ctx.beginPath(); ctx.moveTo(-24, -22); ctx.lineTo(24, -22); ctx.lineTo(24, -17); for (let x = 24; x > -24; x -= 8) ctx.quadraticCurveTo(x - 4, -11, x - 8, -17); ctx.closePath(); ctx.fill();
+    // the brass tray: darker return, then the engraved face
+    ctx.fillStyle = MAT.brass[2]; ctx.beginPath(); ctx.ellipse(0, -22, 28, 10.5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = formGrad(ctx, -26, -34, 26, -16, MAT.brass); ctx.beginPath(); ctx.ellipse(0, -24, 27, 9.6, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = rgba(MAT.brass[2], 0.6); ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(0, -24, 21, 7.2, 0, 0, Math.PI * 2); ctx.ellipse(0, -24, 9, 3, 0, 0, Math.PI * 2); ctx.stroke();
+    // silver teapot: belly, lid, spout and handle
+    const pot = ['#F0F4F6', '#B8C2CA', '#6E7A86'];
+    rimFill(ctx, (c) => { c.beginPath(); c.moveTo(-8, -27); c.quadraticCurveTo(-11, -36, -5, -40); c.lineTo(5, -40); c.quadraticCurveTo(11, -36, 8, -27); c.closePath(); }, cylGrad(ctx, -10, 10, pot), edgeOf(pot[2]), 0.6, 0.8);
+    ctx.fillStyle = cylGrad(ctx, -4, 4, pot); ctx.beginPath(); ctx.moveTo(-4, -40); ctx.quadraticCurveTo(0, -48, 4, -40); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = pot[2]; ctx.beginPath(); ctx.arc(0, -48, 1.4, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = pot[1]; ctx.lineWidth = 2; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(8, -32); ctx.quadraticCurveTo(14, -36, 17, -43); ctx.stroke();
+    ctx.strokeStyle = pot[2]; ctx.beginPath(); ctx.moveTo(-8, -38); ctx.quadraticCurveTo(-14, -36, -9, -29); ctx.stroke();
+    // two tea glasses with a gold band and fresh mint; tiny glass feet
+    for (const x of [-18, 17]) {
+      ctx.fillStyle = 'rgba(200,120,60,0.85)'; rr(ctx, x - 3, -32, 6, 7, 1.2); ctx.fill();
+      ctx.fillStyle = 'rgba(215,250,250,0.55)'; rr(ctx, x - 3, -34, 6, 3, 1); ctx.fill();
+      ctx.fillStyle = MAT.brass[1]; ctx.fillRect(x - 3, -30.5, 6, 1);
+      ctx.fillStyle = '#3FA848'; ctx.beginPath(); ctx.ellipse(x - 0.5, -35, 2.4, 1.4, -0.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(52,87,118,0.35)'; ctx.fillRect(x + 1.6, -33, 1, 7);
+    }
+    ctx.fillStyle = '#C43A3A'; ctx.beginPath(); ctx.ellipse(4, -21, 2.4, 1, 0, 0, Math.PI * 2); ctx.fill(); // a sugar loaf wrapper
+  },
+});
+
+// ── Paris café table: marble top on an iron pedestal, a game of chess, espresso, croissant ──
+registerObject(O.CAFE_TABLE, {
+  size: [72, 72], pivot: [36, 66],
+  shadow: { contact: [18, 5], cast: true },
+  draw(ctx) {
+    T(ctx, 0, 36, 66);
+    ctx.fillStyle = IRON[1]; ctx.beginPath(); ctx.moveTo(-14, 0); ctx.quadraticCurveTo(-4, -3, -2, -10); ctx.lineTo(2, -10); ctx.quadraticCurveTo(4, -3, 14, 0); ctx.lineTo(10, 0.8); ctx.quadraticCurveTo(0, -2, -10, 0.8); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = cylGrad(ctx, -2.5, 2.5, IRON); ctx.fillRect(-2.2, -36, 4.4, 28);
+    const R = 28, cy = -40, M = ['#FFFDF6', '#ECE6DA', '#B8AE9E'];
+    ctx.fillStyle = M[2]; ctx.beginPath(); ctx.ellipse(0, cy + 3, R, R * 0.4, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = formGrad(ctx, -R, cy - 10, R, cy + 10, M); ctx.beginPath(); ctx.ellipse(0, cy, R, R * 0.4, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = rgba('#D8A0A6', 0.5); ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(-20, cy + 4); ctx.quadraticCurveTo(-6, cy - 2, 8, cy + 7); ctx.stroke(); // a rose vein
+    // the chessboard in perspective (a squashed square), a few pieces standing
+    ctx.save(); ctx.translate(-4, cy); ctx.scale(1, 0.4); ctx.rotate(0.12);
+    for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) { ctx.fillStyle = (i + j) % 2 ? '#5A3A24' : '#F4E0B0'; ctx.fillRect(-12 + i * 4, -12 + j * 4, 4, 4); }
+    ctx.restore();
+    for (const [x, y, wht, h] of [[-10, cy - 2, true, 7], [-4, cy + 1, true, 5], [3, cy - 3, false, 8], [7, cy + 1, false, 5]]) {
+      ctx.fillStyle = wht ? '#FFFDF2' : '#1E222A'; rr(ctx, x - 1.6, y - h, 3.2, h, 1.2); ctx.fill();
+      ctx.beginPath(); ctx.arc(x, y - h, 2, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = wht ? '#C9C3B6' : '#3A404C'; ctx.fillRect(x + 0.4, y - h + 1, 1.2, h - 1);
+    }
+    // espresso cup on its saucer, a croissant
+    ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.ellipse(18, cy + 2, 6, 2.4, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = cylGrad(ctx, 15, 21, ['#FFFFFF', '#EEEAE0', '#B8B0A0']); rr(ctx, 15, cy - 4, 6, 5, 1.5); ctx.fill();
+    ctx.fillStyle = '#4A2A18'; ctx.beginPath(); ctx.ellipse(18, cy - 4, 2.8, 1, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = formGrad(ctx, -24, cy + 2, -12, cy + 8, ['#F6C870', '#D9902E', '#9A5A22']);
+    ctx.beginPath(); ctx.moveTo(-25, cy + 6); ctx.quadraticCurveTo(-19, cy + 1, -12, cy + 6); ctx.quadraticCurveTo(-18, cy + 9, -25, cy + 6); ctx.fill();
+    ctx.strokeStyle = rgba('#9A5A22', 0.6); ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(-21, cy + 3.5); ctx.lineTo(-20, cy + 7); ctx.moveTo(-17, cy + 3.5); ctx.lineTo(-17, cy + 7.5); ctx.stroke();
+  },
+});
+
+// ── airport baggage carousel: rubber-slat belt over a steel skirt, seamless across tiles ──
+registerObject(O.CAROUSEL, {
+  size: [64, 60], pivot: [32, 52], variants: 3,
+  shadow: null,
+  draw(ctx, a) {
+    T(ctx, 0, 32, 52);
+    // steel skirt with hazard dashes
+    ctx.fillStyle = formGrad(ctx, 0, -18, 0, 0, MAT.metal); ctx.fillRect(-32, -18, 64, 18);
+    ctx.fillStyle = rgba(OCC, 0.3); ctx.fillRect(-32, -18, 64, 3);
+    for (let x = -30; x < 32; x += 16) { ctx.fillStyle = '#F2C23E'; ctx.fillRect(x, -9, 8, 3); ctx.fillStyle = '#1E222A'; ctx.fillRect(x + 8, -9, 8, 3); }
+    // the belt top plane: overlapping rubber slats
+    ctx.fillStyle = '#20242C'; ctx.fillRect(-32, -42, 64, 24);
+    for (let x = -32; x < 32; x += 10) { ctx.fillStyle = '#2E333C'; ctx.beginPath(); ctx.moveTo(x, -42); ctx.lineTo(x + 9, -42); ctx.quadraticCurveTo(x + 11, -30, x + 9, -18); ctx.lineTo(x, -18); ctx.quadraticCurveTo(x + 2, -30, x, -42); ctx.fill(); ctx.fillStyle = '#454C58'; ctx.fillRect(x + 1, -42, 2, 24); }
+    ctx.fillStyle = formGrad(ctx, 0, -46, 0, -42, MAT.metal); ctx.fillRect(-32, -46, 64, 4); // far steel lip
+    ctx.fillStyle = MAT.metal[0]; ctx.fillRect(-32, -19, 64, 1.5);
+    // a bag riding the belt on two variants
+    if (a.variant === 1) { box(ctx, -18, -24, 26, 14, 8, ['#5A8AD0', '#2F5A9A', '#1E3A68'], { ret: 4, radius: 2.5 }); ctx.fillStyle = '#F2C23E'; ctx.fillRect(2, -36, 4, 6); }
+    if (a.variant === 2) { ctx.fillStyle = formGrad(ctx, 0, -38, 20, -24, ['#E8C08A', '#B88650', '#6E4A30']); ctx.beginPath(); ctx.ellipse(8, -30, 14, 7, 0, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#6E4A30'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(8, -36, 5, Math.PI, 0); ctx.stroke(); }
+  },
+});
+
+// ── departures board on legs: amber rows, one DELAYED in red (emissive at night) ──
+function boardRows(ctx, lit) {
+  ctx.fillStyle = lit ? '#FFC24A' : '#F8B030'; ctx.fillRect(-24, -112, 30, 3);
+  for (let i = 0; i < 6; i++) {
+    const y = -104 + i * 7;
+    ctx.fillStyle = lit ? '#FFB43C' : '#E8A028';
+    ctx.fillRect(-24, y, 10, 2.6); ctx.fillRect(-11, y, 16 + (i % 3) * 3, 2.6);
+    ctx.fillStyle = i === 2 ? '#FF4A42' : lit ? '#FFB43C' : '#E8A028'; ctx.fillRect(12, y, 12, 2.6);
+  }
+}
+registerObject(O.SCREEN, {
+  size: [72, 132], pivot: [36, 126],
+  shadow: { contact: [22, 4], cast: true },
+  draw(ctx) {
+    T(ctx, 0, 36, 126);
+    for (const x of [-18, 14]) { rimFill(ctx, (c) => rr(c, x, -56, 4, 54, 1.5), cylGrad(ctx, x, x + 4, MAT.metal), edgeOf(MAT.metal[2]), 0.8, 0); ctx.fillStyle = IRON[1]; rr(ctx, x - 5, -3, 14, 3, 1); ctx.fill(); }
+    box(ctx, -30, -54, 60, 66, 6, ['#4A5260', '#2A2E38', '#161A22'], { ret: 5, radius: 3 });
+    ctx.fillStyle = '#0B0F1A'; rr(ctx, -27, -117, 54, 60, 2); ctx.fill();
+    boardRows(ctx, false);
+    ctx.fillStyle = 'rgba(203,233,255,0.06)'; ctx.fillRect(-27, -117, 54, 18); // broad muted sky on the glass
+  },
+  emissive(ctx) { T(ctx, 0, 36, 126); boardRows(ctx, true); },
+});
+
+// ── CN Tower glass railing: steel handrail, posts, glass with the reflected sky, seamless ──
+registerObject(O.RAILING, {
+  size: [64, 72], pivot: [32, 64],
+  shadow: null,
+  draw(ctx) {
+    T(ctx, 0, 32, 64);
+    ctx.fillStyle = formGrad(ctx, 0, -8, 0, 0, MAT.steel); ctx.fillRect(-32, -8, 64, 8); // sill
+    ctx.fillStyle = MAT.metal[0]; ctx.fillRect(-32, -8, 64, 1.5);
+    // the glass: one continuous reflected sky band and a soft lower view through
+    const g = ctx.createLinearGradient(0, -52, 0, -8);
+    g.addColorStop(0, 'rgba(215,250,250,0.62)'); g.addColorStop(0.35, 'rgba(112,181,201,0.42)'); g.addColorStop(1, 'rgba(52,87,118,0.3)');
+    ctx.fillStyle = g; ctx.fillRect(-32, -52, 64, 44);
+    ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.beginPath(); ctx.moveTo(-32, -40); ctx.lineTo(32, -48); ctx.lineTo(32, -42); ctx.lineTo(-32, -34); ctx.closePath(); ctx.fill();
+    // handrail and a post at the left joint
+    ctx.fillStyle = cylGrad(ctx, 0, 1, MAT.metal); ctx.fillStyle = formGrad(ctx, 0, -58, 0, -52, MAT.metal); rr(ctx, -32, -58, 64, 6, 3); ctx.fill();
+    rimFill(ctx, (c) => rr(c, -32, -56, 5, 50, 1), cylGrad(ctx, -32, -27, MAT.metal), edgeOf(MAT.metal[2]), 0.8, 0);
+    ctx.fillStyle = rgba('#344F68', 0.5); ctx.fillRect(-32, -52, 64, 1.2);
+  },
+});
+
+// ── the Wreckers' hoard of lost luggage: hard case, red case, duffel, passport, camera ──
+registerObject(O.LUGGAGE, {
+  size: [72, 64], pivot: [36, 58], variants: 2,
+  shadow: { contact: [26, 5], cast: true },
+  draw(ctx, a) {
+    T(ctx, 0, 36, 58);
+    if (a.variant) ctx.scale(-1, 1);
+    const blue = ['#6E9CD6', '#2F5A9A', '#1E3A68'], red = ['#FF8A80', '#C8383C', '#7E2228'], tan = ['#F0CC94', '#C8A060', '#7E5E3A'];
+    box(ctx, -28, 0, 46, 22, 10, blue, { ret: 5, radius: 3 });
+    ctx.strokeStyle = rgba(blue[2], 0.6); ctx.lineWidth = 1.2; ctx.beginPath(); for (const x of [-20, -8, 4]) { ctx.moveTo(x, -21); ctx.lineTo(x, -1); } ctx.stroke();
+    ctx.fillStyle = MAT.metal[1]; ctx.fillRect(-12, -36, 10, 2.5);
+    box(ctx, -22, -32, 34, 16, 8, red, { ret: 4, radius: 3 });
+    ctx.fillStyle = '#F2C23E'; ctx.fillRect(-22, -42, 34, 3); // a luggage-tag band
+    ctx.fillStyle = '#3A2A20'; rr(ctx, -10, -60, 10, 4, 2); ctx.fill();
+    // duffel slumped on the right with its strap
+    ctx.fillStyle = formGrad(ctx, 10, -26, 34, 0, tan); ctx.beginPath(); ctx.ellipse(24, -11, 13, 10, 0.1, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = tan[2]; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(13, -14); ctx.quadraticCurveTo(24, -30, 34, -12); ctx.stroke();
+    ctx.fillStyle = rgba(tan[2], 0.5); ctx.fillRect(14, -12, 20, 1.5);
+    // passport poking out, a camera on its strap
+    ctx.save(); ctx.translate(-30, -24); ctx.rotate(-0.3); ctx.fillStyle = '#6A1E30'; rr(ctx, 0, 0, 8, 11, 1); ctx.fill(); ctx.fillStyle = '#F2C23E'; ctx.beginPath(); ctx.arc(4, 5, 1.6, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+    rimFill(ctx, (c) => rr(c, 18, -6, 14, 9, 2), formGrad(ctx, 18, -6, 32, 3, ['#5A6270', '#2E3440', '#161A22']), '#0E1016', 0.5, 0.8);
+    ctx.fillStyle = '#20242C'; ctx.beginPath(); ctx.arc(26, -1.5, 3.2, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#4C6E88'; ctx.beginPath(); ctx.arc(25.7, -1.8, 1.6, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = MAT.brass[0]; ctx.fillRect(18, -6, 14, 1);
+  },
+});
+
+// ═══ Monaco casino ═══
+registerObject(O.FELT, {
+  size: [72, 60], pivot: [36, 54],
+  shadow: { contact: [28, 5], cast: true },
+  draw(ctx) {
+    T(ctx, 0, 36, 54);
+    const W = ['#B97848', '#7A4A24', '#4A2A10'], F = ['#3FA872', '#1E7A4A', '#0F4A30'];
+    for (const x of [-24, 20]) rimFill(ctx, (c) => rr(c, x, -16, 5, 16, 1.5), cylGrad(ctx, x, x + 5, W), edgeOf(W[2]), 0.6, 0);
+    ctx.fillStyle = W[2]; ctx.beginPath(); ctx.ellipse(0, -18, 32, 12, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = formGrad(ctx, -30, -30, 30, -10, W); ctx.beginPath(); ctx.ellipse(0, -21, 32, 12, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = formGrad(ctx, -24, -30, 24, -14, F); ctx.beginPath(); ctx.ellipse(0, -22, 26, 9, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = MAT.brass[1]; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(0, -21.5, 30, 11, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,253,242,0.35)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(0, -22, 16, 5, 0, 0, Math.PI); ctx.stroke();
+    for (const [x, y, rt] of [[-14, -24, -0.2], [-8, -25, 0.15]]) { ctx.save(); ctx.translate(x, y); ctx.rotate(rt); ctx.fillStyle = '#FFFDF6'; rr(ctx, -3, -2, 6, 4.4, 0.6); ctx.fill(); ctx.fillStyle = '#C8283C'; ctx.fillRect(-1, -1, 2, 2); ctx.restore(); }
+    for (const [x, c, n] of [[8, '#E83C3C', 4], [13, '#2A6AB8', 3], [17, '#F4F4F4', 2]]) for (let i = 0; i < n; i++) { ctx.fillStyle = mix(c, INK, 0.3); ctx.beginPath(); ctx.ellipse(x, -23 - i * 1.6, 2.6, 1, 0, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(x, -23.6 - i * 1.6, 2.6, 1, 0, 0, Math.PI * 2); ctx.fill(); }
+  },
+});
+
+function slotReels(ctx, lit) {
+  ctx.fillStyle = lit ? '#FFFDF0' : '#F4F4F0'; rr(ctx, -13, -62, 26, 14, 1.5); ctx.fill();
+  const sym = [['#E83C3C', 0], ['#F2C23E', 1], ['#3A8AD0', 2]];
+  sym.forEach(([c, k], i) => {
+    const x = -8.5 + i * 8.5, y = -55;
+    ctx.fillStyle = c; ctx.beginPath();
+    if (k === 0) ctx.arc(x, y, 2.6, 0, Math.PI * 2); else if (k === 1) { ctx.moveTo(x, y - 3); ctx.lineTo(x + 3, y); ctx.lineTo(x, y + 3); ctx.lineTo(x - 3, y); } else ctx.rect(x - 2.4, y - 2.4, 4.8, 4.8);
+    ctx.fill();
+  });
+  ctx.fillStyle = lit ? '#FFE07A' : MAT.brass[1]; rr(ctx, -12, -80, 24, 6, 2); ctx.fill();
+}
+registerObject(O.SLOT, {
+  size: [56, 100], pivot: [26, 94],
+  shadow: { contact: [16, 4], cast: true },
+  draw(ctx) {
+    T(ctx, 0, 26, 94);
+    const C = ['#E05066', '#A0223A', '#5A0E1E'];
+    box(ctx, -16, 0, 32, 72, 8, C, { ret: 5, radius: 3 });
+    ctx.fillStyle = formGrad(ctx, -16, -86, 16, -74, MAT.brass); rr(ctx, -16, -86, 32, 10, 4); ctx.fill();
+    ctx.fillStyle = '#2A1820'; rr(ctx, -14, -64, 28, 18, 2); ctx.fill();
+    slotReels(ctx, false);
+    ctx.fillStyle = '#2A2A34'; rr(ctx, -10, -38, 20, 6, 1.5); ctx.fill(); ctx.fillStyle = '#8A8E98'; ctx.fillRect(-3, -36, 6, 1.5);
+    ctx.fillStyle = rgba(OCC, 0.3); ctx.fillRect(-16, -8, 32, 8);
+    ctx.fillStyle = MAT.brass[1]; rr(ctx, -12, -14, 24, 4, 1.5); ctx.fill(); // coin tray
+    // lever on the right return
+    ctx.strokeStyle = MAT.metal[1]; ctx.lineWidth = 2.4; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(20, -50); ctx.lineTo(24, -70); ctx.stroke();
+    ctx.fillStyle = '#E83C3C'; ctx.beginPath(); ctx.arc(24, -72, 3.4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = rgba('#FFFFFF', 0.25); ctx.fillRect(-15, -45, 30, 1); // worn paint at the button ledge
+  },
+  emissive(ctx) { T(ctx, 0, 26, 94); slotReels(ctx, true); },
+});
+
+registerObject(O.VAULT, {
+  size: [64, 104], pivot: [30, 98],
+  shadow: { contact: [22, 4], cast: true },
+  draw(ctx) {
+    T(ctx, 0, 30, 98);
+    const S = MAT.metal;
+    box(ctx, -24, 0, 48, 86, 10, S, { ret: 5, radius: 2 });
+    // glass front over four shelves of magnets (the Collector's hoard)
+    ctx.fillStyle = '#1E2A36'; ctx.fillRect(-20, -82, 40, 74);
+    const r = rng(5), cols = ['#E85A5A', '#5AB0E8', '#F2C23E', '#5AD06A', '#E88A3A', '#B86AE8', '#D24C45', '#49B6C5', '#E55570'];
+    for (let row = 0; row < 4; row++) {
+      const y = -78 + row * 18;
+      ctx.fillStyle = rgba(OCC, 0.4); ctx.fillRect(-20, y, 40, 4);
+      for (let k = 0; k < 5; k++) {
+        const c = cols[Math.floor(r() * cols.length)], x = -16 + k * 8 + (r() - 0.5) * 2, yy = y + 9 + (r() - 0.5) * 3;
+        ctx.fillStyle = mix(c, INK, 0.45); rr(ctx, x - 2.6, yy - 2, 5.2, 5, 1.2); ctx.fill();
+        ctx.fillStyle = c; rr(ctx, x - 2.8, yy - 2.6, 5.2, 4.6, 1.2); ctx.fill();
+      }
+      ctx.fillStyle = formGrad(ctx, 0, y + 14, 0, y + 17, S); ctx.fillRect(-20, y + 14, 40, 3);
+    }
+    ctx.fillStyle = 'rgba(215,250,250,0.22)'; ctx.fillRect(-20, -82, 40, 22); // the glass: sky in the upper third
+    ctx.fillStyle = 'rgba(215,250,250,0.12)'; ctx.beginPath(); ctx.moveTo(-20, -40); ctx.lineTo(-8, -82); ctx.lineTo(-2, -82); ctx.lineTo(-14, -40); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = formGrad(ctx, 14, -48, 20, -40, MAT.brass); rr(ctx, 15, -48, 5, 8, 1.5); ctx.fill(); // the lock
+  },
+});
+
+// ═══ The Arena (New York) ═══
+registerObject(O.SEAT, {
+  size: [64, 56], pivot: [32, 52],
+  shadow: null,
+  draw(ctx) {
+    T(ctx, 0, 32, 52);
+    // the concrete step (seamless across the row), its nosing
+    ctx.fillStyle = formGrad(ctx, 0, -14, 0, 0, ['#7A8296', '#545C73', '#363C50']); ctx.fillRect(-32, -14, 64, 14);
+    ctx.fillStyle = '#8A92A6'; ctx.fillRect(-32, -15, 64, 5);
+    const S = ['#E0505E', '#A82838', '#6A1424'];
+    // back, seat pan folded down, armrests
+    rimFill(ctx, (c) => { c.beginPath(); c.moveTo(-16, -44); c.quadraticCurveTo(0, -48, 16, -44); c.lineTo(15, -24); c.quadraticCurveTo(0, -22, -15, -24); c.closePath(); }, formGrad(ctx, -16, -48, 16, -22, S), edgeOf(S[2]));
+    ctx.fillStyle = formGrad(ctx, -15, -24, 15, -16, [S[0], S[1], S[1]]); rr(ctx, -15, -25, 30, 9, 3); ctx.fill();
+    ctx.fillStyle = S[2]; ctx.fillRect(-14, -17, 28, 2);
+    for (const x of [-20, 17]) { ctx.fillStyle = cylGrad(ctx, x, x + 3, IRON); ctx.fillRect(x, -32, 3, 18); ctx.fillStyle = IRON[1]; rr(ctx, x - 1, -33, 5, 3, 1.5); ctx.fill(); }
+    ctx.fillStyle = MAT.brass[1]; rr(ctx, -3, -40, 6, 3, 1); ctx.fill(); // seat number plate
+  },
+});
+
+// The centre-hung scoreboard: housing art only; the live board (scores, clock,
+// hourglass) is drawn by the renderer at boardOrigin with the legacy layout ×4 A.
+registerObject(O.SCOREBOARD, {
+  size: [192, 180], pivot: [96, 176],
+  shadow: { contact: null, cast: true },
+  draw(ctx) {
+    T(ctx, 0, 96, 176);
+    const ox = -96, oy = -176; // legacy sprite top-left (48×44 L), ×4 A
+    const H = ['#5A6274', '#2A2E38', '#14161E'];
+    // the cable and the light ring
+    ctx.fillStyle = cylGrad(ctx, ox + 92, ox + 100, MAT.metal); ctx.fillRect(ox + 93, oy, 6, 26);
+    ctx.fillStyle = formGrad(ctx, 0, oy + 24, 0, oy + 40, H); rr(ctx, ox + 16, oy + 24, 160, 16, 4); ctx.fill();
+    ctx.fillStyle = MAT.brass[1]; ctx.fillRect(ox + 16, oy + 24, 160, 3);
+    for (let x = ox + 26; x < ox + 172; x += 16) { ctx.fillStyle = '#FFF6C8'; ctx.beginPath(); ctx.arc(x, oy + 33, 2.6, 0, Math.PI * 2); ctx.fill(); }
+    // the bevelled housing with a slim right return
+    ctx.fillStyle = H[2]; ctx.beginPath(); ctx.moveTo(ox + 168, oy + 40); ctx.lineTo(ox + 176, oy + 44); ctx.lineTo(ox + 176, oy + 132); ctx.lineTo(ox + 168, oy + 140); ctx.closePath(); ctx.fill();
+    rimFill(ctx, (c) => rr(c, ox + 24, oy + 40, 144, 100, 5), formGrad(ctx, ox + 24, oy + 40, ox + 168, oy + 140, H), edgeOf(H[2]));
+    ctx.fillStyle = H[0]; ctx.fillRect(ox + 28, oy + 42, 136, 3);
+    // inset LED fields: the big screen and the score panels (the live board writes into them)
+    ctx.fillStyle = '#0A0A12'; rr(ctx, ox + 32, oy + 48, 128, 48, 3); ctx.fill();
+    ctx.fillStyle = '#1A2448'; rr(ctx, ox + 40, oy + 56, 112, 32, 2); ctx.fill();
+    for (const x of [36, 108]) { ctx.fillStyle = '#0A0A12'; rr(ctx, ox + x, oy + 100, 48, 20, 2); ctx.fill(); }
+    ctx.fillStyle = '#0A0A12'; rr(ctx, ox + 88, oy + 100, 16, 20, 2); ctx.fill();
+    // the skirt with the team stripe
+    ctx.fillStyle = formGrad(ctx, 0, oy + 128, 0, oy + 146, H); rr(ctx, ox + 32, oy + 128, 128, 16, 3); ctx.fill();
+    ctx.fillStyle = '#C8283C'; ctx.fillRect(ox + 32, oy + 140, 128, 4);
+    ctx.fillStyle = H[1]; rr(ctx, ox + 56, oy + 144, 80, 8, 3); ctx.fill();
+    return { anchors: { boardOrigin: [ox, oy] } };
+  },
+  emissive(ctx) {
+    T(ctx, 0, 96, 176);
+    const ox = -96, oy = -176;
+    for (let x = ox + 26; x < ox + 172; x += 16) { ctx.fillStyle = '#FFF2B0'; ctx.beginPath(); ctx.arc(x, oy + 33, 2.6, 0, Math.PI * 2); ctx.fill(); }
+  },
+});
+
+registerObject(O.STANCHION, {
+  size: [72, 140], pivot: [34, 134],
+  shadow: { contact: [22, 5], cast: true },
+  draw(ctx) {
+    T(ctx, 0, 34, 134);
+    const pad = ['#4A62B0', '#1E2A5A', '#0E1430'];
+    box(ctx, -20, 0, 40, 34, 12, pad, { ret: 6, radius: 5 });
+    ctx.fillStyle = rgba('#FFFFFF', 0.18); ctx.fillRect(-16, -30, 32, 2);
+    ctx.fillStyle = '#C8283C'; ctx.fillRect(-20, -18, 40, 4);
+    // the arm reaching up and out, then the glass board and the orange rim
+    ctx.strokeStyle = MAT.steel[1]; ctx.lineWidth = 6; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(0, -44); ctx.lineTo(0, -88); ctx.quadraticCurveTo(0, -98, 6, -104); ctx.stroke();
+    ctx.strokeStyle = MAT.steel[0]; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(-2, -46); ctx.lineTo(-2, -88); ctx.stroke();
+    const bx = -26, by = -134, bw = 56, bh = 34;
+    ctx.fillStyle = 'rgba(200,230,250,0.55)'; rr(ctx, bx, by, bw, bh, 2); ctx.fill();
+    ctx.strokeStyle = '#F4F4F4'; ctx.lineWidth = 2.4; ctx.strokeRect(bx + 1, by + 1, bw - 2, bh - 2);
+    ctx.strokeRect(-10, by + bh - 18, 20, 14);
+    ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.beginPath(); ctx.moveTo(bx + 4, by + 3); ctx.lineTo(bx + 18, by + 3); ctx.lineTo(bx + 8, by + bh - 3); ctx.lineTo(bx + 3, by + bh - 3); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#C0522A'; ctx.lineWidth = 2.6; ctx.beginPath(); ctx.ellipse(2, by + bh + 2, 12, 4, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = 'rgba(244,240,232,0.85)'; ctx.lineWidth = 1.2; ctx.beginPath();
+    for (let i = 0; i < 5; i++) { const x = -9 + i * 4.5; ctx.moveTo(x, by + bh + 5); ctx.lineTo(x * 0.6 + 1, by + bh + 18); }
+    ctx.moveTo(-7, by + bh + 11); ctx.lineTo(10, by + bh + 11); ctx.stroke();
+  },
+});
+
+// ── broadcast booth console: faders, three monitors (emissive) ──
+function consoleScreens(ctx, lit) {
+  const cols = [['#3A5AAA', '#5A7AD0'], ['#A82838', '#E85060'], ['#2A8A6A', '#5FD0A0']];
+  cols.forEach(([a, b], i) => {
+    const x = -27 + i * 19;
+    ctx.fillStyle = lit ? b : a; rr(ctx, x, -58, 16, 12, 1); ctx.fill();
+    ctx.fillStyle = lit ? 'rgba(255,255,255,0.55)' : 'rgba(255,255,255,0.25)'; ctx.fillRect(x + 2, -55, 8, 1.4); ctx.fillRect(x + 2, -52, 11, 1.4);
+  });
+}
+registerObject(O.CONSOLE, {
+  size: [72, 72], pivot: [36, 66],
+  shadow: { contact: null, cast: true },
+  draw(ctx) {
+    T(ctx, 0, 36, 66);
+    const D = ['#4A5260', '#2A2E38', '#161A22'];
+    box(ctx, -32, 0, 64, 24, 18, D, { ret: 5, radius: 2 });
+    for (let i = 0; i < 9; i++) { const x = -27 + i * 6; ctx.fillStyle = '#10141C'; ctx.fillRect(x, -40, 1.6, 12); ctx.fillStyle = i % 3 ? '#C8CCD4' : '#F2C23E'; rr(ctx, x - 1.4, -38 + ((i * 5) % 9), 4.4, 2.6, 0.8); ctx.fill(); }
+    ctx.fillStyle = '#5FE07A'; ctx.beginPath(); ctx.arc(25, -36, 1.4, 0, Math.PI * 2); ctx.fill();
+    for (let i = 0; i < 3; i++) { const x = -29 + i * 19; ctx.fillStyle = D[1]; rr(ctx, x, -60, 20, 16, 2); ctx.fill(); ctx.fillStyle = D[2]; ctx.fillRect(x + 8, -44, 4, 3); }
+    consoleScreens(ctx, false);
+  },
+  emissive(ctx) { T(ctx, 0, 36, 66); consoleScreens(ctx, true); },
+});
+
+// ═══ New York street ═══
+registerObject(O.CART, {
+  size: [80, 124], pivot: [40, 118],
+  shadow: { contact: [26, 5], cast: true },
+  draw(ctx) {
+    T(ctx, 0, 40, 118);
+    const S = MAT.metal;
+    // wheels behind, the cart body, a board of magnets on its front
+    for (const x of [-20, 20]) { ctx.fillStyle = '#20242C'; ctx.beginPath(); ctx.ellipse(x, -7, 7, 7, 0, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#8A949E'; ctx.beginPath(); ctx.arc(x, -7, 2.4, 0, Math.PI * 2); ctx.fill(); }
+    box(ctx, -28, -8, 56, 34, 12, S, { ret: 5, radius: 2 });
+    ctx.fillStyle = '#1E2A5A'; rr(ctx, -24, -38, 46, 26, 2); ctx.fill();
+    const cols = ['#E85A5A', '#F2C23E', '#5AB0E8', '#5AD06A', '#F4F4F4', '#E88A3A', '#E55570', '#49B6C5'];
+    for (let i = 0; i < 8; i++) { const x = -19 + (i % 4) * 11, y = -32 + Math.floor(i / 4) * 11; ctx.fillStyle = mix(cols[i], INK, 0.45); rr(ctx, x - 3, y - 2, 7, 6, 1.4); ctx.fill(); ctx.fillStyle = cols[i]; rr(ctx, x - 3.4, y - 2.8, 7, 5.6, 1.4); ctx.fill(); }
+    ctx.fillStyle = '#F2C23E'; rr(ctx, -10, -60, 20, 6, 1); ctx.fill(); ctx.fillStyle = '#1E2A5A'; ctx.fillRect(-7, -58.2, 14, 1.4);
+    // the pole and a striped umbrella (blue and white)
+    ctx.fillStyle = cylGrad(ctx, -1.6, 1.6, S); ctx.fillRect(-1.6, -100, 3.2, 44);
+    const R = 38, ay = -112;
+    for (let i = 0; i < 8; i++) {
+      const t0 = Math.PI - (i / 8) * Math.PI, t1 = Math.PI - ((i + 1) / 8) * Math.PI;
+      const lightT = 1 - i / 7, base = i % 2 ? ['#FFFFFF', '#F2F0EA', '#C8C6BE'] : ['#6E9CD6', '#2A6AB8', '#1E4A88'];
+      ctx.fillStyle = mix(mix(base[1], base[0], lightT * 0.7), base[2], (1 - lightT) * 0.5);
+      ctx.beginPath(); ctx.moveTo(0, ay); ctx.lineTo(Math.cos(t0) * R, ay + 16 + Math.sin(t0) * 8); ctx.quadraticCurveTo(Math.cos((t0 + t1) / 2) * R * 0.95, ay + 13 + Math.sin((t0 + t1) / 2) * 8, Math.cos(t1) * R, ay + 16 + Math.sin(t1) * 8); ctx.closePath(); ctx.fill();
+    }
+    ctx.fillStyle = '#1E4A88'; ctx.beginPath(); ctx.arc(0, ay - 1, 2.2, 0, Math.PI * 2); ctx.fill();
+  },
+});
+
+function globes(ctx, lit) {
+  for (const x of [-26, 26]) {
+    ctx.fillStyle = lit ? '#B8FFB0' : formGrad(ctx, x - 7, -98, x + 7, -84, ['#9FE8A0', '#3FAE5A', '#1F6A3A']);
+    ctx.beginPath(); ctx.arc(x, -91, 7, 0, Math.PI * 2); ctx.fill();
+    if (!lit) { ctx.fillStyle = 'rgba(203,233,255,0.25)'; ctx.beginPath(); ctx.ellipse(x - 1.5, -95, 4.5, 2.2, 0, 0, Math.PI * 2); ctx.fill(); }
+  }
+}
+registerObject(O.SUBWAY, {
+  size: [80, 108], pivot: [40, 102],
+  shadow: { contact: null, cast: true },
+  draw(ctx) {
+    T(ctx, 0, 40, 102);
+    const G = ['#4A8A5A', '#21503A', '#123020'];
+    // the stairwell going down between the railings
+    ctx.fillStyle = '#141820'; ctx.fillRect(-20, -26, 40, 24);
+    for (let i = 0; i < 4; i++) { ctx.fillStyle = mix('#6A7282', '#141820', i / 4); ctx.fillRect(-20, -26 + i * 6, 40, 2.5); }
+    // railings: posts, top rail, a sign plate
+    ctx.strokeStyle = G[1]; ctx.lineWidth = 2; ctx.beginPath();
+    for (const x of [-24, -12, 0, 12, 24]) { ctx.moveTo(x, -2); ctx.lineTo(x, -34); }
+    ctx.moveTo(-26, -34); ctx.lineTo(26, -34); ctx.moveTo(-26, -18); ctx.lineTo(26, -18); ctx.stroke();
+    ctx.strokeStyle = G[0]; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(-26, -35); ctx.lineTo(26, -35); ctx.stroke();
+    ctx.fillStyle = '#1E222A'; rr(ctx, -16, -48, 32, 10, 1.5); ctx.fill();
+    ctx.fillStyle = '#F4F4F0'; ctx.fillRect(-12, -44.6, 16, 2); ctx.fillStyle = '#E8742A'; ctx.beginPath(); ctx.arc(9, -43, 2.6, 0, Math.PI * 2); ctx.fill();
+    // two lamp posts with green globes
+    for (const x of [-26, 26]) { rimFill(ctx, (c) => rr(c, x - 2, -84, 4, 82, 1.5), cylGrad(ctx, x - 2, x + 2, G), edgeOf(G[2]), 0.8, 0); ctx.fillStyle = G[1]; rr(ctx, x - 4, -86, 8, 4, 1.5); ctx.fill(); }
+    globes(ctx, false);
+  },
+  emissive(ctx) { T(ctx, 0, 40, 102); globes(ctx, true); },
+});
+
+registerObject(O.PIZZA, {
+  size: [72, 72], pivot: [34, 66],
+  shadow: { contact: null, cast: true },
+  draw(ctx) {
+    T(ctx, 0, 34, 66);
+    const R = ['#F06070', '#C8283C', '#7E1424'];
+    box(ctx, -30, 0, 60, 30, 14, R, { ret: 5, radius: 2 });
+    ctx.fillStyle = '#FFFDF2'; ctx.fillRect(-30, -20, 60, 6); ctx.fillStyle = '#2E8C4A'; ctx.fillRect(-30, -14, 60, 2);
+    // the glass case on top: two whole pies, one with a slice gone
+    ctx.fillStyle = 'rgba(52,87,118,0.35)'; ctx.fillRect(-28, -58, 56, 14);
+    for (const [x, gone] of [[-13, false], [13, true]]) {
+      ctx.fillStyle = '#C8862E'; ctx.beginPath(); ctx.ellipse(x, -49, 12, 4.6, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#F2C24E'; ctx.beginPath(); ctx.ellipse(x, -49.6, 10.4, 3.8, 0, 0, Math.PI * 2); ctx.fill();
+      for (const [dx, dy] of [[-5, -1], [3, 1], [5, -1.6], [-1, 1.4]]) { ctx.fillStyle = '#C8283C'; ctx.beginPath(); ctx.ellipse(x + dx, -49.6 + dy, 1.8, 0.9, 0, 0, Math.PI * 2); ctx.fill(); }
+      if (gone) { ctx.fillStyle = 'rgba(52,87,118,0.9)'; ctx.beginPath(); ctx.moveTo(x, -49.6); ctx.lineTo(x + 11, -51); ctx.lineTo(x + 9, -46.5); ctx.closePath(); ctx.fill(); }
+    }
+    ctx.fillStyle = 'rgba(215,250,250,0.35)'; ctx.fillRect(-28, -60, 56, 5);
+    ctx.fillStyle = MAT.metal[1]; ctx.fillRect(-28, -61, 56, 1.5); ctx.fillRect(-28, -44, 56, 1.5);
+    // paper plates stacked on the right
+    for (let i = 0; i < 4; i++) { ctx.fillStyle = i === 3 ? '#FFFFFF' : '#E6E2D6'; ctx.beginPath(); ctx.ellipse(24, -31 - i * 1.4, 6, 2, 0, 0, Math.PI * 2); ctx.fill(); }
+  },
+});
+
+registerObject(O.SWITCH, {
+  size: [56, 84], pivot: [28, 78],
+  shadow: { contact: null, cast: true },
+  draw(ctx) {
+    T(ctx, 0, 28, 78);
+    box(ctx, -18, -8, 36, 58, 6, MAT.steel, { ret: 5, radius: 3 });
+    ctx.fillStyle = '#1E2A36'; rr(ctx, -13, -60, 26, 42, 2); ctx.fill();
+    for (let y = -16; y > -64; y -= 8) { ctx.fillStyle = '#F2C23E'; ctx.fillRect(-18, y, 4, 4); ctx.fillStyle = '#1E222A'; ctx.fillRect(-18, y - 4, 4, 4); }
+    // the big lever, up
+    ctx.fillStyle = MAT.metal[1]; ctx.fillRect(-3, -50, 6, 26);
+    ctx.fillStyle = formGrad(ctx, -10, -58, 10, -48, ['#FF7A80', '#C8283C', '#7E1424']); rr(ctx, -10, -58, 20, 9, 3); ctx.fill();
+    ctx.fillStyle = formGrad(ctx, -5, -26, 5, -20, MAT.brass); rr(ctx, -6, -26, 12, 6, 1.5); ctx.fill();
+    ctx.fillStyle = '#14161E'; ctx.fillRect(-1, -24.6, 2, 3.2); // the key slot
+  },
+});
+
+// ═══ Milan Duomo roof: white marble spires (the roof maze's walls) ═══
+registerObject(O.SPIRE, {
+  size: [64, 120], pivot: [32, 116], variants: 3,
+  shadow: { contact: null, cast: true },
+  draw(ctx, a) {
+    T(ctx, 0, 32, 116);
+    const M = ['#FFFDF8', '#E8E1D4', '#A8A094'];
+    const r = rng(a.variant * 11 + 3);
+    box(ctx, -24, -2, 48, 22, 12, ['#E8E1D4', '#C8C0B2', '#8E867A'], { ret: 5, radius: 1.5 });
+    ctx.fillStyle = rgba(OCC, 0.2); ctx.fillRect(-24, -24, 48, 3);
+    // the pinnacle: a tapering shaft with a pointed window, crockets up both edges
+    const shaft = (c) => { c.beginPath(); c.moveTo(-13, -36); c.lineTo(-9, -84); c.lineTo(0, -96); c.lineTo(9, -84); c.lineTo(13, -36); c.closePath(); };
+    rimFill(ctx, shaft, cylGrad(ctx, -13, 13, M), edgeOf(M[2]), 1, 0.5);
+    ctx.fillStyle = mix(M[1], M[2], 0.5); ctx.beginPath(); ctx.moveTo(-4, -46); ctx.lineTo(-4, -60); ctx.quadraticCurveTo(0, -68, 4, -60); ctx.lineTo(4, -46); ctx.closePath(); ctx.fill();
+    for (let y = -42; y > -88; y -= 8) { const w = 13 - (y + 36) / -60 * 4 * -1; for (const sd of [-1, 1]) { const x = sd * (13 - (-36 - y) * 0.09); ctx.fillStyle = sd < 0 ? M[0] : M[2]; ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + sd * 4, y - 2, x + sd * 2, y - 5); ctx.lineTo(x, y - 3); ctx.closePath(); ctx.fill(); } void w; }
+    // a statue on the top (a small robed figure), varied per spire
+    ctx.fillStyle = M[1]; ctx.beginPath(); ctx.moveTo(-3.5, -96); ctx.lineTo(-2.5, -108); ctx.lineTo(2.5, -108); ctx.lineTo(3.5, -96); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = M[0]; ctx.beginPath(); ctx.arc(0, -110.5, 2.6, 0, Math.PI * 2); ctx.fill();
+    if (r() < 0.5) { ctx.strokeStyle = M[1]; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(2.5, -104); ctx.lineTo(6, -108); ctx.stroke(); }
+    ctx.fillStyle = rgba('#7A7266', 0.25); ctx.fillRect(-12, -40, 24, 3); // weathering under the moulding
+  },
+});
+
+// ── Cinque Terre gelato stand: green and cream striped awning, a glass case of colours ──
+registerObject(O.GELATO, {
+  size: [76, 112], pivot: [38, 106],
+  shadow: { contact: null, cast: true },
+  draw(ctx) {
+    T(ctx, 0, 38, 106);
+    const cream = ['#FFF8EA', '#F0E4CE', '#BFAE92'];
+    box(ctx, -30, 0, 60, 34, 12, cream, { ret: 5, radius: 2 });
+    ctx.fillStyle = '#4FA35A'; ctx.fillRect(-30, -14, 60, 5); ctx.fillStyle = '#9AD06A'; ctx.fillRect(-30, -14, 60, 1.5);
+    // glass case with tubs of colour
+    ctx.fillStyle = 'rgba(52,87,118,0.3)'; ctx.fillRect(-28, -60, 56, 14);
+    const cols = ['#9AD06A', '#F4E0A0', '#E85A7A', '#7A4A2A', '#F2C23E', '#F6F2EA'];
+    cols.forEach((c, i) => { const x = -24 + i * 9; ctx.fillStyle = mix(c, INK, 0.3); rr(ctx, x, -52, 8, 5, 1); ctx.fill(); ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(x + 4, -52, 4, 2.4, 0, Math.PI, 0); ctx.fill(); ctx.beginPath(); ctx.ellipse(x + 4, -52, 4, 1.4, 0, 0, Math.PI); ctx.fill(); });
+    ctx.fillStyle = 'rgba(215,250,250,0.35)'; ctx.fillRect(-28, -62, 56, 5); ctx.fillStyle = MAT.metal[1]; ctx.fillRect(-28, -63, 56, 1.5);
+    // posts and the striped awning, its front corner lifting
+    for (const x of [-28, 26]) { ctx.fillStyle = cylGrad(ctx, x, x + 2.4, MAT.metal); ctx.fillRect(x, -88, 2.4, 26); }
+    for (let i = 0; i < 8; i++) {
+      const x = -34 + i * 8.5;
+      ctx.fillStyle = i % 2 ? '#FFFDF2' : '#4FA35A'; if (i > 5) ctx.fillStyle = i % 2 ? '#E8E2D2' : '#3A8A46';
+      ctx.beginPath(); ctx.moveTo(x, -104); ctx.lineTo(x + 8.5, -104); ctx.lineTo(x + 8.5, -88 - (i === 7 ? 3 : 0)); ctx.quadraticCurveTo(x + 4.25, -84, x, -88); ctx.closePath(); ctx.fill();
+    }
+    ctx.fillStyle = '#2E6A3A'; ctx.fillRect(-34, -106, 68, 3);
+    ctx.fillStyle = rgba(OCC, 0.25); ctx.fillRect(-28, -84, 56, 6); // shade under the awning
+  },
+});
+
+// ═══ Gameplay cues (flat: cream paper, ink edge, one accent; drawn above the grade) ═══
+const CPX = 64 / 58.18; // 1 CSS px at the desktop field tile, in A
+// Duel badge (§4: two offset ticket corners; defeated becomes a check). Hangs above the head.
+function duelCue(done) {
+  const w = 24 * CPX, h = 18 * CPX, pad = 2 * CPX;
+  return {
+    size: [w + pad * 2, h + pad * 2], pivot: [pad + w / 2, pad + h], screen: [24, 18], shadow: null,
+    draw(ctx) {
+      ctx.translate(pad, pad); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+      const ticket = (x, y, tw, th) => { // a ticket with a notched side
+        ctx.beginPath(); ctx.moveTo(x + 2, y); ctx.lineTo(x + tw - 2, y); ctx.quadraticCurveTo(x + tw, y, x + tw, y + 2);
+        ctx.lineTo(x + tw, y + th * 0.36); ctx.arc(x + tw, y + th / 2, th * 0.14, -Math.PI / 2, Math.PI / 2, true);
+        ctx.lineTo(x + tw, y + th - 2); ctx.quadraticCurveTo(x + tw, y + th, x + tw - 2, y + th); ctx.lineTo(x + 2, y + th); ctx.quadraticCurveTo(x, y + th, x, y + th - 2);
+        ctx.lineTo(x, y + 2); ctx.quadraticCurveTo(x, y, x + 2, y); ctx.closePath();
+      };
+      ctx.lineWidth = 2 * CPX; ctx.strokeStyle = '#142C46';
+      if (done) {
+        ticket(w * 0.12, h * 0.12, w * 0.76, h * 0.76); ctx.fillStyle = '#FFFDF2'; ctx.fill(); ctx.stroke();
+        ctx.strokeStyle = '#2E8C6A'; ctx.lineWidth = 2.6 * CPX; ctx.beginPath(); ctx.moveTo(w * 0.33, h * 0.52); ctx.lineTo(w * 0.46, h * 0.68); ctx.lineTo(w * 0.7, h * 0.32); ctx.stroke();
+        return;
+      }
+      ticket(w * 0.3, 0, w * 0.68, h * 0.7); ctx.fillStyle = '#EF5244'; ctx.fill(); ctx.stroke();
+      ticket(0, h * 0.3, w * 0.68, h * 0.7); ctx.fillStyle = '#FFFDF2'; ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = '#EF5244'; ctx.lineWidth = 1.6 * CPX; ctx.setLineDash([1.6 * CPX, 1.6 * CPX]);
+      ctx.beginPath(); ctx.moveTo(w * 0.47, h * 0.38); ctx.lineTo(w * 0.47, h * 0.92); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = '#142C46'; ctx.fillRect(w * 0.09, h * 0.5, w * 0.27, 1.6 * CPX); ctx.fillRect(w * 0.09, h * 0.66, w * 0.2, 1.6 * CPX);
+    },
+  };
+}
+registerCue('duel', duelCue(false));
+registerCue('duel_done', duelCue(true));
+
+// Travel pickup (§4: an enamel luggage tag with a punched eye and folded cord, 24×30, stands on the ground)
+function tagPath(c, w, h, cut) {
+  c.beginPath();
+  if (cut === 'clip') { c.moveTo(w * 0.32, 0); c.lineTo(w * 0.68, 0); c.lineTo(w, h * 0.22); c.lineTo(w, h - 2); c.quadraticCurveTo(w, h, w - 2, h); c.lineTo(2, h); c.quadraticCurveTo(0, h, 0, h - 2); c.lineTo(0, h * 0.22); c.closePath(); }
+  else { c.moveTo(w / 2, 0); c.quadraticCurveTo(w, 0, w, h * 0.3); c.lineTo(w, h - 3); c.quadraticCurveTo(w, h, w - 3, h); c.lineTo(3, h); c.quadraticCurveTo(0, h, 0, h - 3); c.lineTo(0, h * 0.3); c.quadraticCurveTo(0, 0, w / 2, 0); c.closePath(); }
+}
+function tagCue(face, cut, mark) {
+  const w = 24, h = 30;
+  return {
+    size: [40, 44], pivot: [20, 42], shadow: { contact: [9, 2.5], cast: false },
+    draw(ctx) {
+      ctx.translate(20, 42); ctx.rotate(-0.12); ctx.translate(-w / 2, -h - 3);
+      // folded cord through the eye
+      ctx.strokeStyle = '#C43A3A'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(w / 2, 5); ctx.quadraticCurveTo(w / 2 + 9, -4, w / 2 + 12, 4); ctx.quadraticCurveTo(w / 2 + 6, 7, w / 2 + 2, 6); ctx.stroke();
+      // the raised enamel: brass rim and darker return, then the matte face
+      ctx.save(); ctx.translate(1, 1.6); tagPath(ctx, w, h, cut); ctx.fillStyle = MAT.brass[2]; ctx.fill(); ctx.restore();
+      tagPath(ctx, w, h, cut); ctx.fillStyle = MAT.brass[0]; ctx.fill();
+      ctx.save(); ctx.translate(2.4, 2.4); ctx.scale((w - 4.8) / w, (h - 4.8) / h); tagPath(ctx, w, h, cut); ctx.restore();
+      ctx.fillStyle = formGrad(ctx, 0, 0, w, h, face); ctx.fill();
+      ctx.fillStyle = '#142C46'; ctx.beginPath(); ctx.arc(w / 2, 5, 2.2, 0, Math.PI * 2); ctx.fill(); // the punched eye
+      ctx.fillStyle = MAT.brass[1]; ctx.beginPath(); ctx.arc(w / 2, 5, 3.2, 0, Math.PI * 2); ctx.arc(w / 2, 5, 2.2, 0, Math.PI * 2, true); ctx.fill();
+      mark(ctx, w, h);
+    },
+  };
+}
+const GOLD = ['#FFE69A', '#F2C23E', '#C8901C'], CYAN = ['#B4F2F6', '#4CC6D8', '#2A8A9C'];
+registerCue('item', tagCue(['#FFFDF2', '#F4EAD6', '#D9C9AA'], 'round', (ctx, w, h) => { // a route find: cream tag, a ruled address
+  ctx.fillStyle = '#142C46'; ctx.fillRect(5, h * 0.48, w - 10, 1.6); ctx.fillRect(5, h * 0.62, w - 13, 1.6);
+  ctx.fillStyle = '#EF5244'; ctx.fillRect(5, h * 0.78, 6, 3);
+}));
+registerCue('capsule_visited', tagCue(GOLD, 'round', (ctx, w, h) => { // a place you went: gold, a tick
+  ctx.strokeStyle = '#142C46'; ctx.lineWidth = 2.2; ctx.lineJoin = 'round'; ctx.beginPath(); ctx.moveTo(7, h * 0.6); ctx.lineTo(10.5, h * 0.74); ctx.lineTo(17, h * 0.44); ctx.stroke();
+}));
+registerCue('capsule_planned', tagCue(CYAN, 'clip', (ctx, w, h) => { // a place still planned: cyan, clipped corners, a dotted route
+  ctx.fillStyle = '#142C46'; for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.arc(6 + i * 4, h * 0.66 - (i % 2) * 3, 1.3, 0, Math.PI * 2); ctx.fill(); }
+}));
+
+// Tap-to-walk marker: a flat ring on the ground and an ink chevron above it (alpha from the renderer)
+registerCue('marker', {
+  size: [44, 40], pivot: [22, 34], shadow: null,
+  draw(ctx) {
+    ctx.translate(22, 34);
+    ctx.lineWidth = 2.4; ctx.strokeStyle = '#FFFDF2';
+    ctx.beginPath(); ctx.ellipse(0, -6, 18, 7.2, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.lineWidth = 1.2; ctx.strokeStyle = '#142C46'; ctx.beginPath(); ctx.ellipse(0, -6, 20, 8.4, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = '#F2C23E'; ctx.strokeStyle = '#142C46'; ctx.lineWidth = 2; ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.moveTo(-7, -28); ctx.lineTo(7, -28); ctx.lineTo(0, -16); ctx.closePath(); ctx.fill(); ctx.stroke();
+  },
+});
+
+// Photo spot (reserved by the renderer, which draws its own 22 px paper camera): the same mark as a cue
+registerCue('photo_spot', {
+  size: [28 * CPX, 22 * CPX], pivot: [14 * CPX, 11 * CPX], screen: [28, 22], shadow: null,
+  draw(ctx) {
+    const s = CPX; ctx.translate(14 * s, 11 * s); ctx.lineJoin = 'round'; ctx.lineWidth = 2 * s;
+    const cw = 22 * s, ch = cw * 0.64;
+    ctx.beginPath(); rr(ctx, -cw / 2, -ch / 2 + 1.5 * s, cw, ch, 3 * s); ctx.fillStyle = '#FFFDF2'; ctx.fill(); ctx.strokeStyle = '#142C46'; ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, 1.5 * s, cw * 0.2, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); rr(ctx, -cw * 0.24, -ch / 2 - 1.5 * s, cw * 0.3, 3.4 * s, 1 * s); ctx.fillStyle = '#142C46'; ctx.fill();
   },
 });

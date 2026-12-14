@@ -6,20 +6,32 @@
 
 import { el, clear } from './dom.js';
 import { makeCar, makeTrain } from '../game/sprites.js';
+import { hdVehicleCanvas, makePlane } from '../game/sprites.js';
+import { artVehicle } from '../game/art/core.js';
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /**
  * @param {HTMLElement} root
- * @param {HTMLCanvasElement} planeCanvas  sprite for vehicle 'plane' (and 'boat')
+ * @param {HTMLCanvasElement|null} planeCanvas  optional fallback for flights
  * @param {object} audio
  * @param {{ car?: HTMLCanvasElement }} [opts]  optional car sprite (built lazily with makeCar() otherwise)
  */
 export function createFly(root, planeCanvas, audio, { car = null } = {}) {
   root.hidden = true;
   let busy = false;
-  let carCanvas = car;
-  let trainCanvas = null;
+  // The CSS widths differ from the masters. Cache one backing per vehicle at the current density.
+  const vehicles = new Map();
+  function vehicleArt(id, width) {
+    const spec = artVehicle(id);
+    const density = spec ? (window.devicePixelRatio || 1) * width / spec.size[0] : 0;
+    const cached = vehicles.get(id);
+    if (cached && cached.density === density) return cached.canvas;
+    const canvas = hdVehicleCanvas(id, density) || (id === 'train' ? makeTrain()
+      : id === 'car' ? car || makeCar() : planeCanvas || makePlane());
+    vehicles.set(id, { density, canvas });
+    return canvas;
+  }
   const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
   return {
@@ -30,11 +42,7 @@ export function createFly(root, planeCanvas, audio, { car = null } = {}) {
       clear(root);
       const rail = vehicle === 'train';
       const road = vehicle === 'car' || rail;
-      if (vehicle === 'car' && !carCanvas) carCanvas = makeCar();
-      if (rail && !trainCanvas) trainCanvas = makeTrain();
-      const src = rail ? trainCanvas : road ? carCanvas : planeCanvas;
-      const sprite = src.cloneNode(false);
-      sprite.getContext('2d').drawImage(src, 0, 0);
+      const sprite = el('canvas', { 'aria-hidden': 'true' });
       sprite.className = `fly-plane ${vehicle === 'boat' ? 'is-boat' : rail ? 'is-car is-train' : road ? 'is-car' : ''}`;
       const scenery = road
         ? el('div', { class: 'fly-road', 'aria-hidden': 'true' }, el('i'), el('i'), el('i'))
@@ -46,6 +54,10 @@ export function createFly(root, planeCanvas, audio, { car = null } = {}) {
       );
       root.className = `fly ${vehicle === 'boat' ? 'is-sea' : rail ? 'is-road is-rail' : road ? 'is-road' : ''}`;
       root.hidden = false;
+      const src = vehicleArt(vehicle, sprite.offsetWidth);
+      src.className = sprite.className;
+      src.setAttribute('aria-hidden', 'true');
+      sprite.replaceWith(src);
       audio.play(sound);
       audio.transit?.(true); // the score fades down 350 ms in transit
       const fast = reduced();

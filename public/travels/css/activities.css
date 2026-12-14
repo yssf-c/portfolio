@@ -1,6 +1,385 @@
 /* ═══════════════════════════════════════════════
-   activities.css — owned by Owner I (activities)
-   Minigame sheets, boards and their controls.
-   Scoped to #minigame / .minigame. Read tokens from tokens.css and components
-   from interface-kit.md; linked only by index.html (Owner F).
+   activities.css — owned by Owner I (activities, I-a)
+   The activity sheet (js/minigames/frame.js) and the boards of
+   chessboard / physio / bakery / balance / café / concierge /
+   delaunay / detour / eccentric / edgewalk / heel raises.
+   Scoped to #minigame / .minigame. Tokens from tokens.css, components
+   from interface-kit.md. Linked after overlays.css by index.html, so
+   these rules replace the legacy minigame block there (owner F retires
+   it). Flat: no gradient, shadow, glow, pixelated rendering or pixel font.
    ═══════════════════════════════════════════════ */
+
+/* ── the sheet ─────────────────────────────────── */
+.minigame {
+  --mg-gap: 8px;
+  --mg-pad: 24px;
+  --mg-rail: 284px;
+  --mg-key: 48px;
+  padding: 0;
+  place-items: center;
+  background: var(--scrim);
+  font-family: var(--font-mixed);
+}
+.minigame > .mg-panel {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--mg-gap);
+  width: min(640px, calc(100vw - 2 * var(--outside)));
+  height: min(800px, calc(100dvh - 2 * var(--outside)));
+  max-height: none;
+  padding: var(--mg-pad);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  background: var(--surface);
+  color: var(--on-surface);
+  border: 0;
+  border-radius: var(--r-panel);
+}
+.minigame .mg-panel > *, .minigame .mg-rail > * { flex-shrink: 0; }
+.minigame .mg-rail { display: contents; }
+.minigame .mg-head { order: 0; }
+.minigame .mg-instructions { order: 1; }
+.minigame .mg-board { order: 2; flex: 1 1 0; min-height: 132px; }
+.minigame .mg-status { order: 3; }
+.minigame .mg-hint-text { order: 4; }
+.minigame .mg-dpad { order: 5; }
+.minigame .mg-actions { order: 6; }
+
+/* heading with Quit */
+.minigame .mg-head { display: flex; align-items: center; gap: var(--gap-s); min-height: 44px; }
+.minigame .mg-title {
+  flex: 1; min-width: 0; margin: 0;
+  font: var(--w-heavy) var(--t-place)/var(--t-place-lh) var(--font-mixed);
+  color: var(--on-surface); letter-spacing: 0;
+}
+.minigame .mg-tries { flex: none; font: var(--w-strong) var(--t-label)/var(--t-label-lh) var(--font-mixed); color: var(--on-surface-2); }
+.minigame .mg-tries:empty { display: none; }
+
+/* the rule (instructions) and the one live feedback line */
+.minigame .mg-instructions {
+  margin: 0;
+  font: var(--w-body) var(--t-obj)/var(--t-obj-lh) var(--font-mixed);
+  color: var(--on-surface);
+}
+.minigame .mg-status {
+  display: flex; align-items: flex-start; gap: 6px;
+  min-height: calc(var(--t-obj-lh) * 2);
+  margin: 0;
+  font: var(--w-strong) var(--t-obj)/var(--t-obj-lh) var(--font-mixed);
+  color: var(--on-surface);
+}
+.minigame .mg-status.is-good { color: var(--success); }
+.minigame .mg-status.is-bad { color: var(--error); }
+.minigame .mg-status-mark:empty { display: none; }
+.minigame .mg-status-mark { flex: none; display: grid; place-items: center; height: var(--t-obj-lh); }
+.minigame .mg-status-icon { display: block; width: 20px; height: 20px; }
+.minigame .mg-status-text { min-width: 0; }
+.minigame .mg-hint-text {
+  margin: 0; padding: 8px 12px;
+  font: var(--w-body) var(--t-obj)/var(--t-obj-lh) var(--font-mixed);
+  color: var(--on-surface); background: var(--surface-raised); border-radius: var(--r-small);
+}
+.minigame .mg-hint-text[hidden] { display: none; }
+
+/* the board area */
+.minigame .mg-board { position: relative; display: flex; flex-direction: column; }
+.minigame .mg-body {
+  position: relative;
+  flex: 1 1 0; min-height: 0;
+  display: flex; flex-direction: column;
+  background: none; border: 0; border-radius: 0;
+  overflow: hidden;
+  touch-action: none; user-select: none; -webkit-user-select: none;
+  cursor: pointer;
+}
+.minigame .mg-body.is-ui { cursor: default; }
+.minigame .mg-paused {
+  position: absolute; left: 50%; top: 12px; transform: translateX(-50%);
+  display: none; padding: 6px 12px;
+  font: var(--w-strong) var(--t-label)/var(--t-label-lh) var(--font-mixed);
+  color: var(--paper); background: var(--navy); border-radius: var(--r-chip);
+  pointer-events: none;
+}
+.minigame .mg-panel.is-paused .mg-paused { display: block; }
+
+/* the game's own column: a growing stage plus DOM rows */
+.minigame .mg-stack {
+  flex: 1 1 0; min-height: 0;
+  display: flex; flex-direction: column; align-items: stretch;
+  gap: var(--mg-gap); width: 100%; padding: 0;
+}
+.minigame .mg-stage { position: relative; flex: 1 1 0; min-height: 96px; overflow: hidden; }
+.minigame .mg-stage > .mg-canvas {
+  position: absolute; display: block;
+  max-width: none; max-height: none; aspect-ratio: auto;
+  image-rendering: auto;
+  border-radius: var(--r-small);
+}
+.minigame .mg-stack > .mg-canvas, .minigame .mg-stack .mg-canvas { max-height: none; }
+.minigame .mg-canvas { image-rendering: auto; }
+
+/* a person's line on the board: speech paper in both themes */
+.minigame .mg-say {
+  display: flex; align-items: flex-start; gap: 10px;
+  min-height: calc(var(--t-obj-lh) * 2 + 18px);
+  margin: 0; padding: 8px 12px;
+  font: var(--w-body) var(--t-obj)/var(--t-obj-lh) var(--font-mixed);
+  color: var(--speech-fg); background: var(--speech-bg);
+  border: 1px solid var(--speech-fg); border-radius: var(--r-btn);
+}
+.minigame .mg-say[hidden] { display: none; }
+.minigame .mg-say-face { flex: none; width: 44px; height: 44px; margin: -2px 0 -2px -4px; }
+.minigame .mg-say-face[hidden] { display: none; }
+.minigame .mg-say-text { min-width: 0; display: block; }
+.minigame .mg-say-who {
+  flex: none; margin-right: 6px;
+  font: var(--w-heavy) var(--t-obj)/var(--t-obj-lh) var(--font-mixed);
+  color: var(--speech-fg);
+}
+.minigame .mg-say-who:empty, .minigame .mg-say-who[hidden] { display: none; }
+.minigame .mg-say-line { font: inherit; }
+.minigame .mg-say.is-text { background: var(--surface-raised); color: var(--on-surface); border-color: var(--seam); }
+.minigame .mg-say.is-text .mg-say-who { color: var(--action); }
+
+/* ── controls ──────────────────────────────────── */
+.minigame .mg-btn, .minigame .mg-key {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-width: 44px; min-height: 48px; padding: 0 var(--btn-pad);
+  font: var(--w-strong) var(--t-menu)/var(--t-menu-lh) var(--font-mixed);
+  color: var(--on-surface); background: var(--surface-raised);
+  border: 0; border-radius: var(--r-btn); cursor: pointer;
+  transition: background-color var(--dur-hover) linear, color var(--dur-hover) linear;
+}
+.minigame .mg-btn[hidden], .minigame .mg-key[hidden] { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  .minigame .mg-btn:hover, .minigame .mg-key:hover:not(:disabled) { background: var(--hover); border-color: transparent; }
+}
+.minigame .mg-btn:active, .minigame .mg-key:active:not(:disabled) { background: var(--press); color: var(--on-press); transition-duration: var(--dur-press); }
+.minigame .mg-btn[aria-pressed="true"], .minigame .mg-key.is-cursor, .minigame .mg-key[aria-pressed="true"] { background: var(--selected); color: var(--on-selected); font-weight: var(--w-heavy); }
+.minigame .mg-key:disabled { background: var(--surface-raised); color: var(--on-surface-2); cursor: default; }
+.minigame .mg-quit { flex: none; min-height: 44px; padding: 0 14px; background: transparent; }
+.minigame .mg-actions { display: flex; gap: var(--gap-s); flex-wrap: wrap; justify-content: stretch; }
+.minigame .mg-actions[hidden] { display: none; }
+.minigame .mg-actions > .mg-btn { flex: 1 1 0; }
+.minigame .mg-hint, .minigame .mg-skip { border: 0; color: var(--on-surface); }
+.minigame .mg-skip {
+  flex-direction: column; align-items: flex-start; justify-content: center; gap: 0;
+  padding: 6px var(--btn-pad); text-align: left;
+}
+.minigame .mg-skip-word { font: inherit; }
+.minigame .mg-skip-line { font: var(--w-strong) var(--t-small)/var(--t-small-lh, 16px) var(--font-mixed); color: var(--on-surface-2); }
+.minigame .mg-skip:active .mg-skip-line { color: inherit; }
+
+/* the frame d-pad (meta.dpad): flat raised keys, the held one in the press pair */
+.minigame .mg-dpad {
+  display: grid; align-self: center; justify-content: center;
+  grid-template: 'a up b' var(--mg-key) 'left c right' var(--mg-key) 'd down e' var(--mg-key) / var(--mg-key) var(--mg-key) var(--mg-key);
+  gap: 4px; touch-action: none; user-select: none; -webkit-user-select: none;
+}
+.minigame .mg-dpad.has-a { grid-template: 'a up b . ka' var(--mg-key) 'left c right . ka' var(--mg-key) 'd down e . ka' var(--mg-key) / var(--mg-key) var(--mg-key) var(--mg-key) 8px 64px; }
+.minigame .mg-dpad.is-lr { grid-template: 'left right' var(--mg-key) / 1fr 1fr; width: min(100%, 360px); align-self: stretch; justify-self: center; margin-inline: auto; }
+.minigame .mg-pad {
+  display: grid; place-items: center; min-width: 44px; min-height: 44px; padding: 0;
+  color: var(--on-surface); background: var(--surface-raised);
+  border: 0; border-radius: var(--r-btn); cursor: pointer; touch-action: none;
+  transition: background-color var(--dur-press) linear;
+}
+.minigame .mg-pad:hover { border-color: transparent; }
+.minigame .mg-pad.is-down { background: var(--press); color: var(--on-press); transform: none; }
+.minigame .mg-pad-icon { display: block; width: 24px; height: 24px; }
+.minigame .mg-pad-a { grid-area: ka; align-self: center; height: 64px; background: var(--selected); color: var(--on-selected); }
+.minigame .mg-pad-a.is-down { background: var(--teal); color: var(--paper); }
+.minigame .mg-pad-a-face { font: var(--w-heavy) 22px/1 var(--font-mixed); }
+
+/* ── layouts ───────────────────────────────────── */
+/* desktop: ≤ 960×680, the rule rail at the left */
+@media (min-width: 900px) and (min-height: 500px) {
+  .minigame > .mg-panel {
+    display: grid;
+    grid-template-columns: var(--mg-rail) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas: 'head head' 'rail board';
+    column-gap: 24px; row-gap: 16px;
+    width: min(960px, calc(100vw - 2 * var(--outside)));
+    height: min(680px, calc(100dvh - 2 * var(--outside)));
+  }
+  .minigame .mg-head { grid-area: head; }
+  .minigame .mg-board { grid-area: board; min-height: 0; }
+  .minigame .mg-rail { grid-area: rail; display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow: hidden auto; }
+  .minigame .mg-rail > .mg-dpad { margin-top: auto; }
+  .minigame .mg-rail:not(:has(> .mg-dpad)) > .mg-actions { margin-top: auto; }
+  .minigame .mg-actions { flex-direction: column; }
+  .minigame .mg-status { min-height: calc(var(--t-obj-lh) * 3); }
+}
+/* phones: the full safe viewport, one column */
+@media (max-width: 699px) {
+  .minigame { place-items: stretch; }
+  .minigame > .mg-panel {
+    width: 100%; height: 100%; max-height: none; border-radius: 0;
+    padding: calc(var(--safe-t) + 8px) calc(var(--safe-r) + 12px) calc(var(--safe-b) + 10px) calc(var(--safe-l) + 12px);
+  }
+  .minigame .mg-head { min-height: 44px; }
+}
+/* short landscape: board at the left, the rail and pad at the right */
+@media (max-height: 499px) and (orientation: landscape) {
+  .minigame { place-items: stretch; --mg-key: 44px; }
+  .minigame > .mg-panel {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) min(260px, 40vw);
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas: 'head head' 'board rail';
+    column-gap: 16px; row-gap: 6px;
+    width: 100%; height: 100%; max-height: none; border-radius: 0;
+    padding: calc(var(--safe-t) + 6px) calc(var(--safe-r) + 12px) calc(var(--safe-b) + 8px) calc(var(--safe-l) + 12px);
+  }
+  .minigame .mg-head { grid-area: head; min-height: 44px; }
+  .minigame .mg-board { grid-area: board; min-height: 0; }
+  .minigame .mg-rail { grid-area: rail; display: flex; flex-direction: column; gap: 6px; min-height: 0; overflow: hidden auto; }
+  .minigame .mg-rail > .mg-dpad { margin-top: auto; }
+  .minigame .mg-rail:not(:has(> .mg-dpad)) > .mg-actions { margin-top: auto; }
+  .minigame .mg-instructions { font-size: var(--t-label); line-height: var(--t-label-lh); }
+  .minigame .mg-say { min-height: 0; padding: 6px 10px; }
+  .minigame .mg-actions > .mg-btn { min-height: 44px; }
+}
+/* phones: the pad is one row of 48 keys, so the board keeps the height */
+@media (max-width: 699px) {
+  .minigame .mg-dpad:not(.is-lr) { grid-template: 'left up down right' 48px / minmax(52px, 64px) minmax(52px, 64px) minmax(52px, 64px) minmax(52px, 64px); width: 100%; justify-content: center; }
+  .minigame .mg-dpad.has-a:not(.is-lr) { grid-template: 'left up down right . ka' 48px / minmax(48px, 60px) minmax(48px, 60px) minmax(48px, 60px) minmax(48px, 60px) 4px minmax(56px, 72px); }
+  .minigame .mg-pad-a { height: 48px; }
+}
+/* compact phones (320×568 and short portrait) */
+@media (max-width: 699px) and (max-height: 720px) {
+  .minigame .mg-instructions { font-size: var(--t-label); line-height: var(--t-label-lh); }
+  .minigame { --mg-gap: 6px; }
+  .minigame .mg-status { min-height: var(--t-obj-lh); }
+}
+@media (max-width: 359px) {
+  .minigame .mg-title { font-size: 16px; line-height: 20px; }
+  .minigame .mg-say { padding: 6px 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .minigame .mg-btn, .minigame .mg-key, .minigame .mg-pad { transition: none; }
+}
+
+/* ── chess (chessboard.js: café board, Concierge-9) ── */
+.minigame:has(.cb) .mg-dpad { display: grid; }
+@media (hover: hover) and (pointer: fine) { .minigame:has(.cb) .mg-dpad { display: none; } }
+.minigame .cb { gap: var(--mg-gap); }
+.minigame .cb .mg-stage { min-height: 180px; }
+.minigame .cb .cb-canvas { cursor: pointer; border: 0; border-radius: 2px; outline: 4px solid #5B3A26; outline-offset: 0; }
+.minigame .cb-progress {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 24px; margin: 0;
+  font: var(--w-strong) var(--t-label)/var(--t-label-lh) var(--font-mixed);
+  color: var(--on-surface-2); text-align: center; font-variant-numeric: tabular-nums;
+}
+.minigame .cb-progress:empty { visibility: hidden; }
+.minigame .cb-say { min-height: calc(var(--t-obj-lh) * 2 + 18px); }
+.minigame .cb-say.is-bot .mg-say-who { color: var(--speech-fg); }
+/* short landscape: the board at the left of its column, the line and the verdict at its right */
+@media (max-height: 499px) and (orientation: landscape) {
+  .minigame .cb { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; column-gap: 12px; row-gap: 8px; }
+  .minigame .cb .mg-stage { grid-column: 1; grid-row: 1 / span 3; height: 100%; width: auto; aspect-ratio: 1; min-height: 0; }
+  .minigame .cb:has(.cb-btns) .mg-stage { aspect-ratio: 8 / 9; }
+  .minigame .cb .cb-say { grid-column: 2; grid-row: 1; min-height: 0; }
+  .minigame .cb .cb-btns { grid-column: 2; grid-row: 3; flex-direction: column; }
+  .minigame .cb .cb-btn { min-height: 44px; }
+}
+.minigame .cb-btns { display: flex; gap: var(--gap-s); }
+.minigame .cb-btns[hidden] { display: flex; visibility: hidden; }
+.minigame .cb-btn {
+  flex: 1; min-height: 48px; padding: 8px 12px;
+  font: var(--w-strong) var(--t-menu)/var(--t-menu-lh) var(--font-mixed);
+  color: var(--on-surface); background: var(--surface-raised);
+  border: 0; border-radius: var(--r-btn); cursor: pointer;
+}
+.minigame .cb-btn.is-call { background: transparent; color: var(--error); border: 1px solid var(--error); }
+.minigame .cb-btn.is-cursor { background: var(--selected); color: var(--on-selected); border-color: transparent; font-weight: var(--w-heavy); }
+@media (hover: hover) and (pointer: fine) { .minigame .cb-btn:hover:not(:disabled):not(.is-cursor) { background: var(--hover); } }
+.minigame .cb-btn:active:not(:disabled) { background: var(--press); color: var(--on-press); }
+.minigame .cb-btn:disabled { color: var(--on-surface-2); background: var(--surface-raised); border-color: transparent; cursor: default; opacity: 1; }
+.minigame .cb-loupe {
+  position: absolute; width: 60px; height: 60px; display: none; pointer-events: none;
+  border: 2px solid var(--ink); border-radius: var(--r-small); background: var(--paper);
+}
+.minigame .cb-loupe.is-on { display: block; }
+
+/* ── bakery (the Nanaimo tasting trail) ── */
+.minigame .bk { justify-content: center; gap: 12px; }
+.minigame .bk-clues { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.minigame .bk-clue {
+  display: flex; gap: 12px; align-items: baseline; padding: 9px 0;
+  font: var(--w-body) var(--t-obj)/var(--t-obj-lh) var(--font-mixed);
+  color: var(--on-surface); background: none; border: 0;
+}
+.minigame .bk-clue + .bk-clue { border-top: 1px solid var(--seam); }
+.minigame .bk-clue-n { flex: none; font: var(--w-heavy) var(--t-label)/var(--t-label-lh) var(--font-mixed); color: var(--accent-text); }
+.minigame .bk-shelf, .minigame .bk-podium { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.minigame .bk-bakery, .minigame .bk-slot {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  min-height: 118px; padding: 8px 4px;
+  font: var(--w-strong) var(--t-label)/var(--t-label-lh) var(--font-mixed); text-align: center;
+  color: var(--on-surface); background: var(--surface-raised);
+  border: 0; border-radius: var(--r-btn); cursor: pointer;
+}
+.minigame .bk-bakery:disabled, .minigame .bk-slot:disabled {
+  opacity: 1; color: var(--on-surface-2); background: var(--surface-sunk); cursor: default;
+}
+.minigame .bk-num, .minigame .bk-rank { font: var(--w-heavy) var(--t-small)/16px var(--font-mixed); color: inherit; }
+.minigame .bk-name, .minigame .bk-slot-name { color: inherit; overflow-wrap: anywhere; text-wrap: balance; }
+.minigame .bk-tray { width: 100%; height: 58px; }
+.minigame .bk .mg-stage { width: 100%; height: 100%; min-height: 0; }
+.minigame .bk-bakery.is-cursor:not(:disabled) { background: var(--selected); color: var(--on-selected); font-weight: var(--w-heavy); }
+.minigame .bk-slot.is-right { color: var(--success); outline: 2px solid currentColor; outline-offset: -2px; }
+.minigame .bk-slot.is-wrong { color: var(--error); outline: 2px solid currentColor; outline-offset: -2px; }
+@media (hover: hover) and (pointer: fine) {
+  .minigame .bk-bakery:hover:not(:disabled,.is-cursor), .minigame .bk-slot.is-filled:hover { background: var(--hover); }
+}
+.minigame .bk .bk-bakery:active:not(:disabled), .minigame .bk-slot.is-filled:active { background: var(--press); color: var(--on-press); }
+.minigame [data-game="bakery"] .mg-status,
+.minigame [data-game="bakery"]:has(.mg-say.is-text) .mg-hint-text { display: none; }
+@media (max-width: 699px), (max-height: 655px) {
+  .minigame .bk { gap: 8px; }
+  .minigame .bk-tray { height: 48px; }
+  .minigame .bk-clue { gap: 8px; padding-block: 7px; }
+  .minigame .bk-bakery, .minigame .bk-slot { min-height: 102px; padding: 6px 4px; gap: 2px; }
+}
+@media (max-height: 720px), (max-width: 359px) {
+  .minigame .bk { gap: 5px; }
+  .minigame .bk-clue, .minigame .bk-clue-n, .minigame .bk-bakery, .minigame .bk-slot { font-size: 12px; line-height: 15px; }
+  .minigame .bk-clue { padding-block: 4px; }
+  .minigame .bk-tray { height: 34px; }
+  .minigame .bk-bakery, .minigame .bk-slot { min-height: 50px; padding: 3px; }
+  .minigame .bk-slot .bk-tray { display: none; }
+  .minigame .bk .mg-say { font-size: 13px; line-height: 17px; min-height: 54px; padding: 6px 8px; }
+}
+@media (max-height: 499px) and (orientation: landscape) {
+  .minigame .bk .bk-tray { height: 28px; }
+  .minigame .bk-clue { padding-block: 2px; }
+  .minigame .bk .mg-say { padding-block: 4px; min-height: 50px; }
+}
+@media (max-height: 720px) {
+  .minigame .mg-skip-line { display: none; }
+  .minigame .mg-skip { align-items: center; }
+  .minigame .mg-actions { flex-direction: row; }
+  .minigame .mg-hint-text { font-size: 12px; line-height: 16px; padding: 4px 8px; }
+}
+.minigame .mg-dpad.is-lr.has-a { grid-template: 'left right ka' 48px / 1fr 1fr 1fr; }
+.minigame .mg-dpad.is-lr .mg-pad-a { height: 48px; }
+.minigame .mg-pad-up { grid-area: up; }
+.minigame .mg-pad-down { grid-area: down; }
+.minigame .mg-pad-left { grid-area: left; }
+.minigame .mg-pad-right { grid-area: right; }
+
+/* ── detour (the Maritime road map) ── */
+.minigame .dt .dt-canvas { cursor: pointer; }
+.minigame .dt-roads { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Leave space for the hint and both actions while the directions stay usable. */
+@media (max-height: 499px) and (orientation: landscape) {
+  .minigame :is([data-game="detour"], [data-game="wax"]):has(.mg-actions:not([hidden])) .mg-dpad {
+    grid-template: 'left up down right' 44px / 1fr 1fr 1fr 1fr;
+    width: 100%;
+  }
+}

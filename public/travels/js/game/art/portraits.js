@@ -19,7 +19,7 @@
 // ═══════════════════════════════════════════════
 
 import { registerPortrait, artPortrait, bake } from './core.js';
-import { mix, rgba, tones, smooth, roundFill, linFill, rim, part, blob, occlusion, taper, identity, TRIPLE, INK, knownLook } from './people.js';
+import { mix, rgba, tones, smooth, roundFill, linFill, rim, part, blob, occlusion, taper, identity, TRIPLE, INK, knownLook, garment, CAST } from './people.js';
 
 const cache = new Map();
 /** A portrait at cssPx × dpr device px (square box), or null when the look has none. */
@@ -45,15 +45,36 @@ export function portraitCanvas(look, cssPx = 76, dpr = 1, expression = 'neutral'
  */
 export const SPEAKER_LOOKS = {
   'YOUSSEF': 'youssef', 'TIDE WARDEN': 'duelist_tide', 'CREW': 'crew', 'SURFER': 'surfer',
-  'LOCAL 1': 'local1', 'LOCAL 2': 'local2', 'LOCAL 3': 'local3',
+  'LOCAL 1': 'local1', 'LOCAL 2': 'local2', 'LOCAL 3': 'local3', 'LOCAL': 'resident',
   'PROF. ATLAS': 'guide', 'LAB MATE': 'researcher', 'DR. SAMI': 'doctor', 'TOWER ACE': 'duelist_ace',
   'HIKER': 'hiker',
+  // the villains and their crews
+  'DEE': 'dee', 'LAY': 'lay', 'DEE & LAY': 'dee_lay', 'DIRECTOR STANDBY': 'standby', 'STANDBY': 'standby', 'LT. FINAL CALL': 'final_call',
+  'GATE AGENT': 'gate_agent', 'GATE TOUT': 'tout', 'CARRY-ON': 'goose', 'RIVAL FATE': 'fate',
+  // the duellists
+  'CANAL RACER': 'duelist_racer', 'GORGE GUARDIAN': 'duelist_gorge', 'EL ARQUITECTO': 'duelist_arq', 'ATLAS MIRAGE': 'duelist_atlas',
+  'GALE CAPTAIN': 'duelist_gale', 'BAR JUDGE': 'bar_judge', 'MAGNETIST': 'magnetist', 'COLLECTOR': 'collector', 'JUDGE': 'judge',
+  // strangers and helpers
+  'OLD LANTERN': 'old_lantern', 'LIGHTKEEPER': 'captain', 'DECKHAND': 'guard', 'CAFÉ REGULAR': 'barista', 'OLD FRIEND': 'local',
+  'THE COLLECTOR': 'collector', 'CANAL CYCLIST': 'cyclist', 'CARPET WORKER': 'worker',
+  'STORYTELLER': 'local', 'PAINTER': 'local', 'COVE SNORKELER': 'snorkeler', 'BAGEL BAKER': 'baker', 'AYA': 'friend', 'SQUAD MATE': 'friend',
+  'BUSKER': 'friend', 'VENDOR': 'vendor', 'CONCIERGE-9': 'concierge', 'CAPTAIN': 'captain', 'FERRY CAPTAIN': 'captain', 'HARBOUR CAPTAIN': 'captain',
+  'CONDUCTOR': 'worker', 'RESIDENT': 'resident', 'KAYAK HIRE': 'snorkeler', 'MOUNTAIN GUIDE': 'alpine', 'SHOPKEEPER': 'shopkeeper',
+  'BUNKERS LOCAL': 'hiker', 'RANGER': 'hiker', 'PASSENGER': 'backpacker', 'STARLET': 'starlet', 'GUARD': 'guard', 'JOGGER': 'jogger',
+  'WORKER': 'worker', 'LE GRAND MAÎTRE': 'barista', 'MÁLAGA CHEF': 'chef', 'CYCLIST': 'cyclist', 'BACKPACKER': 'backpacker', 'PEEPER': 'peeper',
 };
-/** The resolver for dialogue.setPortraitResolver: exact name, then upper-cased, then the slug. */
+/** Labels that are not people: no bust. */
+const NOT_SPEAKERS = /^(SIGN|SPEAKER|INTERLUDE|PROLOGUE|EPILOGUE|CHAPTER\b.*|SIDE QUEST|HARBOUR GATE|STAYCATION FLYER|SYNERGY|NARRATOR|RED TAPE|EDGEWALK|GREAT SIGHT|\d.*)$/;
+/**
+ * Resolve the same actor for dialogue, text messages and titled challenges.
+ * Signs, chapter cards and other labels resolve to null (no bust).
+ */
 export function speakerLook(speaker) {
-  const n = String(speaker || '').trim();
-  if (!n) return null;
-  return SPEAKER_LOOKS[n] || SPEAKER_LOOKS[n.toUpperCase()] || n.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+  const name = String(speaker || '').split('·', 1)[0].normalize('NFC')
+    .replace(/\s*\([^()]*\)\s*$/, '').trim().replace(/\s+/g, ' ').toUpperCase();
+  if (!name || NOT_SPEAKERS.test(name)) return null;
+  const look = SPEAKER_LOOKS[name] || name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+  return artPortrait(look) ? look : null;
 }
 
 // ── colour helpers ─────────────────────────────────────────────────────
@@ -125,12 +146,12 @@ export function drawHeadHD(ctx, F, o = {}) {
   ctx.restore();
   rim(ctx, -47, -53, 94, 103, sk.rim, 3, 0.15);
   // cheeks: 12% coral, a touch more when smiling
-  const ck = 0.12 * (E.cheek || 1);
+  const ck = F.robot ? 0 : 0.12 * (E.cheek || 1);
   for (const [cx, cy, r] of [[X(-2), 20, 12], [X(31), 18, 7]]) {
     const cg = ctx.createRadialGradient(cx, cy, 0, cx, cy, r); cg.addColorStop(0, rgba('#F0624E', ck * 1.3)); cg.addColorStop(1, rgba('#F0624E', 0));
     ctx.fillStyle = cg; ell(ctx, cx, cy, r, r * 0.72); ctx.fill();
   }
-  if (F.face.freckles) {
+  if (F.face.freckles && !F.robot) {
     ctx.fillStyle = rgba('#7A3A28', 0.45);
     for (const [fx, fy] of [[-8, 14], [-3, 17], [2, 14], [-6, 19], [24, 13], [28, 16], [20, 16]]) { ell(ctx, X(fx), fy, 0.9, 0.8); ctx.fill(); }
   }
@@ -148,6 +169,7 @@ export function drawHeadHD(ctx, F, o = {}) {
     smooth(ctx, [[X(-30), 18], [X(-18), 26], [X(-2), 33], [X(12), 30], [X(24), 26], [X(36), 22], [X(34), 34], [X(20), 50], [X(0), 54], [X(-24), 42]]);
     ctx.fill(); ctx.restore();
   }
+  if (F.robot) { robotHD(ctx, F, s); hatHD(ctx, F, s); return; }
   // ── eyes ──
   const eyeY = 4;
   eyeHD(ctx, F, X(3), eyeY, 14.6, 19.6, E, o.blink, s, false);
@@ -306,10 +328,48 @@ function hairBackHD(ctx, F, s) {
   if (F.hair === 'long') part(ctx, [[X(-30), -40], [X(-50), -16], [X(-56), 30], [X(-52), 78], [X(-36), 88], [X(-20), 70], [X(-12), 40], [X(10), -30]], t, { rimW: 3 });
   if (F.hair === 'bob') part(ctx, [[X(-30), -44], [X(-50), -16], [X(-52), 30], [X(-40), 44], [X(-20), 40], [X(-12), 10], [X(10), -30]], t, { rimW: 3 });
   if (F.hair === 'tied') blob(ctx, X(-50), 6, 12, 16, t);
+  if (F.hatStyle === 'hood') { // the hood's back and sides, behind the head
+    const h = F.cap;
+    part(ctx, [[X(-64), 96], [X(-66), 0], [X(-56), -50], [X(-24), -76], [X(14), -74], [X(40), -56], [X(52), -24], [X(52), 14], [X(44), 52], [X(30), 96]], h, { rimW: 3 });
+    ctx.fillStyle = rgba(hex(h.deep || h.shade), 0.7); smooth(ctx, [[X(-44), 80], [X(-46), 0], [X(-34), -44], [X(0), -60], [X(30), -48], [X(42), -20], [X(42), 20], [X(34), 60], [X(26), 90]]); ctx.fill();
+  }
+  if (F.hair === 'wild') { // a white electric cloud behind the skull
+    const pts = []; for (let i = 0; i <= 18; i++) { const a = Math.PI * (0.92 + 1.12 * (i / 18)); const r = i % 2 ? 54 : 66; pts.push([X(-4 + Math.cos(a) * r * 1.05), -14 + Math.sin(a) * r]); }
+    pts.push([X(40), 0], [X(-40), 30]);
+    part(ctx, pts, t, { rimW: 2.6 });
+  }
+}
+/** CONCIERGE-9: a brushed-metal face, a dark visor band with one cyan scan line, a speaker grille. No glow. */
+function robotHD(ctx, F, s) {
+  const X = (x) => s * x;
+  const band = TRIPLE('#4A5266', '#22283A', '#10141E');
+  part(ctx, [[X(-40), -14], [X(-20), -18], [X(20), -18], [X(44), -14], [X(44), 12], [X(20), 16], [X(-20), 16], [X(-40), 12]], band, { rimW: 2 });
+  ctx.strokeStyle = F.goggles || '#7FE3F0'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(X(-30), -1); ctx.lineTo(X(38), -2); ctx.stroke();
+  ctx.fillStyle = rgba('#BCCDE2', 0.35); smooth(ctx, [[X(-34), -12], [X(30), -14], [X(28), -9], [X(-32), -7]]); ctx.fill(); // sky in the upper glass
+  const g = F.skin;
+  ctx.fillStyle = hex(g.shade);
+  for (const y of [27, 32, 37]) { smooth(ctx, [[X(2), y, 1], [X(30), y - 0.6, 1], [X(30), y + 2.4, 1], [X(2), y + 3, 1]]); ctx.fill(); }
+  ctx.strokeStyle = rgba(hex(g.shade), 0.6); ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(X(-36), -26); ctx.quadraticCurveTo(X(0), -32, X(36), -26); ctx.moveTo(X(-32), 22); ctx.lineTo(X(-26), 40); ctx.stroke();
+  for (const [x, y] of [[-30, -34], [30, -34], [-36, 20], [36, 20]]) { ell(ctx, X(x), y, 2, 2); ctx.fillStyle = hex(g.shade); ctx.fill(); }
 }
 function hairFrontHD(ctx, F, s, hatOn) {
   const t = hairT(F), X = (x) => s * x;
   const st = F.hair;
+  if (F.hatStyle === 'hood') { hoodFrontHD(ctx, F, s); return; }
+  if (st === 'none') return;
+  if (st === 'wild') { // a ragged white fringe over the forehead and temples
+    const pts = [[X(-46), 6], [X(-50), -24], [X(-36), -52], [X(-6), -60], [X(24), -54], [X(40), -36], [X(42), -22]];
+    for (let i = 0; i <= 8; i++) { const x = 42 - i * 10.4; pts.push([X(x), (i % 2 ? -32 : -22) + (i > 5 ? (i - 5) * 6 : 0)]); }
+    pts.push([X(-38), 10]);
+    part(ctx, pts, t, { rimW: 2.4 });
+    ctx.strokeStyle = rgba(hex(t.shade), 0.55); ctx.lineWidth = 1.4; ctx.beginPath(); for (const x of [-30, -12, 8, 26]) { ctx.moveTo(X(x), -50); ctx.quadraticCurveTo(X(x + 6), -40, X(x + 2), -30); } ctx.stroke();
+    return;
+  }
+  if (st === 'top' && !hatOn) { // a squared high top over faded sides
+    part(ctx, [[X(-44), -4], [X(-46), -28], [X(-34), -46], [X(-30), -82], [X(-10), -88], [X(18), -86], [X(32), -78], [X(32), -40], [X(37), -24], [X(24), -32], [X(10), -31], [X(-4), -28], [X(-16), -22], [X(-26), -10], [X(-34), 10]], t, { rimW: 3 });
+    ctx.strokeStyle = rgba(hex(t.lit), 0.4); ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(X(-26), -82); ctx.quadraticCurveTo(X(0), -86, X(26), -80); ctx.stroke();
+    return;
+  }
   if (st === 'curls') {
     // dark curls: at the temple in front of the ear, round the ear and the nape
     const pts = [[X(-13), -18, 7], [X(-24), -14, 7.4], [X(-32), -6, 7.4], [X(-37), 4, 7], [X(-36), 15, 6.6], [X(-30), 24, 6], [X(-14), -6, 5.4], [X(-4), -22, 6], [X(-40), -16, 6.4]];
@@ -369,7 +429,8 @@ function hairFrontHD(ctx, F, s, hatOn) {
 const BRASS = TRIPLE('#F6DC8E', '#FFCE58', '#B76B2B');
 function hatHD(ctx, F, s) {
   const X = (x) => s * x, t = F.cap;
-  if (F.goggles) gogglesHD(ctx, F, s);
+  if (F.goggles && !F.robot && F.hatStyle !== 'climb') gogglesHD(ctx, F, s);
+  if (styledHat(ctx, F, s)) { if (F.goggles && F.hatStyle === 'climb') gogglesHD(ctx, F, s, -14); return; }
   if (F.visor) {
     ctx.fillStyle = occlusion(ctx, X(-20), -22, X(36), -22, 8, 0.3); ctx.fillRect(-46, -22, 92, 8);
     part(ctx, [[X(-46), -30], [X(-30), -38], [X(20), -38], [X(38), -32], [X(38), -24], [X(-46), -22]], t, { lin: true, rimW: 2.4 });
@@ -424,11 +485,93 @@ function hatHD(ctx, F, s) {
     default:
   }
 }
-function gogglesHD(ctx, F, s) {
+
+// ── production headwear (D1), in head units; the same hats as the field sheets ──
+const WHITE_HD = TRIPLE('#FFFFFF', '#F1EEE8', '#C9CDD8');
+const PEAK_HD = TRIPLE('#3A3E4C', '#1C1E26', '#0E0F14');
+function brimShade(ctx, s, y, h, a = 0.32) { const X = (x) => s * x; ctx.fillStyle = occlusion(ctx, X(-20), y, X(36), y, h, a); ctx.fillRect(-46, y, 92, h); }
+/** Draw the hat for F.hatStyle when it is one of the production styles; false otherwise. */
+function styledHat(ctx, F, s) {
+  const X = (x) => s * x, t = F.cap;
+  switch (F.hatStyle) {
+    case 'chef': {
+      brimShade(ctx, s, -22, 8);
+      part(ctx, [[X(-50), -36], [X(-60), -58], [X(-46), -84], [X(-16), -95], [X(14), -92], [X(40), -78], [X(48), -56], [X(40), -36]], WHITE_HD, { rimW: 2.6 });
+      ctx.strokeStyle = rgba('#B8BECB', 0.7); ctx.lineWidth = 1.6; ctx.beginPath();
+      for (const d of [-34, -14, 6, 26]) { ctx.moveTo(X(d), -40); ctx.quadraticCurveTo(X(d * 1.08), -62, X(d * 0.86), -84); }
+      ctx.stroke();
+      part(ctx, [[X(-50), -20, 1], [X(41), -22, 1], [X(41), -42, 1], [X(-50), -40, 1]], WHITE_HD, { lin: true, rimW: 2 });
+      return true;
+    }
+    case 'captain': {
+      const band = tones(F.capDark || '#1F2A4A');
+      brimShade(ctx, s, -22, 9, 0.36);
+      part(ctx, [[X(-56), -38], [X(-62), -52], [X(-32), -66], [X(16), -66], [X(52), -54], [X(46), -38]], t, { rimW: 2.6, focus: [0.3, 0.2] });
+      part(ctx, [[X(-50), -20, 1], [X(41), -22, 1], [X(43), -42, 1], [X(-52), -40, 1]], band, { lin: true, rimW: 2 });
+      ctx.strokeStyle = rgba(mix(F.badge || '#F2C23E', '#FFFFFF', 0.15), 0.9); ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(X(-40), -26); ctx.quadraticCurveTo(X(0), -28, X(40), -26); ctx.stroke();
+      smooth(ctx, [[X(8), -24], [X(40), -24], [X(62), -18], [X(58), -12], [X(30), -11], [X(10), -16]]);
+      ctx.fillStyle = linFill(ctx, 0, -25, 0, -10, PEAK_HD, 0.25, 0.55); ctx.fill();
+      if (F.badge) blob(ctx, X(22), -32, 4.4, 4, TRIPLE(mix(F.badge, '#FFFFFF', 0.4), F.badge, mix(F.badge, INK, 0.4)), { rimW: 1 });
+      return true;
+    }
+    case 'fez': {
+      brimShade(ctx, s, -22, 7);
+      part(ctx, [[X(-46), -20, 1], [X(-38), -74, 1], [X(22), -76, 1], [X(34), -22, 1]], t, { lin: true, rimW: 2.4 });
+      ctx.fillStyle = mix(t.mid, '#FFE0C0', 0.18); ell(ctx, X(-8), -75, 30, 4.4); ctx.fill();
+      ctx.strokeStyle = '#1A1218'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(X(-8), -75); ctx.quadraticCurveTo(X(-34), -74, X(-40), -58); ctx.stroke();
+      part(ctx, [[X(-43), -60], [X(-37), -60], [X(-36), -44, 1], [X(-44), -44, 1]], TRIPLE('#3A3036', '#1A1218', '#0A0608'), { rimW: 0 });
+      return true;
+    }
+    case 'beret': {
+      brimShade(ctx, s, -24, 8);
+      part(ctx, [[X(-54), -28], [X(-62), -42], [X(-44), -62], [X(-4), -72], [X(32), -64], [X(48), -46], [X(42), -30], [X(0), -24]], t, { rimW: 2.6, focus: [0.3, 0.2] });
+      ctx.strokeStyle = rgba(hex(t.shade), 0.75); ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(X(-50), -30); ctx.quadraticCurveTo(X(-4), -22, X(42), -31); ctx.stroke();
+      ctx.fillStyle = hex(t.shade); ell(ctx, X(-6), -73, 2.4, 3.4); ctx.fill();
+      return true;
+    }
+    case 'flat': {
+      brimShade(ctx, s, -24, 9, 0.36);
+      part(ctx, [[X(-49), -20, 1], [X(-49), -38], [X(-34), -56], [X(0), -62], [X(30), -54], [X(44), -36], [X(42), -24, 1]], t, { rimW: 2.6 });
+      ctx.strokeStyle = rgba(hex(t.shade), 0.7); ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(X(-42), -36); ctx.quadraticCurveTo(X(0), -48, X(40), -34); ctx.stroke();
+      smooth(ctx, [[X(14), -28], [X(48), -28], [X(64), -22], [X(58), -17], [X(18), -20]]);
+      ctx.fillStyle = linFill(ctx, 0, -29, 0, -16, t, 0.3, 0.6); ctx.fill();
+      return true;
+    }
+    case 'panama': {
+      brimShade(ctx, s, -22, 12, 0.38);
+      part(ctx, [[X(-38), -30, 1], [X(-36), -62], [X(-14), -72], [X(-2), -64], [X(10), -72], [X(32), -62], [X(34), -30, 1]], t, { rimW: 2.4 });
+      smooth(ctx, [[X(-37), -34, 1], [X(34), -34, 1], [X(34), -44, 1], [X(-37), -44, 1]]); ctx.fillStyle = F.capDark || '#2A2A34'; ctx.fill();
+      smooth(ctx, [[X(-70), -20], [X(-52), -34], [X(0), -38], [X(50), -34], [X(72), -20], [X(42), -18], [X(0), -17], [X(-42), -18]]);
+      ctx.fillStyle = linFill(ctx, 0, -38, 0, -16, t, 0.3, 0.6); ctx.fill(); rim(ctx, -72, -39, 144, 24, t.rim, 2.2, 0.3);
+      return true;
+    }
+    case 'helmet': case 'bike': case 'aero': case 'climb': {
+      const st = F.hatStyle, accent = F.capLight && F.capLight !== t.mid ? F.capLight : null, tail = st === 'aero' ? 30 : 0;
+      brimShade(ctx, s, -22, 8);
+      // the chin strap runs down in front of the ear to under the jaw
+      ctx.strokeStyle = '#1C1E26'; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(X(-14), -20); ctx.quadraticCurveTo(X(-10), 20, X(4), 46); ctx.stroke();
+      part(ctx, [[X(-52), -16], [X(-56 - tail), -34 + tail * 0.3], [X(-40 - tail * 0.4), -64], [X(-8), -78], [X(24), -72], [X(44), -50], [X(48), -26], [X(44), -18]], t, { rimW: 2.6, focus: [0.32, 0.2] });
+      if (st === 'bike' || st === 'helmet') { ctx.fillStyle = '#1C1E26'; for (const [x, y] of [[-30, -60], [-8, -68], [14, -64], [-40, -42]]) { smooth(ctx, [[X(x), y], [X(x + 12), y - 1], [X(x + 12.6), y + 5], [X(x + 0.6), y + 6]]); ctx.fill(); } }
+      if (accent) { ctx.strokeStyle = accent; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(X(-50 - tail * 0.8), -30); ctx.quadraticCurveTo(X(0), -52, X(44), -32); ctx.stroke(); }
+      if (st === 'aero') { smooth(ctx, [[X(-4), -20], [X(48), -22], [X(50), -8], [X(-2), -6]]); ctx.fillStyle = linFill(ctx, 0, -22, 0, -6, TRIPLE('#D7FAFA', '#3A5878', '#1A2638'), 0.2, 0.7); ctx.fill(); } // the visor shield
+      if (st === 'climb') blob(ctx, X(22), -52, 6, 5, TRIPLE('#FFFDF2', '#E8E0C8', '#9A9078'), { rimW: 1 }); // the lamp, unlit
+      return true;
+    }
+    case 'hood': return true; // drawn with the hair (hairBackHD / hoodFrontHD)
+    default: return false;
+  }
+}
+/** Atlas Mirage's hood framing the face, the saffron lining as the inner edge. */
+function hoodFrontHD(ctx, F, s) {
+  const X = (x) => s * x, t = F.cap, lin = F.capLight || '#F4B42A';
+  part(ctx, [[X(-54), 30], [X(-56), -24], [X(-40), -60], [X(-6), -72], [X(26), -64], [X(46), -42], [X(52), -14], [X(46), -16], [X(34), -38], [X(12), -50], [X(-14), -48], [X(-34), -32], [X(-42), 0], [X(-44), 30]], t, { rimW: 3 });
+  ctx.strokeStyle = lin; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(X(-43), 28); ctx.quadraticCurveTo(X(-44), -26, X(-14), -46); ctx.quadraticCurveTo(X(20), -52, X(36), -36); ctx.quadraticCurveTo(X(44), -26, X(47), -16); ctx.stroke();
+}
+function gogglesHD(ctx, F, s, dy = 0) {
   const X = (x) => s * x, strap = F.gogglesStrap || '#0A2A30', lens = F.goggles;
   ctx.strokeStyle = strap; ctx.lineWidth = 6;
-  ctx.beginPath(); ctx.moveTo(X(-46), -18); ctx.quadraticCurveTo(X(-10), -38, X(38), -34); ctx.stroke();
-  for (const [x, y, rx, ry] of [[X(4), -38, 12, 9], [X(29), -36, 8, 8.6]]) {
+  ctx.beginPath(); ctx.moveTo(X(-46), -18 + dy); ctx.quadraticCurveTo(X(-10), -38 + dy, X(38), -34 + dy); ctx.stroke();
+  for (const [x, y, rx, ry] of [[X(4), -38 + dy, 12, 9], [X(29), -36 + dy, 8, 8.6]]) {
     ell(ctx, x, y, rx + 2.4, ry + 2.4); ctx.fillStyle = strap; ctx.fill();
     ell(ctx, x, y, rx, ry);
     const g = ctx.createLinearGradient(x, y - ry, x, y + ry);
@@ -449,16 +592,29 @@ export function drawBust(ctx, F, { size = 160, s = 1, expr = null } = {}) {
   const topA = 66 + 0.8 * headTop(F);
   if (topA < 3) ctx.translate(0, 3 - topA);
   const X = (x) => s * x;
+  if (F.special === 'fate') { fateBust(ctx, F, s); ctx.restore(); return; }
   // shoulders: the garment as one broad form, the far shoulder lower and narrower
   const V = F.coat === 'tee' ? F.shirt : F.coat === 'vest' ? F.vest : F.vest;
   const sh = [[X(-74), 162], [X(-70), 128], [X(-50), 112], [X(-16), 106], [X(24), 108], [X(52), 118], [X(64), 140], [X(66), 162]];
-  if (F.coat === 'vest') {
+  const G = garment(F);
+  if (G.bare) { // the gown: bare shoulders above a draped bodice
+    part(ctx, sh, F.skin, { rimW: 3 });
+    part(ctx, [[X(-70), 162], [X(-66), 140], [X(-40), 134], [X(0), 140], [X(40), 134], [X(62), 140], [X(66), 162]], F.vest, { rimW: 3 });
+  } else if (F.coat === 'waistcoat') { // shirt sleeves; a fitted waistcoat front with a low V
+    part(ctx, sh, F.shirt, { rimW: 3 });
+    part(ctx, [[X(-60), 162, 1], [X(-54), 134], [X(-36), 116], [X(-18), 110, 1], [X(2), 150, 1], [X(3), 162, 1]], F.vest, { rimW: 2.4, lin: true });
+    part(ctx, [[X(24), 110, 1], [X(38), 118], [X(50), 138], [X(56), 162, 1], [X(7), 162, 1], [X(6), 150, 1]], F.vest, { rimW: 2.4, lin: true });
+  } else if (F.coat === 'hivis') {
+    part(ctx, sh, F.shirt, { rimW: 3 });
+    part(ctx, [[X(-66), 162], [X(-60), 130], [X(-46), 114], [X(-22), 108], [X(-6), 162]], F.vest, { rimW: 3 });
+    part(ctx, [[X(20), 110], [X(40), 116], [X(52), 136], [X(58), 162], [X(8), 162]], F.vest, { rimW: 3 });
+  } else if (F.coat === 'vest') {
     part(ctx, sh, F.shirt, { rimW: 3 });
     // the vest: narrow shoulder straps widening into front panels, the tee at the shoulders and down the middle
     part(ctx, [[X(-66), 162], [X(-58), 132], [X(-44), 112], [X(-28), 108], [X(-24), 128], [X(-14), 162]], F.vest, { rimW: 3 });
     part(ctx, [[X(22), 110], [X(36), 114], [X(48), 134], [X(56), 162], [X(26), 162], [X(24), 134]], F.vest, { rimW: 3 });
     ctx.strokeStyle = rgba(hex(F.vest.shade), 0.6); ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(X(-50), 146); ctx.lineTo(X(-30), 146); ctx.stroke();
-  } else part(ctx, sh, V, { rimW: 3 });
+  } else part(ctx, sh, F.coat === 'chef' ? F.shirt : V, { rimW: 3 });
   if (F.coat === 'wetsuit') { // a seafoam chest stripe and the zip
     ctx.fillStyle = rgba(hex(F.shirt.mid), 0.9); smooth(ctx, [[X(-60), 134, 1], [X(62), 136, 1], [X(63), 144, 1], [X(-62), 143, 1]]); ctx.fill();
     ctx.strokeStyle = F.belt ? rgba(F.belt, 0.9) : '#A8F4E0'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(X(-60), 147); ctx.lineTo(X(62), 149); ctx.stroke();
@@ -469,7 +625,11 @@ export function drawBust(ctx, F, { size = 160, s = 1, expr = null } = {}) {
     ctx.fillStyle = F.vest.shade;
     for (const [a, b] of [[-18, -6], [26, 14]]) { ctx.beginPath(); ctx.moveTo(X(a), 108); ctx.lineTo(X(b), 142); ctx.lineTo(X(a + (a < 0 ? -10 : 10)), 130); ctx.closePath(); ctx.fill(); }
   }
+  bustGarment(ctx, F, s, sh);
   if (F.scarf) part(ctx, [[X(-30), 108], [X(30), 110], [X(32), 124], [X(-28), 126]], tones(F.scarf), { rimW: 2.4 });
+  if (F.scarfLong && F.scarf) part(ctx, [[X(-22), 120], [X(-10), 122], [X(-12), 162], [X(-26), 162]], tones(F.scarf), { rimW: 2 });
+  if (F.medal) { ctx.strokeStyle = '#2F62B8'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(X(-22), 110); ctx.lineTo(X(2), 140); ctx.lineTo(X(20), 110); ctx.stroke(); blob(ctx, X(2), 146, 7, 7, TRIPLE(mix(F.medal, '#FFFFFF', 0.4), F.medal, mix(F.medal, INK, 0.4)), { rimW: 1.4 }); }
+  if (F.pendant) { ctx.strokeStyle = rgba('#C8A048', 0.9); ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(X(-16), 108); ctx.quadraticCurveTo(X(0), 134, X(14), 108); ctx.stroke(); blob(ctx, X(0), 134, 4, 5, TRIPLE('#FFF2C0', F.pendant, mix(F.pendant, INK, 0.4)), { rimW: 1 }); }
   if (F.prop === 'stethoscope') { ctx.strokeStyle = F.stethoscope || '#3A3E4C'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(X(-24), 110); ctx.quadraticCurveTo(X(-26), 150, X(-6), 158); ctx.stroke(); }
   if (F.prop === 'pack') { ctx.strokeStyle = mix(F.pack, INK, 0.2); ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(X(-46), 114); ctx.quadraticCurveTo(X(-50), 140, X(-48), 162); ctx.moveTo(X(40), 116); ctx.quadraticCurveTo(X(44), 140, X(42), 162); ctx.stroke(); }
   if (F.prop === 'camera') { ctx.strokeStyle = '#2A2228'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(X(36), 114); ctx.quadraticCurveTo(X(0), 140, X(-34), 162); ctx.stroke(); }
@@ -484,6 +644,101 @@ export function drawBust(ctx, F, { size = 160, s = 1, expr = null } = {}) {
   ctx.restore();
 }
 
+
+/** Collars, fronts and trims for the production garments (the field sheets' garment() vocabulary). */
+function bustGarment(ctx, F, s, sh) {
+  const X = (x) => s * x, c = F.coat;
+  const clip = () => { ctx.save(); smooth(ctx, sh); ctx.clip(); };
+  if (c === 'hivis') {
+    ctx.fillStyle = F.stripes || '#DFE8EE';
+    for (const y of [138, 152]) { smooth(ctx, [[X(-66), y, 1], [X(-8), y, 1], [X(-7), y + 5, 1], [X(-66), y + 5, 1]]); ctx.fill(); smooth(ctx, [[X(10), y, 1], [X(56), y, 1], [X(57), y + 5, 1], [X(10), y + 5, 1]]); ctx.fill(); }
+  }
+  if (c === 'waistcoat') { ctx.fillStyle = rgba('#F2C23E', 0.95); for (const y of [128, 142, 156]) { ell(ctx, X(4), y, 2.4, 2.4); ctx.fill(); } }
+  if (c === 'breton' || c === 'jersey' || c === 'rash') {
+    clip();
+    if (c === 'breton') { ctx.fillStyle = rgba(F.stripes || '#F4F4F4', 0.92); for (let y = 118; y < 164; y += 9) ctx.fillRect(-80, y, 160, 3.6); }
+    else { ctx.fillStyle = F.stripes || hex(F.shirt.mid); ctx.fillRect(-80, 136, 160, 6); }
+    ctx.restore();
+    if (c === 'jersey') { part(ctx, [[X(-20), 104], [X(22), 106], [X(16), 116], [X(-14), 116]], F.shirt, { rimW: 2 }); ctx.strokeStyle = rgba(hex(F.vest.rim), 0.8); ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(X(2), 114); ctx.lineTo(X(4), 162); ctx.stroke(); }
+  }
+  if (c === 'pea' || c === 'chef') { // double-breasted: a wide lapel and two rows of buttons
+    const B = c === 'chef' ? '#C9CDD8' : '#F2C23E';
+    if (c === 'pea') { ctx.fillStyle = F.vest.shade; for (const [a, b] of [[-18, -4], [26, 12]]) { ctx.beginPath(); ctx.moveTo(X(a), 106); ctx.lineTo(X(b), 136); ctx.lineTo(X(a + (a < 0 ? -16 : 16)), 124); ctx.closePath(); ctx.fill(); } }
+    else { ctx.strokeStyle = rgba('#B8BECB', 0.8); ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(X(-18), 108); ctx.quadraticCurveTo(X(10), 126, X(26), 162); ctx.stroke(); }
+    ctx.fillStyle = B; for (const y of [138, 152]) for (const x of [-14, 18]) { ell(ctx, X(x), y, 2.6, 2.6); ctx.fill(); }
+  }
+  if (c === 'suit') {
+    part(ctx, [[X(-16), 106], [X(24), 108], [X(10), 150], [X(4), 156], [X(-4), 146]], F.shirt, { rimW: 2 });
+    ctx.fillStyle = F.vest.shade;
+    for (const [a, b] of [[-18, 0], [26, 8]]) { ctx.beginPath(); ctx.moveTo(X(a), 108); ctx.lineTo(X(b), 154); ctx.lineTo(X(a + (a < 0 ? -12 : 12)), 128); ctx.closePath(); ctx.fill(); }
+    if (F.bowtie) { const b = tones(typeof F.bowtie === 'string' ? F.bowtie : (F.belt || '#C8283C')); part(ctx, [[X(-12), 106], [X(3), 112], [X(18), 105], [X(18), 119], [X(3), 114], [X(-12), 120]], b, { rimW: 1.4 }); }
+    else if (F.tie) { const t = tones(F.tie); part(ctx, [[X(-2), 108], [X(10), 108], [X(8), 116], [X(12), 150], [X(4), 158], [X(-2), 150], [X(1), 116]], t, { rimW: 1.4 }); }
+  }
+  if (c === 'robe' || c === 'djellaba') {
+    part(ctx, [[X(-14), 106], [X(22), 108], [X(6), 140]], F.shirt, { rimW: 2 });
+    ctx.strokeStyle = rgba(F.piping ? '#D23A3C' : hex(F.vest.lit), 0.85); ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(X(-16), 106); ctx.lineTo(X(6), 142); ctx.lineTo(X(24), 108); ctx.moveTo(X(6), 142); ctx.lineTo(X(6), 162); ctx.stroke();
+  }
+  if (c === 'cloak') {
+    const lin = F.capLight || '#F4B42A';
+    ctx.strokeStyle = lin; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(X(-20), 108); ctx.quadraticCurveTo(X(-10), 136, X(-14), 162); ctx.moveTo(X(26), 110); ctx.quadraticCurveTo(X(18), 136, X(22), 162); ctx.stroke();
+    blob(ctx, X(4), 116, 5, 5, TRIPLE('#F6DC8E', '#E8B84A', '#9A6A22'), { rimW: 1 });
+  }
+  if (F.piping && c !== 'robe' && c !== 'djellaba') { ctx.strokeStyle = '#D23A3C'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(X(-18), 108); ctx.lineTo(X(2), 140); ctx.lineTo(X(24), 110); ctx.stroke(); }
+  if (F.check) { clip(); ctx.strokeStyle = rgba(F.check, 0.45); ctx.lineWidth = 1.6; ctx.beginPath(); for (let x = -76; x < 76; x += 9) { ctx.moveTo(x, 100); ctx.lineTo(x, 164); } for (let y = 112; y < 164; y += 9) { ctx.moveTo(-80, y); ctx.lineTo(80, y); } ctx.stroke(); ctx.restore(); }
+  if (F.harness) { ctx.strokeStyle = mix(F.pack || '#5A5A64', INK, 0.15); ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(X(-40), 114); ctx.lineTo(X(30), 162); ctx.moveTo(X(36), 116); ctx.lineTo(X(-30), 162); ctx.stroke(); }
+  if (F.dust) { ctx.fillStyle = rgba('#E8E0D0', 0.5); for (const [x, y, r] of [[-40, 140, 5], [-22, 150, 3], [30, 146, 4], [44, 132, 3], [6, 156, 3]]) { ell(ctx, X(x), y, r, r * 0.7); ctx.fill(); } }
+  if (F.prop === 'bigcam' || F.bigcam) { ctx.strokeStyle = '#2A2228'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(X(-34), 112); ctx.quadraticCurveTo(X(-10), 140, X(30), 116); ctx.stroke(); part(ctx, [[X(-16), 136, 1], [X(18), 136, 1], [X(18), 158, 1], [X(-16), 158, 1]], TRIPLE('#5A5A64', '#2A2A32', '#141418'), { rimW: 1.6 }); blob(ctx, X(6), 148, 8, 8, TRIPLE('#6A86A8', '#2A3A50', '#10141E'), { rimW: 1.4 }); }
+}
+
+/** RIVAL FATE: the plum hood with nothing inside but an amber slit, brass shoulder arcs, the red ticket strip. */
+function fateBust(ctx, F, s) {
+  const X = (x) => s * x;
+  const cloth = TRIPLE('#5A4A78', '#42345B', '#241F3C'), deep = '#120E1E', brass = TRIPLE('#F6DC8E', '#E8B84A', '#9A6A22');
+  part(ctx, [[X(-76), 162], [X(-72), 128], [X(-52), 110], [X(-20), 102], [X(26), 104], [X(54), 116], [X(68), 140], [X(70), 162]], cloth, { rimW: 3 });
+  ctx.strokeStyle = rgba('#241F3C', 0.7); ctx.lineWidth = 2; ctx.beginPath();
+  for (const x of [-46, -20, 14, 40]) { ctx.moveTo(X(x), 120); ctx.quadraticCurveTo(X(x - 4), 142, X(x + 2), 162); }
+  ctx.stroke();
+  for (const sx of [-1, 1]) { ctx.strokeStyle = brass.mid; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(X(sx * 46), 124, 16, Math.PI * 1.1, Math.PI * 1.75); ctx.stroke(); }
+  // the hourglass hanging at the chest
+  ctx.strokeStyle = brass.shade; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(X(-6), 106); ctx.lineTo(X(2), 130); ctx.moveTo(X(10), 106); ctx.lineTo(X(2), 130); ctx.stroke();
+  part(ctx, [[X(-6), 130, 1], [X(10), 130, 1], [X(3), 142], [X(10), 154, 1], [X(-6), 154, 1], [X(1), 142]], TRIPLE('#FFF8E0', '#E8DCC0', '#A89C80'), { rimW: 1.4 });
+  ctx.fillStyle = '#E8A040'; smooth(ctx, [[X(-3), 152, 1], [X(7), 152, 1], [X(2), 146]]); ctx.fill();
+  // the hood: a tall peaked form; inside it a void shaped like the hood's mouth
+  ctx.save(); ctx.translate(X(-2), 66); ctx.scale(0.8, 0.8);
+  part(ctx, [[X(-62), 60], [X(-64), -10], [X(-48), -60], [X(-8), -96], [X(26), -70], [X(50), -30], [X(54), 20], [X(46), 60]], cloth, { rimW: 3 });
+  smooth(ctx, [[X(-34), 52], [X(-40), 0], [X(-26), -38], [X(4), -54], [X(30), -30], [X(38), 8], [X(32), 52]]); ctx.fillStyle = deep; ctx.fill();
+  ctx.strokeStyle = rgba('#5A4A78', 0.9); ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(X(-34), 52); ctx.quadraticCurveTo(X(-42), -10, X(-26), -38); ctx.quadraticCurveTo(X(6), -60, X(30), -30); ctx.stroke();
+  ctx.fillStyle = '#F2A23A'; for (const [x, w] of [[-12, 12], [16, 8]]) { smooth(ctx, [[X(x), 2, 1], [X(x + w), 0.6, 1], [X(x + w), 3.4, 1], [X(x), 4.4, 1]]); ctx.fill(); }
+  // the red ticket strip hanging from the hood's edge
+  part(ctx, [[X(30), -26], [X(38), -28], [X(44), 40], [X(36), 42]], TRIPLE('#F06A6A', '#C8283C', '#7A1420'), { rimW: 1.2 });
+  ctx.strokeStyle = rgba('#FFF2E0', 0.7); ctx.lineWidth = 1; ctx.setLineDash([2, 3]); ctx.beginPath(); ctx.moveTo(X(34), -20); ctx.lineTo(X(40), 36); ctx.stroke(); ctx.setLineDash([]);
+  ctx.restore();
+}
+
+/** CARRY-ON: the airport goose's head and neck, three-quarter, with its lanyard. */
+function gooseBust(ctx, a) {
+  const L = a.look || {};
+  const neck = TRIPLE('#4A4A52', '#1C1C22', '#0A0A0E'), back = TRIPLE('#B8A48A', '#8A7A68', '#584A3E'), breast = TRIPLE('#FFF8EA', '#E8E0D0', '#B8AE9C');
+  const E = a.expression || 'neutral';
+  part(ctx, [[10, 162], [16, 132], [46, 116], [96, 112], [140, 124], [152, 162]], back, { rimW: 3 });
+  part(ctx, [[30, 162], [40, 136], [70, 126], [100, 138], [104, 162]], breast, { rimW: 2.4 });
+  ctx.strokeStyle = rgba('#4A3C32', 0.5); ctx.lineWidth = 2; ctx.beginPath(); for (const [x, y] of [[110, 130], [126, 136], [118, 148], [134, 150]]) { ctx.moveTo(x - 8, y); ctx.quadraticCurveTo(x, y + 6, x + 8, y); } ctx.stroke();
+  // the neck rising and hooking forward
+  smooth(ctx, [[56, 132], [58, 92], [66, 60], [74, 46], [96, 46], [92, 62], [88, 96], [90, 130]]); ctx.fillStyle = linFill(ctx, 56, 0, 96, 0, neck, 0.2, 0.7); ctx.fill(); rim(ctx, 56, 44, 40, 90, neck.rim, 2, 0.15);
+  part(ctx, [[62, 46], [68, 22], [90, 12], [112, 20], [116, 38], [104, 52], [76, 56]], neck, { rimW: 2.4 });
+  smooth(ctx, [[110, 26], [140, 32], [146, 38], [138, 44], [110, 42]]); ctx.fillStyle = linFill(ctx, 0, 26, 0, 44, TRIPLE('#5A5A64', '#2E2E34', '#141418'), 0.2, 0.7); ctx.fill();
+  ctx.strokeStyle = '#141418'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(112, 36); ctx.lineTo(E === 'shout' ? 140 : 144, E === 'shout' ? 44 : 38); ctx.stroke();
+  part(ctx, [[72, 32], [92, 28], [104, 40], [96, 54], [78, 54]], TRIPLE('#FFFFFF', '#F6F2EA', '#C8C0B0'), { rimW: 1.6 }); // the chinstrap
+  const ey = 26, open = E === 'hurt' ? 0.3 : E === 'focus' || E === 'smirk' ? 0.6 : 1;
+  ell(ctx, 100, ey, 3.4, 3.6 * open); ctx.fillStyle = '#0A0A0E'; ctx.fill();
+  ctx.strokeStyle = '#2E2E34'; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(94, ey - 7 + (E === 'focus' || E === 'shout' ? 2 : 0)); ctx.lineTo(108, ey - 6 - (E === 'focus' || E === 'shout' ? 1 : 0)); ctx.stroke();
+  // the lanyard round the neck and the pass on the breast
+  ctx.strokeStyle = L.lanyard || '#C8283C'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(58, 96); ctx.quadraticCurveTo(70, 126, 76, 132); ctx.moveTo(90, 98); ctx.quadraticCurveTo(84, 120, 80, 132); ctx.stroke();
+  part(ctx, [[64, 130, 1], [92, 130, 1], [92, 158, 1], [64, 158, 1]], TRIPLE('#FFFFFF', '#F4F4F4', '#C8CCD4'), { rimW: 1.4 });
+  ctx.fillStyle = L.passStripe || '#2F62B8'; ctx.fillRect(64, 130, 28, 6);
+  ctx.fillStyle = rgba('#5A6070', 0.6); ctx.fillRect(68, 142, 18, 2); ctx.fillRect(68, 148, 12, 2);
+}
+
 /** The tallest point of a head (hair or headwear) in drawHeadHD units (crown of the skull −52). */
 export function headTop(F) {
   const hatOn = F.hat !== 'none' && F.hat !== 'long' && !F.visor;
@@ -494,6 +749,11 @@ export function headTop(F) {
     else if (F.hat === 'beanie' || F.hat === 'helmet') top = Math.min(top, F.pom ? -90.5 : -71 - (F.slouch ? 14 : 0));
     else if (F.hat === 'bucket' || F.hat === 'souwester') top = Math.min(top, -64);
   }
+  const styled = { chef: -96, captain: -67, fez: -78, beret: -74, flat: -63, panama: -73, helmet: -79, bike: -79, aero: -79, climb: -79, hood: -76 }[F.hatStyle];
+  if (styled != null) top = Math.min(F.hair === 'wild' ? -82 : -58, styled);
+  else if (F.hair === 'wild') top = Math.min(top, -82);
+  else if (F.hair === 'top' && !hatOn) top = Math.min(top, -90);
+  if (F.special === 'fate') top = -80;
   return top;
 }
 
@@ -503,12 +763,22 @@ export function registerBust(key, opts = {}) {
     size: [160, 160],
     expressions: Object.keys(EXPR),
     draw(ctx, a) {
-      const F = identity(key, a.look || knownLook(key));
+      const F = identity(opts.base || key, a.look || knownLook(key));
       drawBust(ctx, F, { s: opts.s || 1, expr: a.expression && a.expression !== 'neutral' ? a.expression : null });
     },
   });
 }
-// ── registered busts (style key speakers) ──
-for (const k of ['youssef', 'guide', 'researcher', 'doctor', 'duelist_ace', 'surfer', 'local1', 'local2', 'local3', 'crew', 'duelist_tide']) registerBust(k);
-// the hiker stays registered (the contract's worked example)
-registerBust('hiker');
+// ── registered busts: the human cast, the Layover pair and the goose ──
+for (const k of CAST) if (k !== 'youssef_boot') registerBust(k);
+registerBust('youssef_boot', { base: 'youssef' });
+registerPortrait('dee_lay', {
+  size: [160, 160], expressions: Object.keys(EXPR),
+  draw(ctx, a) {
+    for (const [key, x, s] of [['dee', -8, 1], ['lay', 72, -1]]) {
+      ctx.save(); ctx.translate(x, 64);
+      drawBust(ctx, identity(key, knownLook(key)), { size: 96, s, expr: a.expression });
+      ctx.restore();
+    }
+  },
+});
+registerPortrait('goose', { size: [160, 160], expressions: Object.keys(EXPR), draw(ctx, a) { ctx.lineJoin = 'round'; ctx.lineCap = 'round'; gooseBust(ctx, { ...a, look: a.look || knownLook('goose') }); } });

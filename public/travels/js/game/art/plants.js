@@ -186,8 +186,9 @@ function leafyBlob(ctx, r, cx, cy, rx, ry, bump) {
   }
 }
 
-export function broadleaf(ctx, seed, P, { scale = 1 } = {}) {
+export function broadleaf(ctx, seed, P, { scale = 1, sx = 1, sy = 1, slim = 1, marks = P.marks || null } = {}) {
   const r = rng(seed * 3.7 + 11);
+  ctx.save(); ctx.scale(slim, 1);
   const shape = crownShape(seed, scale);
   const lean = -4 * scale;
   // trunk: flared ±15 at −6 to ±8 at −55, bent 4 left, three root toes, fork at −35
@@ -214,8 +215,11 @@ export function broadleaf(ctx, seed, P, { scale = 1 } = {}) {
   occ.addColorStop(0, rgba(OCC, 0.55)); occ.addColorStop(1, rgba(OCC, 0));
   ctx.fillStyle = occ; ctx.fillRect(-30, -70 * scale, 60, 42);
   ctx.restore();
+  if (marks) barkMarks(ctx, r, marks, trunk, scale);
+  ctx.restore();
 
-  // crown: rim on the shadow side, one diagonal gradient for the whole mass
+  // crown: rim on the shadow side (sx / sy stretch the whole crown about the root)
+  ctx.save(); ctx.scale(sx, sy); // one diagonal gradient for the whole mass
   const top = -150 * scale, bot = -30 * scale;
   ctx.save(); ctx.translate(1.6, 2.2); crownPath(ctx, shape); ctx.fillStyle = edgeOf(P.shade); ctx.fill(); ctx.restore();
   crownPath(ctx, shape);
@@ -281,6 +285,29 @@ export function broadleaf(ctx, seed, P, { scale = 1 } = {}) {
     ctx.fillStyle = col;
     leafPair(ctx, x, y, ang, (i % 3 ? 1 : 0.72) * scale, ls);
   }
+  ctx.restore();
+}
+
+/** Species marks on a broadleaf trunk: 'birch' (white with dark lenticels and a
+ *  black fork scar) or 'plane' (cream, olive and grey flaking patches). */
+function barkMarks(ctx, r, kind, trunk, scale) {
+  ctx.save(); trunk(ctx); ctx.clip();
+  if (kind === 'birch') {
+    ctx.fillStyle = rgba('#2A2830', 0.78);
+    for (let i = 0; i < 9; i++) {
+      const y = -6 - r() * 52 * scale, x = -9 + r() * 14, w = 3 + r() * 5;
+      ctx.beginPath(); ctx.ellipse(x, y, w, 0.9 + r() * 0.6, (r() - 0.5) * 0.2, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.beginPath(); ctx.moveTo(-8, -10); ctx.quadraticCurveTo(-2, -4, 8, -6); ctx.lineTo(10, 0); ctx.lineTo(-14, 0); ctx.closePath();
+    ctx.fillStyle = rgba('#3A3036', 0.55); ctx.fill(); // the dark, rough foot of an old birch
+  } else if (kind === 'plane') {
+    for (let i = 0; i < 12; i++) {
+      const y = -4 - r() * 38 * scale, x = -12 + r() * 22;
+      ctx.fillStyle = rgba(['#F1E9C8', '#C2C08C', '#8E8E78'][i % 3], 0.75);
+      ctx.beginPath(); ctx.ellipse(x, y, 3 + r() * 4, 2 + r() * 3, r() * 3, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  ctx.restore();
 }
 
 // ── conifer ─────────────────────────────────────
@@ -319,16 +346,19 @@ function skirtPath(c, w, by, h, r, droop) {
   c.closePath();
 }
 
-export function conifer(ctx, seed, P, { scale = 1, snow = false, tiers = SKIRTS } = {}) {
+export function conifer(ctx, seed, P, { scale = 1, snow = false, tiers = SKIRTS, hs = 1, ws = 1, lean = 0, trunk: tk = 1 } = {}) {
   const r = rng(seed * 5.3 + 3);
   // trunk below the lowest skirt
+  ctx.save(); ctx.scale(tk, tk); // trunk: 1 at full size; small trees (sea-stack caps) scale it with them
   const trunk = (c) => { c.beginPath(); c.moveTo(-6, -30); c.lineTo(-8, -2); c.quadraticCurveTo(0, 1.5, 8, -2); c.lineTo(5, -30); c.closePath(); };
   rimFill(ctx, trunk, cylGrad(ctx, -8, 8, P.bark), edgeOf(P.bark[2]));
   ctx.fillStyle = rgba(OCC, 0.45); ctx.fillRect(-9, -30, 18, 9);
+  ctx.restore();
   const sk = tiers.map(([w, by, h]) => {
     const jit = [r(), r(), r()];
-    return { w: w * scale * (0.94 + r() * 0.12), by: by * scale, h: h * scale, jit, droop: 4 + r() * 4, dx: (r() - 0.5) * 4 };
+    return { w: w * scale * ws * (0.94 + r() * 0.12), by: by * scale * hs, h: h * scale * hs, jit, droop: 4 + r() * 4, dx: (r() - 0.5) * 4 };
   });
+  if (lean) ctx.transform(1, 0, lean, 1, 0, 0); // wind-bent: the crown leans, the root stays
   for (let i = 0; i < sk.length; i++) {
     const s = sk[i];
     const path = (c) => { c.save(); c.translate(s.dx, 0); skirtPath(c, s.w, s.by, s.h, s.jit, s.droop); c.restore(); };
@@ -379,7 +409,7 @@ export function conifer(ctx, seed, P, { scale = 1, snow = false, tiers = SKIRTS 
 
 // ── cedar ───────────────────────────────────────
 // Western red cedar (§4 132×190, mid-pass order C1). One crown, shaded ONCE
-// from the upper left (lit → #176753 → #114C50) across the whole mass. The
+// from the upper left (#6CB47C → #287D68 @58 % → #114C50, gate-1 order 11) across the whole mass. The
 // crown is a union of hanging branch sprays: each spray sweeps out from the
 // spine, dips, kicks its end up and hangs 3–5 unequal pointed fans (8–18 A
 // tips) from its lower edge. Sprays alternate sides, so there are no rows;
@@ -390,7 +420,7 @@ export function conifer(ctx, seed, P, { scale = 1, snow = false, tiers = SKIRTS 
 // ±8 % come from the variant; the root (trunk, knees) never moves.
 
 export const CEDAR_P = {
-  lit: '#6CB47C', mid: '#176753', shade: '#114C50', deep: '#0A3340',
+  lit: '#6CB47C', mid: '#287D68', shade: '#114C50', deep: '#0A3340',
   frond: '#8CCB86', bark: ['#D9906A', '#9D5E45', '#5C3138'],
 };
 // per variant: height scale, leader offset A, first side
@@ -517,7 +547,7 @@ export function cedar(ctx, seed, P = CEDAR_P, { scale = 1, h = 1, leader = 0, si
   const C = cedarCrown(seed, { scale, h, leader, side });
   const all = (c, dx = 0, dy = 0) => { c.beginPath(); polyPath(c, C.core, dx, dy); for (const sp of C.sprays) polyPath(c, sp.pts, dx, dy); };
   // one gradient for the entire crown, from the upper left
-  const G = formGrad(ctx, -44 * scale + C.leader, -C.H * 0.8, 46 * scale, C.bottom + 6, [P.lit, P.mid, P.shade], 0.6);
+  const G = formGrad(ctx, -44 * scale + C.leader, -C.H * 0.8, 46 * scale, C.bottom + 6, [P.lit, P.mid, P.shade], 0.58);
   // shadow-side rim (2 A, towards ink), then the whole mass in one fill
   all(ctx, 1.4, 2); ctx.fillStyle = edgeOf(P.shade); ctx.fill();
   all(ctx); ctx.fillStyle = G; ctx.fill();
@@ -532,12 +562,12 @@ export function cedar(ctx, seed, P = CEDAR_P, { scale = 1, h = 1, leader = 0, si
   const order = [...C.sprays].sort((p, q) => q.ya - p.ya);
   const r = rng(seed * 3.3 + 2);
   for (const sp of order) {
-    ctx.beginPath(); polyPath(ctx, sp.pts, sp.side * 1.5, 6); ctx.fillStyle = rgba(P.deep, 0.27); ctx.fill();
+    ctx.beginPath(); polyPath(ctx, sp.pts, sp.side * 1.5, 6); ctx.fillStyle = rgba(P.deep, 0.18); ctx.fill();
     ctx.beginPath(); polyPath(ctx, sp.pts); ctx.fillStyle = G; ctx.fill();
     // a soft underside towards the hanging tips
     ctx.save(); ctx.beginPath(); polyPath(ctx, sp.pts); ctx.clip();
     const ug = ctx.createLinearGradient(0, sp.ya + 2, 0, sp.low);
-    ug.addColorStop(0, rgba(P.shade, 0)); ug.addColorStop(1, rgba(P.deep, 0.34));
+    ug.addColorStop(0, rgba(P.shade, 0)); ug.addColorStop(1, rgba(P.deep, 0.26));
     ctx.fillStyle = ug; ctx.fillRect(sp.X(0) - 80, sp.ya, 160, sp.low - sp.ya + 2);
     ctx.restore();
   }
@@ -609,12 +639,309 @@ export function bush(ctx, seed, P = BUSH_P, { scale = 1, bloom = true } = {}) {
   }
 }
 
+// ── palm (§4: 142×153, curved 13-wide ringed trunk, seven arching fronds 46–78,
+//    three tapered slots each, pale 2 A rib, three amber fruit) ──────────────
+export const PALM_P = {
+  canary: { lit: '#B7E07A', mid: '#4FA35A', shade: '#1F5E4E', rib: '#E6F0B0', trunk: ['#E7BE86', '#A87B52', '#634634'], fruit: '#F2A43A', n: 7 },
+  date: { lit: '#B9D488', mid: '#5E9A68', shade: '#2A5852', rib: '#E2ECC0', trunk: ['#E2B27A', '#9E6E48', '#5C3E32'], fruit: '#E9852E', n: 9 },
+};
+function frondPath(c, ang, L, droop, w, slots, r) {
+  // spine: from the crown out along ang, sagging by droop
+  const P = (t) => [Math.cos(ang) * L * t, Math.sin(ang) * L * t + droop * t * t];
+  const N = (t) => { const d = [Math.cos(ang) * L, Math.sin(ang) * L + 2 * droop * t]; const m = Math.hypot(d[0], d[1]); return [-d[1] / m, d[0] / m]; };
+  const up = [], lo = [];
+  const n = 14;
+  for (let i = 0; i <= n; i++) {
+    const t = i / n, [x, y] = P(t), [nx, ny] = N(t);
+    const ww = w * Math.pow(Math.sin(Math.PI * Math.min(1, t * 1.08)), 0.7) * (1 - 0.15 * t);
+    up.push({ x: x + nx * ww, y: y + ny * ww });
+    lo.push({ x: x - nx * ww, y: y - ny * ww });
+    // the three tapered slots, cut from the lower edge towards the rib
+    for (const st of slots) if (Math.abs(t - st) < 0.5 / n) {
+      const [ex, ey] = P(st + 0.05);
+      lo.push({ x: ex - nx * ww * 0.12, y: ey - ny * ww * 0.12, k: true });
+    }
+  }
+  const [tx, ty] = P(1.04);
+  const pts = [...up, { x: tx, y: ty, k: true }, ...lo.reverse()];
+  c.moveTo(pts[0].x, pts[0].y);
+  for (const q of pts) c.lineTo(q.x, q.y);
+  c.closePath();
+  return P;
+}
+export function palm(ctx, seed, P = PALM_P.canary, { scale = 1, height = 96, bend = 1 } = {}) {
+  const r = rng(seed * 6.1 + 4);
+  const H = height * scale, lean = (8 + r() * 10) * bend * (r() < 0.5 ? -1 : 1);
+  const cx = (t) => lean * t * t, cy = (t) => -H * t;
+  // crown point
+  const top = [cx(1), cy(1)];
+  // fronds behind the crown (darker), then the trunk, then the front fronds
+  const fr = [];
+  for (let i = 0; i < P.n; i++) {
+    const a = -Math.PI + (i + 0.5) / P.n * Math.PI * 1.0 + (r() - 0.5) * 0.25;
+    const L = (46 + r() * 32) * scale;
+    fr.push({ a: a + (i % 2 ? 0.2 : -0.1) + (i > P.n / 2 ? 0.25 : -0.25) * 0, L, droop: (14 + r() * 18) * scale * (Math.abs(Math.cos(a)) + 0.2), w: (5.5 + r() * 2) * scale, back: i % 3 === 1, slots: [0.3 + r() * 0.08, 0.5 + r() * 0.08, 0.7 + r() * 0.08] });
+  }
+  // two hanging fronds low on each side give the silhouette its fountain
+  fr.push({ a: Math.PI * 0.82, L: 52 * scale, droop: 30 * scale, w: 7 * scale, back: true, slots: [0.35, 0.55, 0.72] });
+  fr.push({ a: Math.PI * 0.16, L: 56 * scale, droop: 30 * scale, w: 7 * scale, back: false, slots: [0.33, 0.56, 0.75] });
+  const frond = (f, dark) => {
+    ctx.save(); ctx.translate(top[0], top[1]);
+    const lit = Math.cos(f.a + 0.9) * 0.5 + 0.5; // fronds reaching to the upper left catch the sun
+    const g = ctx.createLinearGradient(0, 0, Math.cos(f.a) * f.L, Math.sin(f.a) * f.L + f.droop);
+    const base = dark ? mix(P.mid, P.shade, 0.55) : mix(P.mid, P.lit, lit * 0.7);
+    g.addColorStop(0, dark ? P.shade : mix(P.mid, P.shade, 0.25)); g.addColorStop(0.5, base); g.addColorStop(1, dark ? mix(P.shade, P.mid, 0.3) : mix(base, P.shade, 0.35));
+    ctx.save(); ctx.translate(1, 1.6); ctx.beginPath(); frondPath(ctx, f.a, f.L, f.droop, f.w, f.slots); ctx.fillStyle = edgeOf(P.shade); ctx.fill(); ctx.restore();
+    ctx.beginPath(); const sp = frondPath(ctx, f.a, f.L, f.droop, f.w, f.slots); ctx.fillStyle = g; ctx.fill();
+    // pale 2 A rib
+    ctx.strokeStyle = rgba(P.rib, dark ? 0.35 : 0.8); ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(0, 0);
+    for (let t = 0.1; t <= 0.92; t += 0.1) { const [x, y] = sp(t); ctx.lineTo(x, y); }
+    ctx.stroke();
+    ctx.restore();
+  };
+  for (const f of fr) if (f.back) frond(f, true);
+  // trunk: 13 wide, curved, ringed; flares at the root
+  const tw = (t) => (6.5 + (1 - t) * 2.5 + (t < 0.08 ? (0.08 - t) * 50 : 0)) * scale;
+  const trunk = (c) => {
+    c.beginPath();
+    const n = 16;
+    for (let i = 0; i <= n; i++) { const t = i / n; c.lineTo(cx(t) - tw(t), cy(t)); }
+    for (let i = n; i >= 0; i--) { const t = i / n; c.lineTo(cx(t) + tw(t), cy(t)); }
+    c.closePath();
+  };
+  rimFill(ctx, trunk, cylGrad(ctx, -12 * scale + lean * 0.4, 12 * scale + lean * 0.4, P.trunk), edgeOf(P.trunk[2]), 1, 0.6);
+  ctx.save(); trunk(ctx); ctx.clip();
+  ctx.lineCap = 'round';
+  for (let t = 0.04; t < 0.97; t += 0.055 + r() * 0.02) { // leaf-scar rings, darker on the shade side
+    const x = cx(t), y = cy(t), w = tw(t);
+    ctx.strokeStyle = rgba(P.trunk[2], 0.55); ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(x - w, y + 1); ctx.quadraticCurveTo(x, y + 3.4, x + w, y + 1); ctx.stroke();
+    ctx.strokeStyle = rgba(P.trunk[0], 0.5); ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x - w * 0.9, y - 0.6); ctx.quadraticCurveTo(x - w * 0.3, y + 1, x + w * 0.1, y + 1.2); ctx.stroke();
+  }
+  const og = ctx.createLinearGradient(0, top[1], 0, top[1] + 26 * scale);
+  og.addColorStop(0, rgba(OCC, 0.6)); og.addColorStop(1, rgba(OCC, 0));
+  ctx.fillStyle = og; ctx.fillRect(-60, top[1] - 4, 120, 32 * scale);
+  ctx.restore();
+  // boots (old frond bases) under the crown and the amber fruit
+  ctx.fillStyle = mix(P.trunk[1], P.trunk[2], 0.3);
+  for (let i = -2; i <= 2; i++) { ctx.beginPath(); ctx.ellipse(top[0] + i * 3.2, top[1] + 4 + Math.abs(i), 3, 5, i * 0.3, 0, Math.PI * 2); ctx.fill(); }
+  for (let i = 0; i < 3; i++) {
+    const x = top[0] - 4 + i * 4.5, y = top[1] + 7 + (i % 2) * 2.5;
+    ctx.fillStyle = mix(P.fruit, '#8A4A22', 0.35); ctx.beginPath(); ctx.arc(x + 0.6, y + 0.8, 3, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = P.fruit; ctx.beginPath(); ctx.arc(x, y, 2.6, 0, Math.PI * 2); ctx.fill();
+  }
+  if (P === PALM_P.date) { // hanging date clusters on orange stalks
+    for (const sd of [-1, 1]) {
+      ctx.strokeStyle = '#E89A3A'; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.moveTo(top[0] + sd * 3, top[1] + 6); ctx.quadraticCurveTo(top[0] + sd * 10, top[1] + 10, top[0] + sd * 11, top[1] + 20); ctx.stroke();
+      for (let k = 0; k < 7; k++) { ctx.fillStyle = k % 2 ? '#B8562A' : '#D9742E'; ctx.beginPath(); ctx.ellipse(top[0] + sd * (9 + (k % 3) * 1.6), top[1] + 13 + k * 1.3, 1.5, 2, 0, 0, Math.PI * 2); ctx.fill(); }
+    }
+  }
+  for (const f of fr) if (!f.back) frond(f, false);
+}
+
+// ── gnarled small trees: olive (§4: split twisting trunk, low silver fan
+//    #B9CF8A / #63865C / #355F55) and argan (Morocco: thorny, flat, dark) ──
+export const GNARL_P = {
+  olive: { lit: '#C9D99A', mid: '#7E9A6A', shade: '#355F55', deep: '#2B4C48', bark: ['#C9B595', '#857262', '#4E4246'], leaf: '#E1EAC0', w: 0.9, flat: 1.25 },
+  argan: { lit: '#A9C26A', mid: '#55803F', shade: '#244A36', deep: '#1D3A30', bark: ['#B38D6A', '#755540', '#45302C'], leaf: '#C7DB86', w: 1.0, flat: 1.0 },
+};
+export function gnarled(ctx, seed, P = GNARL_P.olive, { scale = 1 } = {}) {
+  const r = rng(seed * 8.3 + 2);
+  // two (sometimes three) twisting stems from one split foot
+  const stems = [[-1, -16 - r() * 8, -66], [1, 14 + r() * 8, -62]];
+  if (r() < 0.5) stems.push([0, -2, -72]);
+  for (const [sd, tx, ty] of stems) {
+    const path = (c) => {
+      c.beginPath();
+      c.moveTo(sd * 2 - 6, 0);
+      c.bezierCurveTo(sd * 10 - 6, -14, tx * 0.2 - 4, ty * 0.6, tx - 3, ty * scale);
+      c.lineTo(tx + 3, ty * scale - 1);
+      c.bezierCurveTo(tx * 0.4 + 6, ty * 0.55, sd * 12 + 4, -12, sd * 2 + 8, 0);
+      c.quadraticCurveTo(sd * 2, 1.5, sd * 2 - 6, 0);
+      c.closePath();
+    };
+    rimFill(ctx, path, cylGrad(ctx, -14, 14, P.bark), edgeOf(P.bark[2]), 1, 0.6);
+    ctx.save(); path(ctx); ctx.clip();
+    ctx.strokeStyle = rgba(P.bark[2], 0.5); ctx.lineWidth = 1.5; // twisting grooves
+    for (let k = 0; k < 3; k++) { ctx.beginPath(); ctx.moveTo(-10 + k * 7, 0); ctx.bezierCurveTo(k * 6 - 6, -14, tx * 0.5 + k * 3, ty * 0.4, tx + k - 1, ty * scale); ctx.stroke(); }
+    ctx.restore();
+  }
+  // the crown: a low, broad fan of separate clumps with sky between them
+  const W = 54 * P.w * scale, cyy = -70 * scale;
+  const clumps = [];
+  const n = 7 + Math.floor(r() * 3);
+  for (let i = 0; i < n; i++) {
+    const t = i / (n - 1);
+    clumps.push([(-1 + 2 * t) * W * (0.72 + r() * 0.2), cyy + 4 - Math.sin(Math.PI * t) * 20 * scale * P.flat + (r() - 0.5) * 8, (15 + r() * 9) * scale, (11 + r() * 6) * scale * P.flat]);
+  }
+  clumps.push([-6, cyy - 18 * scale * P.flat, 28 * scale, 17 * scale * P.flat], [12, cyy - 4, 24 * scale, 14 * scale * P.flat], [-22, cyy - 2, 20 * scale, 12 * scale * P.flat]);
+  clumps.sort((a, b) => a[1] - b[1]);
+  const all = (c) => { c.beginPath(); for (const k of clumps) { const sd = rng(k[0] * 13 + k[1]); leafyAdd(c, sd, k[0], k[1], k[2], k[3], 4 * scale); } };
+  const G = formGrad(ctx, -W, cyy - 34 * scale, W, cyy + 18 * scale, [P.lit, P.mid, P.shade]);
+  ctx.save(); ctx.translate(1.5, 2); all(ctx); ctx.fillStyle = edgeOf(P.shade); ctx.fill(); ctx.restore();
+  all(ctx); ctx.fillStyle = G; ctx.fill();
+  ctx.save(); all(ctx); ctx.clip();
+  // occlusion under each upper clump, then the underside of the fan
+  for (const k of clumps) if (k[1] < cyy - 8) { ctx.save(); ctx.translate(2, 5); ctx.beginPath(); leafyAdd(ctx, rng(k[0] * 13 + k[1]), k[0], k[1], k[2], k[3], 4 * scale); ctx.fillStyle = rgba(P.deep, 0.14); ctx.fill(); ctx.restore(); }
+  const ug = ctx.createLinearGradient(0, cyy - 4, 0, cyy + 22 * scale);
+  ug.addColorStop(0, rgba(P.deep, 0)); ug.addColorStop(1, rgba(P.deep, 0.55));
+  ctx.fillStyle = ug; ctx.fillRect(-W - 30, cyy - 4, W * 2 + 60, 40);
+  // silver-light leaf strokes along the sunlit upper left
+  ctx.strokeStyle = rgba(P.leaf, 0.6); ctx.lineWidth = 1.4; ctx.lineCap = 'round';
+  ctx.beginPath();
+  for (let i = 0; i < 26; i++) {
+    const k = clumps[Math.floor(r() * clumps.length)];
+    const x = k[0] - k[2] * 0.4 + r() * k[2] * 0.6, y = k[1] - k[3] * 0.5 + r() * k[3] * 0.5;
+    ctx.moveTo(x, y); ctx.lineTo(x + 2.2, y - 2.8);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+function leafyAdd(c, r, cx, cy, rx, ry, bump) {
+  c.moveTo(cx + rx - bump * 0.7, cy);
+  c.ellipse(cx, cy, Math.max(1, rx - bump * 0.7), Math.max(1, ry - bump * 0.7), 0, 0, Math.PI * 2);
+  const n = Math.max(6, Math.round((rx + ry) * 1.1 / bump));
+  for (let i = 0; i < n; i++) {
+    const t = (i + (r() - 0.5) * 0.5) / n * Math.PI * 2;
+    const x = cx + Math.cos(t) * (rx - bump * 0.6), y = cy + Math.sin(t) * (ry - bump * 0.6);
+    const rr = bump * (0.75 + r() * 0.5);
+    c.moveTo(x + rr, y); c.arc(x, y, rr, 0, Math.PI * 2);
+  }
+}
+
+// ── stone pine (Riviera, Iberia): a tall bare bent trunk under a flat umbrella ──
+export const STONEPINE_P = { lit: '#A5D27A', mid: '#3F8A57', shade: '#1B544A', deep: '#123F3B', bark: ['#E0A27A', '#A0604A', '#5E3438'] };
+export function stonePine(ctx, seed, P = STONEPINE_P, { scale = 1 } = {}) {
+  const r = rng(seed * 4.9 + 7);
+  const lean = (r() < 0.5 ? -1 : 1) * (10 + r() * 10), H = 100 * scale;
+  const trunk = (c) => {
+    c.beginPath(); c.moveTo(-8, 0);
+    c.bezierCurveTo(-6, -H * 0.4, lean * 0.6 - 4, -H * 0.7, lean - 3, -H);
+    c.lineTo(lean + 3, -H); c.bezierCurveTo(lean * 0.6 + 4, -H * 0.7, 6, -H * 0.4, 8, 0);
+    c.quadraticCurveTo(0, 2, -8, 0); c.closePath();
+  };
+  rimFill(ctx, trunk, cylGrad(ctx, -9, 9, P.bark), edgeOf(P.bark[2]), 1, 0.6);
+  ctx.save(); trunk(ctx); ctx.clip(); // plated red bark
+  for (let i = 0; i < 14; i++) { const t = r(), x = lean * t * t * 0.9 + (r() - 0.5) * 8, y = -H * t; ctx.fillStyle = rgba(i % 2 ? P.bark[0] : P.bark[2], 0.45); ctx.beginPath(); ctx.ellipse(x, y, 2.6, 4, 0, 0, Math.PI * 2); ctx.fill(); }
+  ctx.restore();
+  // two short limbs into the umbrella
+  ctx.strokeStyle = P.bark[1]; ctx.lineWidth = 3.4; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(lean - 1, -H + 2); ctx.quadraticCurveTo(lean - 12, -H - 6, lean - 22, -H - 8); ctx.moveTo(lean + 1, -H + 2); ctx.quadraticCurveTo(lean + 12, -H - 4, lean + 24, -H - 6); ctx.stroke();
+  // umbrella: a flat dome of clumps, lit along its top, one shared dark underside
+  const cx = lean, cy = -H - 14 * scale, W = 62 * scale;
+  const clumps = [];
+  for (let i = 0; i < 9; i++) { const t = i / 8; clumps.push([cx + (-1 + 2 * t) * W * 0.86, cy + 6 - Math.sin(Math.PI * t) * 16 * scale + (r() - 0.5) * 4, (14 + r() * 6) * scale, (11 + r() * 4) * scale]); }
+  clumps.push([cx - 10, cy - 14 * scale, 30 * scale, 13 * scale], [cx + 14, cy - 12 * scale, 28 * scale, 12 * scale], [cx + 2, cy - 2, 40 * scale, 14 * scale]);
+  const all = (c) => { c.beginPath(); for (const k of clumps) leafyAdd(c, rng(k[0] * 7 + k[1] * 3), k[0], k[1], k[2], k[3], 4 * scale); };
+  ctx.save(); ctx.translate(1.5, 2); all(ctx); ctx.fillStyle = edgeOf(P.shade); ctx.fill(); ctx.restore();
+  all(ctx); ctx.fillStyle = formGrad(ctx, cx - W, cy - 20 * scale, cx + W, cy + 16 * scale, [P.lit, P.mid, P.shade]); ctx.fill();
+  ctx.save(); all(ctx); ctx.clip();
+  const ug = ctx.createLinearGradient(0, cy - 2, 0, cy + 16 * scale);
+  ug.addColorStop(0, rgba(P.deep, 0)); ug.addColorStop(1, rgba(P.deep, 0.8));
+  ctx.fillStyle = ug; ctx.fillRect(cx - W - 30, cy - 2, W * 2 + 60, 30);
+  ctx.fillStyle = rgba(P.lit, 0.55); scallopPatch(ctx, r, cx - W * 0.35, cy - 9 * scale, W * 0.4, 4 * scale, 14, 2.5, 4.5); ctx.fill();
+  ctx.restore();
+}
+
+// ── Italian cypress (Como, Liguria): one tall flame, scalloped, lit on the left ──
+export const CYPRESS_P = { lit: '#7FB56C', mid: '#2F6F4E', shade: '#163F35', deep: '#0F302B', bark: ['#B78A64', '#7A5440', '#4A3230'] };
+export function cypress(ctx, seed, P = CYPRESS_P, { scale = 1 } = {}) {
+  const r = rng(seed * 2.7 + 9);
+  const H = 150 * scale, W = 17 * scale;
+  ctx.fillStyle = cylGrad(ctx, -4, 4, P.bark); ctx.fillRect(-3.5, -14, 7, 14);
+  const pts = [];
+  const n = 18;
+  for (let i = 0; i <= n; i++) { const t = i / n, y = -10 - t * (H - 10), w = W * Math.pow(Math.sin(Math.PI * Math.min(1, 0.12 + t * 0.92)), 0.9) * (1 - t * 0.25); pts.push({ x: w + (i % 2 ? r() * 2.5 : -1), y }); }
+  const ptsL = pts.map((p, i) => ({ x: -p.x * (0.9 + (i % 3) * 0.06), y: p.y - 3 })).reverse();
+  const outline = [...pts, { x: 1, y: -H - 4, k: true }, ...ptsL];
+  const path = (c) => { c.beginPath(); polyPath(c, outline); };
+  rimFill(ctx, path, formGrad(ctx, -W, -H * 0.8, W, -10, [P.lit, P.mid, P.shade], 0.5), edgeOf(P.shade), 1.4, 1.6);
+  ctx.save(); path(ctx); ctx.clip();
+  // stacked flame tufts: a scalloped light down the left flank, dark notches on the right
+  for (let i = 0; i < 9; i++) {
+    const y = -20 - i * (H - 30) / 9, w = W * 0.7 * (1 - i / 14);
+    ctx.fillStyle = rgba(P.deep, 0.28); ctx.beginPath(); ctx.ellipse(w * 0.35, y + 6, w * 0.7, 5, -0.4, 0, Math.PI); ctx.fill();
+    ctx.fillStyle = rgba(P.lit, 0.4); ctx.beginPath(); ctx.ellipse(-w * 0.5, y, w * 0.4, 6, 0.3, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+
+// ── fern bank (Pacific understory): arching pinnate fronds from one crown ──
+export const FERN_P = { lit: '#9FD873', mid: '#3F9A55', shade: '#1A5A47', deep: '#114C50' };
+export function fern(ctx, seed, P = FERN_P, { scale = 1 } = {}) {
+  const r = rng(seed * 5.5 + 1);
+  const fronds = [];
+  for (let i = 0; i < 11; i++) { const a = -Math.PI + 0.35 + (i / 10) * (Math.PI - 0.7) + (r() - 0.5) * 0.2; fronds.push({ a, L: (30 + r() * 16) * scale, back: i % 2 === 0 }); }
+  fronds.sort((p, q) => (p.back === q.back ? 0 : p.back ? -1 : 1));
+  for (const f of fronds) {
+    const lit = Math.cos(f.a + 0.8) * 0.5 + 0.5;
+    const col = f.back ? mix(P.mid, P.shade, 0.5) : mix(P.mid, P.lit, lit * 0.8);
+    const droop = f.L * (0.35 + Math.abs(Math.cos(f.a)) * 0.45);
+    const pt = (t) => [Math.cos(f.a) * f.L * t, -4 + Math.sin(f.a) * f.L * t * 1.1 + droop * t * t];
+    ctx.strokeStyle = mix(col, P.shade, 0.3); ctx.lineWidth = 1.4; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(0, -3); for (let t = 0.1; t <= 1; t += 0.1) ctx.lineTo(...pt(t)); ctx.stroke();
+    ctx.fillStyle = col;
+    for (let t = 0.12; t < 0.98; t += 0.085) {
+      const [x, y] = pt(t), [x2, y2] = pt(t + 0.02), ang = Math.atan2(y2 - y, x2 - x), len = (7 - t * 5) * scale;
+      for (const sd of [-1, 1]) { ctx.save(); ctx.translate(x, y); ctx.rotate(ang + sd * 1.15); ctx.beginPath(); ctx.ellipse(len / 2, 0, len / 2, 1.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }
+    }
+  }
+}
+
+// ── region kinds (gate C1-1): kind(where) → a.kind, baked per kind ───────────
+// where = { region, map, x, y, world } from the renderer. Without it a.kind is
+// undefined and every spec draws its default (the approved style-key look).
+const K = { OAK: 0, BIRCH: 1, PLANE: 2, LINDEN: 3, ASPEN: 4,
+  PINE: 0, SPRUCE: 1, PARASOL: 2, LARCH: 3, CYPRESS: 4, WINDBENT: 5, BALSAM: 6, SHORT1: 7, SHORT2: 8,
+  CANARY: 0, DATE: 1, ARGAN: 2 };
+const south = (w) => w.y >= 180; // world rows of the Riviera / Strait coasts
+function oakKind(w) {
+  const reg = w.region, h = tileHash(w.x, w.y, 57);
+  if (reg === 'maritimes') return h < 0.55 ? K.BIRCH : K.OAK;
+  if (reg === 'rockies') return K.ASPEN;
+  if (reg === 'france' || reg === 'newyork' || w.map === 'sacrecoeur') return K.PLANE;
+  if (reg === 'benelux' || reg === 'alps' || reg === 'europe') return K.LINDEN;
+  return K.OAK;
+}
+// Gate-1 06: the two foreground spruces at the Cox Bay fire, shortened so their
+// tips clear Locals 1 and 3 by 6 A (roots fixed): (7,88) and (8,88).
+const SHORT_SPRUCE = { '7,88': K.SHORT1, '8,88': K.SHORT2 };
+function pineKind(w) {
+  const reg = w.region;
+  if (reg === 'pacific') return (w.map === 'world' || !w.map) && SHORT_SPRUCE[w.x + ',' + w.y] || K.SPRUCE;
+  if (reg === 'rockies') return K.WINDBENT;
+  if (reg === 'maritimes') return K.BALSAM;
+  if (reg === 'iberia' || reg === 'morocco') return K.PARASOL;
+  if (reg === 'france') return w.map === 'world' && w.y < 90 ? K.PINE : K.PARASOL;
+  if (reg === 'alps') return (w.map === 'como' || w.map === 'cinque' || (w.map === 'world' && (w.x >= 355 || w.y >= 80))) ? K.CYPRESS : K.LARCH;
+  return K.PINE;
+}
+
+export const BIRCH_P = { lit: '#F2EC8C', mid: '#A9C85A', shade: '#3F7448', deep: '#2E5A44', patch: '#FFF4A8', leafL: '#FBF2A0', leafM: '#B9D266', leafD: '#5E8E4A', bark: ['#FFFDF4', '#E6E1D3', '#A9A69C'], pointed: false, marks: 'birch' };
+export const ASPEN_P = { lit: '#FFE98A', mid: '#E8B443', shade: '#8A6232', deep: '#6E4E2E', patch: '#FFF4B0', leafL: '#FFF0A0', leafM: '#F0C454', leafD: '#A87A36', bark: ['#F6F2E4', '#D8D2C0', '#9C9686'], pointed: false, marks: 'birch' };
+export const PLANE_P = { lit: '#C9E37A', mid: '#6CAA50', shade: '#24614C', deep: '#1C524A', patch: '#DDF08C', leafL: '#D6EC88', leafM: '#7CB85A', leafD: '#3A7A4E', bark: ['#E2DDB8', '#A4A07C', '#6A6858'], pointed: true, marks: 'plane' };
+export const LINDEN_P = { lit: '#B5DB6E', mid: '#4E9A55', shade: '#1D5A4D', deep: '#154A47', patch: '#CDEB80', leafL: '#C2E37A', leafM: '#5EAA5A', leafD: '#2A7450', bark: ['#C9A886', '#7E6450', '#4C3A38'], pointed: false };
+export const TREE_KINDS = { OAK: [K.OAK, K.BIRCH, K.PLANE, K.LINDEN, K.ASPEN], PINE: [K.PINE, K.SPRUCE, K.PARASOL, K.LARCH, K.CYPRESS, K.WINDBENT, K.BALSAM, K.SHORT1, K.SHORT2] };
+export const LARCH_P = { brush: '#D9E27E', mid: '#94B44E', under: '#4F6E3C', deep: '#3E5A36', bark: ['#D7A47A', '#8E5E44', '#55363A'] };
+export const BALSAM_P = { brush: '#7FC486', mid: '#257A62', under: '#0F4450', deep: '#0E3E48', bark: ['#BFA58A', '#7B6656', '#4A3C3E'] };
+
 // ── registrations ───────────────────────────────
 
 registerObject(O.OAK, {
-  size: [140, 164], pivot: [70, 158], variants: 4,
+  size: [150, 176], pivot: [75, 170], variants: 4, kinds: TREE_KINDS.OAK, kind: oakKind,
   shadow: { contact: [23, 7], cast: true },
-  draw(ctx, a) { ctx.translate(70, 158); broadleaf(ctx, a.variant + 1, BROADLEAF.oak, { scale: 0.96 + (a.variant % 2) * 0.06 }); },
+  draw(ctx, a) {
+    ctx.translate(75, 170);
+    const v = a.variant, k = a.kind || 0;
+    if (k === K.BIRCH) broadleaf(ctx, v + 201, BIRCH_P, { scale: 0.9 + (v % 2) * 0.06, sx: 0.76, sy: 1.06, slim: 0.7 });
+    else if (k === K.ASPEN) broadleaf(ctx, v + 221, ASPEN_P, { scale: 0.86 + (v % 2) * 0.06, sx: 0.7, sy: 1.08, slim: 0.66 });
+    else if (k === K.PLANE) broadleaf(ctx, v + 241, PLANE_P, { scale: 0.98 + (v % 2) * 0.05, sx: 1.04, sy: 0.92, slim: 0.92 });
+    else if (k === K.LINDEN) broadleaf(ctx, v + 261, LINDEN_P, { scale: 0.96 + (v % 2) * 0.05, sx: 0.86, sy: 1.06 });
+    else broadleaf(ctx, v + 1, BROADLEAF.oak, { scale: 0.96 + (v % 2) * 0.06 });
+  },
 });
 
 registerObject(O.MAPLE, {
@@ -624,12 +951,21 @@ registerObject(O.MAPLE, {
 });
 
 registerObject(O.PINE, {
-  size: [104, 152], pivot: [52, 149], variants: 4,
+  size: [184, 170], pivot: [92, 166], variants: 4, kinds: TREE_KINDS.PINE, kind: pineKind,
   shadow: { contact: [16, 5], cast: true },
   draw(ctx, a) {
-    ctx.translate(52, 149);
-    // two spruce-dark and two pine-light variants so a stand has value movement
-    conifer(ctx, a.variant + 41, a.variant < 2 ? CONIFER.spruce : CONIFER.pine, { scale: [1, 0.9, 0.96, 0.86][a.variant] });
+    ctx.translate(92, 166);
+    const v = a.variant, k = a.kind || 0, sc = [1, 0.9, 0.96, 0.86][v];
+    if (k === K.SPRUCE) conifer(ctx, v + 41, CONIFER.spruce, { scale: sc });
+    else if (k === K.SHORT1) conifer(ctx, v + 41, CONIFER.spruce, { scale: 1, hs: 0.8 / 1, ws: 0.92 });
+    else if (k === K.SHORT2) conifer(ctx, v + 41, CONIFER.spruce, { scale: 1, hs: 0.6, ws: 0.86 });
+    else if (k === K.BALSAM) conifer(ctx, v + 141, BALSAM_P, { scale: sc, ws: 0.8, hs: 1.04 });
+    else if (k === K.LARCH) conifer(ctx, v + 161, LARCH_P, { scale: sc * 0.98, ws: 0.84 });
+    else if (k === K.WINDBENT) { ctx.save(); conifer(ctx, v + 181, CONIFER.spruce, { scale: sc * 0.95, ws: 0.82, lean: -0.16 - v * 0.03 }); ctx.restore(); }
+    else if (k === K.PARASOL) stonePine(ctx, v + 301, STONEPINE_P, { scale: 0.92 + (v % 2) * 0.08 });
+    else if (k === K.CYPRESS) cypress(ctx, v + 321, CYPRESS_P, { scale: 0.9 + (v % 3) * 0.06 });
+    // Ontario default: two spruce-dark and two pine-light variants so a stand has value movement
+    else conifer(ctx, v + 41, v < 2 ? CONIFER.spruce : CONIFER.pine, { scale: sc });
   },
 });
 
@@ -649,16 +985,77 @@ registerObject(O.CEDAR, {
   },
 });
 
-registerObject(O.BUSH, {
-  size: [72, 50], pivot: [36, 47], variants: 3,
-  shadow: { contact: [26, 6], cast: true },
-  draw(ctx, a) { ctx.translate(36, 47); bush(ctx, a.variant + 101, BUSH_P, { bloom: a.variant !== 2 }); },
+registerObject(O.PALM, {
+  size: [176, 204], pivot: [88, 198], variants: 3, kinds: [K.CANARY, K.DATE, K.ARGAN],
+  kind: (w) => (w.region === 'morocco' ? (tileHash(w.x, w.y, 59) < 0.27 ? K.ARGAN : K.DATE) : K.CANARY),
+  shadow: { contact: [12, 4], cast: true },
+  draw(ctx, a) {
+    ctx.translate(88, 198);
+    const v = a.variant, k = a.kind || 0;
+    if (k === K.ARGAN) gnarled(ctx, v + 401, GNARL_P.argan, { scale: 0.92 + v * 0.05 });
+    else if (k === K.DATE) palm(ctx, v + 421, PALM_P.date, { scale: 0.94 + v * 0.04, height: 112 + v * 6, bend: 0.6 });
+    else palm(ctx, v + 441, PALM_P.canary, { scale: 0.92 + v * 0.05, height: 88 + v * 8 });
+  },
 });
 
-// Next species (not drawn yet, outside the style key):
-//   OLIVE   broadleaf(ctx, seed, { …silver fan #B9CF8A / #63865C / #355F55 }, { scale: .8 })
-//           with a split twisting trunk: replace the trunk block via a `trunk` option.
-//   PALM    its own builder: curved 13-wide ringed trunk, seven arching fronds 46–78
-//           with three tapered slots each, pale 2 A rib, three amber fruit.
-// Until then those codes fall back to the legacy sprite through the same pipeline.
+registerObject(O.OLIVE, {
+  size: [150, 112], pivot: [75, 106], variants: 3,
+  shadow: { contact: [18, 5], cast: true },
+  draw(ctx, a) { ctx.translate(75, 106); gnarled(ctx, a.variant + 461, GNARL_P.olive, { scale: 0.86 + a.variant * 0.05 }); },
+});
+
+// Bushes per region: the Ottawa bush (default), Pacific fern bank, Maritime
+// wild rose, Paris hydrangea, Iberian bougainvillea, clipped box (Benelux, New
+// York), Alpine rose, Rockies juniper.
+const BUSH_KINDS = {
+  bush: 0, fern: 1, rose: 2, hydrangea: 3, bougainvillea: 4, box: 5, alpenrose: 6, juniper: 7,
+};
+const BUSH_PAL = {
+  2: { ...BUSH_P, bloom: ['#FFF4F0', '#F48FA8', '#C94A6E'] },
+  3: { ...BUSH_P, lit: '#A8D870', mid: '#43A05A', bloom: ['#E8F0FF', '#9AB4F0', '#7A6CC8'], big: true },
+  4: { lit: '#B9D86A', mid: '#4E9A4E', shade: '#1F5A48', deep: '#114C50', bloom: ['#FFD6EC', '#F0479A', '#B0186A'], big: true },
+  5: { lit: '#A6D46C', mid: '#3D8C4E', shade: '#175443', deep: '#0F4440', bloom: null },
+  6: { lit: '#A9CF70', mid: '#3F8E52', shade: '#1A5547', deep: '#114C50', bloom: ['#FFE0E6', '#E24A5E', '#A62A44'] },
+  7: { lit: '#A9C9A8', mid: '#4C8576', shade: '#24514E', deep: '#1A4044', bloom: null },
+};
+registerObject(O.BUSH, {
+  size: [80, 56], pivot: [40, 52], variants: 3, kinds: Object.values(BUSH_KINDS),
+  kind(w) {
+    switch (w.region) {
+      case 'pacific': return BUSH_KINDS.fern;
+      case 'maritimes': return BUSH_KINDS.rose;
+      case 'france': return w.map === 'world' && w.y >= 90 ? BUSH_KINDS.bougainvillea : BUSH_KINDS.hydrangea;
+      case 'iberia': case 'morocco': return BUSH_KINDS.bougainvillea;
+      case 'benelux': case 'newyork': return BUSH_KINDS.box;
+      case 'alps': return BUSH_KINDS.alpenrose;
+      case 'rockies': return BUSH_KINDS.juniper;
+      default: return BUSH_KINDS.bush;
+    }
+  },
+  shadow: { contact: [26, 6], cast: true },
+  draw(ctx, a) {
+    ctx.translate(40, 52);
+    const k = a.kind || 0, v = a.variant;
+    if (k === BUSH_KINDS.fern) { fern(ctx, v + 501, FERN_P, { scale: 1 + v * 0.06 }); return; }
+    if (k === BUSH_KINDS.box) { boxHedge(ctx, v + 521, BUSH_PAL[5]); return; }
+    const P = BUSH_PAL[k] || BUSH_P;
+    bush(ctx, v + 101 + k * 17, P, { bloom: !!P.bloom && (k ? true : v !== 2), scale: k === BUSH_KINDS.juniper ? 0.92 : 1 });
+  },
+});
+
+/** A clipped box hedge: one rounded block, crisp lit top plane, slim right return. */
+function boxHedge(ctx, seed, P) {
+  const r = rng(seed);
+  const w = 30, h = 26, top = -h - 9;
+  const body = (c) => { c.beginPath(); c.moveTo(-w, -3); c.lineTo(-w, top + 8); c.quadraticCurveTo(-w, top, -w + 8, top); c.lineTo(w - 8, top); c.quadraticCurveTo(w, top, w, top + 8); c.lineTo(w, -3); c.quadraticCurveTo(0, 2, -w, -3); c.closePath(); };
+  rimFill(ctx, body, formGrad(ctx, -w, top, w, 0, [P.lit, P.mid, P.shade]), edgeOf(P.shade));
+  ctx.save(); body(ctx); ctx.clip();
+  ctx.fillStyle = rgba(P.lit, 0.55); ctx.beginPath(); ctx.ellipse(-4, top + 6, w - 4, 7, 0, 0, Math.PI * 2); ctx.fill();
+  const ug = ctx.createLinearGradient(0, -14, 0, 0); ug.addColorStop(0, rgba(P.deep, 0)); ug.addColorStop(1, rgba(P.deep, 0.5));
+  ctx.fillStyle = ug; ctx.fillRect(-w, -14, w * 2, 16);
+  ctx.fillStyle = rgba(P.deep, 0.22); // clipped leaf texture
+  for (let i = 0; i < 40; i++) { ctx.beginPath(); ctx.arc(-w + r() * w * 2, top + 6 + r() * (h - 2), 1.2 + r(), 0, Math.PI * 2); ctx.fill(); }
+  ctx.restore();
+}
+
 export { tileHash };

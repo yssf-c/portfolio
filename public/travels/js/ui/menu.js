@@ -19,6 +19,7 @@ import { DEX_STOLEN_TEXT } from '../../data/story/systems.js';
 import { JOURNAL_TEXT as JT, GREAT_SIGHT_PAGES, REGION_NAMES, POSTGAME_STORY_TEXT, ACHIEVEMENT_ICONS } from '../../data/story/postgame.js';
 import { withGameAchievements } from '../game/journal.js';
 import { lookFrameCanvas } from '../game/sprites.js';
+import { stampNode, magnetFace } from '../game/art/souvenirs.js';
 
 const TABS = [
   { id: 'dex', label: 'Fridge', short: 'Fridge', icon: '★' },
@@ -475,8 +476,8 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
         onclick: () => { selected = s.id; audio.play('cursor'); render(); },
       },
       el('span', { class: 'dex-no', text: `#${String(s.order + 1).padStart(2, '0')}` }),
-      el('span', { class: 'dex-art' }, el('img', { src: `assets/${s.image}`, alt: '', loading: 'lazy', decoding: 'async', class: 'dex-img' })),
-      el('span', { class: 'dex-name', text: show ? s.city.toUpperCase() : '???' }),
+      el('span', { class: 'dex-art' }, caseMagnet(s, 160, 'dex-img', '')),
+      el('span', { class: 'dex-name', text: show ? s.city : '???' }),
       el('span', { class: `dex-dot ${s.status === 'planned' ? 'cyan' : 'gold'}`, 'aria-hidden': 'true' }));
     }));
     body.append(el('div', { class: 'dex-switch-row' }, dexSwitch()),
@@ -580,9 +581,9 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
     const memory = stickerMemory(s, { tripYear: yr, rebooked });
     const locked = planned && !got && plannedLocked(state);
     return el('aside', { class: `dex-detail ${show ? '' : 'is-locked'}`, 'aria-live': 'polite' },
-      el('div', { class: 'dex-detail-art' }, el('img', { src: `assets/${s.image}`, alt: show ? `${s.city} pixel-art sticker` : 'Sticker silhouette', class: 'dex-detail-img' })),
+      el('div', { class: 'dex-detail-art' }, caseMagnet(s, 280, 'dex-detail-img', show ? `${s.city} magnet` : 'Magnet silhouette')),
       el('div', { class: 'dex-detail-head' },
-        el('h3', { class: 'px', text: show ? s.city.toUpperCase() : '???' }),
+        el('h3', { class: 'px', text: show ? s.city : '???' }),
         el('span', { class: `tag ${planned ? 'cyan' : 'gold'}`, text: planned ? plannedTag(yr, rebooked) : 'VISITED' })),
       el('div', { class: 'muted', text: show ? `${s.country} · ${REGION_LABEL[s.region]} · ${s.area}` : `${REGION_LABEL[s.region]} · ${s.area}` }),
       show && s.quest ? el('div', { class: 'dex-quest', text: `☞ ${s.quest}` }) : null,
@@ -1236,15 +1237,29 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
       renderLoadout(loadoutOf()));
   }
 
+  /** A magnet in the case: the enamel drawing when H has one, else the WebP (souvenirs.js magnetFace). */
+  function caseMagnet(s, cssW, className, alt) {
+    const face = magnetFace(s.id, { image: s.image, cssW, city: s.city, className });
+    face.style.width = '100%'; face.style.height = 'auto';  // the cell decides the size; the bake is cssW wide
+    if (face.tagName === 'IMG') { face.alt = alt; face.loading = 'lazy'; }
+    else if (alt) { face.setAttribute('role', 'img'); face.setAttribute('aria-label', alt); face.removeAttribute('aria-hidden'); }
+    return face;
+  }
+
   /** The eight passport stamps (story mode) in the badge case's slots. */
   function renderStampCase() {
-    return el('div', { class: 'badge-case', role: 'group', 'aria-label': JT.stampsHead }, journal.stamps().map((s) => el('div', {
-      class: `badge-slot${s.has ? ' got' : ''}`, role: 'img',
-      'aria-label': s.has ? `${s.name}: ${s.keeper}, ${s.town}` : `Stamp ${s.n}: not earned yet`,
-      title: s.has ? `${s.name} · ${s.keeper} · ${s.town}` : `#${s.n} · ???`,
-    },
-    el('span', { class: 'badge-ico', 'aria-hidden': 'true', text: String(s.n) }),
-    el('span', { class: 'badge-name', text: s.has ? s.name : `#${s.n}` }))));
+    // H-2: the ink impressions from souvenirs.js on fixed paper; the number stays only if a stamp can't be drawn
+    const dpr = Math.min(3, window.devicePixelRatio || 1);
+    return el('div', { class: 'badge-case', role: 'group', 'aria-label': JT.stampsHead }, journal.stamps().map((s) => {
+      const ink = stampNode(s.id, 62, { dpr, earned: s.has, n: s.n });
+      return el('div', {
+        class: `badge-slot${s.has ? ' got' : ''}${ink ? ' has-ink' : ''}`, role: 'img',
+        'aria-label': s.has ? `${s.name}: ${s.keeper}, ${s.town}` : `Stamp ${s.n}: not earned yet`,
+        title: s.has ? `${s.name} · ${s.keeper} · ${s.town}` : `Stamp ${s.n}`,
+      },
+      el('span', { class: 'badge-ico', 'aria-hidden': 'true', text: ink ? '' : String(s.n) }, ink),
+      el('span', { class: 'badge-name', text: s.has ? s.name : `Stamp ${s.n}` }));
+    }));
   }
 
   function renderBadgeCase() {
@@ -1295,12 +1310,12 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
             q.objectives.map((o) => el('div', { class: `obj${o.done ? ' done' : ''}` }, el('span', { class: 'obj-box', 'aria-hidden': 'true', text: o.done ? '✓' : '○' }), el('span', { text: o.text })))) : null,
           q.rewards?.length ? el('div', { class: 'quest-rewards' }, q.rewards.map((r) => el('span', { class: 'reward', text: `★ ${r}` }))) : null,
           qs.length ? el('div', { class: 'quest-stickers' },
-            el('h4', { text: `TRIP STICKERS · ${have}/${qs.length}` }),
+            el('h4', { text: `Trip magnets · ${have}/${qs.length}` }),
             el('div', { class: 'quest-sticker-row' }, qs.map((s) => el('button', {
               type: 'button', class: `qs${state.has(s.id) ? ' got' : ''}`,
               title: state.has(s.id) ? s.city : `${s.city} — not collected`,
               onclick: () => { selected = s.id; filter = 'ALL'; dexView = 'stickers'; select('dex'); },
-            }, el('img', { src: `assets/${s.image}`, alt: '', loading: 'lazy' }), el('span', { text: s.city }))))) : null,
+            }, caseMagnet(s, 72, 'qs-art', ''), el('span', { text: s.city }))))) : null,
         ),
       );
       return details;

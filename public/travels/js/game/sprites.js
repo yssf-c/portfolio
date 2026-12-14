@@ -3084,7 +3084,7 @@ export function duelistPoses(id, heightPx = 480) {
   for (const pose of spec.poses) out[pose] = hdDuelistCanvas(id, 0, { pose, pxPerA });
   return out;
 }
-/** A registered vehicle (js/game/art/transit.js) baked at 1 px per A, or null. */
+/** A registered vehicle (js/game/art/transit.js) baked at the requested device pixels per A, or null. */
 export function hdVehicleCanvas(id, pxPerA = 1) {
   const spec = artVehicle(id);
   if (!spec) return null;

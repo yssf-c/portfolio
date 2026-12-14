@@ -77,6 +77,20 @@ function smooth(ctx, pts) {
   }
   ctx.closePath();
 }
+/** Like smooth(), but appends a closed subpath to the current path. */
+function smoothPath(ctx, pts) {
+  const n = pts.length, h = !!pts[0][2];
+  const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  const start = h ? pts[0] : mid(pts[n - 1], pts[0]);
+  ctx.moveTo(start[0], start[1]);
+  for (let i = 0; i < n; i++) {
+    const p = pts[(i + (h ? 1 : 0)) % n], q = pts[(i + 1 + (h ? 1 : 0)) % n];
+    if (p[2]) { ctx.lineTo(p[0], p[1]); continue; }
+    const m = mid(p, q);
+    ctx.quadraticCurveTo(p[0], p[1], m[0], m[1]);
+  }
+  ctx.closePath();
+}
 /** Linear modelling across a box from the upper left: lit → mid (54%) → shade. */
 function lit(ctx, x0, y0, x1, y1, [l, m, d], k = 1) {
   const g = ctx.createLinearGradient(x0, y0, x0 + (x1 - x0) * k, y0 + (y1 - y0) * k);
@@ -338,6 +352,40 @@ registerSouvenir('vancouver', {
         for (let y = top + 5; y < 172; y += 6) ctx.fillRect(x + 2, y, w - 4, 1.5);
       }
     }
+    // Gate 1, order 16: the white plane sat close in value to the glass towers.
+    // Darken only the skyline directly behind the airframe to #48748A, keeping a
+    // 5 A margin of that darker value clear around the wing and fuselage.
+    ctx.save();
+    {
+      // the clip is the silhouette grown by 5 A (stroke of 10 around the filled hull)
+      const m = document.createElement('canvas');
+      const T = ctx.getTransform();
+      m.width = Math.max(1, Math.round(320 * T.a)); m.height = Math.max(1, Math.round(256 * T.d));
+      const k = m.getContext('2d');
+      k.scale(T.a, T.d);
+      k.translate(150, 170); k.rotate(-0.06);
+      k.beginPath();
+      smoothPath(k, [[-112, -12], [-60, -20], [40, -24], [78, -20], [100, -8], [100, 10], [70, 18], [-40, 16], [-110, 2]]);
+      smoothPath(k, [[-60, -28, 1], [84, -32], [92, -27], [84, -22], [-60, -22, 1]]);
+      smoothPath(k, [[-104, -8, 1], [-118, -48], [-102, -50], [-80, -10, 1]]);
+      k.fillStyle = '#000'; k.fill();
+      k.lineWidth = 10; k.lineJoin = 'round'; k.strokeStyle = '#000'; k.stroke();
+      // the darker towers on their own layer, then kept only inside the grown silhouette
+      const d = document.createElement('canvas');
+      d.width = m.width; d.height = m.height;
+      const q = d.getContext('2d');
+      q.scale(T.a, T.d);
+      for (const [x, w, h] of towers) {
+        const top = 176 - h;
+        q.fillStyle = lit(q, x, top, x + w, top + h, ['#5A87A0', '#48748A', '#36596E']);
+        q.fillRect(x, top, w, h);
+      }
+      q.setTransform(1, 0, 0, 1, 0, 0);
+      q.globalCompositeOperation = 'destination-in';
+      q.drawImage(m, 0, 0);
+      ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(d, T.e, T.f); ctx.restore();
+    }
+    ctx.restore();
     // white sails on the waterfront (the convention roof)
     const sails = [[30, 22], [48, 28], [66, 24], [84, 30], [102, 20]];
     for (const [x, h] of sails) {
@@ -673,5 +721,227 @@ export function souvenirFontsReady() {
   if (typeof document === 'undefined' || !document.fonts) return Promise.resolve();
   return document.fonts.load('850 28px "Nunito Sans"').then(() => {}, () => {});
 }
+/**
+ * The face of a magnet wherever it is shown (door, detail, award): the enamel
+ * drawing when the city has one, else the legacy WebP, else the city's name on
+ * a flat recess. One function so the door and the award sheet agree (order 05).
+ */
+export function magnetFace(id, { image, cssW, city = '', className = 'fr-art' } = {}) {
+  const dpr = Math.min(3, (typeof devicePixelRatio === 'number' && devicePixelRatio) || 1);
+  const size = { width: `${cssW}px`, height: `${Math.round(cssW * 0.8)}px` };
+  const c = hasSouvenir(id) ? souvenirNode(id, cssW, { dpr }) : null;
+  if (c) { Object.assign(c.style, size); c.setAttribute('aria-hidden', 'true'); c.classList.add(className); return c; }
+  const img = document.createElement('img');
+  img.className = className; img.alt = ''; img.decoding = 'async';
+  img.src = `assets/${image || `${id}.webp`}`;
+  Object.assign(img.style, size);
+  img.onerror = () => {
+    const span = document.createElement('span');
+    span.className = `${className} fr-magnet-fallback`; span.textContent = city;
+    Object.assign(span.style, size);
+    img.replaceWith(span);
+  };
+  return img;
+}
+
+// ═══════════════════════════════════════════════
+// PASSPORT STAMPS (§9): round ink impressions, 62 px on the page. Master
+// 128×128 A. Two rings with small cut ticks in the outer one, a motif in
+// ink with paper knocked out of it, ±7° deterministic rotation. Ink is
+// the stamp's colour darkened until it holds 4.5:1 on #FFFDF2. A rubber
+// impression is uneven: a few pale voids, never a gradient or a shine.
+// ═══════════════════════════════════════════════
+const STAMP_INK = {
+  bar_judge: '#e8c070', tide_warden: '#4cb8e4', magnetist: '#c45c3a', gale_captain: '#4a7ad8',
+  canal_racer: '#f07818', el_arquitecto: '#e6a26c', gorge_guardian: '#c0603a', atlas_mirage: '#3a2a8a',
+};
+const lum = (c) => { const v = hex(c).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+/** The ink colour for a stamp: its STAMPS colour pulled towards #142C46 until it reads on paper. */
+export function stampInk(id, base = STAMP_INK[id] || INK) {
+  let c = base;
+  for (let t = 0; t <= 1 && contrast(c, PAPER) < 4.5; t += 0.04) c = mix(base, INK, t);
+  return c;
+}
+/** Motifs, centred on (0,0) inside r 36 A. `ink` fills; `knock` cuts paper back out. */
+const STAMP_MOTIF = {
+  // Nanaimo · a layered slice: chocolate top, custard middle, crumb base, cut in section
+  bar_judge(c, ink, knock) {
+    c.save(); c.rotate(-0.12);
+    ink(() => { poly(c, [[-30, -4], [-14, -16], [30, -16], [14, -4]]); });                    // top face
+    ink(() => { c.rect(-30, -4, 44, 10); });                                                // chocolate
+    ink(() => { poly(c, [[14, -4], [30, -16], [30, -6], [14, 6]]); });
+    knock(() => { c.rect(-27, 9, 38, 9); });                                                // custard reads as paper
+    ink(() => { c.rect(-30, 8, 44, 2.5); c.rect(-30, 18, 44, 2.5); });
+    ink(() => { poly(c, [[14, 8], [30, -4], [30, 8], [14, 20]]); });
+    knock(() => { poly(c, [[17, 9.5], [27, 1], [27, 7], [17, 15.5]]); });
+    ink(() => { c.rect(-30, 21, 44, 11); }); ink(() => poly(c, [[14, 21], [30, 9], [30, 20], [14, 32]])); // crumb base
+    knock(() => { for (const [x, y] of [[-24, 25], [-15, 28], [-6, 24], [3, 27], [9, 24], [20, 22]]) { c.moveTo(x + 1.6, y); c.arc(x, y, 1.6, 0, Math.PI * 2); } });
+    c.restore();
+  },
+  // Tofino · a curling swell over two lines of water
+  tide_warden(c, ink, knock) {
+    ink(() => {
+      c.moveTo(-34, 22);
+      c.bezierCurveTo(-18, 22, -12, 8, -8, -6);
+      c.bezierCurveTo(-3, -24, 12, -32, 24, -26);
+      c.bezierCurveTo(34, -21, 34, -6, 24, -4);
+      c.bezierCurveTo(16, -2, 12, -10, 17, -14);
+      c.bezierCurveTo(8, -14, 2, -4, 4, 8);
+      c.bezierCurveTo(6, 18, 18, 22, 34, 22);
+      c.closePath();
+    });
+    knock(() => { c.moveTo(-2, -12); c.bezierCurveTo(4, -22, 14, -26, 22, -22); c.lineTo(21, -19); c.bezierCurveTo(14, -22, 6, -18, 1, -10); c.closePath(); });
+    ink(() => { c.rect(-34, 26, 68, 3.5); c.rect(-26, 32, 52, 3); });
+  },
+  // Moncton · opposed poles: two bar magnets end to end, field lines bowing between them
+  magnetist(c, ink, knock) {
+    // two bars meet pole to pole (inked halves north, open halves south)
+    ink(() => rr(c, -36, -9, 29, 18, 3)); ink(() => rr(c, 7, -9, 29, 18, 3)); // rr() opens its own path
+    knock(() => { c.rect(-20, -5.5, 10, 11); c.rect(10, -5.5, 10, 11); });
+    // field lines turning away from each other: the poles repel
+    c.lineWidth = 3.2; c.lineCap = 'round';
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const k of [0, 1]) {
+      c.beginPath();
+      c.moveTo(sx * 6, sy * 10);
+      c.bezierCurveTo(sx * (2 + k * 4), sy * (16 + k * 8), sx * (12 + k * 8), sy * (24 + k * 6), sx * (26 + k * 6), sy * (20 + k * 9));
+      c.stroke();
+    }
+  },
+  // Halifax · a lighthouse throwing its beam to the right
+  gale_captain(c, ink, knock) {
+    ink(() => { poly(c, [[-14, 30], [-9, -12], [3, -12], [8, 30]]); });                      // tower
+    ink(() => rr(c, -11, -22, 16, 10, 2)); ink(() => poly(c, [[-12, -22], [-3, -31], [6, -22]]));  // lantern and cap
+    knock(() => { c.rect(-8, -20, 10, 6); });
+    knock(() => { c.rect(-12, 2, 17, 5); c.rect(-13.5, 16, 20, 5); });                     // bands
+    ink(() => { poly(c, [[5, -19], [36, -30], [36, -6]]); });                               // beam
+    knock(() => { poly(c, [[12, -18], [32, -24], [32, -14]]); });
+    ink(() => { c.rect(-30, 30, 60, 3.5); });
+  },
+  // Amsterdam · a canal bridge arch with its reflection
+  canal_racer(c, ink, knock) {
+    ink(() => { c.rect(-34, -12, 68, 6); });                                                 // deck
+    ink(() => { c.moveTo(-34, -6); c.lineTo(34, -6); c.lineTo(34, 14); c.lineTo(20, 14); c.arc(0, 14, 20, 0, Math.PI, true); c.lineTo(-34, 14); c.closePath(); });
+    knock(() => { for (let x = -30; x < 30; x += 8) c.rect(x, -18, 2.5, 6); });
+    ink(() => { for (let x = -31; x < 32; x += 8) c.rect(x, -19, 4, 1.8); c.rect(-34, -20, 68, 2.2); });
+    ink(() => { c.rect(-18, 20, 36, 3); c.rect(-12, 26, 24, 3); c.rect(-6, 32, 12, 2.5); });
+  },
+  // Barcelona · the four-square that sums to 33
+  el_arquitecto(c, ink, knock) {
+    ink(() => { c.rect(-30, -30, 60, 60); });
+    knock(() => { for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) c.rect(-27 + i * 14.25, -27 + j * 14.25, 11.5, 11.5); });
+    ink(() => { rr(c, -19, -11, 38, 22, 3); });
+    c.save();
+    c.globalCompositeOperation = 'destination-out';
+    c.font = '850 21px "Nunito Sans", system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText('33', 0, 1);
+    c.restore();
+  },
+  // Málaga · a climbing clip on its rope
+  gorge_guardian(c, ink, knock) {
+    c.save(); c.rotate(0.35);
+    ink(() => { rr(c, -13, -28, 26, 50, 13); });
+    knock(() => { rr(c, -7.5, -22, 15, 38, 7.5); });
+    knock(() => { c.rect(5, -12, 9, 18); });                                                // the gate opening
+    ink(() => { poly(c, [[6, -14], [10, -16], [12, 8], [8, 9]]); });                         // the gate
+    c.restore();
+    c.lineWidth = 4; c.lineCap = 'round';
+    c.beginPath(); c.moveTo(-34, -30); c.bezierCurveTo(-18, -20, -12, -34, 0, -22); c.stroke();
+    c.beginPath(); c.moveTo(3, 24); c.bezierCurveTo(10, 34, 24, 22, 34, 32); c.stroke();
+  },
+  // Tangier · the two shores of the strait, water between, a boat crossing
+  atlas_mirage(c, ink, knock) {
+    ink(() => { c.moveTo(-36, -36); c.lineTo(20, -36); c.bezierCurveTo(10, -26, 0, -22, -8, -16); c.bezierCurveTo(-18, -9, -26, -12, -36, -6); c.closePath(); });
+    ink(() => { c.moveTo(36, 36); c.lineTo(-20, 36); c.bezierCurveTo(-10, 26, 0, 22, 8, 16); c.bezierCurveTo(18, 9, 26, 12, 36, 6); c.closePath(); });
+    ink(() => { c.rect(-22, -4, 16, 2.5); c.rect(4, 2, 18, 2.5); c.rect(-12, 8, 12, 2.5); });
+    ink(() => poly(c, [[-4, -6], [10, -6], [7, -2], [-2, -2]])); ink(() => poly(c, [[3, -7], [3, -18], [10, -8]]));
+    knock(() => { c.rect(-28, -31, 4, 6); c.rect(-20, -30, 4, 5); c.rect(22, 24, 4, 6); c.rect(14, 27, 4, 5); });
+  },
+};
+
+const STAMP_CACHE = new Map();
+/**
+ * A passport stamp at `cssSize` CSS px (square), drawn for `dpr`.
+ * earned false gives the empty slot: a dashed ring and the stamp number.
+ * @returns {HTMLCanvasElement|null}
+ */
+export function stampCanvas(id, cssSize = 62, { dpr = 1, earned = true, n = null } = {}) {
+  if (typeof document === 'undefined') return null;
+  const W = Math.max(8, Math.round(cssSize * dpr));
+  const key = `${id}:${W}:${earned ? 1 : 0}:${n ?? ''}`;
+  if (STAMP_CACHE.has(key)) return STAMP_CACHE.get(key);
+  const c = document.createElement('canvas');
+  c.width = c.height = W;
+  const ctx = c.getContext('2d');
+  if (!ctx) return null;
+  ctx.scale(W / 128, W / 128);
+  ctx.translate(64, 64);
+  if (!earned) {
+    ctx.strokeStyle = '#415D70'; ctx.lineWidth = 2.5; ctx.setLineDash([7, 6]);
+    ctx.beginPath(); ctx.arc(0, 0, 56, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+    if (n != null) {
+      ctx.fillStyle = '#415D70';
+      ctx.font = '850 34px "Nunito Sans", system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(String(n), 0, 2);
+    }
+  } else {
+    const r = rng(seedOf(`stamp:${id}`));
+    ctx.rotate(((r() * 14) - 7) * Math.PI / 180);
+    const col = stampInk(id);
+    ctx.fillStyle = col; ctx.strokeStyle = col;
+    // outer ring, then small cuts through it; inner ring
+    ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(0, 0, 57, 0, Math.PI * 2); ctx.stroke();
+    ctx.lineWidth = 2.4; ctx.beginPath(); ctx.arc(0, 0, 47, 0, Math.PI * 2); ctx.stroke();
+    ctx.save();
+    ctx.globalCompositeOperation = 'destination-out';
+    const ticks = 18, off = r() * Math.PI;
+    for (let i = 0; i < ticks; i++) {
+      const a = off + (i / ticks) * Math.PI * 2;
+      ctx.save(); ctx.rotate(a); ctx.fillRect(53, -1.1, 8, 2.2); ctx.restore();
+    }
+    ctx.restore();
+    // ticks between the rings, inked
+    for (let i = 0; i < 36; i++) {
+      const a = (i / 36) * Math.PI * 2;
+      ctx.save(); ctx.rotate(a); ctx.fillRect(49.5, -0.8, i % 3 ? 2.5 : 4, 1.6); ctx.restore();
+    }
+    const motif = STAMP_MOTIF[id];
+    if (motif) {
+      ctx.save();
+      const ink = (path) => { ctx.beginPath(); path(); ctx.fill(); };
+      const knock = (path) => { ctx.save(); ctx.globalCompositeOperation = 'destination-out'; ctx.beginPath(); path(); ctx.fill(); ctx.restore(); };
+      motif(ctx, ink, knock);
+      ctx.restore();
+    }
+    // an uneven impression: small pale voids where the rubber missed
+    ctx.save();
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+    for (let i = 0; i < 26; i++) {
+      const a = r() * Math.PI * 2, d = 10 + r() * 50;
+      ctx.beginPath(); ctx.ellipse(Math.cos(a) * d, Math.sin(a) * d, 0.8 + r() * 2.2, 0.6 + r() * 1.2, r() * 3, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+  c.className = 'stamp-ink';
+  c.dataset.stamp = id;
+  STAMP_CACHE.set(key, c);
+  return c;
+}
+/** A fresh copy of a cached stamp for the DOM. */
+export function stampNode(id, cssSize = 62, opts = {}) {
+  const src = stampCanvas(id, cssSize, opts);
+  if (!src) return null;
+  const c = document.createElement('canvas');
+  c.width = src.width; c.height = src.height;
+  c.getContext('2d')?.drawImage(src, 0, 0);
+  c.className = 'stamp-ink';
+  c.dataset.stamp = id;
+  c.setAttribute('aria-hidden', 'true');
+  c.style.width = c.style.height = `${cssSize}px`;
+  return c;
+}
+
 // keep the colour kit available to the next cities
 export const KIT = { BRASS, INK, PAPER, rr, poly, smooth, lit, form, vfill, ridge, spruce, foamStrokes, sketch, pencilLine, rgba };

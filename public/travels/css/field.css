@@ -1,6 +1,75 @@
 /* ═══════════════════════════════════════════════
    field.css — owned by Owner E (weather and field)
-   Field overlays: set pieces, aim bounds, cones, beams, dream handoff.
-   Scoped to .setpiece, field challenge strips and other field overlays. Read tokens from tokens.css and components
-   from interface-kit.md; linked only by index.html (Owner F).
+   Field overlays: set pieces, aim bounds, cones, beams, dream handoff,
+   the camera shutter and the postcard card (js/ui/camera.js).
+   Read tokens from tokens.css and components from interface-kit.md;
+   linked by index.html after game.css.
    ═══════════════════════════════════════════════ */
+
+/* ── Shutter (non-blocking). §10: no full-field white flash. One short paper
+   veil at .28, no corner brackets, no focus box, no on-screen label. ── */
+.camera-flash { position: absolute; inset: 0; z-index: 77; pointer-events: none; }
+.camera-flash .cf-white { position: absolute; inset: 0; background: var(--paper, #FFFDF2); opacity: 0; }
+.camera-flash.is-firing .cf-white { animation: fieldShutter 0.22s cubic-bezier(0.2, 0.75, 0.25, 1) forwards; }
+.camera-flash .cf-corner,
+.camera-flash .cf-focus,
+.camera-flash .cf-rec { display: none; }
+@keyframes fieldShutter { 0% { opacity: 0; } 22% { opacity: 0.28; } 100% { opacity: 0; } }
+
+/* ── Postcard card: a flat paper sheet over one uniform scrim ── */
+.camera-fx {
+  position: absolute; inset: 0; z-index: 76;
+  display: grid; place-items: center; padding: 16px;
+  background: var(--scrim);
+  opacity: 0; transition: opacity 0.18s cubic-bezier(0.2, 0.75, 0.25, 1);
+  overflow-y: auto;
+}
+.camera-fx.is-open { opacity: 1; }
+.pc-card {
+  position: relative; width: min(420px, 100%);
+  background: var(--surface); color: var(--on-surface);
+  border: 1px solid var(--field-edge);
+  border-radius: var(--r-panel, 8px);
+  padding: 16px 18px 14px;
+  text-align: center; cursor: pointer;
+  animation: none;
+}
+.pc-card:focus { outline: none; }
+.pc-card:focus-visible { outline: 2px solid var(--action); outline-offset: 2px; }
+.pc-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; text-align: left; }
+.pc-get { font: var(--w-heavy, 850) var(--t-place, 19px)/var(--t-place-lh, 24px) var(--font-mixed); color: var(--on-surface); }
+.is-preview .pc-get { color: var(--on-surface-2); }
+.pc-badge {
+  font: var(--w-strong, 700) var(--t-small, 12px)/var(--t-small-lh, 16px) var(--font-mixed);
+  padding: 4px 8px; border-radius: 4px; white-space: nowrap;
+  background: var(--surface-raised); color: var(--on-surface);
+}
+.pc-badge.gold { background: var(--selected, #FFCE58); color: var(--on-selected, #142C46); }
+.pc-badge.cyan { background: var(--surface-raised); color: var(--on-surface); }
+.pc-polaroid {
+  margin: 0 auto 12px; width: min(330px, 100%);
+  background: var(--paper, #FFFDF2); color: var(--ink, #142C46);
+  padding: 10px 10px 12px;
+  border: 1px solid var(--speech-seam, #ADC5C6); border-radius: 3px;
+  transform: none; animation: none;
+}
+.pc-frame { position: relative; aspect-ratio: 4 / 3; overflow: hidden; background: #10263E; border: 1px solid #142C46; }
+.pc-img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.pc-glare, .pc-sun, .pc-hill { display: none; }
+.pc-placeholder { position: absolute; inset: 0; background: #F2EEDC; }
+.pc-caption { padding-top: 10px; text-align: left; }
+.pc-title { font: var(--w-heavy, 850) var(--t-label, 14px)/var(--t-label-lh, 18px) var(--font-mixed); }
+.pc-place { font: var(--w-strong, 700) var(--t-small, 12px)/var(--t-small-lh, 16px) var(--font-mixed); color: #415D70; margin-top: 4px; }
+.pc-text { font: var(--w-body, 500) var(--t-label, 14px)/1.5 var(--font-mixed); margin: 6px 0 0; color: #142C46; }
+.pc-meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 8px; }
+.pc-stamp { font: var(--w-strong, 700) var(--t-small, 12px)/var(--t-small-lh, 16px) var(--font-mixed); color: #8A5616; }
+.pc-xp {
+  font: var(--w-strong, 700) var(--t-small, 12px)/var(--t-small-lh, 16px) var(--font-mixed);
+  padding: 4px 8px; border-radius: 4px; background: #142C46; color: #FFFDF2; margin-left: auto;
+}
+.pc-hint { font: var(--w-strong, 700) var(--t-small, 12px)/var(--t-small-lh, 16px) var(--font-mixed); color: var(--on-surface-2); }
+
+@media (prefers-reduced-motion: reduce) {
+  .camera-flash.is-firing .cf-white { animation-duration: 0.1s; }
+  .camera-fx { transition-duration: 0.1s; }
+}

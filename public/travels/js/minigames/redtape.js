@@ -12,7 +12,8 @@
 // ═══════════════════════════════════════════════
 
 import { el } from '../ui/dom.js';
-import { fmt, pickLine } from './frame.js';
+import { whenFonts, oval, rr } from './boardkit-b.js';
+import { fmt, pickLine, uiColors, createSay } from './frame.js';
 import { REDTAPE_TEXT } from '../../data/story/minigames.js';
 
 export const meta = { id: 'redtape', title: REDTAPE_TEXT.title };
@@ -158,60 +159,59 @@ export function solve() {
   return { won: ROUNDS.every((g, i) => isMinCut(g, cuts[i]) && judgeCut(g, cuts[i]) === 'win'), cuts, score: 100 };
 }
 
-// ── drawing (320×240 terminal floor; graph coords ×2) ──
-const W = 320, H = 240, K = 2;
-const FONT = '8px "Press Start 2P", monospace';
-const PAL = { floor: '#2a2d36', tile: '#31353f', line: '#3a3f4b', post: '#c9ced6', postTop: '#8a919c', tape: '#d0342c', tape2: '#ff5a4a', cut: '#5a2420', cursor: '#f2c14e', crowd: '#6aacb8', gate: '#5a9a6a', text: '#e8e0d2' };
-
-function draw(g, graph, v) {
-  g.fillStyle = PAL.floor; g.fillRect(0, 0, W, H);
-  g.fillStyle = PAL.tile;
-  for (let y = 0; y < H; y += 20) for (let x = (y / 20) % 2 ? 0 : 20; x < W; x += 40) g.fillRect(x, y, 20, 20);
-  g.lineCap = 'butt';
-  graph.edges.forEach((e, i) => {
-    const a = graph.nodes[e[0]], b = graph.nodes[e[1]];
-    const snipped = v.cut.has(i);
-    const ax = a.x * K, ay = a.y * K, bx = b.x * K, by = b.y * K;
-    if (i === v.cursor && v.showCursor) {
-      g.strokeStyle = PAL.cursor; g.lineWidth = 9;
-      g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke();
-    }
-    if (snipped) {
-      // two dangling ends
-      const mx = (ax + bx) / 2, my = (ay + by) / 2;
-      g.strokeStyle = PAL.cut; g.lineWidth = 4;
-      g.beginPath(); g.moveTo(ax, ay); g.lineTo(mx - (bx - ax) * 0.08, my - (by - ay) * 0.08 + 6); g.stroke();
-      g.beginPath(); g.moveTo(bx, by); g.lineTo(mx + (bx - ax) * 0.08, my + (by - ay) * 0.08 + 6); g.stroke();
+// Use graph units for both the paths and their tap regions.
+function draw(surf, graph, v) {
+  const g = surf.begin(), c = uiColors();
+  g.fillStyle = c.paper; g.fillRect(0, 0, surf.w, surf.h);
+  g.lineCap = 'round';
+  function line(a, b, color, width) {
+    g.strokeStyle = color; g.lineWidth = surf.px(width);
+    g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke();
+  }
+  graph.edges.forEach(([u, w], i) => {
+    const a = graph.nodes[u], b = graph.nodes[w];
+    const active = i === v.cursor && v.showCursor;
+    if (active) line(a, b, c.selected, 11);
+    if (v.cut.has(i)) {
+      const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      for (const n of [a, b]) {
+        line(n, { x: mid.x + (n.x - mid.x) * 0.32, y: mid.y + (n.y - mid.y) * 0.32 + 3 }, c.speechSeam, 3);
+      }
+      const d = surf.px(5);
+      for (const k of [-1, 1]) line({ x: mid.x - d, y: mid.y - k * d }, { x: mid.x + d, y: mid.y + k * d }, v.won ? c.teal : v.flash ? c.scarf : c.ink, 3);
     } else {
-      g.strokeStyle = v.hint && v.hintEdges.has(i) ? PAL.cursor : PAL.tape; g.lineWidth = 4;
-      g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke();
-      g.strokeStyle = PAL.tape2; g.lineWidth = 1;
-      g.beginPath(); g.moveTo(ax, ay - 1); g.lineTo(bx, by - 1); g.stroke();
+      if (v.hint && v.hintEdges.has(i)) line(a, b, c.mint, 10);
+      line(a, b, active ? c.ink : c.scarf, 3);
     }
   });
-  g.font = FONT; g.textAlign = 'center'; g.textBaseline = 'middle';
-  graph.nodes.forEach((n, i) => {
-    const x = n.x * K, y = n.y * K;
-    if (i === graph.source || i === graph.sink) {
-      const isS = i === graph.source;
-      g.fillStyle = isS ? PAL.crowd : PAL.gate;
-      g.fillRect(x - 14, y - 14, 28, 28);
-      g.fillStyle = '#10131a'; g.fillRect(x - 11, y - 11, 22, 22);
-      g.fillStyle = isS ? PAL.crowd : PAL.gate;
-      if (isS) { for (let k = 0; k < 4; k++) { g.fillRect(x - 9 + k * 5, y - 4 + (k % 2) * 3, 3, 3); g.fillRect(x - 9 + k * 5, y + (k % 2) * 3, 3, 6); } }
-      else { g.fillRect(x - 7, y - 8, 14, 3); g.fillRect(x - 7, y - 8, 3, 16); g.fillRect(x + 4, y - 8, 3, 16); }
-      g.fillStyle = PAL.text;
-      g.fillText(isS ? v.crowd : v.gate, Math.max(24, Math.min(W - 24, x)), y + 24);
+  graph.nodes.forEach(({ x, y }, i) => {
+    const source = i === graph.source;
+    if (source || i === graph.sink) {
+      const r = Math.min(10, surf.px(21));
+      g.save(); g.translate(x, y); g.scale(r / 12, r / 12);
+      g.fillStyle = source ? c.ink : c.teal; rr(g, -12, -12, 24, 24, 3); g.fill();
+      g.fillStyle = c.paper;
+      if (source) {
+        for (const dx of [-5, 5, 0]) {
+          const dy = dx ? 0 : -3;
+          oval(g, dx, dy - 2, 2.2, 2.2); g.fill();
+          rr(g, dx - 2.4, dy + 1, 4.8, 6, 2); g.fill();
+        }
+      } else {
+        g.strokeStyle = c.paper; g.lineWidth = 2.3;
+        g.beginPath(); g.moveTo(-6, 7); g.lineTo(-6, -6); g.lineTo(6, -6); g.lineTo(6, 7); g.stroke();
+        g.fillRect(-3, -2, 6, 2);
+      }
+      g.restore();
+      // Keep the names away from all incident edges, including round two's diagonals.
+      surf.text(source ? v.crowd : v.gate, source ? 5 : 155, 10, {
+        weight: 850, size: 14, color: c.ink, baseline: 'middle', align: source ? 'left' : 'right',
+      });
     } else {
-      g.fillStyle = PAL.postTop; g.fillRect(x - 4, y - 4, 8, 8);
-      g.fillStyle = PAL.post; g.fillRect(x - 3, y - 3, 6, 6);
+      oval(g, x, y, surf.px(8), surf.px(8));
+      g.fillStyle = c.paper; g.fill(); g.strokeStyle = c.ink; g.lineWidth = surf.px(3); g.stroke();
     }
   });
-  // snip budget (scissors pips) top-left
-  g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(4, 4, 12 + v.min * 14, 16);
-  for (let i = 0; i < v.min; i++) { g.fillStyle = i < v.cut.size ? '#555' : PAL.cursor; g.fillRect(10 + i * 14, 8, 8, 8); }
-  if (v.flash) { g.fillStyle = 'rgba(208,52,44,0.25)'; g.fillRect(0, 0, W, H); }
-  if (v.won) { g.fillStyle = 'rgba(90,154,106,0.25)'; g.fillRect(0, 0, W, H); }
 }
 
 /**
@@ -225,21 +225,22 @@ export async function run(ctx) {
   const rounds = Array.isArray(opts.rounds) && opts.rounds.length ? opts.rounds : ROUNDS;
   const reduced = !!ctx.reducedMotion;
 
-  const canvas = el('canvas', { class: 'mg-canvas rt-canvas', width: W, height: H, role: 'img', 'aria-label': T.title });
-  const sayLine = el('span', { class: 'mg-say-line', text: T.lines.intro });
-  const say = el('p', { class: 'mg-say', 'aria-live': 'polite' }, el('span', { class: 'mg-say-who px', text: T.speaker }), sayLine);
-  const roundLabel = el('span', { class: 'px rt-round' });
+  const surf = ctx.surface({ w: 160, h: 120, className: 'rt-canvas', label: T.title });
+  const canvas = surf.el;
+  const say = createSay({ who: T.speaker, look: 'researcher', text: T.lines.intro });
+  const sayLine = say.line;
+  const roundLabel = el('span', { class: 'rt-round' });
   const resetBtn = el('button', {
     type: 'button', class: 'mg-btn rt-reset', text: T.reset,
     onpointerdown: (e) => e.stopPropagation(),
     onclick: (e) => { e.stopPropagation(); resetRound(true); },
   });
-  ctx.body.append(el('div', { class: 'mg-stack' }, canvas, el('div', { class: 'rt-bar' }, roundLabel, resetBtn), say));
+  ctx.body.append(el('div', { class: 'mg-stack rt' }, surf.stage, el('div', { class: 'rt-bar' }, roundLabel, resetBtn), say.el));
   ctx.body.classList.add('is-ui');
-  const g = canvas.getContext('2d');
+
 
   let r = 0, graph = rounds[0], min = minCutSize(graph), busy = false, fails = 0, dirty = true;
-  const view = { cut: new Set(), cursor: 0, showCursor: false, min, crowd: T.crowd, gate: T.gate, hint: false, hintEdges: new Set(findMinCut(graph)), flash: false, won: false };
+  const view = { cut: new Set(), cursor: 0, showCursor: false, crowd: T.crowd, gate: T.gate, hint: false, hintEdges: new Set(findMinCut(graph)), flash: false, won: false };
   let finish;
   const done = new Promise((res) => { finish = res; });
   const onAbort = () => finish({ won: false, score: 0 });
@@ -257,7 +258,7 @@ export async function run(ctx) {
   }
   function startRound(i) {
     r = i; graph = rounds[i]; min = minCutSize(graph);
-    view.cut.clear(); view.cursor = 0; view.min = min; view.won = false; view.flash = false;
+    view.cut.clear(); view.cursor = 0; view.won = false; view.flash = false;
     view.hintEdges = new Set(findMinCut(graph));
     paintRound();
   }
@@ -276,15 +277,14 @@ export async function run(ctx) {
       if (verdict === 'win') {
         view.won = true; dirty = true;
         ctx.audio?.play?.('confirm');
-        ctx.setStatus(T.roundWin);
+        ctx.setStatus(T.roundWin, 'good');
         await ctx.sleep(reduced ? 700 : 1100);
         if (r + 1 < rounds.length) {
           sayLine.textContent = T.lines.round2;
           startRound(r + 1);
         } else {
           ctx.attempts.succeed();
-          ctx.setStatus(T.win);
-          sayLine.textContent = T.win;
+          ctx.setStatus(T.win, 'good');
           await ctx.sleep(1500);
           finish({ won: true, score: Math.max(0, 100 - fails * 15) });
           return;
@@ -293,7 +293,7 @@ export async function run(ctx) {
         fails++;
         ctx.attempts.fail();
         ctx.audio?.play?.('back');
-        ctx.setStatus(pickLine(verdict === 'over' ? T.overCut : T.tooMany, said++));
+        ctx.setStatus(pickLine(verdict === 'over' ? T.overCut : T.tooMany, said++), 'bad');
         view.flash = true; dirty = true;
         await ctx.sleep(reduced ? 900 : 1300);
         view.cut.clear(); view.flash = false;
@@ -313,34 +313,28 @@ export async function run(ctx) {
     view.showCursor = true; dirty = true;
     ctx.audio?.play?.('select');
   });
-  let pointerSnip = false;
   const offPress = ctx.onPress(() => {
-    if (pointerSnip) { pointerSnip = false; return; } // a tap on the canvas already handled it
     if (!view.showCursor) { view.showCursor = true; dirty = true; return; }
     snip(view.cursor).catch(() => {});
   });
   const onPointer = (e) => {
-    const rect = canvas.getBoundingClientRect();
-    if (!rect.width) return;
-    // the canvas keeps 4:3 inside its box (object-fit: contain)
-    const scale = Math.min(rect.width / W, rect.height / H);
-    const ox = rect.left + (rect.width - W * scale) / 2, oy = rect.top + (rect.height - H * scale) / 2;
-    const x = (e.clientX - ox) / scale / K, y = (e.clientY - oy) / scale / K;
-    const i = nearestEdge(graph, x, y, e.pointerType === 'touch' ? 12 : 8);
-    pointerSnip = true;
+    e.stopPropagation();
+    if (ctx.paused || busy || e.button > 0) return;
+    const { x, y } = surf.toLocal(e.clientX, e.clientY);
+    const i = nearestEdge(graph, x, y, e.pointerType === 'touch' ? Math.max(12, surf.px(22)) : 8);
     if (i >= 0) { view.cursor = i; view.showCursor = false; snip(i).catch(() => {}); }
   };
   canvas.addEventListener('pointerdown', onPointer);
   const offHint = ctx.onHint(() => { view.hint = true; dirty = true; if (r > 0) sayLine.textContent = T.hint2; });
 
-  const offTick = ctx.onTick(() => { if (dirty) { draw(g, graph, view); dirty = false; } });
+  surf.draw = () => { draw(surf, graph, view); dirty = false; };
+  const offTick = ctx.onTick(() => { if (dirty) surf.draw(); });
 
   startRound(0);
-  draw(g, graph, view);
-  document.fonts?.load?.(FONT).then(() => { dirty = true; }, () => {});
+  whenFonts(surf.draw);
   try {
     await ctx.sleep(reduced ? 1200 : 1800);
-    sayLine.textContent = T.lines.teach;
+    if (!r) sayLine.textContent = T.lines.teach;
   } catch { /* aborted */ }
 
   try {

@@ -5,6 +5,8 @@
 // ═══════════════════════════════════════════════
 
 import { STICKER_SPOTS } from './world.js';
+import { FRIDGE_TEXT } from '../../data/story/systems.js';
+import { magnetFor } from '../../data/magnets.js';
 
 export const REGIONS = ['CANADA', 'EUROPE', 'AFRICA'];
 export const REGION_LABEL = { CANADA: 'CANADA', EUROPE: 'EUROPE', AFRICA: 'MOROCCO' };
@@ -24,6 +26,29 @@ export function stickerMemory(sticker, { tripYear = '2026', rebooked = false } =
   return String(sticker.memory || '')
     .replace(/Planned for Summer 2026/g, 'Postponed to Summer 2027 (pending rebook)')
     .replace(/2026/g, '2027 (pending rebook)');
+}
+
+/**
+ * One resolver for a magnet, shared by the fridge door's detail and the
+ * award sheet (gate 1, order 05): the same city, country, memory and
+ * artwork id in both places. `sticker` is the config sticker when the
+ * magnet has one; New York and Ottawa (story-only) come from FRIDGE_TEXT.
+ */
+export function magnetRecord(id, { sticker = null, tripYear = '2026', rebooked = false } = {}) {
+  const extra = FRIDGE_TEXT.extraMagnets?.[id] || null;
+  const row = magnetFor(id);
+  return {
+    id,
+    row,
+    sticker,
+    image: sticker?.image || `${id}.webp`,
+    city: sticker?.city || extra?.city || id,
+    country: sticker?.country || extra?.country || '',
+    planned: sticker?.status === 'planned',
+    extra: !!row?.isNew,
+    handmade: id === 'ottawa', // the crew made it: §9's paper exception
+    memory: sticker ? stickerMemory(sticker, { tripYear, rebooked }) : extra?.memory || '',
+  };
 }
 
 /** The cyan sticker tag for the current point of the arc. */

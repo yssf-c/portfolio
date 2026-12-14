@@ -2212,8 +2212,8 @@ describe("achilles arc: review fixes", () => {
     // Both the Stickerdex and the sticker card use the shared helper + the rebook flag
     assert.match(MENU_SRC, /stickerMemory\(s, \{ tripYear: yr, rebooked \}\)/);
     assert.match(MODAL_SRC, /stickerMemory\(sticker, \{ tripYear: year, rebooked \}\)/);
-    // the menu preview, the fridge preview and the collect fanfare
-    assert.equal([...MAIN_SRC.matchAll(/stickerModal\.show\([^)]*rebooked: state\.isStepDone\('the_comeback', 'rebook_2027'\)/g)].length, 3);
+    // the menu preview and the collect fanfare (the fridge shows its own detail since the HD redraw)
+    assert.equal([...MAIN_SRC.matchAll(/stickerModal\.show\([^)]*rebooked: state\.isStepDone\('the_comeback', 'rebook_2027'\)/g)].length, 2);
     assert.match(MENU_SRC, /isRebooked\(state\) \? '☆ RESCHEDULED · 2027' : '☆ POSTPONED · 2027'/);
   });
 

@@ -34,8 +34,8 @@ import {
   STRONG_MUL, BOOST_MUL, PASSIVE_MUL, JETLAG_MUL, PIERCE_MUL, GUARD_MUL, MIN_DMG_ME, ME_DAZE_MISS, FOE_DAZE_MISS, STATUS_TURNS,
 } from '../game/battle.js';
 import { duelistPoses, lookFrameCanvas } from '../game/sprites.js';
-import { scene } from '../game/art/core.js';
-import { DUEL_RIG } from '../game/art/duelists.js';
+import { scene, artDuelist } from '../game/art/core.js';
+import { DUEL_RIG, duelSoles, setDuelBoardDetached, duelBoardCanvas } from '../game/art/duelists.js';
 import { pickVenue, paintVenue, paintGround, stageMarks } from './venues.js';
 
 const GUARD_MS = 180;       // a held key from the overworld can't skip frame 1
@@ -221,7 +221,7 @@ const ICON = {
   down: 'M12 5v13M6.5 12.5 12 18l5.5-5.5',
 };
 /** Type pictograms: shape and word always identify the type. */
-const TYPE_ICON = {
+export const TYPE_ICON = {
   WAVE: ['M3 18c3.2 0 4.6-2.2 5.6-5.4C9.9 8.6 12.6 6 16 6c2.6 0 4.5 1.6 4.5 3.9 0 1.8-1.3 3-2.9 3-1.5 0-2.5-1-2.5-2.3', 'M3 21h18'], // curling breaker
   GRIT: ['M2.8 19.5 8 10.2l3 3.9 3.4-7.6 6.8 13Z', 'M7.2 16.4h4.6M12.6 13h3.2'], // layered crag
   GEAR: ['M12 3.8a8.2 8.2 0 1 0 0 16.4 8.2 8.2 0 0 0 0-16.4Z', 'M12 3.8l2.4 6.6M20.2 12l-6.6 2.4M12 20.2l-2.4-6.6M3.8 12l6.6-2.4'], // camera iris
@@ -275,6 +275,12 @@ function powerNow(b, m) {
     return p;
   };
   return m.powerRange ? [one(m.powerRange[0]), one(m.powerRange[1])] : [one(m.power), one(m.power)];
+}
+
+// Some clocks specify only a move id. Use its authored name everywhere.
+function clockLabel(foe, clock) {
+  const move = foe.moves.find((m) => m.id === clock.move);
+  return disp(clock.label || move?.label || clock.move.replaceAll('_', ' ').toUpperCase());
 }
 
 /**
@@ -367,7 +373,7 @@ export function forecast(b, i) {
   const c = countdownLeft(b);
   const cd = (b.cd || { spec: b.spec?.countdown }).spec;
   if (p.status.delayed > 0 && p.queued !== null && p.moves[p.queued]) l3 = `Lands now · ${disp(p.moves[p.queued].label)}`;
-  else if (c) l3 = c.left === 1 && cd?.warn ? String(cd.warn) : `${disp(c.label || c.move)} · ${c.left === 1 ? 'goes off on their next turn' : `${c.left} foe turns`}`;
+  else if (c) l3 = c.left === 1 && cd?.warn ? String(cd.warn) : `${clockLabel(f, c)} · ${c.left === 1 ? 'goes off on their next turn' : `${c.left} foe turns`}`;
   else if (b.foeNext != null && f.moves[b.foeNext]) l3 = `They'll use ${disp(f.moves[b.foeNext].label)} (you read it)`;
   else if (f.recharge) l3 = 'They rest next turn';
   else if (f.queued !== null && f.moves[f.queued]) l3 = `Queued · their ${disp(f.moves[f.queued].label)} lands this turn`;
@@ -474,6 +480,66 @@ function drawMarks(g, type, s, toward, crit) {
  * Wave's curling ribbon, Graph's joined nodes, Fate's falling sand, and two
  * tapered strokes for the rest. Opaque type colour with a paper core.
  */
+/** Status / event cue colours (§8 status hues on paper). */
+const CUE_COLOUR = {
+  boost: '#B44E22', stripped: '#B44E22', guard: '#3960A5', dazed: '#674BA2', delayed: '#963D63', queued: '#963D63',
+  jetlag: '#503D74', redtape: '#B83B31', regen: '#267355', heal: '#267355', veil: '#365A69', cleanse: '#147D9A', rest: '#365A69',
+};
+/**
+ * One cue mark in an s×s box: the status's own icon drawn large (paper
+ * keyline under an ink stroke), or a small arrangement for the events that
+ * have no icon (heal crosses, cleanse wipes, rest breaths, red tape strip).
+ */
+function drawCue(g, kind, s, toward, type) {
+  const ink = kind === 'phase' ? (TYPE_COLOUR[canonical(type)] || TYPE_COLOUR.MIXED) : (CUE_COLOUR[kind] || '#365A69');
+  const paper = '#F4F0E8';
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  const stroke = (draw, w) => { g.strokeStyle = paper; g.lineWidth = w + 3.2; draw(); g.stroke(); g.strokeStyle = ink; g.lineWidth = w; draw(); g.stroke(); };
+  const icon = (paths, k = 1, dx = 0, dy = 0) => {
+    const sc = (s * k) / 24, ox = (s - s * k) / 2 + dx, oy = (s - s * k) / 2 + dy;
+    g.save(); g.translate(ox, oy); g.scale(sc, sc);
+    const w = 2.4;
+    for (const d of paths) { const p = new Path2D(d); g.strokeStyle = paper; g.lineWidth = w + 3.2 / sc; g.stroke(p); }
+    for (const d of paths) { const p = new Path2D(d); g.strokeStyle = ink; g.lineWidth = w; g.stroke(p); }
+    g.restore();
+  };
+  switch (kind) {
+    case 'heal': // three crosses, staggered, the middle one largest
+      for (const [x, y, k] of [[0.5, 0.45, 0.34], [0.2, 0.7, 0.22], [0.8, 0.72, 0.22]]) {
+        const r = s * k / 2;
+        stroke(() => { g.beginPath(); g.moveTo(s * x - r, s * y); g.lineTo(s * x + r, s * y); g.moveTo(s * x, s * y - r); g.lineTo(s * x, s * y + r); }, Math.max(3, s * 0.07));
+      }
+      break;
+    case 'cleanse': // three short wipes leaning away
+      for (let k = 0; k < 3; k++) stroke(() => { g.beginPath(); g.moveTo(s * 0.18, s * (0.34 + k * 0.16)); g.lineTo(s * 0.82, s * (0.26 + k * 0.16)); }, Math.max(2.5, s * 0.05));
+      break;
+    case 'rest': // three breaths, shortening as they rise
+      for (let k = 0; k < 3; k++) {
+        const r = s * (0.2 - k * 0.045), x = s * (0.5 + toward * k * 0.08), y = s * (0.78 - k * 0.24);
+        stroke(() => { g.beginPath(); g.arc(x, y, r, Math.PI * 1.15, Math.PI * 1.85); }, Math.max(2.5, s * 0.05));
+      }
+      break;
+    case 'redtape': // a broad strip across the torso, its ends cut on the bias
+      g.save(); g.translate(s / 2, s / 2); g.rotate(-0.42 * toward);
+      g.fillStyle = paper; g.fillRect(-s * 0.48, -s * 0.09, s * 0.96, s * 0.18);
+      g.fillStyle = ink; g.beginPath(); g.moveTo(-s * 0.46, -s * 0.07); g.lineTo(s * 0.42, -s * 0.07); g.lineTo(s * 0.46, s * 0.07); g.lineTo(-s * 0.42, s * 0.07); g.closePath(); g.fill();
+      g.fillStyle = paper; for (let k = -2; k <= 2; k++) g.fillRect(k * s * 0.16 - s * 0.02, -s * 0.012, s * 0.04, s * 0.024);
+      g.restore();
+      break;
+    case 'stripped': // the boost bars with a stroke through them
+      icon(STATUS_ICON.boost, 0.8);
+      stroke(() => { g.beginPath(); g.moveTo(s * 0.14, s * 0.84); g.lineTo(s * 0.86, s * 0.16); }, Math.max(2.5, s * 0.06));
+      break;
+    case 'queued':
+      icon(STATUS_ICON.delayed, 0.84);
+      break;
+    case 'phase':
+      icon(TYPE_ICON[canonical(type)] || TYPE_ICON.MIXED, 0.92);
+      break;
+    default:
+      if (STATUS_ICON[kind]) icon(STATUS_ICON[kind], 0.84);
+  }
+}
 function drawTrail(g, type, w, h, dir) {
   const col = TYPE_COLOUR[type] || TYPE_COLOUR.MIXED;
   const paper = '#FFFDF2';
@@ -650,9 +716,9 @@ export function createDuel(root, audio) {
   /**
    * Swap a figure to one of its HD poses and stand it so the rear heel stays
    * where it was planted (G2: no whole-body slide). `squash` (CSS px) presses
-   * the figure down onto its soles for the receiver's contact. A board or
-   * prop that stands in the sand (the Warden's longboard) is redrawn from
-   * the same pose uncompressed and unshifted, so recoil can never move it.
+   * the figure down onto its soles for the receiver's contact. A board that
+   * stands in the sand (the Warden's longboard) is its own grounded object
+   * (gate-1 04), so no pose, squash or heel shift ever reaches it.
    */
   function pose(side, name, { squash = 0 } = {}) {
     const f = ui?.figs?.[side];
@@ -664,10 +730,13 @@ export function createDuel(root, audio) {
     standFigure(f);
     paintGroundNow();
   }
+  /** Vertical compression about the soles for a squash of f.squash CSS px. */
+  const squashK = (f) => (f.squash > 0 && f.box ? Math.max(0.9, 1 - f.squash / f.box.ay) : 1);
   function paintPose(f) {
     const src = f.poses[f.pose] || f.poses.rest;
+    f.el.dataset.pose = f.pose;
     const W = f.el.width, H = f.el.height;
-    const k = f.squash > 0 && f.box ? Math.max(0.9, 1 - f.squash / f.box.ay) : 1;
+    const k = squashK(f);
     f.g.clearRect(0, 0, W, H);
     const footY = f.box ? f.box.ay * (H / f.box.h) : H;
     f.g.save();
@@ -675,27 +744,11 @@ export function createDuel(root, audio) {
     f.g.scale(1, k);
     f.g.drawImage(src, 0, -footY, W, H);
     f.g.restore();
-    const prop = propBand(f);
-    if (prop && k !== 1) {
-      // the board stays planted: repaint its column from the pose, unpressed
-      f.g.clearRect(prop.x0, 0, prop.x1 - prop.x0, H);
-      f.g.drawImage(src, prop.x0 * (src.width / W), 0, (prop.x1 - prop.x0) * (src.width / W), src.height, prop.x0, 0, prop.x1 - prop.x0, H);
-    }
-  }
-  /** The board's column in the figure canvas (canvas px), or null. */
-  function propBand(f) {
-    const rig = rigOf(f);
-    if (!rig || !rig.duel.board || !f.kA) return null;
-    const s = rig.duel.s;
-    const cx = f.box.ax * (f.el.width / f.box.w) + (-s * 112) * f.kA * (f.el.width / f.box.w);
-    const half = 36 * f.kA * (f.el.width / f.box.w);
-    return { x0: Math.max(0, Math.round(cx - half)), x1: Math.min(f.el.width, Math.round(cx + half)) };
   }
   /** Rear-heel pin: shift (CSS px) that keeps the rear ankle of `pose` over the rest pose's. */
   function heelShift(f) {
     const rig = rigOf(f);
     if (!rig || !f.kA) return 0;
-    if (rig.duel.board) return 0; // until D splits the board into its own layer (requests-for-A.md, G → D)
     const rest = rig.skel.rest, cur = rig.skel[f.pose] || rest;
     return rig.duel.s * (rest.nA[0] - cur.nA[0]) * f.kA;
   }
@@ -704,6 +757,12 @@ export function createDuel(root, audio) {
     f.dx = heelShift(f);
     if (ui?.layout?.[f.side]) ui.layout[f.side].dx = f.dx;
     if (wrap) wrap.style.transform = f.dx ? `translateX(${f.dx.toFixed(1)}px)` : '';
+  }
+  // Keep the defeated pose on its mark for the knockout line and the exit.
+  function defeat(side) {
+    const f = ui.figs[side];
+    if (f.poses?.defeat) pose(side, 'defeat');
+    else f.el.parentNode.classList.add('is-faint');
   }
 
   /**
@@ -718,9 +777,9 @@ export function createDuel(root, audio) {
    * A miss travels and recovers with no contact. Returns a promise that
    * settles once the HP change and the recovery have both finished.
    * @param {'player'|'foe'} att
-   * @param {{type?:string, crit?:boolean, hp?:number|null, stop?:number|null, drainMs?:number, contactAt?:number, sound?:string, miss?:boolean}} o
+   * @param {{type?:string, crit?:boolean, hp?:number|null, stop?:number|null, drainMs?:number, contactAt?:number, sound?:string, miss?:boolean, hurt?:boolean}} o
    */
-  function exchange(att, { type = 'MIXED', crit = false, hp = null, stop = null, drainMs = 380, contactAt = 260, sound = 'hit', miss = false } = {}) {
+  function exchange(att, { type = 'MIXED', crit = false, hp = null, stop = null, drainMs = 380, contactAt = 260, sound = 'hit', miss = false, hurt = false } = {}) {
     const rec = otherSide(att);
     const t = token;
     const rm = reducedMotion();
@@ -749,7 +808,7 @@ export function createDuel(root, audio) {
       at(325, () => { if (ui?.trail) ui.trail.classList.remove('is-on'); });
       at(rm ? 0 : 500, () => {
         pose(att, 'rest');
-        pose(rec, 'rest');
+        pose(rec, hurt ? 'hurt' : 'rest');
         one();
       });
     });
@@ -824,11 +883,44 @@ export function createDuel(root, audio) {
     later(() => fx.classList.remove('is-on'), reducedMotion() ? 160 : 65 + 175 + 60);
   }
 
+  /**
+   * A status, effect or turn event shown on the stage: one flat opaque mark
+   * (ink in the status colour on a paper keyline, never a glow) that rises a
+   * few pixels off the figure and fades (900 ms; a fade alone with reduced
+   * motion). Several may stand at once; each removes itself.
+   */
+  function stageCue(side, kind, { type = null } = {}) {
+    if (!ui?.layout || !ui.fx?.parentNode) return;
+    const L = ui.layout[side];
+    if (!L) return;
+    const dpr = ui.layout.dpr;
+    const s = Math.round(Math.max(30, Math.min(64, L.h * 0.2)));
+    const toward = side === 'foe' ? -1 : 1;
+    const cx = L.x + (L.dx || 0);
+    // where the mark stands: over the head, in front of the torso, or at the feet
+    const at = {
+      guard: [toward * L.h * 0.2, -L.h * 0.55], redtape: [0, -L.h * 0.55], regen: [toward * -L.h * 0.12, -L.h * 0.14],
+      heal: [toward * -L.h * 0.16, -L.h * 0.6], cleanse: [0, -L.h * 0.62], rest: [toward * L.h * 0.12, -L.h * 0.92],
+    }[kind] || [0, -L.h * 1.08];
+    const big = kind === 'redtape' ? 1.9 : kind === 'heal' || kind === 'cleanse' ? 1.3 : 1;
+    const S = Math.round(s * big);
+    const c = el('canvas', { class: 'dh-cuefx', 'aria-hidden': 'true' });
+    c.width = Math.round(S * dpr); c.height = Math.round(S * dpr);
+    c.style.width = `${S}px`; c.style.height = `${S}px`;
+    c.style.left = `${Math.round(cx + at[0] - S / 2)}px`;
+    c.style.top = `${Math.round(L.y + at[1] - S / 2)}px`;
+    const g = c.getContext('2d');
+    if (g) { g.setTransform(dpr, 0, 0, dpr, 0, 0); drawCue(g, kind, S, toward, type); }
+    ui.fx.parentNode.insertBefore(c, ui.fx);
+    later(() => c.remove(), reducedMotion() ? 700 : 900);
+  }
+
   // ── HP meters (absolute HP; percentages only drive the colour) ──
   function paintHp(side, v, { lost = false } = {}) {
     const s = ui[side];
     const hp = Math.max(0, Math.min(s.max, v));
     const pct = s.max > 0 ? (hp / s.max) * 100 : 0;
+    s.fill.style.transition = 'none';
     s.fill.style.width = `${pct}%`;
     if (!lost) s.lost.style.width = `${pct}%`;
     s.bar.dataset.level = hpLevel(pct);
@@ -838,7 +930,7 @@ export function createDuel(root, audio) {
     s.hp = hp;
   }
   /**
-   * §8 / order 17: the fill jumps, a solid lost-health segment holds 100 ms
+   * §8 / order 17: the fill moves over 100 ms, a solid lost-health segment holds 100 ms
    * then catches up over 280 ms; the number counts on the same clock.
    */
   function drainHp(side, to, ms = 900, stopAt = null) {
@@ -847,38 +939,54 @@ export function createDuel(root, audio) {
     // stopAt: drain toward `to` on the same curve, but halt there (Chapter 7's held tendon)
     const halt = stopAt != null && stopAt > to ? stopAt : null;
     const end = halt ?? to;
-    if (reducedMotion() || ms <= 0) { paintHp(side, end); return Promise.resolve(); }
-    if (end < from) {
-      const fromPct = s.max > 0 ? (from / s.max) * 100 : 0;
-      s.lost.style.transition = 'none';
-      s.lost.style.width = `${fromPct}%`;
-      void s.lost.offsetWidth;
-      s.lost.style.transition = '';
-      paintHp(side, from, { lost: true });
-      s.fill.style.width = `${s.max > 0 ? (end / s.max) * 100 : 0}%`;
-      later(() => { if (ui && ui[side] === s) s.lost.style.width = s.fill.style.width; }, 100);
-    }
+    const pctOf = (v) => `${s.max > 0 ? (Math.max(0, Math.min(s.max, v)) / s.max) * 100 : 0}%`;
+    if (reducedMotion() || ms <= 0) { s.fill.style.transition = 'none'; paintHp(side, end); return Promise.resolve(); }
+    // gate-1 12 / order 17: the fill edge moves to the new value over 100 ms
+    // (so it is visibly moving just after contact), the solid lost segment
+    // holds those 100 ms, then catches up over 280 ms; the number counts on
+    // the same 380 ms clock. A heal grows the fill over 280 ms.
+    const loss = end < from;
+    s.lost.style.transition = 'none';
+    s.lost.style.width = pctOf(loss ? from : end);
+    s.fill.style.transition = 'none';
+    s.fill.style.width = pctOf(from);
+    void s.fill.offsetWidth;
+    s.lost.style.transition = '';
+    s.fill.style.transition = `width ${loss ? 100 : 280}ms linear`;
+    s.fill.style.width = pctOf(end);
+    s.bar.dataset.level = hpLevel(s.max > 0 ? (end / s.max) * 100 : 0);
+    if (loss) later(() => { if (ui && ui[side] === s) s.lost.style.width = pctOf(end); }, 100);
     const dur = Math.min(ms, 380);
+    const num = (v) => {
+      s.bar.setAttribute('aria-valuenow', String(Math.round(v)));
+      s.bar.setAttribute('aria-valuetext', `${Math.round(v)} of ${s.max}`);
+      if (s.num) s.num.textContent = `${Math.round(v)}/${s.max}`;
+      s.hp = v;
+    };
     return wait((done) => {
       const t0 = performance.now();
       const frame = () => {
         if (!ui || ui[side] !== s) { done(); return; }
         const k = Math.min(1, (performance.now() - t0) / dur);
         const v = Math.round(from + (to - from) * (1 - (1 - k) * (1 - k)));
-        if (halt != null && v <= halt) { paintHp(side, halt, { lost: end < from }); done(); return; }
-        paintHp(side, v, { lost: end < from });
+        if (halt != null && v <= halt) { num(halt); done(); return; }
+        num(v);
         if (k < 1) later(frame, HP_TICK_MS);
-        else { paintHp(side, end, { lost: end < from }); done(); }
+        else { num(end); done(); }
       };
       frame();
     });
   }
 
   // ── Narration ──
-  function say(msg, { auto = 0 } = {}) {
+  /**
+   * One narration line. `instant` sets the whole line at once (gate-1 12: a
+   * move's use line is complete at gather, before the hit lands).
+   */
+  function say(msg, { auto = 0, instant: whole = false } = {}) {
     audio.narration?.(true); // −3 dB under duel text, held across adjoining lines
     return wait((done) => {
-      const instant = reducedMotion();
+      const instant = whole || reducedMotion();
       ui.moves.hidden = true;
       ui.cmd.classList.remove('is-choosing');
       ui.box.hidden = false;
@@ -1082,7 +1190,8 @@ export function createDuel(root, audio) {
       // group's prompt + the move label, so the prompt is heard once.
       const active = Math.max(0, Math.min(btns.length - 1, start | 0));
       beat = {
-        kind: 'pick', btns, active, cautious, done, armed: null, touch: lastPointer === 'touch',
+        kind: 'pick', btns, active, cautious, done, armed: null,
+        touch: lastPointer === 'touch' || lastPointer === 'pen' || (!lastPointer && !!window.matchMedia?.('(pointer: coarse)').matches),
         details, forecasts, labels: [...moves.map((m) => disp(m.label)), ...(lucid ? [disp(BOOT.lucidBtn)] : [])],
       };
       beatAt = performance.now();
@@ -1125,7 +1234,8 @@ export function createDuel(root, audio) {
     if (b && b.kind === 'pick') b.btns[b.active]?.focus({ preventScroll: true });
     else ui.screen.focus({ preventScroll: true });
   }
-  let lastPointer = 'mouse';
+  // An automatic encounter can open before the first pointer event.
+  let lastPointer = null;
   const onPointerDown = (e) => { lastPointer = e.pointerType || 'mouse'; };
   const onBlur = () => disarm();       // §8: clear the armed state on blur
   let relayoutAt = 0;
@@ -1171,7 +1281,9 @@ export function createDuel(root, audio) {
    * density) → the caller's canvas (legacy pixel art, nearest upscale).
    */
   function figureFor(side, src, fallbackPx, foeId, looks = []) {
-    const id = src?.hd?.id || (side === 'player' ? 'youssef' : foeId);
+    // A battle id names an encounter. Its sprite can be a different, shared rig.
+    const id = side === 'player' ? (src?.hd?.id || foeId) :
+      [...looks, foeId, src?.hd?.id].find((key) => artDuelist(key)) || foeId;
     const el0 = el('canvas', { class: 'dh-sprite', 'aria-hidden': 'true' });
     const cands = side === 'player' ? [src?.hd?.look, 'youssef'] : [...looks, foeId && `duelist_${foeId.split('_')[0]}`, foeId && `duelist_${foeId.split('_').pop()}`, foeId];
     let look = null;
@@ -1179,6 +1291,25 @@ export function createDuel(root, audio) {
       try { if (lookFrameCanvas(k, side === 'player' ? 'right' : 'left', 0, { raster: 64 })?.hd) { look = k; break; } } catch { /* not a look */ }
     }
     return { side, id, src, fallbackPx, look, el: el0, g: el0.getContext ? el0.getContext('2d') : null, poses: null, pose: 'rest', squash: 0, dx: 0, kA: 0, legacy: !src?.hd, lookCache: null };
+  }
+
+  /** The foe's head box in stage fractions, from the opaque pixels of its current pose. */
+  function headClear(f, L, w, h, dpr) {
+    const fallback = { x0: (L.x - L.h * 0.2) / w, x1: (L.x + L.h * 0.22) / w, y: (L.y - L.h * 0.86) / h };
+    if (!f?.el?.width || !f.box || !f.g) return fallback;
+    try {
+      const cw = f.el.width, ch = f.el.height;
+      const band = Math.min(ch, Math.ceil(ch * 0.3));
+      const px = f.g.getImageData(0, 0, cw, band).data;
+      let top = -1;
+      for (let y = 0; y < band && top < 0; y++) for (let x = 0; x < cw; x++) if (px[(y * cw + x) * 4 + 3] > 40) { top = y; break; }
+      if (top < 0) return fallback;
+      const headH = Math.min(band, top + Math.round(L.h * dpr * 0.17));
+      let x0 = cw, x1 = -1;
+      for (let y = top; y < headH; y++) for (let x = 0; x < cw; x++) if (px[(y * cw + x) * 4 + 3] > 40) { if (x < x0) x0 = x; if (x > x1) x1 = x; }
+      const left = L.x + (L.dx || 0) - f.box.ax, topCss = L.y - f.box.ay;
+      return { x0: (left + x0 / dpr - 6) / w, x1: (left + x1 / dpr + 6) / w, y: (topCss + top / dpr + 8) / h, top: (topCss + top / dpr) / h };
+    } catch { return fallback; }
   }
 
   /** Size the stage, paint the venue once, stand both figures on their marks. */
@@ -1189,21 +1320,15 @@ export function createDuel(root, audio) {
     const phone = window.innerWidth <= 700;
     const dpr = Math.min(3, window.devicePixelRatio || 1);
     const m = stageMarks(phone);
-    const vw = window.innerWidth;
     const lay = { dpr, w: r.width, h: r.height };
     for (const side of ['player', 'foe']) {
       const mk = m[side];
       let hh = r.height * mk.h;
-      if (phone) hh = Math.min(hh, vw * (side === 'player' ? 0.53 : 0.50));
+      if (phone) hh = Math.min(hh, r.width * (side === 'player' ? 0.53 : 0.50));
+      // Keep the wider Layover pair and its props inside the right edge.
+      const master = artDuelist(ui.figs[side].id);
+      if (master && master.size[0] > 480) hh = Math.min(hh, (r.width * (1 - mk.x) - 6) * 480 / (master.size[0] / 2 - 64));
       lay[side] = { x: r.width * mk.x, y: r.height * mk.y, h: hh, dx: 0 };
-    }
-    // G3: keep clear sky behind the foe's crest (the venue lowers its landmark there)
-    const fo = lay.foe;
-    const clear = { x0: (fo.x - fo.h * 0.2) / r.width, x1: (fo.x + fo.h * 0.22) / r.width, y: (fo.y - fo.h * 0.86) / r.height };
-    const key = `${Math.round(r.width)}x${Math.round(r.height)}@${dpr}:${ui.night}:${clear.x0.toFixed(3)}:${clear.y.toFixed(3)}`;
-    if (ui.venueKey !== key) {
-      ui.venueKey = key;
-      paintVenue(ui.venueCanvas, ui.venue, { w: r.width * dpr, h: r.height * dpr, night: ui.night, clear, dpr });
     }
     ui.layout = lay;
     for (const side of ['player', 'foe']) {
@@ -1211,6 +1336,16 @@ export function createDuel(root, audio) {
       // short stages: keep both faces, fall back to waist-up below 190 px (§8)
       placeFigure(ui.figs[side], L.x, L.y, L.h, dpr, r.height < 190);
       L.dx = ui.figs[side].dx || 0;
+    }
+    // gate-1 13: clear sky behind the foe's head: the head width plus 6 px a
+    // side, down to 8 px below the highest hair tip, measured from the pose
+    const sizeKey = `${Math.round(r.width)}x${Math.round(r.height)}@${dpr}`;
+    if (ui.clearKey !== sizeKey || !ui.clear) { ui.clearKey = sizeKey; ui.clear = headClear(ui.figs.foe, lay.foe, r.width, r.height, dpr); }
+    const clear = ui.clear;
+    const key = `${Math.round(r.width)}x${Math.round(r.height)}@${dpr}:${ui.night}:${clear.x0.toFixed(3)}:${clear.y.toFixed(3)}`;
+    if (ui.venueKey !== key) {
+      ui.venueKey = key;
+      paintVenue(ui.venueCanvas, ui.venue, { w: r.width * dpr, h: r.height * dpr, night: ui.night, clear, dpr, marks: m });
     }
     paintGroundNow();
   }
@@ -1223,30 +1358,69 @@ export function createDuel(root, audio) {
   function paintGroundNow() {
     if (!ui?.layout) return;
     const lay = ui.layout, dpr = lay.dpr;
-    const figs = ['player', 'foe'].map((side) => {
+    const figs = [];
+    for (const side of ['player', 'foe']) {
       const f = ui.figs[side];
-      if (!f.box) return null;
+      if (!f.box) continue;
       const L = lay[side];
       L.dx = f.dx || 0;
       const x = (L.x + L.dx) * dpr;
-      // soles from D's rig (ankle + a little toe-ward), else one contact under the pivot
-      const rig = rigOf(f);
-      let soles = null;
-      if (rig && f.kA) {
-        const sk = rig.skel[f.pose] || rig.skel.rest, s = rig.duel.s;
-        soles = [sk.nA, sk.fA].map((j) => ({ x: x + s * (j[0] - 160 + 9) * f.kA * dpr, y: L.y * dpr + Math.max(0, (j[1] - 456)) * f.kA * dpr, rx: 30 * f.kA * dpr, ry: 7 * f.kA * dpr }));
+      // gate-1 03: D's fitted soles, under the same pivot, scale, heel shift and compression as the figure
+      const sA = f.poses && duelSoles(f.id, f.pose);
+      const k = squashK(f);
+      const soles = sA && sA.map((o) => ({
+        x: x + o.dx * f.kA * dpr,
+        y: (L.y - (480 - o.y) * f.kA * k) * dpr,
+        rx: o.rx * f.kA * dpr, ry: o.ry * f.kA * k * dpr,
+      }));
+      figs.push({ canvas: f.el, x, y: L.y * dpr, w: f.box.w * dpr, h: f.box.h * dpr, ax: f.box.ax * dpr, ay: f.box.ay * dpr, stand: L.h * dpr, foot: L.h * 0.3 * dpr, soles });
+      // gate-1 04: the board stands in the sand on its own pivot, with its own cast and reflection
+      const bd = f.board;
+      if (bd && bd.box) {
+        const bx = bd.x * dpr;
+        figs.push({ canvas: bd.el, x: bx, y: L.y * dpr, w: bd.box.w * dpr, h: bd.box.h * dpr, ax: bd.box.ax * dpr, ay: bd.box.ay * dpr, stand: bd.box.ay * 0.92 * dpr, foot: 30 * f.kA * dpr, soles: [{ x: bx, y: L.y * dpr - f.kA * dpr, rx: 30 * f.kA * dpr, ry: 6 * f.kA * dpr }] });
       }
-      return { canvas: f.el, x, y: L.y * dpr, w: f.box.w * dpr, h: f.box.h * dpr, ax: f.box.ax * dpr, ay: f.box.ay * dpr, stand: L.h * dpr, foot: L.h * 0.3 * dpr, soles };
-    });
+    }
     paintGround(ui.groundCanvas, figs, { id: ui.venue, w: lay.w * dpr, h: lay.h * dpr, night: ui.night, dpr });
+  }
+
+  /**
+   * gate-1 04: the Warden's longboard as its own object at figure density:
+   * pivot [40, 470] on the same floor line, offsetA (signed, +112 A for the
+   * left-facing Warden) from the figure's pivot. It never squashes or shifts.
+   */
+  function placeBoard(f, x, y, bakeH, scale, dpr) {
+    const wrap = f.boardEl;
+    if (!wrap) return;
+    let c = null;
+    try { c = duelBoardCanvas(f.id, bakeH); } catch { c = null; }
+    if (!c || !c.hd) { wrap.hidden = true; f.board = null; return; }
+    const hd = c.hd;
+    const cv = wrap.firstChild;
+    cv.width = Math.round(c.width * scale);
+    cv.height = Math.round(c.height * scale);
+    const g = cv.getContext('2d');
+    if (g) { g.imageSmoothingEnabled = true; g.clearRect(0, 0, cv.width, cv.height); g.drawImage(c, 0, 0, cv.width, cv.height); }
+    const k = hd.pxPerA * scale / dpr;
+    const box = { w: cv.width / dpr, h: cv.height / dpr, ax: hd.pivot.x * k, ay: hd.pivot.y * k };
+    const bx = x + hd.offsetA * f.kA;
+    f.board = { el: cv, box, x: bx };
+    wrap.hidden = false;
+    wrap.style.left = `${bx - box.ax}px`;
+    wrap.style.top = `${y - box.ay}px`;
+    cv.style.width = `${box.w}px`;
+    cv.style.height = `${box.h}px`;
   }
 
   function placeFigure(f, x, y, hh, dpr, waist) {
     const src = f.src;
     // HD: bake every pose at the device height (Owner D's registry)
-    if (!f.legacy || (!src && f.id)) {
+    const bakeH = Math.round(hh * dpr * 1.02);
+    if (artDuelist(f.id)) {
       try {
-        const poses = duelistPoses(f.id, Math.round(hh * dpr * 1.02));
+        // gate-1 04: a duellist with a board bakes without it; the stage grounds the board itself
+        if (DUEL_RIG.DUEL[f.id]?.board) setDuelBoardDetached(true);
+        const poses = duelistPoses(f.id, bakeH);
         if (poses && poses.rest) { f.poses = poses; f.legacy = false; }
       } catch { f.poses = null; }
     }
@@ -1263,8 +1437,9 @@ export function createDuel(root, audio) {
       const hd = base.hd;
       const cw = base.width, ch = base.height;
       // canvas px → device px: the figure's height above its feet (pad excluded) fills hh
-    const tall = hd.pivot.y - (base.hd.look ? 8 : 2);
-    const scale = (hh * dpr) / (tall * hd.pxPerA);
+      // D-4: a walking-sheet cell carries 16 A of padding under the feet
+      const tall = hd.pivot.y - (hd.look ? 16 : 2);
+      const scale = (hh * dpr) / (tall * hd.pxPerA);
       // a walking-sheet cell can carry the next row's hair in its bottom pad: stop 3 A under the feet
       const ch2 = hd.look ? Math.min(ch, (hd.pivot.y + 3) * hd.pxPerA) : ch;
       f.el.width = Math.round(cw * scale);
@@ -1273,9 +1448,11 @@ export function createDuel(root, audio) {
       const w = f.el.width / dpr, h = f.el.height / dpr;
       const ax = hd.pivot.x * hd.pxPerA * scale / dpr, ay = hd.pivot.y * hd.pxPerA * scale / dpr;
       f.box = { w, h, ax, ay };
-      f.kA = hd.pxPerA * scale / dpr; // CSS px per art pixel of the 320×480 master
-      if (f.poses) paintPose(f);
-      else {
+      f.kA = hd.pxPerA * scale / dpr; // CSS px per art pixel, independent of master width
+      if (f.poses) {
+        paintPose(f);
+        placeBoard(f, x, y, bakeH, scale, dpr);
+      } else {
         f.g.clearRect(0, 0, f.el.width, f.el.height);
         f.g.drawImage(base, 0, 0, cw, ch2, 0, 0, f.el.width, f.el.height);
       }
@@ -1294,8 +1471,8 @@ export function createDuel(root, audio) {
     }
     const wrap = f.el.parentNode;
     if (wrap) {
-      wrap.style.left = `${Math.round(x - f.box.ax)}px`;
-      wrap.style.top = `${Math.round(y - f.box.ay)}px`;
+      wrap.style.left = `${x - f.box.ax}px`;
+      wrap.style.top = `${y - f.box.ay}px`;
       wrap.style.width = `${f.box.w}px`;
       wrap.style.height = `${f.box.h}px`;
       wrap.classList.toggle('is-waist', !!waist);
@@ -1305,16 +1482,18 @@ export function createDuel(root, audio) {
     standFigure(f);
   }
 
-  function build({ playerName, level, rivalCanvas, playerCanvas, foe, me, passive, title, foePx, venue = '', foeId = '', foeLooks = [] }) {
+  function build({ playerName, playerId = 'youssef', level, rivalCanvas, playerCanvas, foe, me, passive, title, foePx, venue = '', foeId = '', foeLooks = [] }) {
     clear(root);
     root.classList.add('is-hd');
     const foeHud = hudBox('foe', disp(foe.name), foe.level, disp(foe.sub), foe.max, null, foe.type || null);
     const meHud = hudBox('player', disp(playerName), level, null, me.max, passive);
     // rivalCanvas: one canvas, or [frame0, frame1] for a two-frame idle
     const frames = (Array.isArray(rivalCanvas) ? rivalCanvas : [rivalCanvas]).filter(Boolean);
-    const figs = { player: figureFor('player', playerCanvas, TRAINER_PX, ''), foe: figureFor('foe', frames[0] || null, foePx, foeId, foeLooks) };
+    const figs = { player: figureFor('player', playerCanvas, TRAINER_PX, playerId), foe: figureFor('foe', frames[0] || null, foePx, foeId, foeLooks) };
     const foeMon = el('div', { class: 'dh-fig foe' }, figs.foe.el);
     const meMon = el('div', { class: 'dh-fig player' }, figs.player.el);
+    // a prop that stands in the ground beside a figure (gate-1 04), behind both figures
+    for (const sd of ['player', 'foe']) figs[sd].boardEl = el('div', { class: `dh-board ${sd}`, 'aria-hidden': 'true', hidden: true }, el('canvas', { class: 'dh-sprite' }));
     const venueCanvas = el('canvas', { class: 'dh-venue', 'aria-hidden': 'true' });
     const groundCanvas = el('canvas', { class: 'dh-ground', 'aria-hidden': 'true' });
     const fx = el('canvas', { class: 'dh-fx', 'aria-hidden': 'true' });
@@ -1324,7 +1503,7 @@ export function createDuel(root, audio) {
       el('b', { class: 'duel-clock-n' }), el('small', { class: 'duel-clock-l' }));
     const rail = el('div', { class: 'dh-rail' }, meHud.box, clock, foeHud.box);
     const stage = el('div', { class: 'dh-stage' },
-      venueCanvas, groundCanvas, foeMon, meMon, trailC, fx,
+      venueCanvas, groundCanvas, figs.foe.boardEl, figs.player.boardEl, foeMon, meMon, trailC, fx,
       el('span', { class: 'duel-banner', 'aria-hidden': 'true', hidden: true }),
       el('span', { class: 'duel-blackout', 'aria-hidden': 'true' }));
 
@@ -1353,7 +1532,8 @@ export function createDuel(root, audio) {
       el('i', { class: 'dh-half is-top' }), el('i', { class: 'dh-half is-bottom' }));
 
     root.append(screen, shutter);
-    const night = document.documentElement.dataset.theme === 'night' || scene.night > 0.5;
+    // the venue keeps the world's hour (the interface theme is independent of it, order 08)
+    const night = scene.night > 0.5;
     ui = {
       screen, arena: stage, stage, cmd, box, text, next, moves, desc, cue, promptEl, shutter, foeMon, meMon, foe: foeHud, player: meHud,
       banner: stage.querySelector('.duel-banner'),
@@ -1455,12 +1635,12 @@ export function createDuel(root, audio) {
         // A heal / non-damaging pick doesn't "hit" Rival Fate: it's a prep turn
         audio.play('buff');
         pulse(ui.meMon, 'duel-buff', 900);
-        await step(say(`${name} goes for ${disp(m1.label)}.`, { auto: reducedMotion() ? 700 : 1150 }));
+        await step(say(`${name} goes for ${disp(m1.label)}.`, { instant: true, auto: reducedMotion() ? 700 : 1150 }));
         await step(say(`${name} takes a breath. ${city} is one flight away.`));
         await step(say(`${FOE.name} watches. Then moves.`));
       } else {
         const attack = side(() => step(exchange('player', { type: m1.type, hp: 34, drainMs: 800 })));
-        await step(say(`${name} goes for ${disp(m1.label)}.`, { auto: reducedMotion() ? 700 : 1150 }));
+        await step(say(`${name} goes for ${disp(m1.label)}.`, { instant: true, auto: reducedMotion() ? 700 : 1150 }));
         await step(say(m1.line(city)));
         await attack;
         await step(say(`${FOE.name} gives a step of ground. Only one.`));
@@ -1472,8 +1652,8 @@ export function createDuel(root, audio) {
         ui.player.status.hidden = false;
         ui.player.box.classList.add('is-injured');
       }, reducedMotion() ? 0 : 880);
-      const snap = side(() => step(exchange('foe', { type: 'FATE', crit: true, sound: 'critHit', hp: 15, drainMs: 1000, contactAt: 280 })));
-      await step(say(`${FOE.name} goes for ACHILLES SNAP.`, { auto: reducedMotion() ? 700 : 1350 }));
+      const snap = side(() => step(exchange('foe', { type: 'FATE', crit: true, sound: 'critHit', hp: 15, drainMs: 1000, contactAt: 280, hurt: true })));
+      await step(say(`${FOE.name} goes for ACHILLES SNAP.`, { instant: true, auto: reducedMotion() ? 700 : 1350 }));
       await step(say(`A crack like a broomstick breaking. You turn to see who kicked your heel.`));
       await snap;
       ui.player.status.hidden = false;
@@ -1484,9 +1664,9 @@ export function createDuel(root, audio) {
       const i3 = await step(pick(MOVES_T3, `${name}'s move.`, CAUTIOUS_T3));
       const m3 = MOVES_T3[i3];
       pulse(ui.meMon, 'is-wobble', 700);
-      await step(say(`${name} goes for ${disp(m3.label)}.`, { auto: reducedMotion() ? 600 : 950 }));
+      await step(say(`${name} goes for ${disp(m3.label)}.`, { instant: true, auto: reducedMotion() ? 600 : 950 }));
       const fall = drainHp('player', 0, 900);
-      ui.meMon.classList.add('is-faint');
+      defeat('player');
       await step(say(`${m3.tried(name)} the heel gives nothing back. Summer 2026 is over.`));
       await step(fall);
       await step(say(`Ace is down on the baseline beside you. "Don't move. I've got your bag."`));
@@ -1587,6 +1767,7 @@ export function createDuel(root, audio) {
             if (who === 'player' && m.synergy) {
               audio.play('buff');
               pulse(ui.meMon, 'duel-buff', 900);
+              stageCue('player', 'boost');
             }
             cur = { who, move: m, hits: 0, crits: 0, eff: 'neutral', guardNote: '' };
             ui.fxType = canonical(m.type);
@@ -1607,7 +1788,7 @@ export function createDuel(root, audio) {
                 pending.p.catch(() => {});
               } else if (missed) side(() => exchange(who, { type: m.type, miss: true }));
             }
-            await step(say(`${n} goes for ${disp(m.label)}!`, { auto: auto() }));
+            await step(say(`${n} goes for ${disp(m.label)}!`, { instant: true, auto: auto() }));
             break;
           }
           case 'hit': {
@@ -1643,9 +1824,11 @@ export function createDuel(root, audio) {
             if (e.reason === 'decoy') {
               audio.play('bump');
               pulse(monOf(e.who === 'player' ? 'foe' : 'player'), 'is-wobble', 700);
+              stageCue(e.who === 'player' ? 'foe' : 'player', 'veil');
               await step(say(VEIL_TEXT.decoy(disp(e.move.label))));
               break;
             }
+            stageCue(who, 'dazed');
             await step(say(`${n} is still seeing spots. The swing goes wide.`));
             break;
           case 'status': {
@@ -1661,6 +1844,7 @@ export function createDuel(root, audio) {
               await flush();
               audio.play('bump');
               pulse(monOf(who), 'is-wobble', 700);
+              stageCue(who, 'stripped');
               await step(say(`${n}'s wind-up goes nowhere. Power-up gone.`));
               break;
             }
@@ -1675,6 +1859,7 @@ export function createDuel(root, audio) {
               if (e.on) {
                 audio.play('bump');
                 pulse(monOf(who), 'is-wobble', 700);
+                stageCue(who, s);
                 await step(say(STATUS_ON[s](n)));
               } else {
                 await step(say(STATUS_OFF[s](n), { auto: auto() }));
@@ -1682,6 +1867,7 @@ export function createDuel(root, audio) {
             } else if (s === 'regen' && e.on) {
               await flush();
               audio.play('heal');
+              stageCue(who, 'regen');
               await step(say(`${n} settles in. HP comes back for ${e.turns} turns.`));
             }
             break;
@@ -1692,12 +1878,14 @@ export function createDuel(root, audio) {
               hud[who].boost = true;
               audio.play('buff');
               pulse(monOf(who), 'duel-buff', 900);
+              stageCue(who, 'boost');
               syncStatus();
               await step(say(e.stolen ? `${n} flipped the charge and took the power-up!` : `${n}'s next attack is powered up!`));
             } else if (e.effect === 'guard') {
               hud[who].guard = true;
               audio.play('shield');
               pulse(monOf(who), 'duel-shield', 900);
+              stageCue(who, 'guard');
               syncStatus();
               await step(say(e.counter > 0
                 ? `${n} braced! Next hit halved, half sent back.`
@@ -1706,12 +1894,14 @@ export function createDuel(root, audio) {
               hud[e.target].dazed = true;
               audio.play('shutter');
               pulse(monOf(e.target), 'is-flash', 520);
+              stageCue(e.target, 'dazed');
               syncStatus();
               await step(say(`${nameOf(e.target)} is dazzled. The next swing could go wide.`));
             } else if (e.effect === 'veil') {
               hud[who].veil = true;
               audio.play('shield');
               monOf(who).classList.add('is-veiled');
+              stageCue(who, 'veil');
               syncStatus();
               await step(say(VEIL_TEXT.on(n)));
             } else if (e.effect === 'cleanse') {
@@ -1719,6 +1909,7 @@ export function createDuel(root, audio) {
               syncStatus();
               audio.play('buff');
               pulse(monOf(who), 'duel-buff', 900);
+              stageCue(who, 'cleanse');
               await step(say(e.had ? `${n} shook off every delay and daze!` : `${n} is calm and clear-headed.`));
             }
             break;
@@ -1729,6 +1920,7 @@ export function createDuel(root, audio) {
             audio.play(e.source === 'passive' ? 'select' : food ? 'eat' : 'heal');
             pulse(monOf(who), 'duel-hit-heal', 800);
             pulse(ui[who].box, 'duel-hit-heal', 800);
+            if (e.amount > 0) stageCue(who, 'heal');
             await step(drainHp(who, e.hp, e.source === 'passive' ? 500 : 700));
             if (e.source === 'passive') {
               await step(say(`${disp(o.passive?.name) || 'Your traveler style'} restored ${e.amount} HP!`, { auto: reducedMotion() ? 700 : 1200 }));
@@ -1748,20 +1940,23 @@ export function createDuel(root, audio) {
             c.hidden = !(e.left > 0);
             if (e.left > 0) {
               c.querySelector('.duel-clock-n').textContent = String(e.left).padStart(2, '0');
-              c.querySelector('.duel-clock-l').textContent = disp(e.label || e.move);
+              const label = clockLabel(b.foe, e);
+              c.querySelector('.duel-clock-l').textContent = label;
               c.classList.toggle('is-last', e.left === 1);
               pulse(c, 'is-tick', 500);
-              if (live) live.textContent = `${disp(e.label || e.move)}: ${e.left} turn${e.left === 1 ? '' : 's'} left.`;
+              if (live) live.textContent = `${label}: ${e.left} turn${e.left === 1 ? '' : 's'} left.`;
             }
             break;
           }
           case 'queued':
             await flush();
+            stageCue(who, 'queued');
             await step(say(`${n} is DELAYED — ${disp(e.move.label)} is queued for next turn!`));
             break;
           case 'rest':
             await flush();
             pulse(monOf(who), 'is-wobble', 700);
+            stageCue(who, 'rest');
             await step(say(`${n} is catching their breath.`));
             break;
           case 'line':
@@ -1776,7 +1971,7 @@ export function createDuel(root, audio) {
             await flush();
             cur = null;
             const snap = side(() => step(exchange('foe', { type: e.move?.type || 'FATE', crit: true, sound: 'critHit', hp: e.to, stop: e.stop, drainMs: 1000, contactAt: 280 })));
-            await step(say(`${nameOf('foe')} goes for ${disp(e.move.label)}.`, { auto: reducedMotion() ? 700 : 1350 }));
+            await step(say(`${nameOf('foe')} goes for ${disp(e.move.label)}.`, { instant: true, auto: reducedMotion() ? 700 : 1350 }));
             if (e.move.line) await step(say(lineOf(e.move, 'foe')));
             await snap;
             paintHp('player', e.stop);
@@ -1789,6 +1984,7 @@ export function createDuel(root, audio) {
               audio.play('shield');
               audio.duelEvent?.('scar'); // after the shield: 33 · Still Standing
               pulse(ui.meMon, 'duel-shield', 900);
+              stageCue('player', 'guard');
               await step(say(e.line || BOOT.scar));
             }
             break;
@@ -1796,8 +1992,9 @@ export function createDuel(root, audio) {
             await flush();
             audio.play('buff');
             audio.duelEvent?.('phase');
-            pulse(ui.foeMon, 'duel-buff', 900);
+            pose('foe', 'phase');
             pulse(ui.arena, 'is-phase', 900);
+            stageCue('foe', 'phase', { type: e.type });
             ui.foe.nameEl.textContent = disp(e.name);
             if (ui.foe.typeEl && e.type) {
               clear(ui.foe.typeEl);
@@ -1818,6 +2015,7 @@ export function createDuel(root, audio) {
             // a beat's last stand can cost the foe (then.foeHp): the bar falls to it
             if (e.beat && Number.isFinite(e.hp)) await step(drainHp('foe', e.hp, 700));
             if (!e.beat) await step(say(`${disp(e.name)} is now ${typeWord(e.type)} type!`, { auto: auto() }));
+            pose('foe', 'rest');
             break;
           }
           default:
@@ -1874,7 +2072,7 @@ export function createDuel(root, audio) {
 
       audio.duelOutcome?.(battleOver(b) === 'won' ? 'won' : 'lost'); // once, before the knockout line, muted or not
       if (battleOver(b) === 'won') {
-        ui.foeMon.classList.add('is-faint');
+        defeat('foe');
         if (!F.quietWin) await step(say(`${nameOf('foe')} is out of steam!`, { auto: reducedMotion() ? 700 : 1200 }));
         // quietWin (Chapter 7's Fate): no fanfare, the scene after says what matters
         if (!F.quietWin) {
@@ -1884,7 +2082,7 @@ export function createDuel(root, audio) {
         await step(say(F.victoryLine || `${disp(F.name)} calls it. Your round.`));
         if (F.afterDefeat && F.afterDefeat !== F.victoryLine) await step(say(F.afterDefeat));
       } else {
-        ui.meMon.classList.add('is-faint');
+        defeat('player');
         audio.play('faint');
         root.classList.add('is-blackout');
         await step(say(F.defeatLine || `${P} has to sit this one out.`));
@@ -2051,7 +2249,9 @@ export function createDuel(root, audio) {
     audio.duelStart?.(o.foe.id, { shutter: reducedMotion() ? 0.05 : SHUTTER_MS / 1000, quietWin: o.foe.quietWin }); // its theme lands on the shutter reveal
     return open({
       playerName: o.playerName, level: o.level, playerCanvas, rivalCanvas: foeCanvas,
-      title: 'Battle', venue: venue || (spec?.id === 'fate_2027' ? 'summit' : ''), foeId: o.foe.id, foeLooks: [spec?.look, spec?.sprite].filter(Boolean),
+      // Older callers pass a walking frame without a duel id.
+      playerId: blockTypes.length ? 'youssef_boot' : traits.includes('scar_tissue') || spec.id === 'dr_sami' ? 'youssef_recovered' : 'youssef',
+      title: 'Battle', venue: venue || (spec?.id === 'fate_2027' ? 'summit' : ''), foeId: o.foe.id, foeLooks: [spec?.sprite, spec?.look].filter(Boolean),
       foe: { name: o.foe.name, level: o.foe.level, sub: o.foe.title, type: o.foe.type, max: b.foe.max, hp: b.foe.max },
       me: { max, hp: startHp },
       passive: o.passive,

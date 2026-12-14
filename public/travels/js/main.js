@@ -17,7 +17,7 @@ import { createInput, isModifiedKey, isTypingTarget } from './game/input.js';
 import { createEngine } from './game/engine.js';
 import { audio } from './game/audio.js';
 import { resolveField } from './game/music/director.js';
-import { makeCharacterSheet, makePlane, makeRivalSprite, makeDuelistSprite, makeTrainerBattleSprite, hasDuelistSprite, CHAR_W, CHAR_H, lookFrameCanvas } from './game/sprites.js';
+import { makeCharacterSheet, makeRivalSprite, makeDuelistSprite, makeTrainerBattleSprite, hasDuelistSprite, CHAR_W, CHAR_H, lookFrameCanvas, hdDuelistCanvas } from './game/sprites.js';
 import { TILE, G, O } from './game/tiles.js';
 import { buildMaps } from './game/maps/index.js';
 import { createWalker, gateAbility } from './game/abilities.js';
@@ -40,7 +40,7 @@ import * as hoopGame from './minigames/hoop.js';
 import { createFridge } from './ui/fridge.js';
 import { foeSpec, FOES } from '../data/foes.js';
 import { magnetByMoment, MAGNET_MOVES, magnetTally } from '../data/magnets.js';
-import { stampByKeeper } from '../data/stamps.js';
+import { stampByKeeper, STAMPS } from '../data/stamps.js';
 import { abilityById } from '../data/abilities.js';
 import { FRIDGE_TEXT } from '../data/story/systems.js';
 import { HOUSE_TEXT, REST_TEXT, LOSS_TEXT, GATE_TEXT, FLY_TEXT, TRAVELLER_TEXT, ITEM_TEXT, STAMP_TEXT, TOWN_TEXT, LEGACY_TEXT, WARP_TEXT, STORY_RUNTIME_TEXT } from '../data/story/world.js';
@@ -160,7 +160,7 @@ renderer.resize();
 const particles = createParticles();
 const dialogue = createDialogue($('#dialogue'), audio);
 const stickerModal = createStickerModal($('#sticker-modal'), audio);
-const fly = createFly($('#fly'), makePlane(), audio);
+const fly = createFly($('#fly'), null, audio);
 const encounter = createEncounter($('#encounter'), audio);
 const camera = createCamera($('#camera-fx'), audio);
 const creditsUi = createCredits({ audio, reducedMotion: () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches });
@@ -171,11 +171,8 @@ const fridge = createFridge($('#fridge'), {
   home: () => story?.currentId === 'epilogue' || story?.currentId === 'postgame',
   config, stickers, state, audio,
   onChangeCarryOn: () => menu.refresh(),
-  // the fridge hands over { kind, id, sticker }; story-only magnets have no config sticker
-  onPreview: (p) => {
-    const s = p?.sticker || extraSticker(p?.id) || (p?.city ? p : null);
-    if (s) stickerModal.show(s, { preview: true, tripYear: state.tripYear, rebooked: state.isStepDone('the_comeback', 'rebook_2027') });
-  },
+  // gate-1 02: the fridge owns selection (its own sheet / desktop pane); no sticker-card preview on top.
+  // Genuine awards still open stickerModal (collection, story magnets).
 });
 initToast($('#toast'));
 
@@ -286,9 +283,13 @@ const playerBootSheet = makeCharacterSheet('youssef_boot'); // Achilles walking 
 const currentSheet = () => (state.isInjured && !engineDreaming() ? playerBootSheet : playerSheet);
 const engineDreaming = () => { try { return !!engine?.dreaming; } catch { return false; } };
 
-/** One standing frame of Youssef as a tiny 16×20 canvas (row: 0 down · 1 up · 2 left · 3 right). */
+/** Front view for the travel card, rear view for duels (row 1). */
 function playerFrameCanvas(sheet = playerSheet, row = 0) {
-  // HD: registered art for the look (people.js) replaces the 16×20 copy, with its metadata
+  if (row === 1) {
+    const id = state.isInjured ? 'youssef_boot' : state.injuryStage === 'recovered' ? 'youssef_recovered' : 'youssef';
+    const figure = hdDuelistCanvas(id);
+    if (figure) return figure;
+  }
   const hd = lookFrameCanvas(sheet === playerBootSheet ? 'youssef_boot' : 'youssef', ['down', 'up', 'left', 'right'][row] || 'down', 0);
   if (hd.hd) return hd;
   const c = document.createElement('canvas');
@@ -296,7 +297,7 @@ function playerFrameCanvas(sheet = playerSheet, row = 0) {
   c.getContext('2d').drawImage(sheet, 0, row * CHAR_H, CHAR_W, CHAR_H, 0, 0, CHAR_W, CHAR_H);
   return c;
 }
-/** The duel's player sprite: Youssef's real pixel art, pre-injury, seen from behind (the `up` row). */
+/** Preserve the back-facing sheet as the fallback for an unregistered duel pose. */
 const makePlayerDuelCanvas = () => playerFrameCanvas(playerSheet, 1);
 
 // Trainer pill face + BOOT badge: redrawn only when the boot goes on / off
@@ -780,7 +781,7 @@ const playerTop = () => ({ x: engine.player.px + 8, y: engine.player.py });
 function levelUp(r) {
   if (!r?.leveledUp || storyQuiet) return;
   audio.play('levelUp');
-  showToast('⬆', `LEVEL UP! Youssef is now LV ${r.level}!`, 2200, 'good');
+  showToast('⬆', `Level up! Youssef is now Lv ${r.level}!`, 2200, 'good');
 }
 
 /** Heals / refuels with a little heart burst (buildings, tea, bag items). */
@@ -1224,7 +1225,7 @@ async function achillesDuel(sticker) {
 }
 
 // ── 11b. Campaign: arcs, duel trainers, Act IV ──
-const arcLabel = (a) => `ARC ${a.num}: ${String(a.short || a.name).toUpperCase()}`;
+const arcLabel = (a) => `Arc ${a.num} · ${a.short || a.name}`;
 const openArcs = () => campaignArcs.filter((a) => !state.isArcCleared(a.id));
 
 /** Where to start an arc: its first fly point + the next waypoint. */
@@ -1447,7 +1448,9 @@ async function earnStamp(keeperId) {
   state.addStamp(st.id);
   engine.refreshWalker();
   audio.play('stamp');
-  await dialogue.say(STAMP_TEXT.earned(st.name, abilityById(st.ability)?.name || null), 'PASSPORT');
+  // H-1: the stamp award is the flat award sheet (the ink settles, Continue); the line stays the fallback
+  if (stickerModal.showStamp) await stickerModal.showStamp(st, { ability: abilityById(st.ability)?.name || null, complete: STAMPS.every((s) => state.hasStamp(s.id)) });
+  else await dialogue.say(STAMP_TEXT.earned(st.name, abilityById(st.ability)?.name || null), 'PASSPORT');
 }
 
 /** Bring overworld HP in line with the battle's result (cozy floor: never 0). */
@@ -1960,7 +1963,7 @@ function createRuntime() {
       const look = spec.sprite || id;
       let canvases;
       // story foes without a dedicated battle portrait use the trainer sprite (never RIVAL FATE's)
-      const own = typeof hasDuelistSprite !== 'function' || hasDuelistSprite(look) || look === 'rival_fate';
+      const own = Art.artDuelist(look) || hasDuelistSprite(look) || look === 'rival_fate';
       try { canvases = own ? [makeDuelistSprite(look, 0), makeDuelistSprite(look, 1)] : [makeTrainerBattleSprite(spec.trainerLook || 'grunt', 0), makeTrainerBattleSprite(spec.trainerLook || 'grunt', 1)]; } catch { canvases = [makeTrainerBattleSprite('grunt', 0), makeTrainerBattleSprite('grunt', 1)]; }
       const res = await fightFoe(id, spec, canvases);
       if (!res || res.interrupted) return 'lost';
@@ -2003,7 +2006,7 @@ function createRuntime() {
       }
       // rebooked: a planned magnet shows its 2027 memory once Summer 2027 is booked
       const rebooked = !!state.isStepDone?.('the_comeback', 'rebook_2027');
-      if (sticker) { menu.selectSticker(row.id); await stickerModal.show(sticker, { ...res, tripYear: state.tripYear, rebooked, line: STORY_RUNTIME_TEXT.magnetCard(sticker.city) }); }
+      if (sticker) { menu.selectSticker(row.id); await stickerModal.show(sticker, { ...res, tripYear: state.tripYear, rebooked, calm: quiet, line: STORY_RUNTIME_TEXT.magnetCard(sticker.city) }); }
       const mv = MAGNET_MOVES[row.move];
       if (mv && !quiet) showToast('🧲', STORY_RUNTIME_TEXT.magnet(sticker?.name || sticker?.city || row.id, mv.label), 3200, 'good');
       return row;
@@ -2540,7 +2543,7 @@ const hooks = {
       await dialogue.say(captain ? 'No rush. The pier walks east across the ocean too — mind the gulls!' : 'The ferry bobs gently at the pier.', captain?.name);
       return;
     }
-    await fly.run(`SAILING TO ${f.dest}…`, () => engine.teleport(f.to.x, f.to.y, f.to.dir), { sound: 'horn', vehicle: 'boat' });
+    await fly.run(`Sailing to ${f.dest}…`, () => engine.teleport(f.to.x, f.to.y, f.to.dir), { sound: 'horn', vehicle: 'boat' });
     state.save();
   },
 
@@ -2828,7 +2831,7 @@ if (warpId) {
 if (params.has('debug') || warpId) {
   Object.defineProperty(window, '__travels', {
     value: {
-      world, maps, state, story, engine, renderer, menu, encounter, camera, duel, fridge, minigame, dialogue, fly, mode, takePhoto, advanceQuest, setPieces,
+      world, maps, state, story, engine, renderer, menu, encounter, camera, duel, fridge, stickerModal, minigame, dialogue, fly, mode, takePhoto, advanceQuest, setPieces,
       music: audio.music,
       buildLoadout: () => buildLoadout({ state, config }),
       carryOn: () => resolveCarryOn({ state, config }),

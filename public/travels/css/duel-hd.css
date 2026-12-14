@@ -131,13 +131,11 @@
   position: absolute; z-index: 1;
   transform-origin: 50% 100%;
   /* the only transform is the rear-heel pin set from duel.js (G2); poses are drawn, not slid */
-  transition: transform 90ms cubic-bezier(.2, .7, .3, 1), opacity 600ms linear;
+  transition: opacity 600ms linear;
 }
 #duel .dh-fig.foe { --dir: -1; z-index: 0; }
 #duel .dh-sprite { display: block; image-rendering: auto; }
-#duel .dh-sprite.is-legacy { image-rendering: pixelated; } /* KEEP only for the legacy fallback until Owner D's figures land */
 #duel .dh-fig.is-waist { clip-path: inset(0 0 42% 0); }
-#duel .dh-fig.is-faint { opacity: 0; }
 #duel .dh-fig.is-veiled { opacity: 0.8; }
 #duel .dh-fig.is-wobble { animation: dhWobble 0.7s ease-in-out; }
 #duel .dh-fig.duel-buff, #duel .dh-fig.duel-shield, #duel .dh-fig.duel-hit-heal { animation: dhLift 0.9s ease-out; }
@@ -155,7 +153,7 @@
 #duel .dh-fx { position: absolute; z-index: 2; pointer-events: none; opacity: 0; display: block; }
 #duel .dh-fx.is-on { animation: dhFx 300ms linear both; }
 @keyframes dhWobble { 30% { opacity: 0.86; } 60% { opacity: 1; } }
-@keyframes dhLift { 40% { transform: translateY(-4px); } }
+@keyframes dhLift { 40% { translate: 0 -4px; } }
 @keyframes dhEnterL { 0% { transform: translateX(-7vw); opacity: 0; } 70% { transform: translateX(3px); opacity: 1; } 100% { transform: none; opacity: 1; } }
 @keyframes dhEnterR { 0% { transform: translateX(7vw); opacity: 0; } 70% { transform: translateX(-3px); opacity: 1; } 100% { transform: none; opacity: 1; } }
 @keyframes dhFx { 0% { opacity: 0; transform: scale(0.85); } 22% { opacity: 1; transform: none; } 70% { opacity: 1; } 100% { opacity: 0; } }
@@ -392,3 +390,17 @@ html.is-pointer #duel .duel-move:focus-visible { outline: none; }
   #duel .dh-stage.is-in .dh-fig, #duel.is-open .dh-rail { animation: none; }
   #duel .dh-fx.is-on { animation: dhFade 100ms linear both; }
 }
+
+/* gate-1 04: a prop standing in the ground beside a figure (the Warden's board): never squashed or shifted */
+#duel .dh-board { position: absolute; z-index: 0; pointer-events: none; }
+
+/* Event cues (status, effect, heal, rest, queue, phase): one flat mark that rises off the figure and fades */
+#duel .dh-cuefx { position: absolute; z-index: 3; pointer-events: none; display: block; animation: dhCue 900ms ease-out both; }
+@keyframes dhCue { 0% { opacity: 0; transform: translateY(6px); } 18% { opacity: 1; transform: none; } 72% { opacity: 1; } 100% { opacity: 0; transform: translateY(-8px); } }
+/* a fainted figure sinks a little as it goes (no stepped drop) */
+#duel .dh-fig.is-faint { opacity: 0; translate: 0 5%; transition: opacity 600ms ease-in, translate 600ms ease-in; }
+@media (prefers-reduced-motion: reduce) {
+  #duel .dh-cuefx { animation: dhCueFade 700ms linear both; }
+  #duel .dh-fig.is-faint { translate: none; transition: opacity 200ms linear; }
+}
+@keyframes dhCueFade { 0% { opacity: 0; } 12% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; } }

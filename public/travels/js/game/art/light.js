@@ -43,7 +43,9 @@ import {
 } from './core.js';
 import * as Core from './core.js';
 import { parseColor } from '../atmosphere.js';
-import { setLiveFoam, shoreFoamTile } from './shores.js';
+import * as Shores from './shores.js';
+const { setLiveFoam, shoreFoamTile } = Shores;
+import { beamAngle, veilAt } from '../visibility.js';
 
 const A = 4; // A per L
 const TILE = 16;
@@ -273,8 +275,7 @@ function exposurePass(ctx, view, lights, scene) {
     const rx = spec.pool.rx / A, ry = spec.pool.ry / A;
     if (b.x + rx * 1.1 < vx0 || b.x - rx * 1.1 > vx1 || b.y + ry * 1.1 < vy0 || b.y - ry * 1.1 > vy1) continue;
     const p = poolFor(pools.fire, b, spec, q, world, 0.09);
-    const t = scene.reducedMotion ? 0 : scene.t;
-    const fl = 1 + 0.03 * Math.sin(t * 9.1 + (b.seed || 0)) + 0.02 * Math.sin(t * 23.7 + (b.seed || 0) * 2.1);
+    const fl = fireBreath(b, scene);
     const sw = p.w * fl, sh = p.h * fl;
     const x0 = b.x - sw / 2, y0 = b.y - sh / 2;
     ctx.globalAlpha = n * Math.min(1, fl);
@@ -284,57 +285,106 @@ function exposurePass(ctx, view, lights, scene) {
     ctx.globalAlpha = n * 0.46 * fl;
     ctx.drawImage(tinted(p, 'warm', '#FF943F'), x0, y0, sw, sh);
     ctx.globalAlpha = 1;
-    fireOnWetSand(ctx, b, world, scene, n, fl);
+    fireReturns(ctx, view, b, world, lights, scene, n, fl);
     fireRims(ctx, b, lights, scene, n * fl);
   }
   ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = 'source-over';
-}
-
-/**
- * 3–5 broken horizontal strokes over 44 A towards the viewer, shortening and
- * fading .48 → .08 (§3 warm reflections, E2). Only where the sand below the
- * logs is wet (the Pacific beach after rain, or the tide line): no beam is
- * invented across dry beach.
- */
-function fireOnWetSand(ctx, b, world, scene, n, fl) {
-  if (!world || !world.groundAt) return;
-  const tx = Math.floor(b.x / TILE), ty = Math.floor((b.y + 4) / TILE);
-  const below = world.groundAt(tx, ty + 1), here = world.groundAt(tx, ty);
-  const wet = (g) => g === G.SAND && (scene.region === 'pacific' || world.regionAt?.(tx, ty) === 'pacific');
-  if (!wet(here) && !wet(below)) return;
-  const t = scene.reducedMotion ? 0 : Math.floor(scene.t * 6) / 6; // 6 fps shimmer, world-seeded
-  const top = b.y + 3.2;                          // just under the logs' front edge
-  const strokes = 4;
-  ctx.globalCompositeOperation = 'source-over';
-  ctx.lineCap = 'round';
-  for (let k = 0; k < strokes; k++) {
-    const u = k / (strokes - 1);
-    const y = top + u * (44 / A);
-    const len = (34 - 22 * u) / A * (0.92 + 0.08 * fl);
-    const a = (0.48 - 0.4 * u) * n;
-    const jx = (tileHash(k, Math.floor(t * 6), 3301 + (b.seed || 0)) - 0.5) * 0.9;
-    ctx.strokeStyle = 'rgba(255,178,94,' + a.toFixed(3) + ')';
-    ctx.lineWidth = (2.6 - 1.2 * u) / A * 2;
-    // each stroke broken once or twice
-    const pieces = k === 0 ? 3 : 2;
-    let x = b.x - len / 2 + jx;
-    ctx.beginPath();
-    for (let s = 0; s < pieces; s++) {
-      const w = (len / pieces) * (0.62 + 0.25 * tileHash(k, s, 3311));
-      ctx.moveTo(x, y + (s & 1) * 0.18); ctx.lineTo(x + w, y + (s & 1) * 0.18);
-      x += len / pieces;
-    }
-    ctx.stroke();
+  if (n > 0.05) {
+    doorReveals(ctx, view, world, lights, scene, n, lampDodge);
+    skyRims(ctx, lights, scene, n);
   }
 }
 
+/** The fire's breath (±5 %, two sines), shared by the pool and its return. */
+const fireBreath = (b, scene) => {
+  const t = scene.reducedMotion ? 0 : scene.t;
+  return 1 + 0.03 * Math.sin(t * 9.1 + (b.seed || 0)) + 0.02 * Math.sin(t * 23.7 + (b.seed || 0) * 2.1);
+};
+const isWetSand = (world, scene, tx, ty) => world.groundAt(tx, ty) === G.SAND
+  && (scene.region === 'pacific' || world.regionAt?.(tx, ty) === 'pacific');
+
 /**
- * E2: a 2–3 A amber edge only on the fire-facing side of the people within
- * 1.7 tiles: the figure minus itself shifted 2.5 A away from the fire. Needs
- * the renderer's actor list (requests-for-A E-2); without it the pool alone
- * lights the group.
+ * Gate-1 08 · the fire's second life in the wet sand: four broken horizontal
+ * returns over 44 A towards the viewer, 4 / 3 / 2.5 / 1.5 A thick, shortening
+ * 34 → 12 A and fading .48 → .08, shimmering at 6 fps. Masked to VISIBLE wet
+ * sand: painted into a small strip clipped to the wet sand tiles it crosses,
+ * then every figure (and tree, with lights.props) standing over it is cut out
+ * of the strip, so the yellow hat in front of the fire keeps its own colour.
+ * Composited after the exposure, at the colour it should read at night.
  */
+const RETURN_W = [4, 3, 2.5, 1.5];
+let retC = null, retX = null;
+function cutFigures(cx, lights, x0, y0, x1, y1, q) {
+  cx.globalCompositeOperation = 'destination-out';
+  const cut = (s, ax, ay) => {
+    if (!s || !s.canvas) return;
+    const bd = s.bounds;
+    if (ax + bd.x > x1 || ax + bd.x + bd.w < x0 || ay + bd.y > y1 || ay < y0) return;
+    cx.drawImage(s.canvas, s.sx, s.sy, s.sw, s.sh, (ax + bd.x - x0) * q, (ay + bd.y - y0) * q, bd.w * q, bd.h * q);
+  };
+  for (let i = 0; i < (lights.actorN | 0); i++) cut(lights.actors[i], lights.actorX[i], lights.actorY[i]);
+  for (let i = 0; i < (lights.propN | 0); i++) cut(lights.props[i], lights.propX[i], lights.propY[i]);
+  cx.globalCompositeOperation = 'source-over';
+}
+function fireReturns(ctx, view, b, world, lights, scene, n, fl) {
+  if (!world || !world.groundAt) return;
+  const top = b.y + 3.2;                          // just under the logs' front edge
+  const x0 = b.x - 5.5, x1 = b.x + 5.5, y0 = top - 1.5, y1 = top + 44 / A + 1.5;
+  const tx0 = Math.floor(x0 / TILE), tx1 = Math.floor(x1 / TILE), ty0 = Math.floor(y0 / TILE), ty1 = Math.floor(y1 / TILE);
+  const q = Math.max(2, view.k);
+  const W = Math.ceil((x1 - x0) * q), H = Math.ceil((y1 - y0) * q);
+  if (!retC || retC.width < W || retC.height < H) [retC, retX] = newCanvas(Math.max(W, retC ? retC.width : 0), Math.max(H, retC ? retC.height : 0));
+  const cx = retX;
+  cx.setTransform(1, 0, 0, 1, 0, 0);
+  cx.globalCompositeOperation = 'source-over';
+  cx.clearRect(0, 0, retC.width, retC.height);
+  cx.save();
+  cx.setTransform(q, 0, 0, q, -x0 * q, -y0 * q);
+  cx.beginPath();
+  let any = false;
+  for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
+    if (isWetSand(world, scene, tx, ty)) { cx.rect(tx * TILE, ty * TILE, TILE, TILE); any = true; }
+  }
+  if (!any) { cx.restore(); return; }
+  cx.clip();
+  const t = scene.reducedMotion ? 0 : Math.floor(scene.t * 6);   // 6 fps shimmer
+  cx.lineCap = 'round';
+  for (let k = 0; k < 4; k++) {
+    const u = k / 3;
+    const y = top + u * (44 / A);
+    const len = (34 - 22 * u) / A * (0.92 + 0.08 * fl);
+    const a = 0.48 - 0.4 * u;
+    const jx = (tileHash(k, t, 3301 + (b.seed || 0)) - 0.5) * 0.9;
+    cx.strokeStyle = 'rgba(255,178,94,' + a.toFixed(3) + ')';
+    cx.lineWidth = RETURN_W[k] / A;
+    const pieces = k === 0 ? 3 : 2;               // each stroke broken once or twice
+    let x = b.x - len / 2 + jx;
+    cx.beginPath();
+    for (let s = 0; s < pieces; s++) {
+      const w = (len / pieces) * (0.62 + 0.25 * tileHash(k, s, 3311));
+      cx.moveTo(x, y + (s & 1) * 0.18); cx.lineTo(x + w, y + (s & 1) * 0.18);
+      x += len / pieces;
+    }
+    cx.stroke();
+  }
+  cx.restore();
+  cutFigures(cx, lights, x0, y0, x1, y1, q);
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.globalAlpha = n;
+  ctx.drawImage(retC, 0, 0, W, H, x0, y0, W / q, H / q);
+  ctx.globalAlpha = 1;
+}
+
+/**
+ * Gate-1 08 · the amber fire-facing edge (2.5 A) on the people round a fire:
+ * the figure minus itself shifted away from the fire, so only the side that
+ * faces the flames takes it, inside the figure's own skin and cloth. Alpha
+ * by distance from the fire (tiles): .42 within 0.8, .18 at 1.45, 0 at 1.7.
+ */
+const rimAlphaAt = (dTiles) => (dTiles <= 0.8 ? 0.42
+  : dTiles <= 1.45 ? 0.42 - 0.24 * smooth(0.8, 1.45, dTiles)
+    : dTiles < 1.7 ? 0.18 * (1 - smooth(1.45, 1.7, dTiles)) : 0);
 let rimC = null, rimX = null;
 function fireRims(ctx, b, lights, scene, n) {
   const N = lights.actorN | 0;
@@ -343,9 +393,13 @@ function fireRims(ctx, b, lights, scene, n) {
   for (let i = 0; i < N; i++) {
     const s = lights.actors[i], x = lights.actorX[i], y = lights.actorY[i];
     if (!s || !s.canvas) continue;
-    const dx = b.x - x, dy = (b.y + 2) - y, d = Math.hypot(dx, dy);
-    if (d > reach || d < 1) continue;
-    const k = (1 - d / reach);
+    // measured to the figure's chest, a third of the way up its bounds
+    const cy = y + s.bounds.y * 0.4;
+    const dx = b.x - x, dy = (b.y - 4) - cy, d = Math.hypot(dx, dy);
+    const dFeet = Math.hypot(b.x - x, (b.y + 2) - y);
+    if (dFeet > reach || d < 1) continue;
+    const alpha = rimAlphaAt(dFeet / TILE) * n;
+    if (alpha < 0.01) continue;
     if (!rimC || rimC.width < s.sw || rimC.height < s.sh) [rimC, rimX] = newCanvas(Math.max(s.sw, rimC ? rimC.width : 0), Math.max(s.sh, rimC ? rimC.height : 0));
     const sh = 2.5 * s.pxPerA, ux = dx / d, uy = dy / d;
     rimX.globalCompositeOperation = 'source-over';
@@ -357,10 +411,145 @@ function fireRims(ctx, b, lights, scene, n) {
     rimX.fillStyle = '#FFA24E'; rimX.fillRect(0, 0, s.sw, s.sh);
     rimX.globalCompositeOperation = 'source-over';
     const bd = s.bounds;
-    ctx.globalAlpha = Math.min(1, 0.62 * k * n);
+    ctx.globalAlpha = Math.min(1, alpha);
     ctx.drawImage(rimC, 0, 0, s.sw, s.sh, x + bd.x, y + bd.y, bd.w, bd.h);
   }
   ctx.globalAlpha = 1;
+}
+
+/**
+ * Gate-1 08 · the cool sky plane at night: a broken 2 A #CBE9FF edge on the
+ * upper-left faces of what meets the sky: caps and hair (16 %), roofs (16 %)
+ * and the leading branches of trees (10 %). One mask per baked surface,
+ * cached (the sun direction never changes), drawn once per visible surface.
+ * People come from lights.actors; roofs and crowns from lights.props when the
+ * renderer publishes them (requests-for-A, E-5), otherwise only people.
+ */
+const skyCache = new Map();        // surface → { c, key } (bounded)
+const SKY = '#CBE9FF';
+function skyMask(s, top, salt) {
+  let m = skyCache.get(s);
+  if (m) return m;
+  const W = s.sw, H = Math.max(1, Math.ceil(s.sh * top));
+  const [c, cx] = newCanvas(W, H);
+  const sh = 2 * s.pxPerA;
+  cx.drawImage(s.canvas, s.sx, s.sy, W, H, 0, 0, W, H);
+  cx.globalCompositeOperation = 'destination-out';
+  cx.drawImage(s.canvas, s.sx, s.sy, W, H, sh, sh * 0.8, W, H);
+  // broken: knock out about a third of the edge in short seeded gaps
+  const cell = 12 * s.pxPerA;
+  for (let j = 0; j * cell < H; j++) for (let i = 0; i * cell < W; i++) {
+    if (tileHash(i, j, salt) < 0.34) cx.fillRect(i * cell, j * cell, cell * (0.35 + 0.4 * tileHash(i, j, salt + 1)), cell);
+  }
+  cx.globalCompositeOperation = 'source-in';
+  cx.fillStyle = SKY; cx.fillRect(0, 0, W, H);
+  cx.globalCompositeOperation = 'source-over';
+  m = { c, W, H, top };
+  if (skyCache.size > 160) skyCache.delete(skyCache.keys().next().value);
+  skyCache.set(s, m);
+  return m;
+}
+function skyRim(ctx, s, x, y, top, alpha, salt) {
+  if (!s || !s.canvas || s.fallback) return;
+  const m = skyMask(s, top, salt);
+  const bd = s.bounds;
+  ctx.globalAlpha = alpha;
+  ctx.drawImage(m.c, 0, 0, m.W, m.H, x + bd.x, y + bd.y, bd.w, bd.h * (m.H / s.sh));
+}
+function skyRims(ctx, lights, scene, n) {
+  if (scene.interior || scene.tier >= 2 || n < 0.3) return;
+  const k = smooth(0.3, 0.8, n);
+  ctx.globalCompositeOperation = 'source-over';
+  // people: the 16 nearest Youssef (a crowd beyond that keeps its plain night)
+  const N = lights.actorN | 0, px = lights.player ? lights.player.x : 0, py = lights.player ? lights.player.y : 0;
+  const lim = 16 * 16 * TILE * TILE / 4;
+  let drawn = 0;
+  for (let i = 0; i < N && drawn < 16; i++) {
+    const dx = lights.actorX[i] - px, dy = lights.actorY[i] - py;
+    if (N > 16 && dx * dx + dy * dy > lim) continue;
+    skyRim(ctx, lights.actors[i], lights.actorX[i], lights.actorY[i], 0.42, 0.16 * k, 5101);
+    drawn++;
+  }
+  const P = lights.propN | 0;
+  if (P && lights.props) {
+    for (let i = 0; i < P; i++) {
+      const kind = lights.propKind ? lights.propKind[i] : 1;
+      // roofs: the upper 46 % of a building's box; crowns: the upper 62 % of a tree
+      if (kind === 1) skyRim(ctx, lights.props[i], lights.propX[i], lights.propY[i], 0.46, 0.16 * k, 5111);
+      else if (kind === 2) skyRim(ctx, lights.props[i], lights.propX[i], lights.propY[i], 0.62, 0.1 * k, 5121);
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+/**
+ * Gate-1 08 · light in the usable door's 5 A reveal at night: the reveal gets
+ * its own warm colour back (dodge, as a lamp gives the paving) and #FFBB58 at
+ * 12 %. Geometry from the building kit's plan (buildings.js: door column
+ * floor(w/2), 44 × 72 A on three rows, 40 × 60 on two, 26 × 34 on one; the
+ * reveal is the 5 A strip left of the leaf, above the sill and step stack).
+ * Anyone standing in front of the door covers it (their figures are cut
+ * out of the strip).
+ */
+let revC = null, revX = null;
+const doorRects = [];
+function doorReveals(ctx, view, world, lights, scene, n, dodge) {
+  if (!world || !world.buildings || scene.interior) return;
+  doorRects.length = 0;
+  for (const b of world.buildings) {
+    if (!(b.door || b.action)) continue;
+    const rows = b.h;
+    const dh = rows >= 3 ? 72 : rows === 2 ? 60 : 34, dw = rows >= 3 ? 44 : rows === 2 ? 40 : 26;
+    const stack = rows >= 3 ? 26 : rows === 2 ? 13 : 8;
+    const doorCx = Math.floor(b.w / 2) * 64 + 32;
+    const x = b.x * TILE + (doorCx - dw / 2 - 1) / A, w = 5 / A;
+    const yb = (b.y + b.h) * TILE - stack / A, y = yb - dh / A;
+    if (x + w < view.ox || x > view.ox + view.w || yb < view.oy || y > view.oy + view.h) continue;
+    // nobody in front of the door (the usual case): two flat fills, no offscreen
+    let front = false;
+    const N = lights.actorN | 0;
+    for (let i = 0; i < N && !front; i++) {
+      const s = lights.actors[i]; if (!s || !s.canvas) continue;
+      const ax = lights.actorX[i], ay = lights.actorY[i], bd = s.bounds;
+      front = !(ax + bd.x > x + w || ax + bd.x + bd.w < x || ay < yb || ay + bd.y > yb);
+    }
+    if (!front) { doorRects.push(x, y, w, dh / A); continue; }
+    // the strip, minus any figure standing in front of it
+    const q = Math.max(2, Math.ceil(view.k));
+    const W = Math.ceil(w * q) + 1, H = Math.ceil((dh / A) * q) + 1;
+    if (!revC || revC.width < W || revC.height < H) [revC, revX] = newCanvas(Math.max(W, revC ? revC.width : 0), Math.max(H, revC ? revC.height : 0));
+    revX.globalCompositeOperation = 'source-over';
+    revX.clearRect(0, 0, revC.width, revC.height);
+    revX.fillStyle = '#fff'; revX.fillRect(0, 0, w * q, (dh / A) * q);
+    revX.globalCompositeOperation = 'destination-out';
+    for (let i = 0; i < N; i++) {
+      const s = lights.actors[i]; if (!s || !s.canvas) continue;
+      const ax = lights.actorX[i], ay = lights.actorY[i], bd = s.bounds;
+      if (ax + bd.x > x + w || ax + bd.x + bd.w < x || ay < yb || ay + bd.y > yb) continue; // only figures standing in front
+      revX.drawImage(s.canvas, s.sx, s.sy, s.sw, s.sh, (ax + bd.x - x) * q, (ay + bd.y - y) * q, bd.w * q, bd.h * q);
+    }
+    revX.globalCompositeOperation = 'source-in';
+    revX.fillStyle = dodge; revX.fillRect(0, 0, W, H);
+    ctx.globalCompositeOperation = 'color-dodge';
+    ctx.globalAlpha = n * 0.85;
+    ctx.drawImage(revC, 0, 0, w * q, (dh / A) * q, x, y, w, dh / A);
+    revX.globalCompositeOperation = 'source-in';
+    revX.fillStyle = '#FFBB58'; revX.fillRect(0, 0, W, H);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = n * 0.12;
+    ctx.drawImage(revC, 0, 0, w * q, (dh / A) * q, x, y, w, dh / A);
+  }
+  // the doors nobody stands in front of: two flat fills for all of them
+  if (doorRects.length) {
+    ctx.beginPath();
+    for (let i = 0; i < doorRects.length; i += 4) ctx.rect(doorRects[i], doorRects[i + 1], doorRects[i + 2], doorRects[i + 3]);
+    ctx.globalCompositeOperation = 'color-dodge';
+    ctx.globalAlpha = n * 0.85; ctx.fillStyle = dodge; ctx.fill();
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = n * 0.12; ctx.fillStyle = '#FFBB58'; ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
 }
 
 // ═══ GROUND: morning across the rug, live foam ═══
@@ -456,10 +645,42 @@ function liveFoam(ctx, view, world, scene) {
   }
 }
 
+
+// Gate-1 09, night half: over a small island's shallows the turquoise mix
+// falls from .66 to .36 with the night (B's isleNightTile overlay, drawn at
+// the night strength before the exposure). Cached per tile, nulls included.
+const isleCache = new Map();
+let isleKey = '';
+function isleNight(ctx, view, world, scene) {
+  const n = clamp01(scene.night || 0);
+  if (n < 0.02 || typeof Shores.isleNightTile !== 'function' || !world || !world.groundAt) return;
+  const key = scene.mapId + '|' + (scene.groundRaster || 64);
+  if (key !== isleKey) { isleKey = key; isleCache.clear(); }
+  const x0 = Math.max(0, Math.floor(view.ox / TILE)), y0 = Math.max(0, Math.floor(view.oy / TILE));
+  const x1 = Math.min(world.w - 1, Math.floor((view.ox + view.w) / TILE)), y1 = Math.min(world.h - 1, Math.floor((view.oy + view.h) / TILE));
+  ctx.globalAlpha = n;
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const g = world.groundAt(x, y);
+    if (g !== G.WATER && g !== G.DEEP && g !== G.SAND) continue;
+    const k = y * 4096 + x;
+    let f = isleCache.get(k);
+    if (f === undefined) {
+      try { f = Shores.isleNightTile(world, x, y, scene.groundRaster || 64); } catch (e) { f = null; }
+      isleCache.set(k, f);
+      if (isleCache.size > 1600) isleCache.delete(isleCache.keys().next().value);
+    }
+    if (f) ctx.drawImage(f.canvas, x * TILE, y * TILE, TILE, TILE);
+  }
+  ctx.globalAlpha = 1;
+}
+
 function groundPass(ctx, view, lights, scene) {
   const world = worldOf(lights);
   if (scene.interior) morningPatch(ctx, world, scene);
-  else liveFoam(ctx, view, world, scene);
+  else {
+    isleNight(ctx, view, world, scene);
+    liveFoam(ctx, view, world, scene);
+  }
 }
 
 // ═══ WEATHER ═══
@@ -530,13 +751,14 @@ registerWeatherPass((ctx, view, scene) => {
 
 // Rain (§10, E3): at most 42 phone / 80 desktop strokes, 1 × 8 px, 19° from
 // vertical, 24 % white, 230 px/s, and at most six elliptical splashes.
-const RAIN_MAX = 80, SPLASH_MAX = 6;
+const RAIN_MAX = 160, SPLASH_MAX = 6;
 const rX = new Float32Array(RAIN_MAX), rY = new Float32Array(RAIN_MAX), rL = new Float32Array(RAIN_MAX);
 const sX = new Float32Array(SPLASH_MAX), sY = new Float32Array(SPLASH_MAX), sT = new Float32Array(SPLASH_MAX).fill(9);
 let rainSeeded = 0, rainW = 0, rainH = 0, rainSeq = 0;
 const SLANT = Math.tan((19 * Math.PI) / 180);
 function drawRain(ctx, view, scene) {
-  const n = Math.round((scene.touch ? 42 : 80) * clamp01(wx.rain));
+  const storm = scene.atmosphere && scene.atmosphere.weather === 'storm' && scene.tier === 0 ? 2 : 1;   // §10: a storm doubles, within budget
+  const n = Math.min(RAIN_MAX, Math.round((scene.touch ? 42 : 80) * storm * clamp01(wx.rain)));
   if (n < 1) return;
   const cpb = view.cssPerBacking || 1, W = view.canvasW * cpb, H = view.canvasH * cpb;
   const dt = scene.reducedMotion ? 0 : Math.min(0.05, scene.dt || 0);
@@ -572,6 +794,84 @@ function drawRain(ctx, view, scene) {
     ctx.strokeStyle = 'rgba(255,255,255,' + (0.24 * (1 - u) * dim).toFixed(3) + ')';
     ctx.beginPath(); ctx.ellipse(sX[s], sY[s], r, r * 0.34, 0, 0, TAU); ctx.stroke();
   }
+  ctx.restore();
+}
+
+
+// Drifting weather (§10): snow 24 phone / 48 desktop flecks, 1.5–3 px,
+// 16–33 px/s; leaves or petals 9 / 16 at 12–26 px/s. Screen space, CSS px,
+// a fixed pool (no allocation), eased in and out with the atmosphere, dimmed
+// at night like the rain, a quarter of the count under reduced motion. The
+// engine's own story-weather spawns stand down while this runs (requests E-7).
+const DRIFT_MAX = 48;
+const dX = new Float32Array(DRIFT_MAX), dY = new Float32Array(DRIFT_MAX), dV = new Float32Array(DRIFT_MAX), dS = new Float32Array(DRIFT_MAX), dP = new Float32Array(DRIFT_MAX);
+let driftW = 0, driftH = 0, driftKind = '', driftSeq = 0;
+const LEAF_COLS = ['#D24C45', '#E8763A', '#F2A93B', '#C9632E'];
+const PETAL_COLS = ['#F7A8C8', '#F48CB4', '#FFD0E0', '#F6D36A'];
+function leafPath(ctx, r) {
+  // a small five-lobed maple leaf, r = half its width
+  ctx.beginPath();
+  for (let k = 0; k <= 10; k++) {
+    const a = -Math.PI / 2 + (k / 10) * TAU, rr = k % 2 ? r * 0.45 : r;
+    const x = Math.cos(a) * rr, y = Math.sin(a) * rr * (k === 5 ? 0.6 : 1);
+    k ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+  }
+  ctx.closePath();
+}
+function drawDrift(ctx, view, scene) {
+  const a = scene.atmosphere || {};
+  wx.snow = ease(wx.snow || 0, a.snow || 0, scene.dt || 0, 1.1);
+  wx.leaves = ease(wx.leaves || 0, a.leaves || 0, scene.dt || 0, 1.1);
+  wx.petals = ease(wx.petals || 0, a.petals || 0, scene.dt || 0, 1.1);
+  const kind = wx.snow > 0.01 ? 'snow' : wx.leaves > 0.01 ? 'leaves' : wx.petals > 0.01 ? 'petals' : '';
+  if (!kind) return;
+  const amt = kind === 'snow' ? wx.snow : kind === 'leaves' ? wx.leaves : wx.petals;
+  const max = kind === 'snow' ? (scene.touch ? 24 : 48) : (scene.touch ? 9 : 16);
+  const n = Math.round(max * clamp01(amt / 0.6) * (scene.reducedMotion ? 0.25 : 1) * (scene.decor || 1));
+  if (n < 1) return;
+  const cpb = view.cssPerBacking || 1, W = view.canvasW * cpb, H = view.canvasH * cpb;
+  const dt = Math.min(0.05, scene.dt || 0);
+  if (kind !== driftKind || W !== driftW || H !== driftH) {
+    for (let i = 0; i < DRIFT_MAX; i++) {
+      dX[i] = tileHash(i, 1, 4501) * W; dY[i] = tileHash(i, 2, 4502) * H;
+      dV[i] = kind === 'snow' ? 16 + 17 * tileHash(i, 3, 4503) : 12 + 14 * tileHash(i, 3, 4503);
+      dS[i] = tileHash(i, 4, 4504); dP[i] = tileHash(i, 5, 4505) * TAU;
+    }
+    driftKind = kind; driftW = W; driftH = H;
+  }
+  const wind = a.wind || 0, t = scene.t || 0;
+  const dim = 1 - 0.5 * clamp01(scene.night || 0);
+  ctx.save();
+  ctx.setTransform(1 / cpb, 0, 0, 1 / cpb, 0, 0);
+  if (kind === 'snow') ctx.fillStyle = 'rgba(244,250,255,' + (0.85 * dim).toFixed(3) + ')';
+  if (kind === 'snow') ctx.beginPath();
+  for (let i = 0; i < n; i++) {
+    const sway = Math.sin(t * (1.2 + dS[i]) + dP[i]) * (kind === 'snow' ? 6 : 10);
+    dY[i] += dV[i] * dt;
+    dX[i] += (wind * 22 + (kind === 'snow' ? 0 : 6)) * dt;
+    if (dY[i] > H + 8 || dX[i] > W + 12 || dX[i] < -12) {
+      driftSeq++;
+      dY[i] = -8; dX[i] = tileHash(i, driftSeq, 4506) * W;
+    }
+    const x = dX[i] + sway, y = dY[i];
+    if (kind === 'snow') {
+      const r = 0.75 + 0.75 * dS[i];               // 1.5–3 px across
+      ctx.moveTo(x + r, y); ctx.arc(x, y, r, 0, TAU);
+    } else {
+      const cols = kind === 'leaves' ? LEAF_COLS : PETAL_COLS;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(dP[i] + t * (0.8 + dS[i]));
+      ctx.scale(1, 0.35 + 0.65 * Math.abs(Math.sin(t * (1.6 + dS[i]) + dP[i])));   // turning as it falls
+      ctx.globalAlpha = 0.9 * dim;
+      ctx.fillStyle = cols[i % cols.length];
+      if (kind === 'leaves') leafPath(ctx, 3.4 + 1.2 * dS[i]);
+      else { ctx.beginPath(); ctx.ellipse(0, 0, 2.6, 1.5, 0, 0, TAU); }
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+  if (kind === 'snow') ctx.fill();
   ctx.restore();
 }
 
@@ -626,7 +926,168 @@ function afterPass(ctx, view, lights, scene) {
   const world = worldOf(lights);
   starReflections(ctx, view, world, scene);
   drawRain(ctx, view, scene);
+  drawDrift(ctx, view, scene);
   lightning(ctx, view, scene);
+}
+
+
+// ═══ FIELD: set-piece veil, aperture, beam and timed terrain (E-6) ═══
+// The renderer calls these through Core.hooks when it routes them (requests
+// E-6); each returns false when it can't draw, so the renderer's own pass
+// stays the fallback. Ctx arrives on the world transform (L).
+
+const FOG = '#B0C2BE', DARK = '#060A14';
+let veilC = null, veilX = null;
+/** Fog or darkness with soft holes for Youssef's sight, point lights and beams (¼ backing). */
+function drawVeil(ctx, spec, o) {
+  if (!spec) return false;
+  const v = o.view;
+  const vw = Math.ceil(v.canvasW / 4), vh = Math.ceil(v.canvasH / 4);
+  if (!veilC || veilC.width !== vw || veilC.height !== vh) [veilC, veilX] = newCanvas(vw, vh);
+  const c = veilX, tMs = o.tMs, dark = spec.mode === 'dark';
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.globalCompositeOperation = 'source-over';
+  c.clearRect(0, 0, vw, vh);
+  c.globalAlpha = veilAt(spec, tMs);
+  c.fillStyle = dark ? DARK : FOG;
+  c.fillRect(0, 0, vw, vh);
+  c.globalAlpha = 1;
+  c.globalCompositeOperation = 'destination-out';
+  c.setTransform(v.k / 4, 0, 0, v.k / 4, v.e / 4, v.f / 4);
+  const hole = (cx, cy, r, inner = 0.45) => {
+    const g = c.createRadialGradient(cx, cy, r * inner, cx, cy, r);
+    g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = g; c.fillRect(cx - r, cy - r, r * 2, r * 2);
+  };
+  const p = o.player;
+  const sight = (spec.sight || 0) + (o.flash && dark && !spec.fixedSight ? 2 : 0);
+  if (sight > 0 && p) hole(p.px + 8, p.py + 8, sight * TILE + 8);
+  const beams = [], glows = [];
+  for (const l of spec.lights || []) {
+    const cx = l.x * TILE + 8, cy = l.y * TILE + 8;
+    if (l.kind === 'point') { hole(cx, cy, (l.r || 1) * TILE + 8); if (l.glow) glows.push(l); }
+    else if (l.kind === 'beam') {
+      const a = beamAngle(l, tMs), half = (l.spread || 0.3) / 2, len = (l.length || 8) * TILE + 8;
+      beams.push({ cx, cy, a, half, len, color: l.color });
+      const g = c.createRadialGradient(cx, cy, 0, cx, cy, len);
+      g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(0.8, 'rgba(0,0,0,0.9)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+      c.fillStyle = g;
+      c.beginPath(); c.moveTo(cx, cy); c.arc(cx, cy, len, a - half, a + half); c.closePath(); c.fill();
+      hole(cx, cy, TILE * 1.5);
+    }
+  }
+  c.globalCompositeOperation = 'source-over';
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(veilC, 0, 0, vw * 4, vh * 4);
+  ctx.restore();
+  // what the beam and the lanterns light is the GROUND inside them: a warm
+  // wash that falls off along the fan, a small pool under each lantern.
+  // Nothing in the air (§10: no halo, no additive glow).
+  ctx.save();
+  ctx.globalCompositeOperation = 'source-over';
+  for (const b of beams) {
+    const g = ctx.createRadialGradient(b.cx, b.cy, 0, b.cx, b.cy, b.len);
+    g.addColorStop(0, 'rgba(255,233,168,0.2)'); g.addColorStop(0.6, 'rgba(255,233,168,0.12)'); g.addColorStop(1, 'rgba(255,233,168,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.moveTo(b.cx, b.cy); ctx.arc(b.cx, b.cy, b.len, b.a - b.half, b.a + b.half); ctx.closePath(); ctx.fill();
+  }
+  const still = o.scene && o.scene.reducedMotion;
+  for (const l of glows) {
+    const fl = still ? 1 : 0.94 + 0.06 * Math.sin(tMs / 160 + l.x * 1.7);
+    const cx = l.x * TILE + 8, cy = l.y * TILE + 13;
+    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, 13);
+    const col = parseColor(l.color || '#FFD070') || [255, 208, 112];
+    g.addColorStop(0, `rgba(${col[0]},${col[1]},${col[2]},${(0.26 * fl).toFixed(3)})`);
+    g.addColorStop(0.45, `rgba(${col[0]},${col[1]},${col[2]},${(0.12 * fl).toFixed(3)})`);
+    g.addColorStop(1, `rgba(${col[0]},${col[1]},${col[2]},0)`);
+    ctx.fillStyle = g;
+    ctx.save(); ctx.translate(cx, cy); ctx.scale(1, 0.5); ctx.translate(-cx, -cy);
+    ctx.beginPath(); ctx.arc(cx, cy, 13, 0, TAU); ctx.fill();
+    ctx.restore();
+  }
+  ctx.restore();
+  return true;
+}
+
+/**
+ * Timed terrain (a rising tide, a dream's tide of stars): the covered tiles as
+ * one body of water in the shore palette (#248BB0 middle, #49D6C5 where it
+ * thins against dry ground), short broken ripples, and a broken ivory foam
+ * front only where water meets dry ground. 'stars': deep night water with
+ * small round points of light.
+ */
+function drawTerrain(ctx, ov, o) {
+  const cov = ov.covers;
+  if (typeof cov !== 'function') return false;
+  const { x0, y0, x1, y1, t } = o;
+  const stars = ov.style === 'stars';
+  const tiles = [];
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (cov(x, y)) tiles.push(x, y);
+  if (!tiles.length) return true;
+  ctx.save();
+  ctx.fillStyle = stars ? '#141A4A' : (ov.color || '#248BB0');
+  ctx.beginPath();
+  for (let i = 0; i < tiles.length; i += 2) ctx.rect(tiles[i] * TILE, tiles[i + 1] * TILE, TILE, TILE);
+  ctx.fill();
+  ctx.lineCap = 'round';
+  for (let i = 0; i < tiles.length; i += 2) {
+    const x = tiles[i], y = tiles[i + 1], px = x * TILE, py = y * TILE;
+    const up = !cov(x, y - 1), dn = !cov(x, y + 1), lf = !cov(x - 1, y), rt = !cov(x + 1, y);
+    if (stars) {
+      for (let k = 0; k < 3; k++) {
+        const h = tileHash(x, y, 11 + k);
+        const on = (Math.sin(t * (1.5 + h * 3) + h * 20) + 1) / 2;
+        ctx.fillStyle = `rgba(230,236,255,${(0.35 + 0.55 * on).toFixed(3)})`;
+        ctx.beginPath(); ctx.arc(px + 1.5 + h * 13, py + 1.5 + tileHash(x, y, 21 + k) * 13, 0.32 + 0.22 * tileHash(x, y, 31 + k), 0, TAU); ctx.fill();
+      }
+      if (rt || up) {
+        ctx.strokeStyle = 'rgba(200,214,255,0.7)'; ctx.lineWidth = 2 / A;
+        ctx.beginPath();
+        if (rt) { ctx.moveTo(px + TILE - 0.6, py + 2); ctx.lineTo(px + TILE - 0.6, py + 6); ctx.moveTo(px + TILE - 0.6, py + 9); ctx.lineTo(px + TILE - 0.6, py + 13); }
+        if (up) { ctx.moveTo(px + 2, py + 0.6); ctx.lineTo(px + 7, py + 0.6); ctx.moveTo(px + 10, py + 0.6); ctx.lineTo(px + 14, py + 0.6); }
+        ctx.stroke();
+      }
+      continue;
+    }
+    // thinning water against dry ground
+    if (up || dn || lf || rt) {
+      ctx.fillStyle = 'rgba(73,214,197,0.42)';
+      if (up) ctx.fillRect(px, py, TILE, 3.5);
+      if (dn) ctx.fillRect(px, py + TILE - 3.5, TILE, 3.5);
+      if (lf) ctx.fillRect(px, py, 3.5, TILE);
+      if (rt) ctx.fillRect(px + TILE - 3.5, py, 3.5, TILE);
+    }
+    // two short broken ripples per tile, drifting
+    const w = (Math.sin(t * 2.4 + x * 0.9 + y * 1.7) + 1) * 1.6;
+    ctx.strokeStyle = 'rgba(152,244,223,0.42)'; ctx.lineWidth = 1.5 / A;
+    ctx.beginPath();
+    ctx.moveTo(px + 2 + w, py + 4.5); ctx.lineTo(px + 6 + w, py + 4.5);
+    ctx.moveTo(px + 8.5 - w, py + 11); ctx.lineTo(px + 12.5 - w, py + 11);
+    ctx.stroke();
+    // the front: broken ivory foam beads where the water meets dry ground
+    if (up || dn || lf || rt) {
+      const bob = Math.sin(t * 4 + x) * 0.35;
+      ctx.fillStyle = 'rgba(255,253,242,0.85)';
+      const bead = (bx, by) => { ctx.beginPath(); ctx.ellipse(bx, by, 0.9, 0.55, 0, 0, TAU); ctx.fill(); };
+      for (let k = 0; k < 6; k++) {
+        if (tileHash(x * 7 + k, y, 1201) < 0.3) continue;   // the gaps
+        const u = (k + 0.5) / 6 * TILE;
+        if (up) bead(px + u, py + 0.7 + bob);
+        if (dn) bead(px + u, py + TILE - 0.7);
+        if (lf) bead(px + 0.7, py + u);
+        if (rt) bead(px + TILE - 0.7, py + u);
+      }
+    }
+  }
+  ctx.restore();
+  return true;
+}
+if (Core.hooks) {
+  Core.hooks.weatherDrift = true;   // light.js draws snow, leaves and petals (E-7)
+  Core.hooks.visibility = (ctx, spec, o) => { try { return drawVeil(ctx, spec, o); } catch (e) { return false; } };
+  Core.hooks.terrainOverlay = (ctx, ov, o) => { try { return drawTerrain(ctx, ov, o); } catch (e) { return false; } };
 }
 
 // ═══ Registration ═══

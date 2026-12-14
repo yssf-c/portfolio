@@ -414,6 +414,9 @@ export function registerWeatherPass(fn) { HOOKS.weather = fn; regVersion++; }
  * { lamps, bonfires, windows, near, nearN, player: { x, y } }: lamps / bonfires are
  * { x, y, kind, seed? } in world L, windows { x, y, w, h, hd, lighthouse } in L,
  * near[0..nearN) are lamp indices nearest the player (the tier's pool budget).
+ * From exposure onward, actors[0..actorN) and props[0..propN) hold this frame’s
+ * surfaces. actorX/Y and propX/Y are world pivots in L. propKind is 1 for
+ * buildings and 2 for tall objects. Both counts start at zero in ground.
  * Indoors the passes still run (scene.interior / scene.sealed tell you where).
  */
 export function registerLightModel(model) { HOOKS.light = model || null; regVersion++; }

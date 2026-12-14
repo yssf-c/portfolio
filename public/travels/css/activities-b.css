@@ -1,1 +1,100 @@
-/* Owner I-b (activities, second half of js/minigames/). Scoped styles only. */
+/* Board controls share the frame's typography, focus and press states. */
+.minigame .swl-hud, .minigame .rt-bar, .minigame .sw-row {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 6px; margin: 0; flex: none;
+}
+.minigame :is(.swl-hud, .rt-round, .wb-progress, .msq-lines, .sw-label, .sw-route, .sw-cost) {
+  margin: 0; color: var(--on-surface-2);
+  font: var(--w-strong) var(--t-label)/var(--t-label-lh) var(--font-mixed);
+}
+.minigame .swl-pips { display: flex; gap: 5px; }
+.minigame .swl-pips i { width: 12px; height: 12px; border: 2px solid var(--action); border-radius: 50%; }
+.minigame .swl-pips .is-on { background: var(--action); }
+.minigame .rt-reset { min-height: 44px; }
+.minigame .wb-question { font: var(--w-heavy) var(--t-menu)/var(--t-menu-lh) var(--font-mixed); color: var(--on-surface); }
+.minigame .wb-progress { text-align: center; }
+.minigame .wb-cards { gap: 4px; }
+.minigame .wb .wb-card { padding: 4px; font-size: var(--t-label); }
+.minigame .wb-card:not(:focus-visible), .minigame .msq-cell:not(:focus-visible) { outline: none; }
+.minigame .ph-options { gap: 4px; }
+.minigame .ph .ph-opt { text-align: left; padding: 6px 12px; min-height: 44px; }
+.minigame .ph-options.is-busy .ph-opt:not(.is-said) { opacity: 1; }
+.minigame :is(.ph, .wb) .mg-key.is-wrong {
+  background: var(--surface-raised); color: var(--error); opacity: 1; animation: none;
+}
+.minigame :is(.wb, .ph, .rt, .sw) .mg-stage { min-height: 0; }
+
+/* Number carving. Keep the ten totals in their board positions. */
+.minigame :is([data-game="magicsquare"], [data-game="subway"]) .mg-dpad { display: none; }
+.minigame .msq { --tile: 64px; justify-content: center; align-items: center; }
+.minigame .msq-board {
+  grid-template: repeat(4, var(--tile)) 24px / 26px repeat(4, var(--tile)) 26px;
+  gap: 3px; padding: 4px; border: 0; background: var(--surface-sunk); border-radius: var(--r-small);
+}
+.minigame .msq .msq-cell, .minigame .msq .msq-num {
+  padding: 0; min-height: 44px; min-width: 44px; font-size: 19px;
+  color: var(--action); background: var(--surface);
+}
+.minigame .msq .msq-cell.is-given { background: var(--surface-sunk); color: var(--on-surface); }
+.minigame .msq .msq-cell.is-hint { border: 2px solid var(--action); }
+.minigame .msq .msq-cell.is-falling { animation: none; color: var(--error); }
+.minigame .msq .msq-sum { font: var(--w-strong) 13px/1 var(--font-mixed); color: var(--on-surface-2); }
+.minigame .msq .msq-sum.is-ok { color: var(--success); }
+.minigame .msq .msq-sum.is-bad { color: var(--error); }
+.minigame .msq .msq-sum.is-hint { background: var(--action); color: var(--on-action); }
+.minigame .msq-pad { grid-template-columns: repeat(4, 48px); gap: 4px; }
+.minigame .msq .msq-num { background: var(--surface-raised); font-size: 16px; }
+.minigame .msq-tools { display: flex; gap: 4px; }
+.minigame .msq-tools .mg-btn { min-height: 44px; }
+.minigame .msq-lines { text-align: center; }
+.minigame .msq .mg-key.is-cursor, .minigame .sw .sw-stop.is-cursor {
+  background: var(--selected); color: var(--on-selected);
+}
+.minigame .mg-stack .mg-key:active:not(:disabled) { background: var(--press); color: var(--on-press); }
+
+/* Station names are also the touch targets. */
+.minigame .mg-body:has(> .sw) { flex: 1 1 0; }
+.minigame .sw .mg-canvas { max-height: none; aspect-ratio: auto; }
+.minigame .sw-opts { display: flex; gap: 4px; flex: 1; }
+.minigame .sw .mg-btn { min-height: 44px; font-size: var(--t-label); padding: 2px 8px; }
+.minigame .sw .sw-stop { flex: 1; padding-inline: 2px; }
+.minigame .sw-cost { margin-right: auto; color: var(--action); }
+.minigame .sw-cost.is-late { color: var(--error); }
+.minigame .sw-route { overflow: hidden; max-height: calc(2 * var(--t-label-lh)); flex: none; }
+.minigame .sw .mg-btn:disabled { color: var(--on-surface-2); cursor: default; }
+
+@media (max-width: 699px) {
+  .minigame .msq { --tile: clamp(44px, 15vw, 64px); }
+  .minigame .sw-label { display: none; }
+  .minigame .sw .sw-stop { font-size: 12px; }
+}
+@media (max-width: 699px) and (max-height: 720px) {
+  .minigame .msq { --tile: 44px; container: carving / size; }
+  .minigame .msq-board { gap: 2px; padding: 2px; }
+  .minigame .msq-padwrap:not([hidden]) {
+    display: grid; grid-template-columns: auto minmax(76px, 1fr); width: min(100%, 288px);
+  }
+  .minigame .msq-pad { grid-area: 1 / 1 / 3 / 2; grid-template-columns: repeat(4, 44px); gap: 3px; }
+  .minigame .msq-tools { flex-direction: column; }
+  .minigame .msq-tools .mg-btn { padding-inline: 4px; }
+  /* When hints occupy the lower rows the keypad takes the board's place. */
+  @container carving (height < 408px) {
+    .minigame .msq:has(.msq-padwrap:not([hidden])) .msq-board { display: none; }
+  }
+  .minigame .sw .mg-say { display: none; }
+  .minigame [data-game="subway"] .mg-status:has(.mg-status-text:empty) { display: none; }
+  .minigame .sw .sw-opts:has(:nth-child(4)) { display: grid; grid-template-columns: 1fr 1fr; }
+}
+@media (max-height: 499px) and (orientation: landscape) {
+  .minigame .msq { --tile: 44px; flex-direction: row; gap: 4px; }
+  .minigame .msq-board { grid-template-columns: 20px repeat(4, 44px) 20px; padding: 2px; gap: 2px; }
+  .minigame .msq-pad { grid-template-columns: repeat(4, 44px); gap: 2px; }
+  .minigame .msq-padwrap { gap: 3px; }
+  .minigame .msq-lines { font-size: 12px; line-height: 15px; }
+  .minigame .msq .mg-say { flex: 1; }
+  .minigame :is(.ph, .wb, .sw, .rt) { gap: 4px; }
+  .minigame .sw .mg-say, .minigame .sw-label { display: none; }
+  .minigame .ph-options { display: grid; grid-template-columns: 1fr 1fr; }
+  .minigame .ph .ph-opt { font-size: 13px; line-height: 16px; padding: 4px 8px; }
+  .minigame :is(.ph, .wb, .rt, .msq) .mg-say { font-size: 13px; line-height: 17px; }
+}

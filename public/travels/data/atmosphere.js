@@ -188,7 +188,7 @@ export const ATMOSPHERE_PRESETS = {
   // ── Chapter 6: Ottawa through four seasons (story areas over the town) ──
   ottawa_late_summer: {
     weather: 'clear', time: 'golden',
-    grade: [255, 222, 176, 0.16], wash: [255, 190, 120, 0.03], wind: 0.05, clouds: 0.5,
+    grade: [255, 210, 170, 0.22], wash: [255, 190, 120, 0.03], wind: 0.05, clouds: 0.5, // §11 comeback summer #FFD2AA .22
   },
   ottawa_leaves: {
     weather: 'clear', time: 'golden',

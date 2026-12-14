@@ -8,6 +8,7 @@
 // ═══════════════════════════════════════════════
 
 import { G, O, TILE } from './tiles.js';
+import { hooks as ArtHooks } from './art/core.js';
 import { findPath } from './pathfinding.js';
 import { isRoad } from './abilities.js';
 import { createFollower, placeFollower, followStep, followTick } from './follower.js';
@@ -576,14 +577,16 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
         else if (g === G.FLOWERS || g === G.TULIPS) { if (Math.random() < 0.25 * drift) particles.petal(x, y); }
         else if (g === G.DESERT && warm) { if (Math.random() < 0.35 * drift) particles.sandMote(x, y); }
       }
-      // Autumn (story weather): maple leaves drift across the view
-      const lf = renderer.atmosphere?.leaves || 0;
-      if (lf > 0.01 && Math.random() < lf * drift) particles.petal(v.x + Math.random() * v.w, v.y + Math.random() * v.h * 0.6, AUTUMN);
-      // Chapter 6: snowfall over Ottawa, tulip petals in May
-      const sn = renderer.atmosphere?.snow || 0;
-      for (let k = 0; k < 3; k++) if (sn > 0.01 && Math.random() < sn * drift) particles.snowflake(v.x + Math.random() * v.w, v.y + Math.random() * v.h * 0.7);
-      const pt = renderer.atmosphere?.petals || 0;
-      if (pt > 0.01 && Math.random() < pt * drift) particles.petal(v.x + Math.random() * v.w, v.y + Math.random() * v.h * 0.6);
+      // Story weather (autumn leaves, Chapter 6 snow, May petals): light.js draws it at the §10 counts
+      // when it sets Art.hooks.weatherDrift (E-7); these legacy spawns are the fallback only
+      if (!ArtHooks.weatherDrift) {
+        const lf = renderer.atmosphere?.leaves || 0;
+        if (lf > 0.01 && Math.random() < lf * drift) particles.petal(v.x + Math.random() * v.w, v.y + Math.random() * v.h * 0.6, AUTUMN);
+        const sn = renderer.atmosphere?.snow || 0;
+        for (let k = 0; k < 3; k++) if (sn > 0.01 && Math.random() < sn * drift) particles.snowflake(v.x + Math.random() * v.w, v.y + Math.random() * v.h * 0.7);
+        const pt = renderer.atmosphere?.petals || 0;
+        if (pt > 0.01 && Math.random() < pt * drift) particles.petal(v.x + Math.random() * v.w, v.y + Math.random() * v.h * 0.6);
+      }
       if (renderer.night > 0.5) {
         if (Math.random() < 0.5) {
           const x = v.x + Math.random() * v.w, y = v.y + Math.random() * v.h;

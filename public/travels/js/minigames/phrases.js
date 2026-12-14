@@ -10,7 +10,8 @@
 // ═══════════════════════════════════════════════
 
 import { el } from '../ui/dom.js';
-import { fmt } from './frame.js';
+import { contact, loadArt, rng, rr, oval } from './boardkit-b.js';
+import { fmt, createSay } from './frame.js';
 import { seededRng } from '../game/battle.js';
 import { PHRASES_TEXT } from '../../data/story/minigames.js';
 
@@ -66,28 +67,65 @@ export function solve({ seed = 1 } = {}) {
   return { won: g.done && g.fails === 0, said, score: 100 };
 }
 
-// ── the tout's portrait (16×16 pixels on a tiny canvas) ──
-const FACE = {
-  skin: '#e0a878', shade: '#b97f55', cap: '#2f4a8a', capTop: '#4a6ac0', coat: '#c03a32', coatDark: '#8a2622',
-  eye: '#1a1208', mouth: '#6a2a1a', map: '#f2e6c4', mapLine: '#3a7a4a', brow: '#4a2a14',
-};
-function drawTout(g, mood, blink) {
-  const p = (c, x, y, w = 1, h = 1) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
-  g.clearRect(0, 0, 16, 16);
-  // cap with a brim
-  p(FACE.cap, 4, 1, 8, 3); p(FACE.capTop, 5, 1, 6, 1); p(FACE.cap, 3, 4, 11, 1);
-  // face
-  p(FACE.skin, 4, 5, 8, 6); p(FACE.shade, 4, 10, 8, 1);
-  // eyes / brows by mood
-  if (blink) { p(FACE.eye, 5, 7, 2, 1); p(FACE.eye, 9, 7, 2, 1); }
-  else { p(FACE.eye, 6, 6, 1, 2); p(FACE.eye, 9, 6, 1, 2); }
-  if (mood === 'cross') { p(FACE.brow, 5, 5, 2, 1); p(FACE.brow, 7, 5, 1, 1); p(FACE.brow, 8, 5, 1, 1); p(FACE.brow, 9, 5, 2, 1); }
-  if (mood === 'shock') { p(FACE.mouth, 7, 8, 2, 2); }
-  else if (mood === 'cross') { p(FACE.mouth, 6, 9, 4, 1); }
-  else { p(FACE.mouth, 6, 9, 3, 1); p(FACE.mouth, 9, 8, 1, 1); } // smug half-smile
-  // coat + the map he is selling
-  p(FACE.coat, 3, 11, 10, 5); p(FACE.coatDark, 7, 11, 2, 5);
-  p(FACE.map, 10, 10, 5, 5); p(FACE.mapLine, 11, 11, 3, 1); p(FACE.mapLine, 12, 12, 1, 2);
+// Québec's copper-roofed gate, stone voussoirs and autumn maples.
+function drawGate(surf, art, open) {
+  const g = surf.begin(), { h, w } = surf;
+  const random = rng(77);
+  const base = h - 22, spring = base - 45;
+  g.fillStyle = '#B5DDE4'; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#E4C49D'; g.fillRect(0, base - 14, w, 36);
+  for (const x of [15, 140, 194, 306]) {
+    g.fillStyle = '#794C3C'; g.fillRect(x - 3, base - 78, 6, 68);
+    for (let i = 0; i < 32; i++) {
+      const y = random() * 40;
+      oval(g, x + random() * 54 - 27, base - 94 + y, 8 + random() * 9, 12);
+      g.fillStyle = y < 15 ? '#F7B846' : y < 28 ? '#D96B35' : '#AC4934'; g.fill();
+    }
+  }
+  function masonry(x, y, width, height) {
+    g.save(); g.beginPath(); g.rect(x, y, width, height); g.clip();
+    g.fillStyle = '#846E66'; g.fillRect(x, y, width, height);
+    for (let j = 0; j < height / 10; j++) {
+      for (let i = j % 2 ? -12 : 0; i < width; i += 24) {
+        g.fillStyle = ['#CFAC8D', '#DABA9D', '#C29D84', '#D5B698'][Math.floor(random() * 4)];
+        rr(g, x + i, y + j * 10, 23.3, 9.4, 1); g.fill();
+      }
+    }
+    g.restore();
+  }
+  g.save();
+  g.beginPath(); g.rect(0, 0, w, h); g.moveTo(115, base); g.lineTo(115, spring);
+  g.arc(160, spring, 45, Math.PI, 2 * Math.PI); g.lineTo(205, base); g.closePath();
+  g.clip('evenodd');
+  masonry(0, base - 108, w, 108);
+  for (let x = 0; x < w; x += 28) masonry(x, base - 118, 17, 10);
+  g.restore();
+  g.strokeStyle = '#725954'; g.lineWidth = 6;
+  g.beginPath(); g.moveTo(115, base); g.lineTo(115, spring);
+  g.arc(160, spring, 45, Math.PI, 2 * Math.PI); g.lineTo(205, base); g.stroke();
+  g.lineWidth = 12;
+  for (let i = 0; i < 17; i++) {
+    g.strokeStyle = i === 8 ? '#F8D9A4' : i % 2 ? '#CEAF90' : '#E7CCA6';
+    g.beginPath(); g.arc(160, spring, 53, Math.PI * (1 + i / 17), Math.PI * (1 + (i + 0.95) / 17)); g.stroke();
+  }
+  for (const x of [69, 251]) {
+    masonry(x - 30, base - 126, 60, 130);
+    g.fillStyle = '#906E5B'; g.fillRect(x - 32, base - 124, 64, 5);
+    g.fillStyle = '#397975'; g.beginPath(); g.moveTo(x - 36, base - 124);
+    g.lineTo(x, base - 180); g.lineTo(x + 36, base - 124); g.fill();
+    g.fillStyle = '#235359'; g.beginPath(); g.moveTo(x, base - 180);
+    g.lineTo(x + 36, base - 124); g.lineTo(x + 12, base - 124); g.fill();
+    rr(g, x - 5, base - 92, 10, 32, 5); g.fillStyle = '#423F44'; g.fill();
+  }
+  for (let i = 0; i < 45; i++) {
+    const x = random() * w;
+    oval(g, x, base + random() * 22, 3, 1.2, random() - 0.5);
+    g.fillStyle = i % 3 ? '#BE906C' : '#C65E32'; g.fill();
+  }
+  for (const [key, dir, x] of [['youssef', 'right', 120], ['tout', 'left', open ? 224 : 174]]) {
+    contact(g, x, base + 10, 18, 5);
+    art?.figure(g, key, dir, 0, x, base + 10, 78, surf.dpr * surf.scale);
+  }
 }
 
 /**
@@ -109,55 +147,34 @@ export async function run(ctx) {
   const onAbort = () => finish({ won: false, score: 0 });
   ctx.signal.addEventListener('abort', onAbort, { once: true });
 
-  const face = el('canvas', { class: 'ph-face', width: 16, height: 16, 'aria-hidden': 'true' });
-  const emote = el('span', { class: 'ph-emote px', 'aria-hidden': 'true' });
-  const who = el('span', { class: 'ph-who px', text: T.speaker });
-  const line = el('span', { class: 'ph-line' });
-  const bubble = el('div', { class: 'ph-bubble', 'aria-live': 'polite' }, who, line);
-  const tout = el('div', { class: 'ph-tout' }, el('div', { class: 'ph-portrait' }, face, emote), bubble);
-  const progress = el('p', { class: 'ph-progress px' });
+  const surf = ctx.surface({ w: 320, h: 175, hRange: [120, 244], className: 'ph-scene', label: T.title });
+  const say = createSay({ who: T.speaker, look: 'tout' });
+  say.line.classList.add('ph-line');
   const list = el('div', { class: 'ph-options', role: 'group', 'aria-label': T.speaker });
-  const pips = el('span', { class: 'ph-pips', 'aria-hidden': 'true' }, [0, 1, 2].map(() => el('span', { class: 'ph-pip' })));
-  // taps on the play area are handled by the buttons; never let them reach the frame's "A"
-  const stack = el('div', { class: 'mg-stack ph', onpointerdown: (e) => e.stopPropagation() },
-    el('div', { class: 'ph-gate', 'aria-hidden': 'true' }), tout, el('div', { class: 'ph-bar' }, progress, pips), list);
+  const stack = el('div', { class: 'mg-stack ph', onpointerdown: (e) => e.stopPropagation() }, surf.stage, say.el, list);
   ctx.body.append(stack);
   ctx.body.classList.add('is-ui');
+  let art, open = false;
+  surf.draw = () => drawGate(surf, art, open);
+  loadArt().then((a) => { art = a; surf.draw(); });
 
-  const g = face.getContext('2d');
-  let mood = 'smug', blinking = false, nextBlink = 0, blinkN = 0;
-  drawTout(g, mood, false);
-  // an occasional blink, the only idle animation
-  const offTick = ctx.onTick((now) => {
-    if (!nextBlink) nextBlink = now + 1800;
-    if (now >= nextBlink + 140) nextBlink = now + 2200 + (blinkN++ % 3) * 700;
-    const blink = now >= nextBlink;
-    if (blink !== blinking) { blinking = blink; drawTout(g, mood, blink); }
-  });
-  const setMood = (m) => { mood = m; drawTout(g, mood, false); };
-
-  function say(text, cls = '') {
-    line.textContent = text;
-    bubble.classList.remove('is-wrong', 'is-right', 'is-you');
-    if (cls) { void bubble.offsetWidth; bubble.classList.add(cls); }
-  }
-  function paintProgress() {
-    progress.textContent = fmt(T.progress, { n: state.round });
-    pips.querySelectorAll('.ph-pip').forEach((p, i) => p.classList.toggle('is-on', i < state.round));
+  function paintProgress(tone = '') {
+    ctx.setStatus(fmt(T.progress, { n: state.round }), tone);
   }
   function paintCursor() {
     [...list.children].forEach((b, i) => b.classList.toggle('is-cursor', i === cursor));
   }
   function showRound() {
     const r = rounds[state.round];
-    say(r.tout);
+    say.set(r.tout);
+    say.face('tout', 'smirk');
     options = roundOptions(state.round, baseSeed * 13 + tries, rounds);
     cursor = 0;
     list.replaceChildren(...options.map((t, i) => el('button', {
-      type: 'button', class: 'ph-opt', 'aria-label': fmt(T.optionLabel, { t }),
+      type: 'button', class: 'ph-opt mg-key', 'aria-label': fmt(T.optionLabel, { t }),
       onclick: (e) => { e.stopPropagation(); cursor = i; paintCursor(); pick(i).catch(() => {}); },
       onfocus: () => { cursor = i; paintCursor(); },
-    }, el('span', { class: 'ph-opt-n px', text: String(i + 1) }), el('span', { class: 'ph-opt-t', text: t }))));
+    }, el('span', { class: 'ph-opt-t', text: t }))));
     paintCursor();
     paintProgress();
   }
@@ -175,28 +192,22 @@ export async function run(ctx) {
     ctx.audio?.play?.('select');
     const res = answerGate(state, text, reactions);
     if (res.ok) {
-      paintProgress();
-      setMood('shock');
-      emote.textContent = '!';
-      emote.className = 'ph-emote px is-on';
-      say(T.right, 'is-right');
-      ctx.setStatus(T.right);
+      paintProgress('good');
+      say.face('tout', 'worry');
+      say.set(T.right);
       if (res.done) {
         ctx.attempts.succeed();
         ctx.audio?.play?.('confirm');
         await ctx.sleep(reduced ? 500 : 800);
-        setMood('cross');
-        emote.className = 'ph-emote px';
-        say(T.done);
-        ctx.setStatus(T.done);
-        stack.classList.add('is-open-gate');
+        say.face('tout', 'flat');
+        say.set(T.done);
+        open = true;
+        surf.draw();
         await ctx.sleep(2000);
         finish({ won: true, score: Math.max(0, 100 - state.fails * 20) });
         return;
       }
       await ctx.sleep(reduced ? 700 : 1000);
-      setMood('smug');
-      emote.className = 'ph-emote px';
       showRound();
       lock(false);
       return;
@@ -205,15 +216,10 @@ export async function run(ctx) {
     ctx.attempts.fail();
     ctx.audio?.play?.('back');
     list.children[i]?.classList.add('is-wrong');
-    setMood('cross');
-    emote.textContent = '#';
-    emote.className = 'ph-emote px is-on is-cross';
-    say(res.reaction || T.restart, 'is-wrong');
-    ctx.setStatus(T.restart);
-    paintProgress();
+    say.face('tout', 'focus');
+    say.set(res.reaction || T.restart);
+    ctx.setStatus(res.reaction ? T.restart : fmt(T.progress, { n: 0 }), 'bad');
     await ctx.sleep(reduced ? 1900 : 2300);
-    setMood('smug');
-    emote.className = 'ph-emote px';
     showRound();
     lock(false);
   }
@@ -232,7 +238,7 @@ export async function run(ctx) {
   try {
     return await done;
   } finally {
-    offDir(); offPress(); offTick();
+    offDir(); offPress();
     ctx.signal.removeEventListener('abort', onAbort);
   }
 }

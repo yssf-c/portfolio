@@ -16,7 +16,7 @@
 // ═══════════════════════════════════════════════
 
 import { el } from '../ui/dom.js';
-import { fmt, pickLine } from './frame.js';
+import { createSay, pickLine } from './frame.js';
 import { MAGICSQUARE_TEXT } from '../../data/story/ch4.js';
 import {
   FACADE, LINES, N, TARGET, puzzleGrid, lineSum, lineState, isFull, isSolved, forced, chainSolve,
@@ -57,12 +57,12 @@ export async function run(ctx) {
 
   const stop = (e) => e.stopPropagation();
   const cells = grid.map((_, i) => el('button', {
-    type: 'button', class: 'msq-cell', onpointerdown: stop,
+    type: 'button', class: 'msq-cell mg-key', onpointerdown: stop,
     onclick: (e) => { e.stopPropagation(); pick(i); },
   }));
   // sums: row sums on the right, column sums along the bottom, diagonals in the corners
   const sumEl = Object.fromEntries(LINES.map((l) => [l.id, el('span', { class: `msq-sum msq-sum-${l.kind}`, 'aria-hidden': 'true' })]));
-  const board = el('div', { class: 'msq-board', role: 'grid', 'aria-label': T.title });
+  const board = el('div', { class: 'msq-board', role: 'group', 'aria-label': T.title });
   for (let r = 0; r < N; r++) {
     board.append(el('span', { class: 'msq-corner' }));
     for (let c = 0; c < N; c++) board.append(cells[r * N + c]);
@@ -71,17 +71,18 @@ export async function run(ctx) {
   board.append(sumEl.d1, ...[0, 1, 2, 3].map((c) => sumEl[`c${c}`]), sumEl.d0);
 
   const padBtns = Array.from({ length: 16 }, (_, k) => el('button', {
-    type: 'button', class: 'msq-num px', text: String(k + 1), onpointerdown: stop,
+    type: 'button', class: 'msq-num mg-key', text: String(k + 1), onpointerdown: stop,
     onclick: (e) => { e.stopPropagation(); pad = k; carve(k + 1); },
   }));
   const clearBtn = el('button', { type: 'button', class: 'mg-btn msq-clear', text: T.clear, onpointerdown: stop, onclick: (e) => { e.stopPropagation(); carve(0); } });
   const padEl = el('div', { class: 'msq-pad', role: 'group', 'aria-label': T.numbers }, padBtns);
-  const padWrap = el('div', { class: 'msq-padwrap', hidden: true }, el('p', { class: 'msq-pick', text: T.pick }), padEl, clearBtn);
-  const sayLine = el('span', { class: 'mg-say-line', text: T.ready });
-  const say = el('p', { class: 'mg-say', 'aria-live': 'polite' }, el('span', { class: 'mg-say-who px', text: T.speaker }), sayLine);
-  ctx.body.append(el('div', { class: 'mg-stack msq' }, board, padWrap, say));
+  const back = el('button', { type: 'button', class: 'mg-btn msq-back', text: 'Back', onpointerdown: stop,
+    onclick: () => { padOpen = false; ctx.setStatus(''); paint(); cells[cursor].focus({ preventScroll: true }); } });
+  const sums = el('p', { class: 'msq-lines' });
+  const padWrap = el('div', { class: 'msq-padwrap', hidden: true }, sums, padEl, el('div', { class: 'msq-tools' }, clearBtn, back));
+  const say = createSay({ who: T.speaker, look: 'duelist_arq', text: T.ready });
+  ctx.body.append(el('div', { class: 'mg-stack msq' }, board, padWrap, say.el));
   ctx.body.classList.add('is-ui');
-  ctx.setStatus(T.ready);
 
   function paint() {
     cells.forEach((b, i) => {
@@ -90,7 +91,8 @@ export async function run(ctx) {
       b.classList.toggle('is-blank', !grid[i]);
       b.classList.toggle('is-cursor', i === cursor);
       b.classList.toggle('is-hint', !!hintLine && hintLine.cells.includes(i));
-      b.setAttribute('aria-label', given[i] ? `${grid[i]}` : (grid[i] ? `${grid[i]}, carved` : 'empty stone'));
+      const description = given[i] ? `${grid[i]}, fixed` : (grid[i] ? `${grid[i]}, carved` : 'empty stone');
+      b.setAttribute('aria-label', `Row ${1 + Math.floor(i / N)}, column ${1 + i % N}, ${description}`);
     });
     for (const l of LINES) {
       const s = sumEl[l.id];
@@ -101,13 +103,19 @@ export async function run(ctx) {
       s.classList.toggle('is-hint', hintLine?.id === l.id);
     }
     padWrap.hidden = !padOpen;
+    say.el.hidden = padOpen;
+    if (padOpen) {
+      const lines = LINES.filter((l) => l.cells.includes(cursor));
+      sums.textContent = lines.map((l) => `${l.kind} ${lineSum(grid, l)}`).join(' · ');
+    }
     padBtns.forEach((b, k) => b.classList.toggle('is-cursor', padOpen && k === pad));
   }
 
   function pick(i) {
     if (busy) return;
     cursor = i;
-    if (given[i]) { padOpen = false; paint(); return; }
+    if (given[i]) { padOpen = false; ctx.setStatus(''); paint(); return; }
+    ctx.setStatus(T.pick);
     padOpen = true;
     pad = Math.max(0, (grid[i] || 1) - 1);
     ctx.audio?.play?.('select');
@@ -119,7 +127,8 @@ export async function run(ctx) {
     grid[cursor] = v;
     padOpen = false;
     ctx.audio?.play?.(v ? 'select' : 'back');
-    if (v) { sayLine.textContent = fmt(T.placed(v)); ctx.setStatus(T.placed(v)); }
+    say.set(v ? T.placed(v) : T.ready);
+    ctx.setStatus('');
     if (hintLine && lineState(grid, hintLine) !== 'open') hintLine = null;
     // the cursor moves on to the next empty stone
     if (v && !isFull(grid)) {
@@ -136,8 +145,8 @@ export async function run(ctx) {
       ctx.attempts.succeed();
       ctx.audio?.play?.('confirm');
       board.classList.add('is-won');
-      sayLine.textContent = T.win;
-      ctx.setStatus(T.win);
+      say.el.hidden = true;
+      ctx.setStatus(T.win, 'good');
       await ctx.sleep(1800);
       finish({ won: true, score: Math.max(0, 100 - wrongs * 20) });
       return;
@@ -146,8 +155,8 @@ export async function run(ctx) {
     ctx.attempts.fail();
     ctx.audio?.play?.('back');
     const wrongLine = pickLine(T.wrong, said++);
-    sayLine.textContent = wrongLine;
-    ctx.setStatus(wrongLine);
+    say.el.hidden = true;
+    ctx.setStatus(wrongLine, 'bad');
     const out = misfits(grid, start);
     out.forEach((i) => cells[i].classList.add('is-falling'));
     await ctx.sleep(reduced ? 500 : 1000);

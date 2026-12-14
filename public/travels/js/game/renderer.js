@@ -88,7 +88,16 @@ const DUEL_CHECK = ['.....X', '....XX', 'X..XX.', 'XXXX..', '.XX...'];
 const DIR_ROW = { down: 0, up: 1, left: 2, right: 3 };
 const SHADOW_MAX = 512;      // casters per frame (preallocated)
 const EMISSIVE_MAX = 256;    // emissive surfaces per frame
-const ACT_MAX = 64;          // people drawn this frame, handed to the light model (rim light)
+const ACT_MAX = 64;          // people sampled by the light model
+const PROP_MAX = 64;         // roofs and crowns sampled by the light model
+// gate-1 06: render-only offsets (L) for the seated bonfire group, so the silhouettes separate.
+// Positions, triggers and facing are untouched; casts, contacts and E's actor samples follow the moved pivot.
+// A units → L: ÷ A_PER_L (4). Warden (−13,−4) A, Crew (+9,0) A, Local 2 (−5,+5) A.
+const SEAT_NUDGE = Object.freeze({
+  warden_fire: [-13 / 4, -4 / 4],
+  crew_fire: [9 / 4, 0],
+  local2_fire: [-5 / 4, 5 / 4],
+});
 const POOL_MAX = 16;         // warm light pools per frame
 const SPEC_BUDGET_MS = 1.5;  // speculative chunk work per frame
 const FALLBACK_TINT = 'rgba(255,0,200,0.28)';
@@ -255,35 +264,49 @@ export function createRenderer(canvas, initialWorld) {
       const h = tileHash(x, y, 31);
       const v = variants > 1 ? Math.floor(h * variants) : 0;
       const f = frames > 1 ? Math.floor((reducedMotion ? 0 : t) * (spec.fps || 8) + (spec.desync === false ? 0 : h * frames)) % frames : 0;
-      const key = o * 4096 + v * 64 + f;
+      // C1-1: an optional regional species (0–63) joins the cache key and reaches the bake as a.kind
+      const kd = spec.kind ? (spec.kind({ region: world.regionAt ? world.regionAt(x, y) : (world.region || null), map: world.id || null, x, y, world }) | 0) & 63 : 0;
+      const key = o * 4096 + v * 64 + f + kd * 16777216;
       let s = actorCache.get(key);
-      if (!s) { s = bake(spec, { variant: v, frame: f, seed: v, raster: scene.raster }); actorCache.set(key, s, s.bytes); }
+      if (!s) { s = bake(spec, { variant: v, frame: f, seed: v, raster: scene.raster, extra: kd ? { kind: kd } : null }); actorCache.set(key, s, s.bytes); }
       return s;
     }
     noteFallback('object', o);
     return legacy ? legacyObject(legacy, o) : null;
   }
-  function buildingSpecArgs(b) { return { b, w: b.w, h: b.h, variant: b.variant || 0, style: b.style }; }
-  function buildingSize(spec, b) {
-    if (spec.size) return typeof spec.size === 'function' ? spec.size(buildingSpecArgs(b)) : spec.size;
-    return [b.w * A_PER_TILE, b.h * A_PER_TILE + (spec.extraTop || 0)];
+  // Reuse the same regional description for sizing, windows, the bake and live layers.
+  // Its identity is also the surface key, so a building reused on another map gets fresh art.
+  const buildingArgs = new WeakMap();
+  function buildingSpecArgs(b) {
+    const region = world.regionAt ? world.regionAt(b.x, b.y) : (world.region || null);
+    let args = buildingArgs.get(b);
+    if (!args || args.region !== region || args.map !== world.id) {
+      args = { b, w: b.w, h: b.h, variant: b.variant || 0, style: b.style, region, map: world.id };
+      buildingArgs.set(b, args);
+    }
+    return args;
+  }
+  function buildingSize(spec, args) {
+    if (spec.size) return typeof spec.size === 'function' ? spec.size(args) : spec.size;
+    return [args.w * A_PER_TILE, args.h * A_PER_TILE + (spec.extraTop || 0)];
   }
   /** Surface for a building: its landmark / style art, else the legacy sprite. Pivot = the footprint's bottom-left. */
   function buildingSurface(b) {
-    let s = actorCache.get(b);
+    const args = buildingSpecArgs(b);
+    let s = actorCache.get(args);
     if (s) return s;
     const spec = artBuilding(b);
     if (spec) {
-      const size = buildingSize(spec, b);
-      s = bake({ ...spec, size, pivot: spec.pivot ? (typeof spec.pivot === 'function' ? spec.pivot(buildingSpecArgs(b)) : spec.pivot) : [0, size[1]] },
-        { raster: scene.raster, extra: buildingSpecArgs(b), variant: b.variant || 0 });
+      const size = buildingSize(spec, args);
+      s = bake({ ...spec, size, pivot: spec.pivot ? (typeof spec.pivot === 'function' ? spec.pivot(args) : spec.pivot) : [0, size[1]] },
+        { raster: scene.raster, extra: args, variant: args.variant });
       if (spec.shadow === undefined) s.shadow = { contact: null, cast: true };
     } else {
       noteFallback('building', b.style);
       const spr = buildingSprites.get(b);
       s = legacySurface(spr.canvas, [0, b.h * TILE], { raster: scene.raster, shadow: { contact: null, cast: true } });
     }
-    actorCache.set(b, s, s.bytes);
+    actorCache.set(args, s, s.bytes);
     return s;
   }
   // Character sheets: look → { spec, cells[row][col], fallback }
@@ -583,8 +606,19 @@ export function createRenderer(canvas, initialWorld) {
   // people drawn this frame (surface + pivot), for light.js's fire-facing rim (E-2)
   const actS = new Array(ACT_MAX), actX = new Float32Array(ACT_MAX), actY = new Float32Array(ACT_MAX);
   let actN = 0;
-  function put(s, wx, wy, flipX = false) {
-    drawSurface(ctx, s, wx, wy, flipX);
+  // roofs and tall crowns drawn this frame, for light.js's cool sky plane at night (E-5; 1 building, 2 tree)
+  const prpS = new Array(PROP_MAX), prpX = new Float32Array(PROP_MAX), prpY = new Float32Array(PROP_MAX), prpK = new Uint8Array(PROP_MAX);
+  let prpN = 0;
+  function put(s, wx, wy, flipX = false, scaleY = 1) {
+    if (scaleY !== 1) {
+      ctx.save();
+      ctx.translate(wx, wy);
+      ctx.scale(1, scaleY);
+      drawSurface(ctx, s, 0, 0, flipX);
+      ctx.restore();
+    } else {
+      drawSurface(ctx, s, wx, wy, flipX);
+    }
     if (s.emissive && emN < EMISSIVE_MAX) { emS[emN] = s; emX[emN] = wx; emY[emN] = wy; emN++; }
     tintFallback(s, wx, wy);
   }
@@ -592,11 +626,20 @@ export function createRenderer(canvas, initialWorld) {
     const sh = sheetFor(look);
     const row = DIR_ROW[dir] ?? 0;
     const cells = sh.cells[row];
-    const col = Math.min(cells.length - 1, sh.spec ? poseColumn(sh.spec, frame, step, tNow, px * 7 + py) : frame);
+    const seed = px * 7 + py;
+    const col = Math.min(cells.length - 1, sh.spec ? poseColumn(sh.spec, frame, step, tNow, seed) : frame);
     const s = cells[col];
     if (s.fallback) noteFallback('look', look);
-    put(s, px + 8, py + 16 + bob);
-    if (actN < ACT_MAX) { actS[actN] = s; actX[actN] = px + 8; actY[actN] = py + 16 + bob; actN++; }
+    const wx = px + 8, wy = py + 16 + bob;
+    let scaleY = 1;
+    const br = sh.spec?.breath;
+    if (br && frame === 0 && !(step && step.moving) && !reducedMotion && !s.fallback) {
+      const crownA = Math.max(40, -s.bounds.y * A_PER_L);
+      const phase = tileHash(seed, 3, 79);
+      scaleY = 1 + (br.amp / crownA) * Math.sin(Math.PI * 2 * (tNow / br.period + phase));
+    }
+    put(s, wx, wy, false, scaleY);
+    if (actN < ACT_MAX) { actS[actN] = s; actX[actN] = wx; actY[actN] = wy; actN++; }
   }
 
   // ── Ground shadows (§2): contact ovals now, cast silhouettes into a ½-res buffer ──
@@ -671,6 +714,8 @@ export function createRenderer(canvas, initialWorld) {
     emN = 0;
     for (let i = 0; i < actN; i++) actS[i] = null;
     actN = 0;
+    for (let i = 0; i < prpN; i++) prpS[i] = null;
+    prpN = 0;
 
     const ox = offX(), oy = offY();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -720,14 +765,8 @@ export function createRenderer(canvas, initialWorld) {
       }
     }
 
-    // Photo spots: a paper camera on the ground (not in saved crops or locked scenes)
-    const snapped = s.snappedPhotos || EMPTY_SET;
+    // Photo spots are drawn in the cue pass (gate-1 15: above the grade and the night, so paper stays paper)
     const quietMarks = !!(s.clean || s.locked); // a saved crop or a scripted (locked) scene: no roaming marks
-    if (!quietMarks) for (let i = 0; i < photoSpots.length; i++) {
-      const ps = photoSpots[i];
-      if (ps.x < x0 || ps.x > x1 || ps.y < y0 || ps.y > y1) continue;
-      drawPhotoSpot(ps, t, snapped.has(ps.id));
-    }
 
     // Click-to-walk marker (on the ground)
     if (s.marker && !s.clean) {
@@ -819,7 +858,7 @@ export function createRenderer(canvas, initialWorld) {
       const ns = npcRows[y];
       if (ns.length) for (const n of ns) castShadow(sheetFor(n.look).cells[DIR_ROW[n.dir] ?? 0][0], n.x * TILE + 8, n.y * TILE + 16);
       const ds = duelRows[y];
-      if (ds.length) for (let i = 0; i < ds.length; i++) { const d = ds[i]; castShadow(sheetFor(d.look).cells[DIR_ROW[d.dir] ?? 0][0], (d.x + (d.ox || 0)) * TILE + 8, (d.y + (d.oy || 0)) * TILE + 16); }
+      if (ds.length) for (let i = 0; i < ds.length; i++) { const d = ds[i], nd = SEAT_NUDGE[d.id]; castShadow(sheetFor(d.look).cells[DIR_ROW[d.dir] ?? 0][0], (d.x + (d.ox || 0)) * TILE + 8 + (nd ? nd[0] : 0), (d.y + (d.oy || 0)) * TILE + 16 + (nd ? nd[1] : 0)); }
       if (y === playerRow && !player.hidden && !player.surfing) castShadow(sheetFor(playerLook).cells[DIR_ROW[player.dir] ?? 0][0], player.px + 8, player.py + 16);
     }
     endShadows();
@@ -844,6 +883,7 @@ export function createRenderer(canvas, initialWorld) {
         let dy = 0;
         if (WATER_OBJECTS.has(o) && !reducedMotion) dy = Math.sin(t * 2 + x);
         put(spr, x * TILE + 8, y * TILE + 16 + dy);
+        if (prpN < PROP_MAX && !spr.fallback && spr.bounds && spr.bounds.h > 20) { prpS[prpN] = spr; prpX[prpN] = x * TILE + 8; prpY[prpN] = y * TILE + 16 + dy; prpK[prpN] = 2; prpN++; }
         const spec = artObject(o);
         if (spec && spec.live) live(spec, x * TILE + 8, y * TILE + 16 + dy, t, x, y);
         if (o === O.SEAT && crowd > 0) drawFan(x, y, t);
@@ -860,6 +900,7 @@ export function createRenderer(canvas, initialWorld) {
           if (b.x * TILE > ox + cam.vw + 64 || (b.x + b.w) * TILE < ox - 64) continue;
           const bs = buildingSurface(b);
           put(bs, b.x * TILE, (b.y + b.h) * TILE);
+          if (prpN < PROP_MAX) { prpS[prpN] = bs; prpX[prpN] = b.x * TILE; prpY[prpN] = (b.y + b.h) * TILE; prpK[prpN] = 1; prpN++; }
           const spec = artBuilding(b);
           if (spec && spec.live) live(spec, b.x * TILE, (b.y + b.h) * TILE, t, b.x, b.y, buildingSpecArgs(b));
           else if (!spec && b.style === 'windmill') drawWindmillSails(b, t);
@@ -880,9 +921,14 @@ export function createRenderer(canvas, initialWorld) {
         }
       }
       const ns = npcRows[y];
-      if (ns.length) for (const n of ns) drawChar(n.look, n.dir, 0, n.x * TILE, n.y * TILE, n.bob || 0);
+      // x-cull people well off screen (rows are already y-culled), so the light model's cast list is the visible cast
+      if (ns.length) for (const n of ns) { const nx = n.x * TILE; if (nx > ox + cam.vw + 64 || nx < ox - 64) continue; drawChar(n.look, n.dir, 0, nx, n.y * TILE, n.bob || 0); }
       const ds = duelRows[y];
-      if (ds.length) for (let i = 0; i < ds.length; i++) { const d = ds[i]; drawChar(d.look, d.dir, d.frame || 0, (d.x + (d.ox || 0)) * TILE, (d.y + (d.oy || 0)) * TILE); }
+      if (ds.length) for (let i = 0; i < ds.length; i++) {
+        const d = ds[i], nd = SEAT_NUDGE[d.id], dx = (d.x + (d.ox || 0)) * TILE + (nd ? nd[0] : 0);
+        if (dx > ox + cam.vw + 64 || dx < ox - 64) continue;
+        drawChar(d.look, d.dir, d.frame || 0, dx, (d.y + (d.oy || 0)) * TILE + (nd ? nd[1] : 0));
+      }
       if (y === playerRow && !player.hidden) {
         // Surf: a board (or Nerja's kayak) under Youssef on shallow water
         if (player.surfing) drawRide(player, t);
@@ -920,6 +966,9 @@ export function createRenderer(canvas, initialWorld) {
     if (!(artHooks.grade && artHooks.grade(ctx, wView, scene) !== false)) drawGrade(ox, oy);
     if (lm) {
       // light.js owns the night: no legacy navy fill, holes or additive pass (midpass A/F 1)
+      // gate-1 01: publish the cast drawn this frame (lightsFor ran before the bodies filled the arrays)
+      lView.actorN = actN;
+      lView.propN = prpN;
       if (lm.exposure) lm.exposure(ctx, weatherView(ox, oy), lView, scene);
       if (night > 0.01) drawEmissive();
       if (lm.after) lm.after(ctx, weatherView(ox, oy), lView, scene);
@@ -938,9 +987,21 @@ export function createRenderer(canvas, initialWorld) {
     if (spOverlay?.top) spOverlay.top(ctx, spView, t);
     if (decor?.top) decor.top(ctx, dView, reducedMotion ? 0 : t);
 
-    // 6. duel badges + interact prompt (above the lighting so they read at night too)
+    // 6. photo cues, duel badges + interact prompt (above the lighting so they read at night too)
     const defeated = s.defeatedDuelists || EMPTY_SET;
     const p = s.prompt;
+    // Photo spots: a stationary 22 px paper camera on the tile centre (gate-1 15). Drawn after the grade
+    // and the light model so the paper and ink keep the prompt's colours at night; skipped while a body
+    // stands on the spot or just south of it (that body's head would sit under the mark).
+    if (!quietMarks && photoSpots.length) {
+      const snapped = s.snappedPhotos || EMPTY_SET;
+      for (let i = 0; i < photoSpots.length; i++) {
+        const ps = photoSpots[i];
+        if (ps.x < x0 || ps.x > x1 || ps.y < y0 || ps.y > y1) continue;
+        if (spotOccupied(ps.x, ps.y, s)) continue;
+        drawPhotoSpot(ps, t, snapped.has(ps.id));
+      }
+    }
     if (!quietMarks) for (let i = 0; i < duelists.length; i++) {
       const d = duelists[i];
       if (d.x < x0 || d.x > x1 || d.y < y0 || d.y > y1) continue;
@@ -1044,10 +1105,10 @@ export function createRenderer(canvas, initialWorld) {
   }
   const poolD = new Float32Array(POOL_MAX), poolI = new Int32Array(POOL_MAX);
   /** The light sources handed to a light model (reused object: no allocation). */
-  const lightsView = { lamps: [], bonfires: [], windows: [], near: poolI, nearN: 0, player: { x: 0, y: 0 }, world: null, actors: actS, actorX: actX, actorY: actY, actorN: 0 };
+  const lightsView = { lamps: [], bonfires: [], windows: [], near: poolI, nearN: 0, player: { x: 0, y: 0 }, world: null, actors: actS, actorX: actX, actorY: actY, actorN: 0, props: prpS, propX: prpX, propY: prpY, propKind: prpK, propN: 0 };
   function lightsFor(ox, oy, s) {
     lightsView.lamps = lamps; lightsView.bonfires = bonfires; lightsView.windows = windows;
-    lightsView.world = world; lightsView.actorN = actN; // actors fill in as bodies draw (complete by exposure / after)
+    lightsView.world = world; lightsView.actorN = 0; lightsView.propN = 0; // bodies not drawn yet: render() sets actorN = actN just before exposure (gate-1 01)
     const px = s.player.px + 8, py = s.player.py + 8;
     lightsView.player.x = px; lightsView.player.y = py;
     const maxPools = Math.min(POOL_MAX, scene.touch ? Art.TIERS[scene.tier].pools : Art.TIERS[scene.tier].pools * 2);
@@ -1157,6 +1218,8 @@ export function createRenderer(canvas, initialWorld) {
   // Covered tiles drawn as moving sea water; a foam line wherever a covered
   // tile meets a dry one (the tide's front, the edge of a flooded rock)
   function drawTerrainOverlay(x0, y0, x1, y1, t) {
+    // E-6: light.js draws the timed terrain in HD when it can (returns false to decline)
+    if (Art.hooks.terrainOverlay && Art.hooks.terrainOverlay(ctx, terrainOverlay, { x0, y0, x1, y1, t: reducedMotion ? 0 : t, scene }) !== false) return;
     const cov = terrainOverlay.covers;
     const deep = terrainOverlay.color || '#2f6fb8';
     const ph = reducedMotion ? 0 : t;
@@ -1199,6 +1262,8 @@ export function createRenderer(canvas, initialWorld) {
   // decides what is lit; this only draws the same spec)
   let veil = null, veilCtx = null;
   function drawVisibility(ox, oy, s) {
+    // E-6: light.js draws the veil, the beam on the ground and point-light pools (no air glow) when it can
+    if (Art.hooks.visibility && Art.hooks.visibility(ctx, vis, { ox, oy, w: cam.vw, h: cam.vh, tMs: (s.t || 0) * 1000, player: s.player, flash: !!s.flash, scene, view: weatherView(ox, oy) }) !== false) return;
     const spec = vis;
     const tMs = (s.t || 0) * 1000;
     // ¼-resolution screen buffer on the shared transform (coordinates below are world − (lx, ly))
@@ -1378,6 +1443,22 @@ export function createRenderer(canvas, initialWorld) {
     c.beginPath(); c.arc(cx, y + h / 2, w * 0.2, 0, Math.PI * 2); c.stroke();
   }
   // ── Photo spots: a stationary 22 px paper camera on the true tile centre; a check once captured ──
+  /** Is a body on (x, y) or (x, y + 1)? (player by its live position, people by tile + walk offset) */
+  function occ(list, x, y) {
+    for (let i = 0; i < list.length; i++) {
+      const d = list[i], dx = Math.round(d.x + (d.ox || 0)), dy = Math.round(d.y + (d.oy || 0));
+      if (dx === x && (dy === y || dy === y + 1)) return true;
+    }
+    return false;
+  }
+  function spotOccupied(x, y, s) {
+    const pl = s.player;
+    if (pl && !pl.hidden) {
+      const px = Math.round(pl.px / TILE), py = Math.round(pl.py / TILE);
+      if (px === x && (py === y || py === y + 1)) return true;
+    }
+    return occ(s.npcs || EMPTY_LIST, x, y) || occ(s.duelists || EMPTY_LIST, x, y) || occ(s.travellers || EMPTY_LIST, x, y);
+  }
   function drawPhotoSpot(ps, t, done) {
     markColours();
     const u = cam.dpr || 1;

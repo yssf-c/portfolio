@@ -1,10 +1,10 @@
 /* ═══════════════════════════════════════════════════════════════
    OVERLAYS (Owner F) — the activity sheet frame (#minigame), the
-   fridge (#fridge) until collection.css replaces it, and the
+   fridge layout (#fridge), and the
    epilogue credits and final card (js/ui/credits.js).
    Materials and type come from tokens.css. The minigame board rules
-   below belong to Owner I and move to activities.css; the fridge
-   rules belong to Owner H and move to collection.css.
+   below belong to Owner I and move to activities.css; collection.css supplies the
+   fridge dimensions, artwork and tab contents.
    ═══════════════════════════════════════════════════════════════ */
 
 .fridge, .minigame {
@@ -42,174 +42,14 @@
 .fridge *, .minigame * { box-sizing: border-box; }
 .fridge button, .minigame button { font: inherit; color: inherit; }
 .fr-panel:focus, .mg-panel:focus, .fr-panel:focus-visible, .mg-panel:focus-visible { outline: none; }
-.fr-small { font-size: 12px; }
-.fr-dim { color: var(--dim); }
-
-/* ── head + tabs ── */
-.fr-head { display: flex; align-items: flex-start; gap: 10px; }
-.fr-head-text { flex: 1; min-width: 0; }
-.fr-title { margin: 0; font-size: 13px; color: var(--gold); letter-spacing: 1px; }
-.fr-subtitle { margin: 4px 0 0; font-size: 12px; color: var(--dim); }
-.fr-close {
-  min-width: 40px; min-height: 40px;
-  background: transparent; border: 2px solid var(--gold-dim); border-radius: 8px;
-  font-size: 12px; cursor: pointer;
-}
-.fr-close:hover { border-color: var(--gold); }
-
-.fr-tabs { display: flex; gap: 6px; }
-.fr-tab {
-  position: relative;
-  flex: 1;
-  min-height: 40px;
-  padding: 8px 6px;
-  font-size: 13.5px;
-  letter-spacing: 1px;
-  background: rgba(0, 0, 0, 0.25);
-  border: 2px solid var(--panel-border);
-  border-radius: 8px;
-  cursor: pointer;
-}
-.fr-tab.is-on { border-color: var(--gold); color: var(--gold); background: rgba(242, 193, 78, 0.08); }
+.fr-panel { min-width: 0; }
+.fr-head, .fr-tabs { display: flex; }
+.fr-head-text, .fr-tab { flex: 1; min-width: 0; }
+.fr-title, .fr-subtitle, .fr-keys, .fr-status { margin: 0; }
+.fr-status { min-height: 1.3em; }
 .fr-tab-short { display: none; }
-.fr-tab-key { position: absolute; top: 2px; right: 5px; font-size: 12px; color: var(--muted); }
-
 .fr-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 2px 2px 6px; }
 .fr-body:focus { outline: none; }
-.fr-count { margin: 4px 0 8px; font-size: 13.5px; color: var(--cream); line-height: 1.6; }
-.fr-sub { margin: 14px 0 8px; font-size: 13.5px; color: var(--gold); }
-.fr-status { min-height: 1.3em; margin: 0; font-size: 12px; color: var(--cyan); }
-.fr-keys { margin: 0; font-size: 11px; color: var(--muted); }
-@media (hover: none) { .fr-keys { display: none; } }
-
-/* ── magnets ── */
-.fr-split { display: grid; grid-template-columns: 1fr 260px; gap: 12px; align-items: start; }
-.fr-magnets { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
-.fr-magnet-cell { min-width: 0; }
-.fr-magnet {
-  position: relative;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
-  width: 100%; min-height: 72px; padding: 4px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 2px solid var(--panel-border);
-  border-radius: 8px;
-  cursor: pointer;
-}
-.fr-magnet img { width: 44px; height: 44px; object-fit: contain; image-rendering: auto; }
-.fr-magnet-fallback { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--gold-dim); color: var(--bg); font-size: 13.5px; }
-.fr-magnet-name { font-size: 10px; line-height: 1.15; text-align: center; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
-.fr-magnet.is-have .fr-magnet-name { color: var(--cream); }
-.fr-outline {
-  display: grid; place-items: center; width: 40px; height: 40px;
-  border: 2px dashed rgba(255, 255, 255, 0.18); border-radius: 50%;
-  font-size: 14px; color: rgba(255, 255, 255, 0.2);
-}
-.fr-magnet.is-planned .fr-outline { border-color: var(--cyan); color: var(--cyan); opacity: 0.75; }
-.fr-magnet.is-planned .fr-magnet-name { color: var(--cyan); opacity: 0.8; }
-.fr-magnet.is-ottawa.is-empty .fr-outline { border-style: dotted; opacity: 0.6; }
-/* Taken by the Collector: a clean pale square where the magnet hung, a grey feather in it */
-.fr-magnet.is-stolen .fr-outline {
-  border: 0; border-radius: 4px; background: rgba(238, 242, 246, 0.14);
-  
-}
-.fr-magnet.is-stolen .fr-magnet-name { color: var(--dim); text-decoration: line-through; text-decoration-color: rgba(255,255,255,0.35); }
-.fr-taken { position: absolute; top: 2px; right: 2px; padding: 2px 3px; font-size: 11px; background: #5a5e6a; color: var(--cream); border-radius: 3px; }
-.fr-magnet:hover, .fr-magnet.is-sel { border-color: var(--gold); }
-.fr-new { position: absolute; top: 2px; right: 2px; padding: 2px 3px; font-size: 11px; background: var(--gold); color: var(--bg); border-radius: 3px; }
-
-.fr-detail {
-  position: sticky; top: 0;
-  padding: 10px;
-  min-height: 120px;
-  background: rgba(0, 0, 0, 0.25);
-  border: 2px solid var(--panel-border);
-  border-radius: 8px;
-  font-size: 13px;
-  line-height: 1.45;
-}
-.fr-detail p { margin: 0 0 6px; }
-.fr-detail-city { margin: 0 0 4px; font-size: 11px; color: var(--gold); }
-.fr-earned { color: var(--cream); font-size: 12px; }
-.fr-move { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--panel-border); }
-.fr-move-name .px { font-size: 13.5px; }
-.fr-move-desc { color: var(--dim); }
-
-/* ── type pills (scoped to the overlays) ── */
-.ov-type {
-  display: inline-block; padding: 2px 5px; border-radius: 4px;
-  font-family: var(--font-display); font-weight: 800; font-size: 12px; letter-spacing: 0.5px;
-  color: #fff; background: #555; vertical-align: middle;
-}
-.ov-type.t-wave { background: #2a6ec4; }
-.ov-type.t-grit { background: #a03828; }
-.ov-type.t-gear { background: #6a6a7a; }
-.ov-type.t-speed { background: #d08a1c; }
-.ov-type.t-graph { background: #2f8a7a; }
-.ov-type.t-delay { background: #7a5a9a; }
-.ov-type.t-soul { background: #c0507a; }
-.ov-type.t-fate { background: #3a2a8a; }
-.ov-type.t-mixed { background: #5B7282; } /* Mixed: one flat neutral, the word says it */
-
-/* ── carry-on ── */
-.fr-auto { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
-.fr-auto p { flex: 1; min-width: 180px; margin: 0; }
-.fr-toggle {
-  min-height: 40px; padding: 8px 12px; font-size: 13.5px;
-  background: rgba(0, 0, 0, 0.3); border: 2px solid var(--panel-border); border-radius: 8px; cursor: pointer;
-}
-.fr-toggle.is-on { border-color: var(--green); }
-.fr-toggle-val { color: var(--muted); }
-.fr-toggle.is-on .fr-toggle-val { color: var(--green); }
-.fr-slots { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
-.fr-slot, .fr-learn {
-  display: flex; flex-direction: column; align-items: flex-start; gap: 4px;
-  width: 100%; min-height: 56px; padding: 8px 10px; text-align: left;
-  background: rgba(255, 255, 255, 0.04); border: 2px solid var(--panel-border); border-radius: 8px; cursor: pointer;
-}
-.fr-slot:hover, .fr-learn:hover { border-color: var(--gold-dim); }
-.fr-slot.is-sel { border-color: var(--gold); }
-.fr-slot-n { font-size: 12px; color: var(--muted); }
-.fr-slot-move .px, .fr-learn-top .px { font-size: 13.5px; }
-.fr-slot-desc { font-size: 12px; color: var(--dim); line-height: 1.35; }
-.fr-learned { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
-.fr-learn { min-height: 48px; }
-.fr-learn.is-packed { border-color: rgba(98, 196, 120, 0.5); }
-.fr-learn[aria-disabled='true'], .fr-slot[aria-disabled='true'], .fr-toggle[aria-disabled='true'] { cursor: default; }
-.fr-packed { margin-left: 4px; font-size: 11px; color: var(--green); }
-
-/* ── passport ── */
-.fr-stamps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-.fr-stamp {
-  position: relative;
-  display: flex; flex-direction: column; justify-content: flex-end; gap: 4px;
-  min-height: 86px; padding: 8px;
-  border: 2px dashed rgba(255, 255, 255, 0.16); border-radius: 8px;
-  background: rgba(255, 255, 255, 0.02);
-}
-.fr-stamp.is-have {
-  border: 3px double var(--stamp, var(--gold));
-  background: color-mix(in srgb, var(--stamp, var(--gold)) 16%, transparent);
-  transform: rotate(-1.5deg);
-}
-.fr-stamp:nth-child(even).is-have { transform: rotate(1.5deg); }
-.fr-stamp-n { position: absolute; top: 6px; left: 8px; font-size: 12.5px; color: var(--muted); }
-.fr-stamp.is-have .fr-stamp-n { color: var(--stamp, var(--gold)); }
-.fr-stamp-name { font-size: 12px; line-height: 1.5; color: var(--stamp, var(--gold)); }
-.fr-stamp-sub { font-size: 11px; color: var(--dim); line-height: 1.3; }
-.fr-abilities { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
-.fr-ability {
-  display: flex; align-items: center; gap: 8px;
-  min-height: 44px; padding: 6px 8px;
-  border: 2px solid var(--panel-border); border-radius: 8px;
-  opacity: 0.55;
-}
-.fr-ability.is-have { opacity: 1; border-color: var(--gold-dim); }
-.fr-ability-ico { font-size: 18px; width: 24px; text-align: center; }
-.fr-ability-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.fr-ability-name { font-size: 12.5px; color: var(--cream); }
-.fr-ability-state { font-size: 11px; color: var(--muted); }
-.fr-ability-state.is-on { color: var(--green); }
-.fr-stamp:focus-visible, .fr-ability:focus-visible { outline: 3px solid var(--cyan); }
 
 /* ── minigame frame ── */
 .mg-panel { width: min(560px, 100%); }
@@ -230,7 +70,7 @@
   -webkit-user-select: none;
   cursor: pointer;
 }
-.mg-canvas { display: block; width: 100%; height: auto; max-height: 52dvh; aspect-ratio: 4 / 3; object-fit: contain; image-rendering: pixelated; /* KEEP until Owner I renders boards at CSS size × DPR */ }
+.mg-canvas { display: block; width: 100%; height: auto; max-height: 52dvh; aspect-ratio: 4 / 3; object-fit: contain; }
 .mg-status { min-height: 1.3em; margin: 0; font-size: 13px; color: var(--cyan); }
 .mg-hint-text { margin: 0; padding: 6px 8px; font-size: 12px; color: var(--bg); background: var(--gold); border-radius: 6px; }
 .mg-hint-text[hidden] { display: none; }
@@ -249,23 +89,13 @@
 
 /* ── phones (390×844) ── */
 @media (max-width: 640px) {
-  .fr-panel, .mg-panel { padding: 10px; max-height: 96dvh; }
-  .fr-tab-long { display: none; }
-  .fr-tab-short { display: inline; }
-  .fr-split { grid-template-columns: 1fr; }
-  .fr-detail { position: static; order: -1; min-height: 0; }
-  .fr-magnets { grid-template-columns: repeat(4, 1fr); }
-  .fr-magnet { min-height: 64px; }
-  .fr-magnet img { width: 36px; height: 36px; }
-  .fr-slots, .fr-learned, .fr-abilities { grid-template-columns: 1fr; }
-  .fr-stamps { grid-template-columns: repeat(2, 1fr); }
+  .mg-panel { padding: 10px; max-height: 96dvh; }
   .mg-body { min-height: 160px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .fridge, .minigame, .fr-panel, .mg-panel { transition: none; }
   .fr-panel, .mg-panel { transform: none; }
-  .fr-stamp.is-have, .fr-stamp:nth-child(even).is-have { transform: none; }
 }
 
 /* ── Phase 2 minigames (whiteboard, seawall, bakery, wax, sets, redtape, edgewalk) ── */
@@ -368,7 +198,7 @@
 .ph.is-open-gate .ph-gate { opacity: 0.35; }
 .ph-tout { display: flex; align-items: flex-start; gap: 10px; }
 .ph-portrait { position: relative; flex: none; width: 64px; height: 64px; padding: 4px; background: #1a2236; border: 2px solid var(--gold-dim); border-radius: 6px; }
-.ph-face { display: block; width: 100%; height: 100%; image-rendering: pixelated; /* KEEP: Owner I legacy portrait canvas */ }
+.ph-face { display: block; width: 100%; height: 100%; }
 .ph-emote { position: absolute; top: -10px; right: -8px; display: none; min-width: 20px; padding: 3px 4px; font-size: 10px; text-align: center; color: #1a1208; background: #f2e6c4; border: 2px solid #1a1208; border-radius: 4px; }
 .ph-emote.is-on { display: block; animation: ph-pop 0.25s var(--ease-out) 1; }
 .ph-emote.is-cross { color: #fff; background: #c0392b; }
@@ -568,6 +398,5 @@ body.is-cinema #minimap, body.is-cinema #touch { visibility: hidden; }
 @media (hover: hover) and (pointer: fine) { .mg-btn:hover { background: var(--hover); } }
 .mg-btn:active { background: var(--press); color: var(--on-press); }
 
-@media (pointer: coarse) { .fr-keys, .fr-tab-key { display: none; } }
 .mg-instructions, .mg-status, .sw-route, .mg-say-line { font-size: 14px; line-height: 1.35; }
-.mg-btn, .fr-close, .mg-close { min-height: 44px; }
+.mg-btn, .mg-close { min-height: 44px; }

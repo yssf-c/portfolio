@@ -1,9 +1,10 @@
 // ═══════════════════════════════════════════════
-// CAMERA — Sony A7III shutter flash (non-blocking)
-// and the polaroid "POSTCARD CAPTURED!" card.
+// CAMERA — Sony A7III shutter flash (non-blocking: a white
+// frame and four viewfinder corners, no on-screen label)
+// and the postcard card.
 // ═══════════════════════════════════════════════
 
-import { el, clear, ico } from './dom.js';
+import { el, clear } from './dom.js';
 
 const OPEN_GUARD_MS = 350;
 const FLASH_MS = 320;
@@ -29,8 +30,7 @@ export function createCamera(root, audio) {
     el('span', { class: 'cf-white' }),
     el('span', { class: 'cf-corner tl' }), el('span', { class: 'cf-corner tr' }),
     el('span', { class: 'cf-corner bl' }), el('span', { class: 'cf-corner br' }),
-    el('span', { class: 'cf-focus' }),
-    el('span', { class: 'cf-rec px', text: '● A7III' }));
+    el('span', { class: 'cf-focus' }));
   (root.parentNode || document.body).append(flashEl);
   let flashTimer = 0;
 
@@ -77,18 +77,18 @@ export function createCamera(root, audio) {
       role: 'dialog', 'aria-modal': 'true', 'aria-label': `${preview ? 'Postcard' : 'Photo saved'}: ${title}`, tabindex: '-1',
     },
     el('div', { class: 'pc-head' },
-      el('span', { class: 'pc-get px', text: preview ? 'SONY A7III · POSTCARD' : isNewSpot ? 'POSTCARD CAPTURED!' : 'SNAPSHOT SAVED!' }),
-      el('span', { class: `pc-badge px ${iconic ? 'gold' : 'cyan'}`, text: iconic ? '★ ICONIC SPOT' : '✦ CANDID' })),
+      el('span', { class: 'pc-get', text: preview ? 'Postcard · A7III' : isNewSpot ? 'Postcard saved' : 'Snapshot saved' }),
+      el('span', { class: `pc-badge ${iconic ? 'gold' : 'cyan'}`, text: iconic ? 'Iconic spot' : 'Candid' })),
     el('figure', { class: 'pc-polaroid' },
-      el('div', { class: 'pc-frame' }, shot, el('span', { class: 'pc-glare', 'aria-hidden': 'true' })),
+      el('div', { class: 'pc-frame' }, shot),
       el('figcaption', { class: 'pc-caption' },
-        el('div', { class: 'pc-title px', text: title.toUpperCase() }),
-        place ? el('div', { class: 'pc-place' }, ico('☞'), ` ${place}`) : null,
+        el('div', { class: 'pc-title', text: title }),
+        place ? el('div', { class: 'pc-place', text: place }) : null,
         photo.caption ? el('p', { class: 'pc-text', text: photo.caption }) : null,
         el('div', { class: 'pc-meta' },
           when ? el('span', { class: 'pc-stamp', text: when }) : null,
-          !preview && xp > 0 ? el('span', { class: 'pc-xp px', text: `+${xp} XP` }) : null))),
-    el('div', { class: 'pc-hint px' }, ico('▼'), ' Continue'));
+          !preview && xp > 0 ? el('span', { class: 'pc-xp', text: `+${xp} XP` }) : null))),
+    el('div', { class: 'pc-hint' }, 'Continue'));
 
     root.append(card);
     root.hidden = false;
