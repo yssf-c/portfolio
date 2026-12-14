@@ -21,7 +21,7 @@ export function initTheme(defaultTheme = 'night') {
 function apply(theme) {
   document.documentElement.setAttribute('data-theme', theme);
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', theme === 'day' ? '#FFFDF2' : '#10263E');
+  if (meta) meta.setAttribute('content', theme === 'day' ? '#f0ebe0' : '#0b0f1e');
   listeners.forEach((fn) => fn(theme));
 }
 

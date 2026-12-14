@@ -13,12 +13,12 @@
 // ═══════════════════════════════════════════════
 
 import { el } from '../ui/dom.js';
-import { fmt, createSay } from './frame.js';
+import { fmt } from './frame.js';
 import { START, applyMove, legalMoves, isLegal, pseudoMoves, colorOf } from '../game/chess.js';
 import { createBoardView } from './chessboard.js';
 import { CAFE_TEXT } from '../../data/story/minigames.js';
 
-export const meta = { id: 'cafe', title: CAFE_TEXT.title, dpad: true, dpadA: true };
+export const meta = { id: 'cafe', title: CAFE_TEXT.title, dpad: true };
 export const TEXT = CAFE_TEXT;
 
 export const OPENING = Object.freeze({ white1: { from: 'e2', to: 'e4' }, sicilian: { from: 'c7', to: 'c5' }, white2: { from: 'g1', to: 'f3' } });
@@ -73,23 +73,25 @@ export async function run(ctx) {
   const onAbort = () => finish({ won: false, score: 0 });
   ctx.signal.addEventListener('abort', onAbort, { once: true });
 
-  const view = createBoardView({ label: T.title, surface: ctx.surface });
-  const say = createSay({ who: T.speaker, cls: 'cb-say' });
-  ctx.body.append(el('div', { class: 'mg-stack cb', onpointerdown: (e) => e.stopPropagation() }, view.stage, say.el));
+  const view = createBoardView({ label: T.title });
+  const who = el('span', { class: 'mg-say-who px', text: T.speaker });
+  const line = el('span', { class: 'mg-say-line' });
+  const say = el('p', { class: 'mg-say cb-say', 'aria-live': 'polite' }, who, line);
+  const progress = el('p', { class: 'cb-progress px' });
+  ctx.body.append(el('div', { class: 'mg-stack cb', onpointerdown: (e) => e.stopPropagation() }, view.el, progress, say));
   ctx.body.classList.add('is-ui');
 
   let phase = 'open', board = afterE4(), sel = null, cursor = 'c7', busy = false, last = OPENING.white1;
   let drill = null, flash = { good: [], bad: [] };
-  const talk = (t) => say.set(t);
-  const sqText = (sq) => fmt(T.squareLabel || '{sq}', { sq });
+  const talk = (t) => { line.textContent = t; ctx.setStatus(t); };
   const targets = () => (sel ? legalMoves(board, 'b').filter((m) => m.from === sel).map((m) => m.to) : []);
   const paint = () => view.draw(board, {
     cursor, sel, last, targets: phase === 'open' ? targets() : [],
     good: phase === 'drill' ? [...drill.found, ...flash.good] : flash.good, bad: flash.bad,
   });
-  // the one feedback line: the selected square, the drill count, the result (check / warning)
-  const progressText = () => (phase === 'drill' ? fmt(T.progress, { n: drill.found.size, total: drill.want.length }) : sel ? sqText(sel) : '');
-  const paintProgress = (tone = '') => ctx.setStatus(progressText(), tone);
+  const paintProgress = () => {
+    progress.textContent = phase === 'drill' ? fmt(T.progress, { n: drill.found.size, total: drill.want.length }) : '';
+  };
 
   async function choose(sq) {
     if (busy || !sq) return;
@@ -103,7 +105,6 @@ export async function run(ctx) {
         board = applyMove(board, mv); last = mv; paint();
         if (res === 'right') {
           ctx.audio?.play?.('confirm');
-          ctx.setStatus(`${mv.from} → ${mv.to}`, 'good');
           talk(T.lines.sicilianRight);
           await ctx.sleep(reduced ? 700 : 1100);
           board = applyMove(board, OPENING.white2); last = OPENING.white2;
@@ -117,7 +118,6 @@ export async function run(ctx) {
         }
         ctx.attempts.fail();
         ctx.audio?.play?.('back');
-        ctx.setStatus(`${mv.from} → ${mv.to}`, 'bad');
         talk(T.lines.sicilianWrong);
         await ctx.sleep(reduced ? 1200 : 1700);
         board = afterE4(); last = OPENING.white1; cursor = 'c7';
@@ -128,7 +128,7 @@ export async function run(ctx) {
       }
       sel = colorOf(board[sq]) === 'b' ? sq : null;
       ctx.audio?.play?.('select');
-      paint(); paintProgress();
+      paint();
       return;
     }
     // the knight drill
@@ -136,7 +136,7 @@ export async function run(ctx) {
     if (r.ok) {
       ctx.audio?.play?.('select');
       if (r.fresh) talk(T.lines.knightRight);
-      paint(); paintProgress('good');
+      paint(); paintProgress();
       if (r.done) {
         busy = true;
         ctx.attempts.succeed();
@@ -154,19 +154,15 @@ export async function run(ctx) {
     ctx.audio?.play?.('back');
     flash = { good: [], bad: [sq] };
     talk(T.lines.knightWrong);
-    paint();
-    ctx.setStatus(`${sqText(sq)} \u00B7 ${progressText()}`, 'bad');
+    paint(); paintProgress();
     await ctx.sleep(reduced ? 900 : 1300);
     flash = { good: [], bad: [] };
     paint();
     busy = false;
   }
 
-  // press a square, slide to correct, lift to commit (a tap is the same thing)
-  const unbind = view.bindPointer({
-    onHover: (sq) => { if (busy) return; cursor = sq; paint(); },
-    onPick: (sq) => { choose(sq).catch(() => {}); },
-  });
+  const onPointer = (e) => { e.stopPropagation(); choose(view.squareAt(e.clientX, e.clientY)).catch(() => {}); };
+  view.el.addEventListener('pointerdown', onPointer);
   const offDir = ctx.onDir((d) => { if (busy) return; cursor = view.moveCursor(cursor, d); paint(); });
   const offPress = ctx.onPress(() => { choose(cursor).catch(() => {}); });
 
@@ -175,7 +171,8 @@ export async function run(ctx) {
   try {
     return await done;
   } finally {
-    offDir(); offPress(); unbind();
+    offDir(); offPress();
+    view.el.removeEventListener('pointerdown', onPointer);
     ctx.signal.removeEventListener('abort', onAbort);
   }
 }

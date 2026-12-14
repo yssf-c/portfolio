@@ -12,7 +12,7 @@
 
 export const POSTGAME_STORY_TEXT = {
   // The first quiet beat after the final card: one notice, a beat later
-  notice: ['Old friends are back. Some sights appear after dark.'],
+  notice: ['Old friends are back. Some sights only show at night.'],
   atlas: [
     'PROF. ATLAS: Youssef. Back from the long way round.',
     'PROF. ATLAS: The Keepers are home, and someone is waiting at Gate B22. And look up after dark.',

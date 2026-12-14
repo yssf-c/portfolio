@@ -9,8 +9,7 @@
 // ═══════════════════════════════════════════════
 
 import { el } from '../ui/dom.js';
-import { fmt, pickLine, uiColors } from './frame.js';
-import { lg, rimFill, rr, oval, contact, mix, rgba, rng, loadArt } from './boardkit-b.js';
+import { fmt, pickLine } from './frame.js';
 import { seededRng } from '../game/battle.js';
 import { SEAWALL_TEXT } from '../../data/story/minigames.js';
 
@@ -184,159 +183,84 @@ export function solve({ seed = 1 } = {}) {
 
 export const scoreFor = (sim) => (sim.won ? Math.max(10, Math.round(100 * (1 - sim.finishMs / sim.sunsetMs) * 2) + 40 - sim.hits * 5) : 0);
 
-// ── drawing: the seawall from above and behind (the field's own 3/4 view) ──
-// Logical width 180; a taller board sees further up the path. Sea at the
-// left, the stone wall, three lanes of path, the park's cedars at the right.
-// Figures are D's field looks (youssef, jogger, cyclist, goose), trees C's.
-const CW = 180;
-const LANE_X = [76, 100, 124];
-const PATH = [62, 138];
-const FIG_H = 40;                       // a figure's 80 A cell, logical units
+// ── drawing: 160×120, path runs up the screen ──
+const CW = 160, CH = 120;
+const PY = 100;                 // runner's y
+const PX_PER = (PY - 8) / VIEW; // pixels per course unit
+const LANE_X = [64, 80, 96];
+const PAL = {
+  sea: '#1d3d5c', sea2: '#2b5577', wall: '#8b8a86', wallDark: '#5d5c59', path: '#4a4b50', line: '#6c6d72',
+  grass: '#2c4a2a', tree: '#1c3320', tree2: '#25462a', trunk: '#4a3322', puddle: '#5f8fb5', puddle2: '#8fb8d8',
+  bike: '#d3423a', rider: '#f0c890', goose: '#e9e4d6', gooseHead: '#1b1b1b', beak: '#e8742a',
+  me: '#f2c14e', meDark: '#a77d22', jog: '#6fd0e8', jog2: '#3a8aa0', sky: '#e8a25a', sun: '#ffd166', water: '#2b5577', rain: 'rgba(200,220,240,0.35)',
+};
 
-function layout(h) {
-  const py = h - 34;                    // the runner's feet
-  return { py, per: (py - 26) / VIEW }; // logical units per course unit
+function drawRunner(g, x, y, c1, c2, phase) {
+  g.fillStyle = c2; g.fillRect(x - 2, y + 2 + (phase ? 1 : 0), 2, 3); g.fillRect(x + 1, y + 2 + (phase ? 0 : 1), 2, 3);
+  g.fillStyle = c1; g.fillRect(x - 3, y - 3, 6, 5);
+  g.fillStyle = PAL.rider; g.fillRect(x - 2, y - 6, 4, 3);
 }
 
-function drawScene(g, surf, sim, v, art) {
-  const h = surf.h, { py, per } = layout(h);
-  const scroll = sim.d * per;
-  const sun = sunAt(sim);
-  const dpu = surf.scale * surf.dpr;
-  // the sea, warming as the sun goes down
-  const sea = mix('#2F6E9A', '#6E6A8E', sun * 0.6);
-  g.fillStyle = lg(g, 0, 0, 50, h, [mix(sea, '#9CC8E0', 0.25), sea, mix(sea, '#10263E', 0.35)], 0.5); g.fillRect(0, 0, 52, h);
-  g.strokeStyle = rgba(mix('#CFE6F2', '#F6B98A', sun), 0.5); g.lineWidth = 1; g.lineCap = 'round';
-  for (let i = 0; i < 16; i++) {
-    const y = ((i * 37 + scroll * 0.5 + v.wave * 4) % (h + 20)) - 10, x = 6 + ((i * 23) % 36);
-    g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + 4, y - 2, x + 8, y); g.stroke();
+function draw(g, sim, v) {
+  const scroll = sim.d * PX_PER;
+  // sea (left) + seawall + path + grass/trees (right)
+  g.fillStyle = PAL.sea; g.fillRect(0, 0, 48, CH);
+  g.fillStyle = PAL.sea2;
+  for (let y = 0; y < CH; y += 10) { const o = ((y * 7 + scroll * 0.4 + v.wave) | 0) % 40; g.fillRect(o % 44, (y + (scroll | 0)) % CH, 6, 1); }
+  g.fillStyle = PAL.wallDark; g.fillRect(48, 0, 4, CH);
+  g.fillStyle = PAL.wall; g.fillRect(52, 0, 4, CH);
+  g.fillStyle = PAL.path; g.fillRect(56, 0, 48, CH);
+  g.fillStyle = PAL.line;
+  for (let y = -12; y < CH; y += 12) { const yy = (y + (scroll % 12)) | 0; g.fillRect(72, yy, 1, 6); g.fillRect(88, yy, 1, 6); }
+  g.fillStyle = PAL.grass; g.fillRect(104, 0, CW - 104, CH);
+  for (let i = 0; i < 8; i++) {
+    const y = ((i * 31 + scroll * 1.0) % 150) - 20;
+    const x = 112 + ((i * 13) % 36);
+    g.fillStyle = PAL.trunk; g.fillRect(x + 3, y + 8, 2, 5);
+    g.fillStyle = i % 2 ? PAL.tree : PAL.tree2; g.fillRect(x, y, 9, 9); g.fillRect(x + 2, y - 3, 5, 3);
   }
-  // rocks at the foot of the wall
-  const rk = (y0) => {
-    const r = rng(Math.floor(y0) + 3);
-    for (let k = 0; k < 2; k++) {
-      const x = 42 + r() * 8, y = y0 + r() * 30, rx = 4 + r() * 3;
-      rimFill(g, (c) => oval(c, x, y, rx, rx * 0.75), lg(g, x - rx, y - rx, x + rx, y + rx, ['#9AA3A8', '#6E777E', '#48525A']), '#323B44', 0.6, 0.8);
-    }
-  };
-  for (let y = -(60 - (scroll % 60)); y < h; y += 60) rk(y + Math.floor(scroll / 60) * 0 + 4);
-  // the wall: a cut-stone cap, joints scrolling with the run
-  g.fillStyle = lg(g, 50, 0, 62, 0, ['#C9C3B4', '#ADA696', '#857E70'], 0.5); g.fillRect(50, 0, 12, h);
-  g.strokeStyle = 'rgba(80,72,60,0.55)'; g.lineWidth = 0.8;
-  for (let y = (scroll % 14) - 14; y < h; y += 14) { g.beginPath(); g.moveTo(50, y); g.lineTo(62, y); g.stroke(); }
-  g.fillStyle = 'rgba(33,56,88,0.25)'; g.fillRect(62, 0, 3, h);
-  // the path: pale aggregate, two painted lane lines
-  g.fillStyle = lg(g, PATH[0], 0, PATH[1], 0, ['#B9B3A6', '#A8A296', '#958F84'], 0.5); g.fillRect(PATH[0], 0, PATH[1] - PATH[0], h);
-  const r2 = rng(17);
-  g.fillStyle = 'rgba(70,64,56,0.18)';
-  for (let i = 0; i < 60; i++) { const y = (r2() * (h + 40) + scroll) % (h + 40) - 20; oval(g, PATH[0] + r2() * (PATH[1] - PATH[0]), y, 0.7, 0.7); g.fill(); }
-  g.fillStyle = '#F2EEE2';
-  for (let y = (scroll % 22) - 22; y < h; y += 22) { g.fillRect(87.4, y, 1.4, 12); g.fillRect(111.4, y, 1.4, 12); }
-  // the wet sheen of the rain on the path's sea edge
-  g.fillStyle = 'rgba(120,150,170,0.12)'; g.fillRect(PATH[0], 0, 8, h);
-  // the park verge and its kerb
-  g.fillStyle = '#7E7869'; g.fillRect(PATH[1], 0, 2, h);
-  g.fillStyle = lg(g, 140, 0, CW, 0, ['#5A9E4C', '#4A8A44', '#3B723C'], 0.5); g.fillRect(PATH[1] + 2, 0, CW - PATH[1] - 2, h);
-  // obstacles and runners, far to near (y-sorted)
-  const items = [];
+  // obstacles
   for (const o of sim.obs) {
-    if (!o.active || (o.hit && o.kind !== 'puddle')) continue;
-    const y = py - (o.d - sim.d) * per;
-    if (y < -30 || y > h + 20) continue;
-    items.push({ o, y });
-  }
-  items.sort((p, q) => p.y - q.y);
-  // puddles first (they're on the ground)
-  for (const { o, y } of items) {
-    if (o.kind !== 'puddle') continue;
+    if (!o.active || o.hit && o.kind !== 'puddle') continue;
+    const y = PY - (o.d - sim.d) * PX_PER;
+    if (y < -10 || y > CH + 10) continue;
     const x = LANE_X[o.lane];
-    g.fillStyle = 'rgba(52,78,104,0.5)'; oval(g, x + 0.6, y + 0.8, 10, 4.2); g.fill();
-    g.fillStyle = lg(g, x - 9, y - 3, x + 9, y + 3, ['#9FC3D9', '#6F9CBB', '#4D7A9C'], 0.5); oval(g, x, y, 9.4, 3.8); g.fill();
-    g.strokeStyle = 'rgba(220,236,244,0.55)'; g.lineWidth = 0.8; g.beginPath(); g.ellipse(x - 2, y - 0.6, 4, 1.2, 0, Math.PI, Math.PI * 1.9); g.stroke();
-  }
-  const frameOf = (t) => [0, 1, 0, 2][Math.floor(t) % 4];
-  const meY = py;
-  let meDrawn = false;
-  const drawMe = () => {
-    meDrawn = true;
-    contact(g, v.laneX, meY + 1, 7, 2.4);
-    const f = sim.speed > 0 ? frameOf(sim.d / 2.2) : 0;
-    if (sim.stumble > 0) { // knocked: a stagger, leaning off line (no blinking)
-      g.save(); g.translate(v.laneX, meY); g.rotate(0.22); g.translate(-v.laneX, -meY);
-      art?.figure(g, 'youssef', 'up', 0, v.laneX, meY, FIG_H, dpu); g.restore();
-    } else art?.figure(g, 'youssef', 'up', f, v.laneX, meY, FIG_H, dpu);
-  };
-  for (const { o, y } of items) {
-    if (o.kind === 'puddle') continue;
-    if (!meDrawn && y > meY) drawMe();
-    const x = LANE_X[o.lane];
-    contact(g, x, y + 1, 7, 2.4);
-    if (o.kind === 'cyclist') {
-      art?.figure(g, 'cyclist', 'down', frameOf(v.t / 90), x, y, FIG_H, dpu);
-      // the bicycle under them, seen from behind the bars: two thin wheels
-      g.strokeStyle = '#2A2F38'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(x, y - 2); g.lineTo(x, y + 6); g.stroke();
+    if (o.kind === 'puddle') {
+      g.fillStyle = PAL.puddle; g.fillRect(x - 6, y - 2, 12, 5);
+      g.fillStyle = PAL.puddle2; g.fillRect(x - 3, y - 1, 4, 1);
+    } else if (o.kind === 'cyclist') {
+      g.fillStyle = '#222'; g.fillRect(x - 1, y - 6, 2, 3); g.fillRect(x - 1, y + 4, 2, 3);
+      g.fillStyle = PAL.bike; g.fillRect(x - 1, y - 3, 2, 7);
+      g.fillStyle = PAL.rider; g.fillRect(x - 3, y - 1, 6, 3);
     } else if (o.kind === 'goose') {
-      if (!o.hopped && o.hopTo !== o.lane) { // a stationary mark: where it will hop (§7 solid marker)
-        const tx = LANE_X[o.hopTo], dir = Math.sign(tx - x);
-        g.fillStyle = v.c.brass; g.strokeStyle = v.c.ink; g.lineWidth = surf.px(1.5);
-        g.beginPath(); g.moveTo(x + dir * 9, y - 4); g.lineTo(x + dir * 15, y); g.lineTo(x + dir * 9, y + 4); g.closePath(); g.fill(); g.stroke();
-      }
-      art?.figure(g, 'goose', o.hopped ? (LANE_X[o.lane] > LANE_X[1] ? 'right' : 'left') : 'down', 0, x, y, FIG_H * 0.9, dpu);
+      g.fillStyle = PAL.goose; g.fillRect(x - 4, y - 1, 8, 5);
+      g.fillStyle = PAL.gooseHead; g.fillRect(x - 1, y - 6, 2, 5);
+      g.fillStyle = PAL.beak; g.fillRect(x - 1, y - 7, 2, 1);
+      if (!o.hopped && v.blink) { g.fillStyle = PAL.me; g.fillRect(x + 5, y - 8, 1, 4); g.fillRect(x + 5, y - 3, 1, 1); }
     } else if (o.kind === 'jogger') {
-      art?.figure(g, 'jogger', 'up', frameOf(o.d / 2.4), x, y, FIG_H, dpu, { alpha: o.passed ? 0.75 : 1 });
+      drawRunner(g, x, y, o.passed ? '#4f6b74' : PAL.jog, PAL.jog2, v.step);
     }
   }
-  if (!meDrawn) drawMe();
-  // the park's trees along the right edge (C's cedars and pines), scrolling past
-  const gap = 46;
-  const first = Math.floor(-scroll / gap) - 1;
-  for (let k = first; k < first + Math.ceil(h / gap) + 3; k++) {
-    const y = k * gap + scroll + 30;
-    if (y < -10 || y > h + 90) continue;
-    const r = rng(k * 7 + 101);
-    const x = 156 + r() * 18;
-    contact(g, x, y, 16, 5, 0.36);
-    if (art) art.object(g, r() < 0.55 ? art.O.CEDAR : art.O.PINE, x, y, 0.34 + r() * 0.06, dpu, { variant: k & 1 });
-  }
-  // rain mist (illustration weather; still when motion is reduced)
+  // me
+  const px = v.laneX;
+  drawRunner(g, Math.round(px), PY + (sim.stumble > 0 ? 1 : 0), sim.stumble > 0 && v.blink ? '#fff' : PAL.me, PAL.meDark, sim.speed > 0 ? v.step : 0);
+  // rain mist
   if (!v.reduced) {
-    g.strokeStyle = 'rgba(214,228,240,0.32)'; g.lineWidth = 0.7;
-    for (let i = 0; i < 34; i++) {
-      const x = (i * 37.3 + v.rain * 0.4) % CW, y = (i * 53.1 + v.rain * 1.9) % (h + 10) - 5;
-      g.beginPath(); g.moveTo(x, y); g.lineTo(x - 1, y + 5); g.stroke();
-    }
+    g.fillStyle = PAL.rain;
+    for (let i = 0; i < 26; i++) { const rx = (i * 37 + v.rain * 0.6) % CW; const ry = (i * 53 + v.rain * 2.2) % CH; g.fillRect(rx | 0, ry | 0, 1, 3); }
   }
-  // the evening light gathering on everything as the sun drops
-  if (sun > 0.35) { g.fillStyle = `rgba(246,160,110,${((sun - 0.35) * 0.18).toFixed(3)})`; g.fillRect(0, 0, CW, h); }
-}
-
-/** Interface marks over the scene: the sunset inset (top left) and the lap strip (right). Flat. */
-function drawMarks(g, surf, sim, v) {
-  const c = v.c, sun = sunAt(sim), h = surf.h;
-  // the sun over the water: a small framed view of the horizon, the sun sinking to it
-  const x = surf.px(6), y = surf.px(10), w = Math.min(31, surf.px(56)), hh = w * 0.72;
-  g.save();
-  rr(g, x, y, w, hh, surf.px(4)); g.clip();
-  g.fillStyle = mix('#F2B67A', '#E9746A', sun); g.fillRect(x, y, w, hh * 0.66);
-  g.fillStyle = mix('#2F6E9A', '#4A4E7A', sun); g.fillRect(x, y + hh * 0.66, w, hh * 0.34);
-  const sy = y + hh * 0.2 + sun * hh * 0.46;
-  g.fillStyle = '#FFE08A'; g.beginPath(); g.arc(x + w / 2, sy, hh * 0.175, 0, Math.PI * 2); g.fill();
-  g.restore();
-  g.lineWidth = surf.px(1.5); g.strokeStyle = c.ink; rr(g, x, y, w, hh, surf.px(4)); g.stroke();
-  // the lap: a solid strip up the right edge, a notch at the finish
-  const lx = CW - surf.px(20), ly = surf.px(10), lw = surf.px(14), lh = h - surf.px(20);
-  g.fillStyle = c.paper; rr(g, lx, ly, lw, lh, surf.px(2)); g.fill();
-  const f = sim.d / LAP;
-  g.fillStyle = c.teal; g.fillRect(lx, ly + lh * (1 - f), lw, lh * f);
-  g.lineWidth = surf.px(1.5); g.strokeStyle = c.ink; rr(g, lx, ly, lw, lh, surf.px(2)); g.stroke();
-}
-
-function draw(surf, sim, v, art) {
-  const g = surf.begin();
-  g.clearRect(0, 0, surf.w, surf.h);
-  v.c = uiColors();
-  drawScene(g, surf, sim, v, art);
-  drawMarks(g, surf, sim, v);
+  // HUD: sun over the water (top-left), lap bar (bottom), joggers (top-right)
+  const sun = sunAt(sim);
+  g.fillStyle = 'rgba(8,10,20,0.75)'; g.fillRect(2, 2, 30, 22);
+  g.fillStyle = PAL.sky; g.fillRect(3, 3, 28, 14);
+  g.fillStyle = PAL.water; g.fillRect(3, 17, 28, 6);
+  const sy = 4 + Math.round(sun * 13);
+  g.fillStyle = PAL.sun; g.fillRect(14, sy, 6, Math.max(1, Math.min(6, 17 - sy)));
+  g.fillStyle = 'rgba(8,10,20,0.75)'; g.fillRect(2, CH - 8, CW - 4, 6);
+  g.fillStyle = '#333'; g.fillRect(4, CH - 6, CW - 8, 2);
+  g.fillStyle = PAL.me; g.fillRect(4, CH - 6, Math.round((CW - 8) * sim.d / LAP), 2);
+  g.fillStyle = 'rgba(8,10,20,0.75)'; g.fillRect(CW - 24, 2, 22, 8);
+  for (let i = 0; i < 3; i++) { g.fillStyle = i < sim.passed ? PAL.jog : '#3a3f4a'; g.fillRect(CW - 21 + i * 6, 4, 4, 4); }
 }
 
 /**
@@ -351,22 +275,15 @@ export async function run(ctx) {
   const sunsetMs = opts.sunsetMs || SUNSET_MS;
   const reduced = !!ctx.reducedMotion;
 
-  const surf = ctx.surface({ w: CW, h: 260, hRange: [200, 420], className: 'sw-canvas', label: T.title });
-  const joggersEl = el('span', { class: 'swl-joggers' });
-  const pips = el('span', { class: 'swl-pips', 'aria-hidden': 'true' }, [0, 1, 2].map(() => el('i')));
-  ctx.body.append(el('div', { class: 'mg-stack swl' }, surf.stage, el('p', { class: 'swl-hud' }, joggersEl, pips)));
-  let art = null;
-  loadArt().then((a) => { art = a; });
-  const paintHud = () => {
-    joggersEl.textContent = fmt(T.joggers, { n: sim.passed });
-    [...pips.children].forEach((p, i) => p.classList.toggle('is-on', i < sim.passed));
-  };
+  const canvas = el('canvas', { class: 'mg-canvas sw-canvas', width: CW, height: CH, role: 'img', 'aria-label': T.title });
+  ctx.body.append(canvas);
+  const g = canvas.getContext('2d');
+
   let tries = 0;
   let sim = createSeawall(baseSeed, { sunsetMs });
   let phase = 'ready'; // ready | run | over
   const input = { left: false, right: false };
-  const view = { laneX: LANE_X[1], rain: 0, wave: 0, t: 0, reduced, c: null };
-  surf.draw = () => draw(surf, sim, view, art);
+  const view = { laneX: LANE_X[1], blink: false, step: 0, rain: 0, wave: 0, reduced };
   let last = 0, readyAt = 0, lastPassed = 0, msgUntil = 0;
   let finish;
   const done = new Promise((res) => { finish = res; });
@@ -385,46 +302,46 @@ export async function run(ctx) {
   const offPress = ctx.onPress(() => startRun());
   // tap the left / right half of the path
   const onPointer = (e) => {
-    const p = surf.toLocal(e.clientX, e.clientY);
-    if (p.x < 0) return;
-    move(p.x < CW / 2 ? 'left' : 'right');
+    const r = canvas.getBoundingClientRect();
+    if (!r.width) return;
+    move(e.clientX - r.left < r.width / 2 ? 'left' : 'right');
   };
-  surf.el.addEventListener('pointerdown', onPointer);
+  canvas.addEventListener('pointerdown', onPointer);
 
   async function over() {
     phase = 'over';
     if (sim.won) {
       ctx.attempts.succeed();
       ctx.audio?.play?.('confirm');
-      ctx.setStatus(T.win, 'good');
+      ctx.setStatus(T.win);
       await ctx.sleep(1400);
       finish({ won: true, score: scoreFor(sim) });
       return;
     }
     ctx.attempts.fail();
     ctx.audio?.play?.('back');
-    ctx.setStatus(T.sunset, 'bad');
+    ctx.setStatus(T.sunset);
     await ctx.sleep(1600);
     tries++;
     sim = createSeawall(baseSeed + tries, { sunsetMs });
     lastPassed = 0;
     view.laneX = LANE_X[1];
-    paintHud();
     ctx.setStatus(T.retry);
     phase = 'ready';
-    readyAt = last;
+    readyAt = performance.now();
   }
 
   const offTick = ctx.onTick((now) => {
     const dt = last ? Math.min(50, now - last) : 16;
     last = now;
-    view.t = now;
+    view.blink = ((now / 160) | 0) % 2 === 0;
     if (!reduced) { view.rain += dt * 0.06; view.wave += dt * 0.01; }
     if (phase === 'run') {
       step(sim, dt, input);
       input.left = false; input.right = false;
-      if (sim.lastHit) { ctx.setStatus(pickLine(T.hits[sim.lastHit], said++), 'bad'); ctx.audio?.play?.('back'); msgUntil = now + 1500; }
-      else if (sim.passed !== lastPassed) { lastPassed = sim.passed; paintHud(); ctx.setStatus(T.passed, 'good'); msgUntil = now + 1800; }
+      view.step = ((sim.d / 3) | 0) % 2;
+      if (sim.lastHit) { ctx.setStatus(pickLine(T.hits[sim.lastHit], said++)); ctx.audio?.play?.('back'); msgUntil = now + 1500; }
+      else if (sim.passed !== lastPassed) { lastPassed = sim.passed; ctx.setStatus(`${T.passed} ${fmt(T.joggers, { n: sim.passed })}`); msgUntil = now + 1800; }
       else if (sim.boxed && now > msgUntil) { ctx.setStatus(T.boxed); msgUntil = now + 1200; }
       if (sim.done) over().catch(() => {});
     } else if (phase === 'ready' && readyAt && now - readyAt > 1200) {
@@ -432,16 +349,15 @@ export async function run(ctx) {
     }
     const tx = LANE_X[sim.lane];
     view.laneX = reduced ? tx : view.laneX + (tx - view.laneX) * Math.min(1, dt / 60);
-    draw(surf, sim, view, art);
+    draw(g, sim, view);
   });
-  paintHud();
-  draw(surf, sim, view, art);
+  draw(g, sim, view);
 
   try {
     return await done;
   } finally {
     offDir(); offPress(); offTick();
-    surf.el.removeEventListener('pointerdown', onPointer);
+    canvas.removeEventListener('pointerdown', onPointer);
     ctx.signal.removeEventListener('abort', onAbort);
   }
 }

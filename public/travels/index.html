@@ -4,16 +4,16 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Travel「رحلات」Journal — The Long Way to Rabat</title>
-  <meta name="description" content="Follow Youssef from Tofino to Rabat in an illustrated HD travel RPG. Collect 24 fridge magnets on a trip delayed a year by a ruptured Achilles tendon.">
+  <meta name="description" content="Walk Youssef's pixel-art travel RPG — twenty-two real cities from Tofino to Rabat, one ruptured Achilles, a lost summer, and the trip finished a year late.">
   <link rel="canonical" href="https://youssefchouay.com/travels">
-  <meta name="theme-color" content="#10263E">
+  <meta name="theme-color" content="#0b0f1e">
   <meta name="color-scheme" content="dark light">
 
   <!-- Open Graph / Twitter -->
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Youssef Chouay">
   <meta property="og:title" content="Travel「رحلات」Journal — The Long Way to Rabat">
-  <meta property="og:description" content="Follow Youssef from Tofino to Rabat in an illustrated HD travel RPG. Collect 24 fridge magnets on a trip delayed a year by a ruptured Achilles tendon.">
+  <meta property="og:description" content="A pixel-art travel RPG across Canada, Europe, and Morocco — twenty-two real cities, one lost summer, and the long way to Rabat.">
   <meta property="og:url" content="https://youssefchouay.com/travels">
   <meta property="og:image" content="https://youssefchouay.com/opengraph-image">
   <meta property="og:image:width" content="1200">
@@ -21,7 +21,7 @@
   <meta property="og:image:alt" content="Youssef Chouay · Software Engineer &amp; AI Researcher">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Travel「رحلات」Journal — The Long Way to Rabat">
-  <meta name="twitter:description" content="Follow Youssef from Tofino to Rabat in an illustrated HD travel RPG. Collect 24 fridge magnets on a trip delayed a year by a ruptured Achilles tendon.">
+  <meta name="twitter:description" content="A pixel-art travel RPG across twenty-two real cities, one lost summer, and the long way to Rabat.">
   <meta name="twitter:image" content="https://youssefchouay.com/opengraph-image">
   <meta name="twitter:image:alt" content="Youssef Chouay · Software Engineer &amp; AI Researcher">
 
@@ -33,123 +33,107 @@
 
   <base href="/travels/">
 
-  <!-- Fonts: self-hosted (assets/fonts, SIL OFL 1.1), declared in tokens.css -->
-  <link rel="preload" href="assets/fonts/NunitoSans-var.woff2" as="font" type="font/woff2" crossorigin>
+  <!-- Fonts (non-blocking) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Inter:wght@300;400;500&family=Roboto+Mono:wght@300;400;500&family=Aref+Ruqaa:wght@400;700&display=swap" media="print" onload="this.media='all'">
+  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Inter:wght@300;400;500&family=Roboto+Mono:wght@300;400;500&family=Aref+Ruqaa:wght@400;700&display=swap"></noscript>
 
-  <!-- Shell (Owner F) -->
   <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/game.css">
   <link rel="stylesheet" href="css/menu.css">
   <link rel="stylesheet" href="css/overlays.css">
-  <!-- Feature owners' scoped sheets (linked here only; see interface-kit.md) -->
-  <link rel="stylesheet" href="css/field.css">
-  <link rel="stylesheet" href="css/duel-hd.css">
-  <link rel="stylesheet" href="css/collection.css">
-  <link rel="stylesheet" href="css/activities.css">
-  <link rel="stylesheet" href="css/activities-b.css">
 
   <link rel="modulepreload" href="js/main.js">
   <link rel="modulepreload" href="data/config.js">
 </head>
 <body>
 <main id="stage" class="stage">
-  <h1 class="sr-only">Travel Journal — The Long Way to Rabat, an illustrated HD travel RPG</h1>
-  <canvas id="world" class="world" role="img" aria-label="Travel map. Tap to walk or use the touch pad, arrow keys or WASD. Press A on screen or Space to interact."></canvas>
+  <h1 class="sr-only">Travel Journal — Youssef's pixel-art story, the long way to Rabat</h1>
+  <canvas id="world" class="world" role="img" aria-label="Pixel-art overworld map. Use the arrow keys or WASD to walk, Space to interact, or click a tile to walk there."></canvas>
 
-  <!-- Boot screen: the wordmark on open sky while the world loads -->
+  <!-- Boot screen -->
   <div id="boot" class="boot" aria-hidden="true">
-    <div class="boot-mark">
-      <div class="boot-title">Travel <span class="ar-quote">「<bdi class="boot-ar" lang="ar" dir="rtl">رحلات</bdi>」</span> Journal</div>
-      <div class="boot-sub">The Long Way to Rabat</div>
-      <div class="boot-load"><span class="boot-load-text">Loading world…</span></div>
-    </div>
+    <div class="boot-title px">TRAVEL<bdi class="boot-ar" lang="ar" dir="rtl">「رحلات」</bdi>JOURNAL</div>
+    <div class="boot-sub px">LOADING WORLD…</div>
   </div>
 
-  <!-- Top left: the one travel tab (place, objective, bearing) + place imprint -->
+  <!-- Top-left: trainer pill + region banner -->
   <div class="hud hud-tl">
+    <button id="trainer-pill" class="trainer-pill" type="button" aria-label="Open Travel Card">
+      <canvas id="pill-face" class="pill-face" width="16" height="20" aria-hidden="true"></canvas>
+      <span class="pill-main">
+        <span class="pill-row"><span class="pill-name px">YOUSSEF</span><span id="pill-lv" class="pill-lv px">LV 1</span><span id="pill-status" class="pill-status px" hidden>BOOT</span></span>
+        <span class="xpbar" aria-hidden="true"><i id="pill-xp"></i></span>
+        <span class="stabar" aria-hidden="true"><i id="pill-sta"></i></span>
+      </span>
+    </button>
     <button id="quest-tracker" class="quest-tracker" type="button" aria-label="Active quest — click to open Quests" hidden>
       <span class="qt-kicker px">QUEST</span>
-      <span class="qt-text">
-        <span class="qt-arc" hidden><span class="qt-kicker px">CAMPAIGN</span><span class="qt-arc-name"></span></span>
-        <span class="qt-name"></span>
-        <span class="qt-step"></span>
-      </span>
+      <span class="qt-name"></span>
+      <span class="qt-step"></span>
+      <span class="qt-arc" hidden><span class="qt-kicker px">CAMPAIGN</span><span class="qt-arc-name"></span></span>
       <span class="qt-dir" hidden></span>
-      <span class="qt-bearing" aria-hidden="true" hidden><svg class="qt-arrow" viewBox="0 0 24 24" width="20" height="20" fill="currentColor" stroke="none" aria-hidden="true" focusable="false"><path d="M12 2.5 19.4 20.2a.9.9 0 0 1-1.3 1.1L12 17.8l-6.1 3.5a.9.9 0 0 1-1.3-1.1Z"/></svg><svg class="qt-here" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12.5l4.4 4.4L19 7.3"/></svg><span class="qt-dist"></span></span>
     </button>
     <div id="zone-banner" class="zone-banner" role="status" aria-live="polite">
-      <span class="zb-num" aria-hidden="true"></span>
       <span class="zb-name px"></span>
       <span class="zb-sub"></span>
     </div>
   </div>
 
-  <!-- Top centre: a timed set piece (the tide, the bagels, the beam) -->
+  <!-- Top-centre: a timed set piece (the tide, the bagels, the beam) -->
   <div id="setpiece" class="setpiece" role="status" aria-live="polite" hidden>
     <span class="sp-title px"></span>
     <span class="sp-meter" aria-hidden="true"><i></i></span>
     <span class="sp-info"></span>
   </div>
 
-  <!-- Top right: Map and Menu (utilities join the case on phones) -->
+  <!-- Top-right: HUD buttons -->
   <nav class="hud hud-tr" aria-label="Game controls">
-    <button id="btn-map" class="hud-btn icon" type="button" title="Map (M)" aria-label="Map"><svg class="ui-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3.6 6.4 8.8 4.3l6.4 2.3 5.2-2.1v13.1l-5.2 2.1-6.4-2.3-5.2 2.1Z"/><path d="M8.8 4.3v13.1M15.2 6.6v3.6"/><path d="m15.2 13.1 1.4 2.9-1.4-.7-1.4.7Z" fill="currentColor" stroke-width="1.2"/></svg><span class="hb-lbl">Map</span></button>
-    <span class="hud-util-sep" aria-hidden="true"></span>
-    <button id="btn-menu" class="hud-btn icon" type="button" title="Menu (Esc)" aria-label="Menu"><svg class="ui-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3.4" y="7.4" width="17.2" height="12.4" rx="3"/><path d="M9.2 7.4V5.9c0-.9.7-1.6 1.6-1.6h2.4c.9 0 1.6.7 1.6 1.6v1.5M3.4 12.4h17.2"/><circle cx="12" cy="12.4" r="2" fill="currentColor" stroke="none"/></svg><span class="hb-lbl">Menu</span></button>
+    <button id="btn-dex" class="hud-btn counter px" type="button" title="Fridge"><span class="ico" aria-hidden="true">★</span> <span id="dex-count">0/24</span><span class="sr-only"> magnets collected — open Fridge</span></button>
+    <button id="btn-map" class="hud-btn px" type="button" title="Town Map & Fly (M)"><span class="hb-ico" aria-hidden="true">✈</span><span class="hb-lbl">MAP</span></button>
+    <button id="btn-menu" class="hud-btn px" type="button" title="Start menu (Esc)"><span class="hb-ico" aria-hidden="true">☰</span><span class="hb-lbl">MENU</span></button>
+    <button id="btn-camera" class="hud-btn icon" type="button" aria-label="Snap postcard photo" title="Snap postcard (C)">
+      <svg class="pxi i-camera" viewBox="0 0 9 9" width="18" height="18" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><path d="M3 0h3v1h-3zM0 1h9v1h-9zM0 2h3v1h-3zM6 2h3v1h-3zM0 3h2v1h-2zM3 3h3v1h-3zM7 3h2v1h-2zM0 4h2v1h-2zM3 4h1v1h-1zM5 4h1v1h-1zM7 4h2v1h-2zM0 5h2v1h-2zM3 5h3v1h-3zM7 5h2v1h-2zM0 6h3v1h-3zM6 6h3v1h-3zM0 7h9v1h-9z"/></svg>
+    </button>
     <button id="btn-music" class="hud-btn icon" type="button" aria-label="Mute music" aria-pressed="false" title="Mute music">
-      <svg class="ui-icon i-music-on" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9.5 17.2V5.6l9.4-1.9v11.6"/><circle cx="7" cy="17.4" r="2.6"/><circle cx="16.4" cy="15.4" r="2.6"/></svg>
-      <svg class="ui-icon i-music-off" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9.5 13.4V5.6l9.4-1.9v8"/><circle cx="7" cy="17.4" r="2.6"/><path d="M4 4l16 16"/></svg>
+      <svg class="pxi i-music-on" viewBox="0 0 9 9" width="18" height="18" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><path d="M3 0h6v1h-6zM3 1h6v1h-6zM3 2h1v1h-1zM8 2h1v1h-1zM3 3h1v1h-1zM8 3h1v1h-1zM3 4h1v1h-1zM8 4h1v1h-1zM1 5h3v1h-3zM6 5h3v1h-3zM0 6h4v1h-4zM5 6h4v1h-4zM0 7h4v1h-4zM5 7h4v1h-4zM1 8h2v1h-2zM6 8h2v1h-2z"/></svg>
+      <svg class="pxi i-music-off" viewBox="0 0 9 9" width="18" height="18" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><path d="M3 0h2v1h-2zM3 1h1v1h-1zM5 1h1v1h-1zM3 2h1v1h-1zM6 2h1v1h-1zM3 3h1v1h-1zM3 4h1v1h-1zM1 5h3v1h-3zM6 5h1v1h-1zM8 5h1v1h-1zM0 6h4v1h-4zM7 6h1v1h-1zM0 7h4v1h-4zM6 7h1v1h-1zM8 7h1v1h-1zM1 8h2v1h-2z"/></svg>
     </button>
     <button id="btn-sound" class="hud-btn icon" type="button" aria-label="Mute sound" aria-pressed="false" title="Mute sound">
-      <svg class="ui-icon i-sound-on" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 9.6h3.2L12 5.4v13.2l-4.8-4.2H4Z"/><path d="M15.6 9a4.2 4.2 0 0 1 0 6M18.4 6.4a8 8 0 0 1 0 11.2"/></svg>
-      <svg class="ui-icon i-sound-off" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 9.6h3.2L12 5.4v13.2l-4.8-4.2H4Z"/><path d="M15.6 9a4.2 4.2 0 0 1 .9 4.6"/><path d="M4 4l16 16"/></svg>
+      <svg class="pxi i-sound-on" viewBox="0 0 9 9" width="18" height="18" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><path d="M4 0h1v1h-1zM3 1h2v1h-2zM7 1h1v1h-1zM2 2h3v1h-3zM8 2h1v1h-1zM0 3h5v1h-5zM6 3h1v1h-1zM8 3h1v1h-1zM0 4h5v1h-5zM6 4h1v1h-1zM8 4h1v1h-1zM0 5h5v1h-5zM6 5h1v1h-1zM8 5h1v1h-1zM2 6h3v1h-3zM8 6h1v1h-1zM3 7h2v1h-2zM7 7h1v1h-1zM4 8h1v1h-1z"/></svg>
+      <svg class="pxi i-sound-off" viewBox="0 0 9 9" width="18" height="18" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><path d="M4 0h1v1h-1zM3 1h2v1h-2zM2 2h3v1h-3zM0 3h5v1h-5zM6 3h1v1h-1zM8 3h1v1h-1zM0 4h5v1h-5zM7 4h1v1h-1zM0 5h5v1h-5zM6 5h1v1h-1zM8 5h1v1h-1zM2 6h3v1h-3zM3 7h2v1h-2zM4 8h1v1h-1z"/></svg>
     </button>
     <button id="btn-theme" class="hud-btn icon" type="button" data-action="theme" aria-label="Switch to Day" title="Switch to Day">
-      <svg class="ui-icon i-moon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M19.6 14.6A7.9 7.9 0 0 1 9.4 4.4a7.9 7.9 0 1 0 10.2 10.2Z"/></svg>
-      <svg class="ui-icon i-sun" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3.9"/><path d="M12 2.8v1.9M12 19.3v1.9M2.8 12h1.9M19.3 12h1.9M5.5 5.5l1.3 1.3M17.2 17.2l1.3 1.3M5.5 18.5l1.3-1.3M17.2 6.8l1.3-1.3"/></svg>
+      <svg class="pxi i-moon" viewBox="0 0 9 9" width="18" height="18" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><path d="M2 0h2v1h-2zM1 1h2v1h-2zM0 2h2v1h-2zM7 2h1v1h-1zM0 3h2v1h-2zM6 3h3v1h-3zM0 4h2v1h-2zM7 4h1v1h-1zM0 5h3v1h-3zM1 6h3v1h-3zM8 6h1v1h-1zM2 7h6v1h-6zM4 8h3v1h-3z"/></svg>
+      <svg class="pxi i-sun" viewBox="0 0 9 9" width="18" height="18" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><path d="M4 0h1v1h-1zM1 1h1v1h-1zM7 1h1v1h-1zM3 2h3v1h-3zM2 3h5v1h-5zM0 4h1v1h-1zM2 4h5v1h-5zM8 4h1v1h-1zM2 5h5v1h-5zM3 6h3v1h-3zM1 7h1v1h-1zM7 7h1v1h-1zM4 8h1v1h-1z"/></svg>
     </button>
-    <a class="hud-btn icon back" href="/" title="Back to the portfolio"><svg class="ui-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M19.5 12H5.2M10.6 6.4 5 12l5.6 5.6"/></svg><span class="hb-lbl">Portfolio</span><span class="sr-only">Back to portfolio</span></a>
+    <a class="hud-btn px back" href="/" title="Back to the portfolio"><span class="ico" aria-hidden="true">←</span><span class="hb-lbl"> PORTFOLIO</span><span class="sr-only">Back to portfolio</span></a>
   </nav>
 
-  <!-- Bottom left (desktop footer): level, HP, magnets, camera, bindings -->
+  <!-- Bottom-left: control hint -->
   <div class="hud hud-bl">
-    <button id="trainer-pill" class="trainer-pill" type="button" aria-label="Open Travel Card">
-      <canvas id="pill-face" class="pill-face" width="16" height="20" aria-hidden="true"></canvas>
-      <span class="pill-main">
-        <span class="pill-row"><span class="pill-name px">YOUSSEF</span><span id="pill-lv" class="pill-lv px">Lv 1</span><span id="pill-status" class="pill-status px" hidden>BOOT</span></span>
-        <span class="pill-meters" aria-hidden="true">
-          <span class="meter-lbl lbl-hp">HP</span><span class="hpbar"><i id="pill-hp"></i></span><span id="pill-hp-text" class="meter-val">100/100</span>
-          <span class="meter-lbl lbl-sta">Stamina</span><span class="stabar"><i id="pill-sta"></i></span>
-        </span>
-        <span class="xpbar" aria-hidden="true"><i id="pill-xp"></i></span>
-      </span>
-    </button>
-    <button id="btn-dex" class="hud-btn counter" type="button" title="Magnets"><svg class="ui-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="4.2" y="5.4" width="15.6" height="13.2" rx="3.4"/><path d="M4.2 9.6h15.6"/><circle cx="12" cy="14" r="2" fill="currentColor" stroke="none"/></svg><span id="dex-count">0/24</span><span class="sr-only"> magnets collected — open Fridge</span></button>
-    <button id="btn-camera" class="hud-btn icon" type="button" aria-label="Snap postcard photo" title="Snap postcard (C)">
-      <svg class="ui-icon i-camera" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4.6 8h2.9l1.6-2.4h5.8L16.5 8h2.9c.9 0 1.6.7 1.6 1.6v8c0 .9-.7 1.6-1.6 1.6H4.6c-.9 0-1.6-.7-1.6-1.6v-8C3 8.7 3.7 8 4.6 8Z"/><circle cx="12" cy="13.4" r="3.4"/></svg>
-    </button>
     <div class="hint-chip" id="hint-chip"><kbd>WASD</kbd> / click to walk · <kbd>Shift</kbd> run · <kbd>Space</kbd> interact · <kbd>M</kbd> fly · <kbd>C</kbd> photo · <kbd>Q</kbd> quests</div>
   </div>
 
-  <!-- Bottom right (desktop, outdoors): the minimap -->
-  <button class="hud hud-br minimap" id="minimap-btn" type="button" aria-label="Map">
+  <!-- Bottom-right: minimap radar -->
+  <button class="hud hud-br minimap" id="minimap-btn" type="button" aria-label="Open the Town Map">
     <canvas id="minimap" aria-hidden="true"></canvas>
+    <span class="mm-label px">RADAR</span>
   </button>
 
-  <!-- Touch controls: d-pad left, A / B right, camera above A (orders 01 · 02) -->
-  <div class="touch" id="touch" role="group" aria-label="Touch controls">
+  <!-- Touch controls -->
+  <div class="touch" id="touch" aria-hidden="true">
     <div class="dpad">
-      <span class="dpad-back" aria-hidden="true"></span>
-      <span class="dpad-back h" aria-hidden="true"></span>
-      <button type="button" class="pad up" data-pad="up" tabindex="-1" aria-label="Walk up"><svg class="pad-chev" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 15.5 12 8.5l6 7"/></svg></button>
-      <button type="button" class="pad left" data-pad="left" tabindex="-1" aria-label="Walk left"><svg class="pad-chev" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15.5 6 8.5 12l7 6"/></svg></button>
+      <button type="button" class="pad up" data-pad="up" tabindex="-1">▲</button>
+      <button type="button" class="pad left" data-pad="left" tabindex="-1">◀</button>
       <span class="pad-center"></span>
-      <button type="button" class="pad right" data-pad="right" tabindex="-1" aria-label="Walk right"><svg class="pad-chev" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8.5 6l7 6-7 6"/></svg></button>
-      <button type="button" class="pad down" data-pad="down" tabindex="-1" aria-label="Walk down"><svg class="pad-chev" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 8.5l6 7 6-7"/></svg></button>
+      <button type="button" class="pad right" data-pad="right" tabindex="-1">▶</button>
+      <button type="button" class="pad down" data-pad="down" tabindex="-1">▼</button>
     </div>
     <div class="ab">
-      <button type="button" class="ab-btn b px" data-btn="b" tabindex="-1" aria-label="B, run" aria-pressed="false"><span class="ab-face" aria-hidden="true"><span class="ab-key">B</span><span class="ab-cap ab-run">Run<svg class="ab-check" viewBox="0 0 10 8" aria-hidden="true" focusable="false"><path d="M1 4.2 3.8 7 9 1" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="ab-cap ab-back">Back</span></span></button>
-      <button type="button" class="ab-btn a px" data-btn="a" tabindex="-1" aria-label="A, interact"><span class="ab-face" aria-hidden="true"><span class="ab-key">A</span></span></button>
+      <button type="button" class="ab-btn b px" data-btn="b" tabindex="-1">B<small>RUN</small></button>
+      <button type="button" class="ab-btn a px" data-btn="a" tabindex="-1">A</button>
     </div>
   </div>
 
@@ -167,10 +151,9 @@
 </main>
 
 <noscript>
-  <div class="noscript">This travel journal is a playable RPG. Turn on JavaScript to step onto the map.</div>
+  <div class="noscript">This travel journal is a playable pixel-art RPG — enable JavaScript to step onto the map.</div>
 </noscript>
 
 <script type="module" src="js/main.js"></script>
-<script type="module" src="js/ui/hud.js"></script>
 </body>
 </html>

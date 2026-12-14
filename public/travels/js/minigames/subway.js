@@ -12,8 +12,6 @@
 // Pure: plan helpers + solve() for Node.
 // ═══════════════════════════════════════════════
 
-import { createSay, uiColors, roundRect, canvasFont } from './frame.js';
-import { whenFonts } from './boardkit-b.js';
 import { el } from '../ui/dom.js';
 import { SUBWAY_TEXT, SUBWAY_NET } from '../../data/story/ch5.js';
 import { neighbours, judgeTrip, rideTime, solveTrip } from '../game/subway.js';
@@ -40,80 +38,98 @@ export function solve(opts = {}) {
   return { won: r.ok, score: Math.max(0, net.budget - r.mins) * 10, path: best.path, mins: r.mins };
 }
 
-// ── drawing: 280×166, logical units ──
+// ── drawing: 280×166, scaled ×2 by CSS-crisp canvas ──
 const W = 280, H = 166;
-function draw(surf, net, path, cursor) {
-  const g = surf.begin(), c = uiColors();
-  g.fillStyle = c.surfaceSunk; g.fillRect(0, 0, W, H);
-  const stations = Object.fromEntries(net.stations.map((s) => [s.id, s]));
-  const here = path.at(-1), next = neighbours(net, here)[cursor];
-  g.lineJoin = 'round'; g.lineCap = 'round';
+const FONT = '6px "Press Start 2P", monospace';
+
+function draw(g, net, path, cursor, view) {
+  g.fillStyle = '#0e1220'; g.fillRect(0, 0, W, H);
+  // the city grid, faint
+  g.fillStyle = '#161c30';
+  for (let x = 6; x < W; x += 12) g.fillRect(x, 0, 1, H);
+  for (let y = 6; y < H; y += 12) g.fillRect(0, y, W, 1);
+  const st = Object.fromEntries(net.stations.map((s) => [s.id, s]));
+  // lines
   for (const line of net.lines) {
-    const points = line.via || line.stops.map((id) => [stations[id].x, stations[id].y]);
-    const route = new Path2D();
-    for (const [x, y] of points) route.lineTo(x, y);
-    g.strokeStyle = line.color; g.lineWidth = 5; g.stroke(route);
-  }
-  // A planned ride follows the actual bends of the crosstown.
-  g.strokeStyle = c.ink; g.lineWidth = 1.6; g.setLineDash([3, 3]);
-  for (let i = 1; i < path.length; i++) {
-    const a = path[i - 1], b = path[i];
-    const route = net.lines.find((line) => line.stops.includes(a) && line.stops.includes(b));
-    if (!route) continue;
-    const points = route.via || [a, b].map((id) => [stations[id].x, stations[id].y]);
+    g.strokeStyle = line.color; g.lineWidth = 3; g.lineCap = 'round';
     g.beginPath();
-    for (const [x, y] of points) g.lineTo(x, y);
+    const pts = line.via || line.stops.map((id) => [st[id].x, st[id].y]);
+    pts.forEach(([x, y], i) => { if (i) g.lineTo(x, y); else g.moveTo(x, y); });
     g.stroke();
   }
-  g.setLineDash([]);
-  const size = Math.max(7, surf.px(12));
-  g.font = canvasFont(850, size); g.textBaseline = 'middle';
-  for (const s of net.stations) {
-    g.beginPath(); g.arc(s.x, s.y, s.id === here ? 6 : 4, 0, 2 * Math.PI);
-    g.fillStyle = s.id === here ? c.brass : s.id === net.goal ? c.mint : c.paper; g.fill();
-    g.strokeStyle = c.ink; g.lineWidth = 1.6; g.stroke();
-    if (s.id === next) {
-      g.beginPath(); g.arc(s.x, s.y, 8, 0, 2 * Math.PI);
-      g.strokeStyle = c.action; g.lineWidth = 2; g.stroke();
-    }
-    const [dx, dy, align] = s.l || [8, 0, 'left'];
-    const label = s.name.toLowerCase().replace(/\b\w/g, (ch) => ch.toUpperCase());
-    const width = g.measureText(label).width;
-    const x = Math.max(4, Math.min(W - width - 4, s.x + dx - (align === 'center' ? width / 2 : align === 'right' ? width : 0)));
-    const y = s.id === net.goal ? 11 : s.id === 'uptown' ? 33 : s.id === 'flatiron' && size > 10 ? 113 : s.y + dy;
-    g.fillStyle = c.surfaceSunk; g.fillRect(x - 1, y - size / 2, width + 2, size);
-    g.fillStyle = c.onSurface; g.textAlign = 'left'; g.fillText(label, x, y);
+  // the planned route, in gold on top
+  if (path.length > 1) {
+    g.strokeStyle = '#f2c23e'; g.lineWidth = 1.5;
+    g.setLineDash([3, 2]);
+    g.beginPath();
+    path.forEach((id, i) => { const s = st[id]; if (i) g.lineTo(s.x, s.y - 0.5); else g.moveTo(s.x, s.y - 0.5); });
+    g.stroke();
+    g.setLineDash([]);
   }
-  let x = 6;
-  g.font = canvasFont(700, size);
+  // stations
+  const here = path[path.length - 1];
+  const options = neighbours(net, here);
+  for (const s of net.stations) {
+    const r = s.id === here ? 4 : 3;
+    g.fillStyle = '#f4f4f4'; g.beginPath(); g.arc(s.x, s.y, r, 0, Math.PI * 2); g.fill();
+    g.fillStyle = s.id === net.goal ? '#f2c23e' : s.id === net.start ? '#e04a3a' : '#0e1220';
+    g.beginPath(); g.arc(s.x, s.y, r - 1.5, 0, Math.PI * 2); g.fill();
+    if (options[cursor] === s.id && view.blink) { g.strokeStyle = '#9cf0fa'; g.lineWidth = 1; g.beginPath(); g.arc(s.x, s.y, 6, 0, Math.PI * 2); g.stroke(); }
+    g.font = FONT; g.textBaseline = 'middle';
+    const [lx, ly, align] = s.l || [7, 0, 'left'];
+    g.textAlign = align;
+    g.fillStyle = s.id === here ? '#f2c23e' : '#c8ccd4';
+    g.strokeStyle = '#0e1220'; g.lineWidth = 3; g.strokeText(s.name, s.x + lx, s.y + ly);
+    g.fillText(s.name, s.x + lx, s.y + ly);
+  }
+  // the cart and Youssef
+  const cart = st[net.goal];
+  g.fillStyle = '#f2c23e'; g.fillRect(cart.x - 3, cart.y - 13, 7, 4); g.fillStyle = '#5ab0e8'; g.fillRect(cart.x - 2, cart.y - 15, 5, 2);
+  const me = st[here];
+  g.fillStyle = '#3a2a1a'; g.fillRect(me.x - 1, me.y - 9, 3, 3); g.fillStyle = '#2a6ab8'; g.fillRect(me.x - 1, me.y - 6, 3, 3);
+  // the clock
+  const mins = planMinutes(net, path);
+  g.textAlign = 'left'; g.textBaseline = 'top'; g.font = FONT;
+  g.fillStyle = mins > net.budget ? '#ff5a3c' : '#5fe07a';
+  g.fillText(view.clock(mins), 4, 4);
+  g.fillStyle = '#c8aa76'; g.textAlign = 'right';
+  g.fillText(view.budget(net.budget), W - 4, 4);
+  // legend, one row along the bottom
+  g.textAlign = 'left';
+  let lx = 4;
   for (const line of net.lines) {
-    const label = line.name.split(' ').slice(1).join(' ').toLowerCase();
-    g.fillStyle = line.color; roundRect(g, x, 154, 12, 4, 2); g.fill();
-    g.fillStyle = c.onSurface; g.fillText(label, x + 16, 156);
-    x += 29 + g.measureText(label).width;
+    g.fillStyle = line.color; g.fillRect(lx, H - 9, 7, 3);
+    g.fillStyle = '#9aa0aa'; g.fillText(line.name, lx + 10, H - 11);
+    lx += 10 + line.name.length * 6 + 10;
   }
 }
 
+/**
+ * ctx.opts: { net? } — resolves { won, score } once a trip fits the clock
+ * (a late / unfinished trip is a fail: hint after 2, skip after 3).
+ */
 export async function run(ctx) {
   const T = ctx.text || SUBWAY_TEXT;
   const net = ctx.opts?.net || NET;
-  const surf = ctx.surface({ w: W, h: H, className: 'sw-canvas', label: T.title });
+  const canvas = el('canvas', { class: 'mg-canvas sw-canvas', width: W * 2, height: H * 2, role: 'img', 'aria-label': T.title });
   const stop = (e) => e.stopPropagation();
   const opts = el('div', { class: 'sw-opts', role: 'group', 'aria-label': T.next });
   const cost = el('span', { class: 'sw-cost', 'aria-live': 'polite' });
   const routeEl = el('p', { class: 'sw-route', 'aria-live': 'polite' });
   const undoBtn = el('button', { type: 'button', class: 'mg-btn', text: T.undo, onpointerdown: stop, onclick: (e) => { e.stopPropagation(); undo(); } });
   const clearBtn = el('button', { type: 'button', class: 'mg-btn', text: T.clear, onpointerdown: stop, onclick: (e) => { e.stopPropagation(); reset(); } });
-  const say = createSay({ who: T.speaker, text: T.ready });
-  say.text(true);
-  ctx.body.append(el('div', { class: 'mg-stack sw' }, surf.stage, el('div', { class: 'sw-row' }, el('span', { class: 'sw-label', text: T.next }), opts), routeEl, el('div', { class: 'sw-row' }, cost, undoBtn, clearBtn), say.el));
+  const sayLine = el('span', { class: 'mg-say-line', text: T.ready });
+  const say = el('p', { class: 'mg-say is-text' }, el('span', { class: 'mg-say-who px', text: T.speaker }), sayLine);
+  ctx.body.append(el('div', { class: 'mg-stack sw' }, canvas, el('div', { class: 'sw-row' }, el('span', { class: 'sw-label px', text: T.next }), opts), routeEl, el('div', { class: 'sw-row' }, cost, undoBtn, clearBtn), say));
   ctx.body.classList.add('is-ui');
-  ctx.setStatus('');
+  const g = canvas.getContext('2d');
+  g.scale(2, 2);
+  g.imageSmoothingEnabled = false;
+  ctx.setStatus(T.instructions);
 
   const names = Object.fromEntries(net.stations.map((s) => [s.id, s.name]));
   let path = [net.start], cursor = 0, busy = false;
-  surf.draw = () => draw(surf, net, path, cursor);
-  whenFonts(surf.draw);
+  const view = { blink: true, clock: T.clock, budget: T.budget };
   let finish;
   const done = new Promise((res) => { finish = res; });
   const onAbort = () => finish({ won: false, score: 0 });
@@ -124,16 +140,13 @@ export async function run(ctx) {
     const ns = neighbours(net, here);
     cursor = Math.max(0, Math.min(ns.length - 1, cursor));
     opts.replaceChildren(...ns.map((id, k) => el('button', {
-      type: 'button', class: `mg-btn sw-stop mg-key${k === cursor ? ' is-cursor' : ''}`, text: names[id], onpointerdown: stop,
+      type: 'button', class: `mg-btn sw-stop px${k === cursor ? ' is-cursor' : ''}`, text: names[id], onpointerdown: stop,
       onclick: (e) => { e.stopPropagation(); cursor = k; add(id); },
     })));
-    const mins = planMinutes(net, path);
-    cost.textContent = T.clock(mins);
-    cost.classList.toggle('is-late', mins > net.budget);
+    cost.textContent = T.clock(planMinutes(net, path));
     routeEl.textContent = path.map((id) => names[id]).join(' › ');
-    routeEl.scrollTop = routeEl.scrollHeight;
     undoBtn.disabled = path.length < 2;
-    surf.draw();
+    draw(g, net, path, cursor, view);
   }
 
   function add(id) {
@@ -154,8 +167,8 @@ export async function run(ctx) {
     if (r.ok) {
       ctx.attempts.succeed();
       ctx.audio?.play?.('questDone');
-      say.el.hidden = true;
-      ctx.setStatus(T.win(r.mins), 'good');
+      sayLine.textContent = T.win(r.mins);
+      ctx.setStatus(T.win(r.mins));
       await ctx.sleep(1800);
       finish({ won: true, score: (net.budget - r.mins) * 10 });
       return;
@@ -163,11 +176,9 @@ export async function run(ctx) {
     ctx.attempts.fail();
     ctx.audio?.play?.('bump');
     const why = r.reason === 'late' ? T.late(r.mins) : r.reason === 'cart' ? T.noCart : T.notHome;
-    say.el.hidden = true;
-    ctx.setStatus(why, 'bad');
+    sayLine.textContent = why;
+    ctx.setStatus(why);
     await ctx.sleep(2200);
-    say.el.hidden = false;
-    ctx.setStatus('');
     path = [net.start]; cursor = 0; busy = false;
     paint();
   }
@@ -186,8 +197,15 @@ export async function run(ctx) {
     const ns = neighbours(net, path[path.length - 1]);
     if (ns[cursor]) add(ns[cursor]);
   });
+  const offHint = ctx.onHint(() => { sayLine.textContent = T.hint; });
+  let tick = 0;
+  const offTick = ctx.onTick(() => {
+    tick++;
+    const b = ctx.reducedMotion ? true : Math.floor(tick / 20) % 2 === 0;
+    if (b !== view.blink) { view.blink = b; draw(g, net, path, cursor, view); }
+  });
   paint();
 
   try { return await done; }
-  finally { offDir(); offPress(); ctx.signal.removeEventListener('abort', onAbort); }
+  finally { offDir(); offPress(); offHint(); offTick(); ctx.signal.removeEventListener('abort', onAbort); }
 }

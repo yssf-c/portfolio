@@ -17,7 +17,7 @@ import { createInput, isModifiedKey, isTypingTarget } from './game/input.js';
 import { createEngine } from './game/engine.js';
 import { audio } from './game/audio.js';
 import { resolveField } from './game/music/director.js';
-import { makeCharacterSheet, makeRivalSprite, makeDuelistSprite, makeTrainerBattleSprite, hasDuelistSprite, CHAR_W, CHAR_H, lookFrameCanvas, hdDuelistCanvas } from './game/sprites.js';
+import { makeCharacterSheet, makePlane, makeRivalSprite, makeDuelistSprite, makeTrainerBattleSprite, hasDuelistSprite, CHAR_W, CHAR_H } from './game/sprites.js';
 import { TILE, G, O } from './game/tiles.js';
 import { buildMaps } from './game/maps/index.js';
 import { createWalker, gateAbility } from './game/abilities.js';
@@ -26,10 +26,6 @@ import { coastStats } from './game/synergy.js';
 import { createStory, REGION_STATES } from './game/story.js';
 import { CHAPTER_MODULES, FRONTIER } from './story/index.js';
 import * as Sprites from './game/sprites.js';
-import * as Art from './game/art/core.js';
-import { setFridgeDoor } from './game/art/props.js';
-import { speakerLook } from './game/art/portraits.js';
-import { encounterArt } from './game/art/animals.js';
 import { createLegacyTracker } from './story/legacy.js';
 import { findSpotter, approachPath, opposite, DIRS as SIGHT_DIRS } from './game/travellers.js';
 import { buildWarpSave, warpById, warpIds, registerWarp } from './game/warps.js';
@@ -40,13 +36,13 @@ import * as hoopGame from './minigames/hoop.js';
 import { createFridge } from './ui/fridge.js';
 import { foeSpec, FOES } from '../data/foes.js';
 import { magnetByMoment, MAGNET_MOVES, magnetTally } from '../data/magnets.js';
-import { stampByKeeper, STAMPS } from '../data/stamps.js';
+import { stampByKeeper } from '../data/stamps.js';
 import { abilityById } from '../data/abilities.js';
 import { FRIDGE_TEXT } from '../data/story/systems.js';
 import { HOUSE_TEXT, REST_TEXT, LOSS_TEXT, GATE_TEXT, FLY_TEXT, TRAVELLER_TEXT, ITEM_TEXT, STAMP_TEXT, TOWN_TEXT, LEGACY_TEXT, WARP_TEXT, STORY_RUNTIME_TEXT } from '../data/story/world.js';
 import { $ } from './ui/dom.js';
 import { initTheme, toggleTheme, getTheme, onThemeChange } from './ui/theme.js';
-import { initToast, showToast, setToastQuiet, yieldNoticeSlot } from './ui/toast.js';
+import { initToast, showToast, setToastQuiet } from './ui/toast.js';
 import { createDialogue } from './ui/dialogue.js';
 import { createStickerModal } from './ui/stickerModal.js';
 import { createMenu } from './ui/menu.js';
@@ -160,7 +156,7 @@ renderer.resize();
 const particles = createParticles();
 const dialogue = createDialogue($('#dialogue'), audio);
 const stickerModal = createStickerModal($('#sticker-modal'), audio);
-const fly = createFly($('#fly'), null, audio);
+const fly = createFly($('#fly'), makePlane(), audio);
 const encounter = createEncounter($('#encounter'), audio);
 const camera = createCamera($('#camera-fx'), audio);
 const creditsUi = createCredits({ audio, reducedMotion: () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches });
@@ -171,37 +167,13 @@ const fridge = createFridge($('#fridge'), {
   home: () => story?.currentId === 'epilogue' || story?.currentId === 'postgame',
   config, stickers, state, audio,
   onChangeCarryOn: () => menu.refresh(),
-  // gate-1 02: the fridge owns selection (its own sheet / desktop pane); no sticker-card preview on top.
-  // Genuine awards still open stickerModal (collection, story magnets).
+  // the fridge hands over { kind, id, sticker }; story-only magnets have no config sticker
+  onPreview: (p) => {
+    const s = p?.sticker || extraSticker(p?.id) || (p?.city ? p : null);
+    if (s) stickerModal.show(s, { preview: true, tripYear: state.tripYear, rebooked: state.isStepDone('the_comeback', 'rebook_2027') });
+  },
 });
 initToast($('#toast'));
-
-// Speech busts (§9 F3): a speaker's name → the look its bust is registered under.
-// Built from the people on the maps (NPC and duellist names → their sheets), so a
-// line spoken by "PROF. ATLAS" shows the guide's bust; anything else falls back to
-// the slugged name (dialogue.js's default). D / J may override entries here.
-const speakerKey = (name) => String(name || '').trim().toUpperCase();
-const slugLook = (name) => String(name || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
-const SPEAKER_LOOKS = new Map([['YOUSSEF', 'youssef']]);
-for (const m of Object.values(maps || {})) {
-  for (const n of m?.npcs || []) if (n?.name && n.sprite && !SPEAKER_LOOKS.has(speakerKey(n.name))) SPEAKER_LOOKS.set(speakerKey(n.name), n.sprite);
-  for (const d of m?.duelists || []) if (d?.name && (d.look || d.sprite) && !SPEAKER_LOOKS.has(speakerKey(d.name))) SPEAKER_LOOKS.set(speakerKey(d.name), d.look || d.sprite);
-}
-// story-only actors (the Cox Bay locals, CREW, the Ottawa neighbours) resolve through the cast's own map
-dialogue.setPortraitResolver?.((speaker) => SPEAKER_LOOKS.get(speakerKey(speaker)) ?? speakerLook(speaker) ?? slugLook(speaker));
-
-// Encounter art (order 19): Owner D's card illustration first, else a registered
-// animal look matched on the creature id (or a look / kind it names), baked at 128
-// px per tile; CSS fits it to 112 / 88.
-encounter.setArtResolver?.((creature) => {
-  const card = encounterArt(creature); // D's card illustration (112×88 CSS px at the device ratio)
-  if (card) return card;
-  for (const key of [creature?.look, creature?.kind, creature?.id].filter(Boolean)) {
-    if (!Art.artLook(key, key)) continue;
-    return lookFrameCanvas(key, creature.artDir || 'down', 0, { raster: 128 });
-  }
-  return null;
-});
 
 const terrain = renderTerrain(world);
 const minimap = createMinimap($('#minimap'), world, terrain);
@@ -283,21 +255,14 @@ const playerBootSheet = makeCharacterSheet('youssef_boot'); // Achilles walking 
 const currentSheet = () => (state.isInjured && !engineDreaming() ? playerBootSheet : playerSheet);
 const engineDreaming = () => { try { return !!engine?.dreaming; } catch { return false; } };
 
-/** Front view for the travel card, rear view for duels (row 1). */
+/** One standing frame of Youssef as a tiny 16×20 canvas (row: 0 down · 1 up · 2 left · 3 right). */
 function playerFrameCanvas(sheet = playerSheet, row = 0) {
-  if (row === 1) {
-    const id = state.isInjured ? 'youssef_boot' : state.injuryStage === 'recovered' ? 'youssef_recovered' : 'youssef';
-    const figure = hdDuelistCanvas(id);
-    if (figure) return figure;
-  }
-  const hd = lookFrameCanvas(sheet === playerBootSheet ? 'youssef_boot' : 'youssef', ['down', 'up', 'left', 'right'][row] || 'down', 0);
-  if (hd.hd) return hd;
   const c = document.createElement('canvas');
   c.width = CHAR_W; c.height = CHAR_H;
   c.getContext('2d').drawImage(sheet, 0, row * CHAR_H, CHAR_W, CHAR_H, 0, 0, CHAR_W, CHAR_H);
   return c;
 }
-/** Preserve the back-facing sheet as the fallback for an unregistered duel pose. */
+/** The duel's player sprite: Youssef's real pixel art, pre-injury, seen from behind (the `up` row). */
 const makePlayerDuelCanvas = () => playerFrameCanvas(playerSheet, 1);
 
 // Trainer pill face + BOOT badge: redrawn only when the boot goes on / off
@@ -308,26 +273,10 @@ function updatePillFace() {
   if (shown === lastInjured) return;
   lastInjured = shown;
   const g = pillFace.getContext('2d');
-  drawPillFace(g, shown);
-  if (pillStatus) pillStatus.hidden = !injured || !shown;
-  $('#trainer-pill')?.setAttribute('aria-label', shown ? 'Open Travel Card (injured: walking boot)' : 'Open Travel Card');
-}
-
-/** The HUD face: registered HD art at the element's real density (its metadata, not 16×20), else the legacy frame. */
-function drawPillFace(g, booted) {
-  const fc = lookFrameCanvas(booted ? 'youssef_boot' : 'youssef', 'down', 0);
-  if (fc.hd) {
-    const r = pillFace.getBoundingClientRect(), d = window.devicePixelRatio || 1;
-    pillFace.width = Math.max(16, Math.round((r.width || 16) * d)); pillFace.height = Math.max(20, Math.round((r.height || 20) * d));
-    pillFace.style.imageRendering = 'auto';
-    const sc = Math.min(pillFace.width / fc.width, pillFace.height / fc.height);
-    g.imageSmoothingEnabled = true;
-    g.clearRect(0, 0, pillFace.width, pillFace.height);
-    g.drawImage(fc, (pillFace.width - fc.width * sc) / 2, pillFace.height - fc.height * sc, fc.width * sc, fc.height * sc);
-    return;
-  }
   g.clearRect(0, 0, pillFace.width, pillFace.height);
   g.drawImage(currentSheet(), 0, 0, CHAR_W, CHAR_H, 0, 0, CHAR_W, CHAR_H);
+  if (pillStatus) pillStatus.hidden = !injured || !shown;
+  $('#trainer-pill')?.setAttribute('aria-label', shown ? 'Open Travel Card (injured: walking boot)' : 'Open Travel Card');
 }
 
 // Live stamina gauge: the DOM is only touched when the rounded % changes
@@ -343,12 +292,10 @@ function updateStaminaBar() {
 }
 
 function updateHud() {
-  // the house fridge is drawn bare while the Collector holds magnets (legacy door);
-  // the HD door draws exactly the owned, extra and stolen magnets (midpass A/F 4)
+  // the house fridge is drawn bare while the Collector holds magnets
   if (maps?.house) maps.house.fridgeBare = (state.stolenIds || []).length > 0;
-  paintFridgeDoor();
   const lv = state.levelInfo;
-  $('#pill-lv').textContent = `Lv ${lv.level}`;
+  $('#pill-lv').textContent = `LV ${lv.level}`;
   $('#pill-xp').style.width = `${Math.round((lv.into / lv.need) * 100)}%`;
   // Story mode: the same magnet count as the fridge door (data/magnets.js
   // magnetTally); the legacy campaign kept its 22-sticker count
@@ -358,38 +305,8 @@ function updateHud() {
   updateStaminaBar();
   updatePillFace();
 }
-/** Owned / extra / stolen magnet ids for the kitchen door: only a changed set rebuilds its overlay. */
-function paintFridgeDoor() {
-  const owned = [], extra = [];
-  for (const m of MAGNET_TABLE) if (state.has(m.id)) (m.isNew ? extra : owned).push(m.id);
-  setFridgeDoor({ owned, extra, stolen: state.stolenIds || [] }); // props.js: the door's overlay rebakes only on a changed set
-}
 state.onChange(updateHud);
 updateHud();
-
-// §7: HP shown temporarily on damage (the pill's .is-hurt strip, 2.4 s)
-const pillHp = $('#pill-hp');
-let lastHp = state.hp;
-let hurtTimer = 0;
-const pillHpText = $('#pill-hp-text');
-function paintHp() {
-  if (!pillHp) return;
-  const max = state.maxHp || 100, hp = Math.max(0, Math.round(state.hp));
-  pillHp.style.width = `${Math.round((state.hp / max) * 100)}%`;
-  // the meter never relies on hue: current / max as text and as the meter's value
-  const bar = pillHp.parentElement;
-  if (bar) { bar.setAttribute('aria-valuenow', String(hp)); bar.setAttribute('aria-valuemax', String(max)); }
-  if (pillHpText) { const t = `${hp}/${max}`; if (pillHpText.textContent !== t) pillHpText.textContent = t; }
-  if (state.hp < lastHp) {
-    const pill = $('#trainer-pill');
-    pill?.classList.add('is-hurt');
-    clearTimeout(hurtTimer);
-    hurtTimer = setTimeout(() => pill?.classList.remove('is-hurt'), 2400);
-  }
-  lastHp = state.hp;
-}
-state.onChange(paintHp);
-paintHp();
 
 // HUD quest tracker: campaign arc + compass, active quest + its next step
 const tracker = $('#quest-tracker');
@@ -404,8 +321,8 @@ let engineReady = false;     // the tracker paints before the engine exists (sav
 function arcTag(step) {
   const a = step?.arc;
   if (!a) return '';
-  if (step.isAct4) return state.injuryStage !== 'none' ? 'Act IV · Comeback' : `Act IV · ${String(a.short || a.name)}`;
-  return `Arc ${a.num} · ${String(a.short || a.name)}`;
+  if (step.isAct4) return state.injuryStage !== 'none' ? 'ACT IV · COMEBACK' : `ACT IV · ${String(a.short || a.name).toUpperCase()}`;
+  return `ARC ${a.num} · ${String(a.short || a.name).toUpperCase()}`;
 }
 
 /** Objectives done / total for a main arc (stickers + its duel trainers). */
@@ -427,7 +344,7 @@ function paintCampaignDir(force = false) {
   let text = '';
   if (!indoors && st && !st.done && Number.isInteger(st.targetX) && Number.isInteger(st.targetY)) {
     const d = describeDirection(pos.x, pos.y, st.targetX, st.targetY);
-    text = `➜ ${d.text}${st.targetName ? ` · ${String(st.targetName)}` : ''}`;
+    text = `➜ ${d.text}${st.targetName ? ` · ${String(st.targetName).toUpperCase()}` : ''}`;
   }
   if (qtDir.textContent !== text) qtDir.textContent = text;
   const hide = !text;
@@ -441,7 +358,7 @@ function updateCampaign() {
   if (!story.legacy) {
     const t = story.tracker();
     campaignStep = t ? { label: t.text, targetX: t.target?.x, targetY: t.target?.y, targetName: t.target?.name, done: !t.text } : null;
-    const tag = t?.title ? String(t.title) : '';
+    const tag = t?.title ? String(t.title).toUpperCase() : '';
     if (qtArcName && qtArcName.textContent !== tag) qtArcName.textContent = tag;
     if (qtArc && qtArc.hidden !== !tag) qtArc.hidden = !tag;
     paintCampaignDir(true);
@@ -509,75 +426,17 @@ function updateQuestTracker() {
 state.onChange(updateQuestTracker);
 updateQuestTracker();
 
-// ── One top-notice slot (midpass A/F 3): chapter card, then place imprint, then toast ──
-// A notice claims the slot (#zone-banner.is-busy) before it appears, waits for a
-// toast it cut to finish its 160 ms exit, and gives the slot back only when its own
-// 220 ms exit fade has completed (transitionend, with a timer fallback for reduced
-// motion or a hidden tab). A chapter card is never cut by a place imprint: the
-// place waits its turn. A newer place replaces a waiting or showing one.
-const bannerEl = $('#zone-banner');
-const bannerQ = [];
-let bannerCur = null;
-let bannerPhase = 'idle'; // idle · wait · in · out
 let bannerTimer = 0;
-let bannerSeq = 0;
-function showBanner(zone, isNew, ms = 1410) { // §7 imprint: 160 in (CSS) + 1250 hold
-  const item = { zone, isNew, ms, chapter: !!zone.chapter };
-  if (item.chapter) {
-    for (let i = bannerQ.length - 1; i >= 0; i--) if (bannerQ[i].chapter) bannerQ.splice(i, 1);
-    bannerQ.unshift(item);
-  } else {
-    for (let i = bannerQ.length - 1; i >= 0; i--) if (!bannerQ[i].chapter) bannerQ.splice(i, 1);
-    bannerQ.push(item);
-  }
-  if (bannerPhase === 'idle') bannerNext();
-  else if (bannerPhase === 'in' && (!bannerCur.chapter || item.chapter)) bannerExit();
-  else if (bannerPhase === 'wait' && !bannerCur.chapter) {
-    // a place imprint still waiting for the slot: a chapter goes first (the place
-    // follows unless a newer one is queued); a newer place simply replaces it
-    if (item.chapter && !bannerQ.some((q) => !q.chapter)) bannerQ.push(bannerCur);
-    bannerNext();
-  }
-}
-function bannerNext() {
-  const item = bannerQ.shift();
-  if (!item) { bannerCur = null; bannerPhase = 'idle'; bannerEl.classList.remove('is-busy'); return; }
-  bannerCur = item;
-  bannerPhase = 'wait';
-  const seq = ++bannerSeq;
-  bannerEl.classList.add('is-busy');      // the slot is ours: no toast starts from here
-  yieldNoticeSlot().then(() => {           // a toast on screen finishes its exit first
-    if (seq !== bannerSeq) return;
-    const { zone, isNew } = item;
-    bannerEl.querySelector('.zb-name').textContent = zone.name;
-    bannerEl.querySelector('.zb-sub').textContent = isNew ? `${zone.sub} · New` : (zone.sub || '');
-    bannerEl.classList.toggle('is-chapter', item.chapter);
-    void bannerEl.offsetWidth;
-    bannerEl.classList.add('is-on');
-    bannerPhase = 'in';
-    clearTimeout(bannerTimer);
-    bannerTimer = setTimeout(bannerExit, item.ms);
-  });
-}
-function bannerExit() {
+function showBanner(zone, isNew, ms = 2600) {
+  const b = $('#zone-banner');
+  b.querySelector('.zb-name').textContent = zone.name;
+  b.querySelector('.zb-sub').textContent = isNew ? `${zone.sub} · NEW!` : (zone.sub || '');
+  b.classList.toggle('is-chapter', !!zone.chapter);
+  b.classList.remove('is-on');
+  void b.offsetWidth;
+  b.classList.add('is-on');
   clearTimeout(bannerTimer);
-  if (bannerPhase !== 'in') return;
-  bannerPhase = 'out';
-  const seq = ++bannerSeq;
-  bannerEl.classList.remove('is-on');
-  let fallback = 0, rearm = 0;
-  const done = (e) => {
-    if (e && (e.target !== bannerEl || e.propertyName !== 'opacity')) return;
-    // the timer path: a long frame may have started the fade late, so wait for it to end
-    if (!e && rearm++ < 4 && parseFloat(getComputedStyle(bannerEl).opacity) > 0.01) { fallback = setTimeout(done, 80); return; }
-    bannerEl.removeEventListener('transitionend', done);
-    clearTimeout(fallback);
-    if (seq !== bannerSeq || bannerPhase !== 'out') return;
-    bannerNext();                          // the next notice, or the slot back to the toasts
-  };
-  bannerEl.addEventListener('transitionend', done);
-  const dur = parseFloat(getComputedStyle(bannerEl).transitionDuration) || 0; // seconds (220 ms, 100 reduced)
-  fallback = setTimeout(done, Math.round(dur * 1000) + 60);
+  bannerTimer = setTimeout(() => b.classList.remove('is-on'), ms);
 }
 
 /** Chapter title card (data/story/chapters.js `banner: { name, sub }`). */
@@ -652,9 +511,9 @@ $('#btn-theme').addEventListener('click', () => {
 // Keep the same controls, handlers and accessible names when the phone rotates.
 const compactHud = window.matchMedia('(max-width: 700px)');
 const utilities = [...document.querySelectorAll('.hud-tr #btn-music, .hud-tr #btn-sound, .hud-tr #btn-theme, .hud-tr .back')];
-// §7 roaming: only Map + Menu stay on the field; the utilities always live in the case head
 function placeUtilities() {
-  $('.menu-head .menu-close').before(...utilities);
+  if (compactHud.matches) $('.menu-head .menu-close').before(...utilities);
+  else $('.hud-tr').append(...utilities);
 }
 compactHud.addEventListener?.('change', placeUtilities);
 
@@ -770,7 +629,7 @@ function flyTo(fp) {
     showToast('✈', why === FLY_TEXT.locked ? FLY_TEXT.notVisited(fp.name) : why, 2600);
     return Promise.resolve(false);
   }
-  return engine.withPause(() => fly.run(`Flying to ${fp.name}…`, () => engine.setMap(world, fp.x, fp.y, 'down')))
+  return engine.withPause(() => fly.run(`FLYING TO ${fp.name.toUpperCase()}…`, () => engine.setMap(world, fp.x, fp.y, 'down')))
     .then(() => state.save());
 }
 
@@ -781,7 +640,7 @@ const playerTop = () => ({ x: engine.player.px + 8, y: engine.player.py });
 function levelUp(r) {
   if (!r?.leveledUp || storyQuiet) return;
   audio.play('levelUp');
-  showToast('⬆', `Level up! Youssef is now Lv ${r.level}!`, 2200, 'good');
+  showToast('⬆', `LEVEL UP! Youssef is now LV ${r.level}!`, 2200, 'good');
 }
 
 /** Heals / refuels with a little heart burst (buildings, tea, bag items). */
@@ -826,7 +685,7 @@ function markMastery({ quiet = false } = {}) {
   for (const r of regionProgress()) {
     if (!r.complete || story.flag(masteredFlag(r.id))) continue;
     story.setFlag(masteredFlag(r.id));
-    if (!quiet && !storyQuiet) showToast('★', POSTGAME_STORY_TEXT.mastered(REGION_NAMES[r.id] || r.id), 2800, 'good');
+    if (!quiet && !storyQuiet) showToast('★', POSTGAME_STORY_TEXT.mastered(REGION_NAMES[r.id] || r.id.toUpperCase()), 2800, 'good');
   }
 }
 
@@ -1225,7 +1084,7 @@ async function achillesDuel(sticker) {
 }
 
 // ── 11b. Campaign: arcs, duel trainers, Act IV ──
-const arcLabel = (a) => `Arc ${a.num} · ${a.short || a.name}`;
+const arcLabel = (a) => `ARC ${a.num}: ${String(a.short || a.name).toUpperCase()}`;
 const openArcs = () => campaignArcs.filter((a) => !state.isArcCleared(a.id));
 
 /** Where to start an arc: its first fly point + the next waypoint. */
@@ -1448,9 +1307,7 @@ async function earnStamp(keeperId) {
   state.addStamp(st.id);
   engine.refreshWalker();
   audio.play('stamp');
-  // H-1: the stamp award is the flat award sheet (the ink settles, Continue); the line stays the fallback
-  if (stickerModal.showStamp) await stickerModal.showStamp(st, { ability: abilityById(st.ability)?.name || null, complete: STAMPS.every((s) => state.hasStamp(s.id)) });
-  else await dialogue.say(STAMP_TEXT.earned(st.name, abilityById(st.ability)?.name || null), 'PASSPORT');
+  await dialogue.say(STAMP_TEXT.earned(st.name, abilityById(st.ability)?.name || null), 'PASSPORT');
 }
 
 /** Bring overworld HP in line with the battle's result (cozy floor: never 0). */
@@ -1963,7 +1820,7 @@ function createRuntime() {
       const look = spec.sprite || id;
       let canvases;
       // story foes without a dedicated battle portrait use the trainer sprite (never RIVAL FATE's)
-      const own = Art.artDuelist(look) || hasDuelistSprite(look) || look === 'rival_fate';
+      const own = typeof hasDuelistSprite !== 'function' || hasDuelistSprite(look) || look === 'rival_fate';
       try { canvases = own ? [makeDuelistSprite(look, 0), makeDuelistSprite(look, 1)] : [makeTrainerBattleSprite(spec.trainerLook || 'grunt', 0), makeTrainerBattleSprite(spec.trainerLook || 'grunt', 1)]; } catch { canvases = [makeTrainerBattleSprite('grunt', 0), makeTrainerBattleSprite('grunt', 1)]; }
       const res = await fightFoe(id, spec, canvases);
       if (!res || res.interrupted) return 'lost';
@@ -2006,9 +1863,9 @@ function createRuntime() {
       }
       // rebooked: a planned magnet shows its 2027 memory once Summer 2027 is booked
       const rebooked = !!state.isStepDone?.('the_comeback', 'rebook_2027');
-      if (sticker) { menu.selectSticker(row.id); await stickerModal.show(sticker, { ...res, tripYear: state.tripYear, rebooked, calm: quiet, line: STORY_RUNTIME_TEXT.magnetCard(sticker.city) }); }
+      if (sticker) { menu.selectSticker(row.id); await stickerModal.show(sticker, { ...res, tripYear: state.tripYear, rebooked, line: STORY_RUNTIME_TEXT.magnetCard(sticker.city) }); }
       const mv = MAGNET_MOVES[row.move];
-      if (mv && !quiet) showToast('🧲', STORY_RUNTIME_TEXT.magnet(sticker?.name || sticker?.city || row.id, mv.label), 3200, 'good');
+      if (mv && !quiet) showToast('🧲', STORY_RUNTIME_TEXT.magnet(sticker?.name || sticker?.city?.toUpperCase() || row.id.toUpperCase(), mv.label), 3200, 'good');
       return row;
     },
     async stamp(keeperId) {
@@ -2055,7 +1912,7 @@ function createRuntime() {
     },
     async flight(townId, at = null) {
       const fp = world.flyPointById(townId);
-      const label = STORY_RUNTIME_TEXT.flight(fp?.name || townId);
+      const label = STORY_RUNTIME_TEXT.flight((fp?.name || townId).toUpperCase());
       await fly.run(label, () => {
         if (at?.map && at.map !== 'world') engine.setMap(mapOf(at.map), at.x, at.y, at.dir || 'down');
         else engine.setMap(world, at?.x ?? fp.x, at?.y ?? fp.y, at?.dir || 'down');
@@ -2543,7 +2400,7 @@ const hooks = {
       await dialogue.say(captain ? 'No rush. The pier walks east across the ocean too — mind the gulls!' : 'The ferry bobs gently at the pier.', captain?.name);
       return;
     }
-    await fly.run(`Sailing to ${f.dest}…`, () => engine.teleport(f.to.x, f.to.y, f.to.dir), { sound: 'horn', vehicle: 'boat' });
+    await fly.run(`SAILING TO ${f.dest}…`, () => engine.teleport(f.to.x, f.to.y, f.to.dir), { sound: 'horn', vehicle: 'boat' });
     state.save();
   },
 
@@ -2667,33 +2524,7 @@ placeUtilities();
 
 function syncMode() {
   const m = mode();
-  if (document.body.dataset.mode !== m) { document.body.dataset.mode = m; updatePlayArea(m); setTimeout(() => updatePlayArea(), 220); } // again once the layer has slid in
-}
-
-// ── HD camera framing (§1 Framing 4): the play area left after safe insets,
-// the HUD, the touch controls and an open speech box; the travel lead holds
-// still in speech and puzzles. Measured on mode changes and resizes only.
-const insetProbe = document.createElement('div');
-insetProbe.setAttribute('aria-hidden', 'true');
-insetProbe.style.cssText = 'position:fixed;inset:0;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
-document.body.appendChild(insetProbe);
-// Simulated safe-area insets for captures (__travels.hd.insets({ top: 47, bottom: 34 })).
-let simInsets = null;
-function updatePlayArea(m = mode()) {
-  const cs = getComputedStyle(insetProbe);
-  const px = (v) => parseFloat(v) || 0;
-  const r = { top: px(cs.paddingTop), right: px(cs.paddingRight), bottom: px(cs.paddingBottom), left: px(cs.paddingLeft) };
-  if (simInsets) for (const k in simInsets) r[k] = Math.max(r[k] || 0, simInsets[k] || 0);
-  const touch = $('#touch');
-  const touchOn = !!touch && touch.offsetParent !== null && getComputedStyle(touch).display !== 'none';
-  if (touchOn) { r.top += 108; r.bottom += 176; }
-  if (m === 'dialog') {
-    const box = $('#dialogue')?.getBoundingClientRect();
-    const vh = window.visualViewport?.height || window.innerHeight;
-    if (box && box.height > 0) r.bottom = Math.max(r.bottom, vh - box.top + 8);
-  }
-  renderer.setPlayArea(r);
-  renderer.setLeadFrozen?.(m !== 'play');
+  if (document.body.dataset.mode !== m) document.body.dataset.mode = m;
 }
 
 // Runs after each engine frame on the engine's single rAF loop, which
@@ -2737,13 +2568,10 @@ hooks.mapChanged(startMap);
 
 // ── 12. Resize / save lifecycle ──
 let resizeRaf = 0;
-const onResize = () => {
+window.addEventListener('resize', () => {
   cancelAnimationFrame(resizeRaf);
-  resizeRaf = requestAnimationFrame(() => { renderer.resize(); updatePlayArea(); });
-};
-window.addEventListener('resize', onResize);
-window.visualViewport?.addEventListener('resize', onResize); // keyboard / browser chrome / inset changes
-updatePlayArea();
+  resizeRaf = requestAnimationFrame(() => renderer.resize());
+});
 const persist = () => { const p = engine.player; state.setPos(p.x, p.y, p.dir, engine.world.id); state.save(); };
 setInterval(persist, 8000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') persist(); });
@@ -2831,7 +2659,7 @@ if (warpId) {
 if (params.has('debug') || warpId) {
   Object.defineProperty(window, '__travels', {
     value: {
-      world, maps, state, story, engine, renderer, menu, encounter, camera, duel, fridge, stickerModal, minigame, dialogue, fly, mode, takePhoto, advanceQuest, setPieces,
+      world, maps, state, story, engine, renderer, menu, encounter, camera, duel, fridge, minigame, dialogue, fly, mode, takePhoto, advanceQuest, setPieces,
       music: audio.music,
       buildLoadout: () => buildLoadout({ state, config }),
       carryOn: () => resolveCarryOn({ state, config }),
@@ -2840,16 +2668,6 @@ if (params.has('debug') || warpId) {
       registerWarp,
       regionStates: () => story.regionStates(),
       REGION_STATES,
-      // HD pipeline: status, fallback coverage, debug tint, tier, framing (see contracts.md)
-      hd: {
-        status: () => renderer.hd,
-        inventory: () => renderer.fallbackInventory(),
-        debug: (flags) => renderer.setHdDebug(flags),
-        setTier: (n) => renderer.setTier(n),
-        clientToWorld: (x, y) => renderer.clientToWorld(x, y),
-        worldToClient: (x, y) => renderer.worldToClient(x, y),
-        insets: (r) => { simInsets = r || null; updatePlayArea(); return renderer.playArea; },
-      },
     },
     configurable: true,
   });

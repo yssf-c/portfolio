@@ -5,13 +5,8 @@
 // and blitted with smoothing off.
 // ═══════════════════════════════════════════════
 
-import { setLooks } from './art/people.js';
 import { G, O, TILE } from './tiles.js';
 import { tileHash } from './world.js';
-// HD facade: every public factory below first asks the art registries
-// (js/game/art/core.js, filled by the art modules); without registered art
-// it returns the legacy pixel canvas exactly as before.
-import { artDuelist, artVehicle, artLook, bake, bakeSheet, declareUniverse } from './art/core.js';
 
 export function makeCanvas(w, h) {
   const c = document.createElement('canvas');
@@ -1653,8 +1648,6 @@ export const LOOKS = {
   // The crew's teal road-trip hatchback: roof box + surfboard (non-humanoid)
   car: { kind: 'car', skin: '#2aa8a0', skinDark: '#1a7a74', hair: '#2aa8a0', hat: 'none', shirt: '#9ad6f0', vest: '#2aa8a0', vestDark: '#1a7a74', pants: '#24242e', shoe: '#24242e', belt: '#c8ccd4' },
 };
-// the cast reads a look's colours from here even before its field sheet is baked (D-2)
-setLooks(LOOKS);
 
 function drawHat(p, L, dir, b) {
   const hat = L.hat;
@@ -2206,7 +2199,6 @@ export function makeCharacterSheet(lookKey) {
 
 // Small pixel plane used by the Fly transition
 export function makePlane() {
-  const hd = hdVehicleCanvas('plane'); if (hd) return hd;
   return sprite(24, 16, (p) => {
     p.R(2, 7, 20, 3, '#f4f6fa'); p.R(19, 6, 4, 4, '#f4f6fa'); p.R(20, 7, 2, 1, '#2a4a8a');
     p.R(9, 2, 5, 5, '#d8dce6'); p.R(9, 10, 5, 5, '#d8dce6');
@@ -2216,7 +2208,6 @@ export function makePlane() {
 
 // Chunky side-view teal hatchback (surfboard on the roof) for the road-trip Fly transition
 export function makeCar() {
-  const hd = hdVehicleCanvas('car'); if (hd) return hd;
   return sprite(24, 16, (p) => {
     const body = '#2aa8a0', bodyL = '#4ccac0', bodyD = '#1a7a74', glass = '#9ad6f0';
     // surfboard strapped over a roof box, nose poking past the windscreen
@@ -2239,7 +2230,6 @@ export function makeCar() {
 // The coastal train for the Ride transition (Chapter 4: Nice → Barcelona):
 // a cream-and-terracotta two-car regional with a sunlit window band
 export function makeTrain() {
-  const hd = hdVehicleCanvas('train'); if (hd) return hd;
   return sprite(48, 16, (p) => {
     const body = '#f4ead4', bodyD = '#d8c8a8', stripe = '#c8642a', glass = '#8acaf0', roof = '#8a8e9a';
     for (const x0 of [0, 25]) {
@@ -2262,7 +2252,6 @@ export function makeTrain() {
  * frame 0/1 flickers the aura (the duel screen can alternate them).
  */
 export function makeRivalSprite(frame = 0) {
-  const hd = hdDuelistCanvas('rival_fate', frame); if (hd) return hd;
   return sprite(32, 32, (p) => {
     const cloak = '#2a2236', cloakLight = '#43385a', cloakDark = '#18121f', void_ = '#0c0812';
     const crimson = '#c8283c', crimsonDark = '#8c1828', gold = '#f2c23e', goldLight = '#ffe48a';
@@ -3003,7 +2992,6 @@ export function makeFinalCallScreen(frame = 0) {
  * frame 1 is the mid-step frame for the two-frame idle.
  */
 export function makeTrainerBattleSprite(look, frame = 0) {
-  const hd = hdDuelistCanvas(look, frame); if (hd) return hd;
   const sheetCanvas = makeCharacterSheet(look);
   const [c, ctx] = makeCanvas(32, 32);
   ctx.imageSmoothingEnabled = false;
@@ -3052,66 +3040,8 @@ export function makeStandbyScreen(frame = 0) {
 }
 
 export function makeDuelistSprite(id, frame = 0) {
-  const hd = hdDuelistCanvas(id, frame); if (hd) return hd;
   const draw = DUELIST_DRAW[id];
   if (!draw) return makeRivalSprite(frame);
   const f = frame ? 1 : 0;
   return sprite(32, 32, (p) => draw(p, f), [14, 12, 22]);
-}
-
-// ═══ HD FACADE HELPERS ═══
-declareUniverse('duelist', [...Object.keys(DUELIST_DRAW), 'rival_fate']);
-
-/**
- * A registered duellist (js/game/art/duelists.js) as a canvas for the duel
- * screen, or null. frame 0/1 = the two-frame idle of the old sprites.
- * The canvas carries .hd = { pivot, bounds, pxPerA, pose } so the fight
- * stage can place it by its feet instead of its pixel size.
- */
-export function hdDuelistCanvas(id, frame = 0, { pose = 'rest', pxPerA = 1 } = {}) {
-  const spec = artDuelist(id);
-  if (!spec) return null;
-  const s = bake(spec, { frame: frame ? 1 : 0, raster: 64 * pxPerA, extra: { pose, id } });
-  s.canvas.hd = { pivot: s.pivot, bounds: s.bounds, pxPerA: s.pxPerA, pose, id };
-  return s.canvas;
-}
-/** Every pose of a registered duellist at a target height in device px: { pose: canvas } (null if none). */
-export function duelistPoses(id, heightPx = 480) {
-  const spec = artDuelist(id);
-  if (!spec) return null;
-  const pxPerA = heightPx / spec.size[1];
-  const out = {};
-  for (const pose of spec.poses) out[pose] = hdDuelistCanvas(id, 0, { pose, pxPerA });
-  return out;
-}
-/** A registered vehicle (js/game/art/transit.js) baked at the requested device pixels per A, or null. */
-export function hdVehicleCanvas(id, pxPerA = 1) {
-  const spec = artVehicle(id);
-  if (!spec) return null;
-  const s = bake(spec, { raster: 64 * pxPerA, extra: { id } });
-  s.canvas.hd = { pivot: s.pivot, bounds: s.bounds, pxPerA: s.pxPerA, id };
-  return s.canvas;
-}
-/**
- * One standing frame of a look, for menus, the HUD face and the duel's
- * player figure. Registered art comes back at `raster` per tile (canvas
- * 64×80 A cell + padding, .hd metadata); otherwise the 16×20 legacy frame.
- */
-export function lookFrameCanvas(look, dir = 'down', frame = 0, { raster = 128 } = {}) {
-  const L = LOOKS[look];
-  const spec = artLook(look, L && L.kind);
-  const row = Math.max(0, DIRS.indexOf(dir));
-  if (spec) {
-    const sh = bakeSheet(spec, { raster, look: L || null, key: look });
-    const cell = sh.cells[row][Math.min(frame, sh.cells[row].length - 1)];
-    const [c, ctx] = makeCanvas(cell.sw, cell.sh);
-    ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(sh.canvas, cell.sx, cell.sy, cell.sw, cell.sh, 0, 0, cell.sw, cell.sh);
-    c.hd = { pivot: cell.pivot, bounds: cell.bounds, pxPerA: cell.pxPerA, look, dir };
-    return c;
-  }
-  const sheetCanvas = makeCharacterSheet(look);
-  const [c, ctx] = makeCanvas(CHAR_W, CHAR_H);
-  ctx.drawImage(sheetCanvas, Math.min(frame, 2) * CHAR_W, row * CHAR_H, CHAR_W, CHAR_H, 0, 0, CHAR_W, CHAR_H);
-  return c;
 }

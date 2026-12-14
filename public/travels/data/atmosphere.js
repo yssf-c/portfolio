@@ -16,10 +16,7 @@
 //            beyond it the fog closes in completely
 //   wind     -1..1 horizontal drift (slants the rain, pushes the mist)
 //   night    null = follow the site theme, 1 = force night, 0 = force day
-//   nightDepth  strength of the night exposure: multiply towards #425789
-//            (0.68 = the standard night, §10), plus a #182644 wash at .12.
-//            The night colour is applied once by js/game/art/light.js, so a
-//            night preset must not carry a blue grade of its own.
+//   nightDepth  how dark full night gets (0.66 = the standard night)
 //   stars    star reflections twinkle on the water at night
 //   lightning  occasional sheet lightning (skipped for reduced motion)
 //   clouds   0..1 multiplier for the drifting daytime cloud shadows
@@ -39,7 +36,7 @@ export const ATMOSPHERE_DEFAULTS = {
   sight: 0,
   wind: 0,
   night: null,
-  nightDepth: 0.68,
+  nightDepth: 0.66,
   stars: false,
   lightning: false,
   clouds: 1,
@@ -49,14 +46,11 @@ export const ATMOSPHERE_DEFAULTS = {
 };
 
 export const REGION_ATMOSPHERE = {
-  // Cloudy Pacific daylight after rain (§5: #78A6AD at .34, once): drizzle,
-  // two feathered mist bands and only a faint damp haze. `time` stays the
-  // label 'dusk' (the region's cold, late light); shadow length and cast
-  // opacity come from the preset id and the rain (cloudy .14), not the label.
+  // Rain, mist and a cold dusk: cool blue-green, drizzle, low sea mist
   pacific: {
     weather: 'drizzle', time: 'dusk',
-    grade: [120, 166, 173, 0.34], wash: [18, 40, 56, 0.04],
-    rain: 0.6, mist: 0.6, fog: 0, wind: -0.28, clouds: 0,
+    grade: [92, 138, 150, 0.46], wash: [18, 40, 56, 0.16],
+    rain: 0.6, mist: 0.65, fog: 0.1, wind: -0.28, clouds: 0,
   },
   // Crisp and cold: clean icy-blue light, a dry mountain wind
   rockies: {
@@ -107,10 +101,9 @@ export const REGION_ATMOSPHERE = {
 // fall back to the defaults, not to the region).
 export const ATMOSPHERE_PRESETS = {
   // Deep night on the beach: stars on the water, firelight stays warm
-  // (the night exposure itself is light.js's #425789 at this depth: no second blue grade)
   bonfire_night: {
     weather: 'clear', time: 'night', night: 1, nightDepth: 0.8, stars: true,
-    rain: 0, mist: 0.06, wind: -0.1, clouds: 0,
+    grade: [150, 160, 220, 0.18], rain: 0, mist: 0.12, wind: -0.1, clouds: 0,
   },
   // Old-growth grove: thick fog, a few tiles of sight around Youssef
   grove_fog: {
@@ -148,7 +141,7 @@ export const ATMOSPHERE_PRESETS = {
   // Ottawa at night, the street lamps on, something wrong at the door
   ottawa_night: {
     weather: 'clear', time: 'night', night: 1, nightDepth: 0.8,
-    mist: 0.06, clouds: 0,
+    grade: [138, 148, 206, 0.22], mist: 0.06, clouds: 0,
   },
   // Chapter 3: the Riviera at high noon, saturated and bright, a sea breeze
   riviera_noon: {
@@ -188,7 +181,7 @@ export const ATMOSPHERE_PRESETS = {
   // ── Chapter 6: Ottawa through four seasons (story areas over the town) ──
   ottawa_late_summer: {
     weather: 'clear', time: 'golden',
-    grade: [255, 210, 170, 0.22], wash: [255, 190, 120, 0.03], wind: 0.05, clouds: 0.5, // §11 comeback summer #FFD2AA .22
+    grade: [255, 222, 176, 0.16], wash: [255, 190, 120, 0.03], wind: 0.05, clouds: 0.5,
   },
   ottawa_leaves: {
     weather: 'clear', time: 'golden',

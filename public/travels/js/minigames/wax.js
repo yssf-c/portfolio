@@ -10,9 +10,8 @@
 // Pure: createWax(), waxStep(state, dir, tMs), solve().
 // ═══════════════════════════════════════════════
 
-import { createSay, uiColors, roundRect, fmt, pickLine } from './frame.js';
-import { oval } from './boardkit-b.js';
 import { el } from '../ui/dom.js';
+import { fmt, pickLine } from './frame.js';
 import { WAX_TEXT } from '../../data/story/minigames.js';
 
 export const meta = { id: 'wax', title: WAX_TEXT.title, dpad: true };
@@ -96,73 +95,87 @@ const GX = 16, GY = 7;             // coverage grid (cells along / across the de
 const OFF_GUIDE = { up: [0, -12], right: [12, 0], down: [0, 12], left: [-12, 0] };
 const OFF_PUCK = { up: [0, -9], right: [9, 0], down: [0, 9], left: [-9, 0] };
 const NO_OFF = [0, 0];
-function draw(surf, v) {
-  const g = surf.begin(), c = uiColors();
-  g.fillStyle = '#E6C593'; g.fillRect(0, 0, W, H);
-  for (let i = 0; i < 125; i++) {
-    g.fillStyle = i % 3 ? '#D3AC79' : '#F6DAAC';
-    oval(g, i * 47 % W, i * 73 % H, 0.6 + i % 3 * 0.5, 0.5, i); g.fill();
+const PAL = { sand: '#d8c08a', sand2: '#c9ad73', board: '#f2efe6', stringer: '#b9b2a0', rail: '#6aacb8', wax: '#fff6c8', wax2: '#efe2a0', blob: '#c9a24a', blob2: '#8f6f28', puck: '#f6d6e6', ring: '#c8aa76', guide: '#6aacb8' };
+
+function boardRow(x) {
+  // half-width of the board at x (pointy nose on the right)
+  const t = (x - 14) / 132;
+  if (t < 0 || t > 1) return 0;
+  return Math.round(30 * Math.sqrt(Math.sin(Math.PI * Math.min(1, t * 1.08))) * (t > 0.82 ? 1 - (t - 0.82) * 2.4 : 1));
+}
+
+function draw(g, v) {
+  g.fillStyle = PAL.sand; g.fillRect(0, 0, W, H);
+  g.fillStyle = PAL.sand2;
+  for (let i = 0; i < 40; i++) g.fillRect((i * 41) % W, (i * 23) % H, 1, 1);
+  const cy = 60;
+  for (let x = 14; x <= 146; x++) {
+    const hw = boardRow(x);
+    if (!hw) continue;
+    g.fillStyle = PAL.rail; g.fillRect(x, cy - hw - 1, 1, hw * 2 + 2);
+    g.fillStyle = PAL.board; g.fillRect(x, cy - hw, 1, hw * 2);
   }
-  // Leash and swallowtail, with a cedar stringer under the wax.
-  g.strokeStyle = '#294756'; g.lineWidth = 1.5;
-  g.stroke(new Path2D('M25 60 Q2 55 10 83 C17 108 49 88 42 103 Q36 113 24 106'));
-  g.fillStyle = '#294756'; roundRect(g, 17, 101, 10, 8, 2); g.fill();
-  const deck = new Path2D('M14 43 Q97 13 149 60 Q97 107 14 77 L20 60Z');
-  g.fillStyle = '#FAF2D2'; g.fill(deck);
-  g.strokeStyle = '#16636B'; g.lineWidth = 3; g.stroke(deck);
-  g.save(); g.clip(deck);
-  for (const x of [26, 31, 124, 129]) {
-    g.fillStyle = x % 2 ? '#D45C41' : '#439697';
-    g.fillRect(x, 24, 3, 72);
-  }
-  g.fillStyle = '#A56D42'; g.fillRect(14, 59.5, 136, 1);
-  for (let i = 0; i < v.cells.length; i++) {
-    if (!v.cells[i]) continue;
-    g.fillStyle = v.cells[i] > 1 ? '#E5CB73' : '#EFDE97';
-    oval(g, 25 + Math.floor(i / GY) * 7, 42 + i % GY * 6, 5, 4, i); g.fill();
+  g.fillStyle = PAL.stringer; g.fillRect(16, cy, 128, 1);
+  // wax cells
+  for (let gx = 0; gx < GX; gx++) {
+    for (let gy = 0; gy < GY; gy++) {
+      const a = v.cells[gx * GY + gy];
+      if (!a) continue;
+      const x = 22 + gx * 7, y = cy - 21 + gy * 6;
+      if (boardRow(x + 3) < Math.abs(y + 3 - cy) + 2) continue;
+      g.fillStyle = a > 1 ? PAL.wax2 : PAL.wax;
+      g.fillRect(x, y, 7, 6);
+    }
   }
   for (let i = 0; i < v.blobN; i++) {
     const b = v.blobs[i];
-    g.fillStyle = c.brassDeep; oval(g, b.x, b.y, 3, 2.6); g.fill();
+    g.fillStyle = PAL.blob2; g.fillRect(b.x - 2, b.y - 1, 5, 4);
+    g.fillStyle = PAL.blob; g.fillRect(b.x - 1, b.y - 2, 3, 4);
   }
-  g.restore();
-  g.strokeStyle = c.ink; g.lineWidth = 0.9; g.setLineDash([2, 2]);
-  oval(g, v.cx, 60, 12, 12); g.stroke(); g.setLineDash([]);
-  if (v.next) {
-    const [dx, dy] = OFF_GUIDE[v.next];
-    g.save(); g.translate(v.cx + dx, 60 + dy); g.rotate(Math.atan2(dy, dx));
-    g.fillStyle = c.teal; g.fill(new Path2D('M6 0 L-1 -4 V-2 H-5 V2 H-1 V4Z')); g.restore();
+  // circle guide + wax puck
+  const px = v.cx, py = cy;
+  g.fillStyle = PAL.ring;
+  for (let k = 0; k < 16; k++) {
+    const a = (k / 16) * Math.PI * 2;
+    g.fillRect(Math.round(px + Math.cos(a) * 12), Math.round(py + Math.sin(a) * 12), 1, 1);
   }
-  const [dx, dy] = OFF_PUCK[v.puck] || NO_OFF;
-  g.fillStyle = '#BF687B'; oval(g, v.cx + dx, 62 + dy, 5, 4); g.fill();
-  g.fillStyle = '#F2ACAF'; oval(g, v.cx + dx, 60 + dy, 5, 4); g.fill();
-  g.strokeStyle = c.ink; g.stroke();
-  g.fillStyle = c.navy; roundRect(g, 5, 6, 150, 13, 4); g.fill();
-  g.fillStyle = c.paper; roundRect(g, 9, 10, 82, 5, 2); g.fill();
-  g.fillStyle = c.teal; g.fillRect(9, 10, 82 * v.cov, 5);
-  for (let i = 0; i < v.maxBlobs; i++) {
-    g.fillStyle = i < v.blobCount ? c.brass : c.navy;
-    oval(g, 102 + i * 9, 12.5, 2.5, 2.5); g.fill(); g.strokeStyle = c.paper; g.stroke();
+  if (v.next && v.showGuide) {
+    const o = OFF_GUIDE[v.next];
+    g.fillStyle = PAL.guide; g.fillRect(px + o[0] - 2, py + o[1] - 2, 5, 5);
   }
+  const off = OFF_PUCK[v.puck] || NO_OFF;
+  g.fillStyle = PAL.puck; g.fillRect(px + off[0] - 3, py + off[1] - 3, 7, 7);
+  g.fillStyle = '#d9a5bf'; g.fillRect(px + off[0] - 3, py + off[1] + 2, 7, 2);
+  // HUD bars
+  g.fillStyle = 'rgba(10,10,10,0.7)'; g.fillRect(4, 4, 70, 8);
+  g.fillStyle = '#333'; g.fillRect(6, 6, 66, 4);
+  g.fillStyle = '#6fd08a'; g.fillRect(6, 6, Math.round(66 * v.cov), 4);
+  g.fillStyle = 'rgba(10,10,10,0.7)'; g.fillRect(W - 4 - v.maxBlobs * 6 - 2, 4, v.maxBlobs * 6 + 2, 8);
+  for (let i = 0; i < v.maxBlobs; i++) { g.fillStyle = i < v.blobCount ? PAL.blob : '#3a3a3a'; g.fillRect(W - 4 - v.maxBlobs * 6 + i * 6, 6, 4, 4); }
 }
 
+/**
+ * ctx.opts: { strokes = 44, maxBlobs = 6 }
+ * Resolves { won: true, score } once a coat passes (too many blobs = fail + scrape).
+ */
 export async function run(ctx) {
   const T = ctx.text || WAX_TEXT;
   let said = 0; // feedback pools (data) are taken in turn
   const opts = ctx.opts || {};
+  const reduced = !!ctx.reducedMotion;
   const mk = () => createWax({ strokes: opts.strokes || STROKES, maxBlobs: opts.maxBlobs ?? MAX_BLOBS });
   let w = mk();
 
-  const surf = ctx.surface({ w: W, h: H, className: 'wax-canvas', label: T.title });
-  const canvas = surf.el;
-  const say = createSay({ who: T.speaker, look: 'local1', text: T.line });
-  ctx.body.append(el('div', { class: 'mg-stack wax' }, surf.stage, say.el));
+  const canvas = el('canvas', { class: 'mg-canvas wax-canvas', width: W, height: H, role: 'img', 'aria-label': T.title });
+  const say = el('p', { class: 'mg-say' }, el('span', { class: 'mg-say-who px', text: T.speaker }), el('span', { class: 'mg-say-line', text: T.line }));
+  ctx.body.append(el('div', { class: 'mg-stack' }, canvas, say));
   ctx.body.classList.add('is-ui');
+  const g = canvas.getContext('2d');
 
   const BLOB_CAP = 32;
   const view = {
     cells: new Uint8Array(GX * GY), blobs: Array.from({ length: BLOB_CAP }, () => ({ x: 0, y: 0 })), blobN: 0,
-    cx: 40, puck: null, next: 'up', cov: 0, blobCount: 0, maxBlobs: w.maxBlobs,
+    cx: 40, puck: null, next: 'up', showGuide: true, cov: 0, blobCount: 0, maxBlobs: w.maxBlobs,
   };
   let busy = false, dirty = true;
   let finish;
@@ -209,8 +222,8 @@ export async function run(ctx) {
     if (w.won) {
       ctx.attempts.succeed();
       ctx.audio?.play?.('confirm');
-      ctx.setStatus(fmt(T.coverage, { pct: 100, b: w.blobs, max: w.maxBlobs }), 'good');
-      say.line.textContent = T.win;
+      ctx.setStatus(T.win);
+      say.lastChild.textContent = T.win;
       await ctx.sleep(1800);
       finish({ won: true, score: Math.max(0, 100 - w.blobs * 10) });
       return;
@@ -229,8 +242,8 @@ export async function run(ctx) {
   // rub circles on the board: each new quadrant around the circle centre is a press
   let rubbing = false, lastQ = null;
   const toCanvas = (e) => {
-    const { x, y } = surf.toLocal(e.clientX, e.clientY);
-    return [x, y];
+    const r = canvas.getBoundingClientRect();
+    return [((e.clientX - r.left) / r.width) * W, ((e.clientY - r.top) / r.height) * H];
   };
   const onDown = (e) => { rubbing = true; lastQ = null; canvas.setPointerCapture?.(e.pointerId); onMove(e); };
   const onMove = (e) => {
@@ -246,17 +259,19 @@ export async function run(ctx) {
   canvas.addEventListener('pointermove', onMove);
   canvas.addEventListener('pointerup', onUp);
   canvas.addEventListener('pointercancel', onUp);
+  const offHint = ctx.onHint(() => { view.showGuide = true; dirty = true; });
 
-  surf.draw = () => draw(surf, view);
-  const offTick = ctx.onTick(() => {
-    if (dirty) { surf.draw(); dirty = false; }
+  let lastPulse = 0;
+  const offTick = ctx.onTick((now) => {
+    if (!reduced && now - lastPulse > 350) { lastPulse = now; view.showGuide = !view.showGuide || !w.last; dirty = true; }
+    if (dirty) { draw(g, view); dirty = false; }
   });
-  surf.draw();
+  draw(g, view);
 
   try {
     return await done;
   } finally {
-    offDir(); offTick();
+    offDir(); offTick(); offHint();
     canvas.removeEventListener('pointerdown', onDown);
     canvas.removeEventListener('pointermove', onMove);
     canvas.removeEventListener('pointerup', onUp);

@@ -10,8 +10,7 @@
 // ═══════════════════════════════════════════════
 
 import { el } from '../ui/dom.js';
-import { whenFonts, rr } from './boardkit-b.js';
-import { fmt, uiColors, createSay } from './frame.js';
+import { fmt } from './frame.js';
 import { typeMultiplier, seededRng } from '../game/battle.js';
 import { WHITEBOARD_TEXT } from '../../data/story/minigames.js';
 
@@ -88,49 +87,81 @@ export function solve({ seed = 1 } = {}) {
   return { won: b.done && b.wrong === 0, score: scoreFor(b.wrong), answers: b.right, wrong: b.wrong };
 }
 
-// Two connected cycles on paper. The two triangles stack on a narrow sheet.
-function drawBoard(surf, st) {
-  const g = surf.begin(), c = uiColors();
-  const { w, h } = surf;
-  const stacked = h >= w;
-  const size = Math.max(12, Math.min(17, surf.scale * 15));
-  g.fillStyle = c.paper; g.fillRect(0, 0, w, h);
-  g.lineCap = 'round';
-  const panelW = w / (stacked ? 1 : 2), panelH = h / (stacked ? 2 : 1);
-  TRIANGLES.forEach((tri, k) => {
-    const cx = stacked ? w / 2 : panelW * (k + 0.5), top = stacked ? k * panelH : 0;
-    const dx = panelW * 0.28;
-    const verts = [[cx, top + panelH * 0.2], [cx + dx, top + panelH * 0.79], [cx - dx, top + panelH * 0.79]];
-    const height = surf.px(size + 16);
-    const widths = tri.map((type) => surf.measure(type, { size, weight: 850 }) + surf.px(12));
-    tri.forEach((type, i) => {
-      const [x, y] = verts[i], j = (i + 1) % 3, [bx, by] = verts[j];
-      const angle = Math.atan2(by - y, bx - x), ux = Math.cos(angle), uy = Math.sin(angle);
-      const inset = (n) => Math.min(widths[n] / Math.abs(ux), height / Math.abs(uy)) / 2 + surf.px(3);
-      const len = Math.hypot(bx - x, by - y) - inset(i) - inset(j);
-      g.save(); g.translate(x, y); g.rotate(angle); g.translate(inset(i), 0);
-      function shaft(length, color) {
-        g.strokeStyle = color; g.lineWidth = surf.px(3);
-        g.beginPath(); g.moveTo(0, 0); g.lineTo(length, 0); g.stroke();
+// ── board drawing (320×240 canvas, scaled crisply) ──
+const W = 320, H = 240;
+const INK = { WAVE: '#2f6fd6', GRIT: '#a5622b', GEAR: '#5b6472', SPEED: '#d8a420', GRAPH: '#2f9a55', DELAY: '#8a4fc2' };
+const VERTS = [
+  [[82, 42], [130, 150], [34, 150]],
+  [[238, 42], [286, 150], [190, 150]],
+];
+const FONT = '8px "Press Start 2P", monospace';
+
+function arrowPts(k, i) {
+  const a = VERTS[k][i], b = VERTS[k][(i + 1) % 3];
+  const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy);
+  const ux = dx / len, uy = dy / len, pad = 18;
+  return { x0: a[0] + ux * pad, y0: a[1] + uy * pad, x1: b[0] - ux * pad, y1: b[1] - uy * pad, ux, uy };
+}
+
+function drawBoard(g, st) {
+  g.fillStyle = '#d9dde3'; g.fillRect(0, 0, W, H);           // frame
+  g.fillStyle = '#f7f8f4'; g.fillRect(6, 6, W - 12, H - 30); // white board
+  g.fillStyle = '#c4c8cf'; g.fillRect(6, H - 24, W - 12, 4);  // tray
+  g.fillStyle = '#2f6fd6'; g.fillRect(40, H - 27, 14, 4);
+  g.fillStyle = '#c0392b'; g.fillRect(60, H - 27, 14, 4);
+  g.fillStyle = '#eceee8'; g.fillRect(160, 14, 1, H - 46);    // fold between the faces
+  g.font = FONT; g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (let k = 0; k < 2; k++) {
+    // faint pencil triangle
+    g.strokeStyle = '#d6d9dd'; g.lineWidth = 1;
+    g.beginPath();
+    for (let i = 0; i < 3; i++) { const [x, y] = VERTS[k][i]; if (i) g.lineTo(x, y); else g.moveTo(x, y); }
+    g.closePath(); g.stroke();
+    for (let i = 0; i < 3; i++) {
+      const type = TRIANGLES[k][i];
+      const p = st.progress[type] || 0;
+      const isQ = st.asking === type;
+      if (p > 0) {
+        const a = arrowPts(k, i);
+        const ex = a.x0 + (a.x1 - a.x0) * p, ey = a.y0 + (a.y1 - a.y0) * p;
+        g.strokeStyle = INK[type]; g.lineWidth = 3; g.lineCap = 'round';
+        g.beginPath(); g.moveTo(a.x0, a.y0); g.lineTo(ex, ey); g.stroke();
+        if (p >= 1) {
+          g.fillStyle = INK[type];
+          g.beginPath();
+          g.moveTo(a.x1 + a.ux * 2, a.y1 + a.uy * 2);
+          g.lineTo(a.x1 - a.ux * 9 - a.uy * 6, a.y1 - a.uy * 9 + a.ux * 6);
+          g.lineTo(a.x1 - a.ux * 9 + a.uy * 6, a.y1 - a.uy * 9 - a.ux * 6);
+          g.closePath(); g.fill();
+        }
+      } else if (isQ && st.blink) {
+        const a = arrowPts(k, i);
+        g.strokeStyle = '#9aa1ab'; g.lineWidth = 1; g.setLineDash([3, 4]);
+        g.beginPath(); g.moveTo(a.x0, a.y0); g.lineTo(a.x0 + (a.x1 - a.x0) * 0.5, a.y0 + (a.y1 - a.y0) * 0.5); g.stroke();
+        g.setLineDash([]);
       }
-      shaft(len, c.speechSeam);
-      const progress = st.progress[type];
-      if (progress) {
-        const end = progress * len, a = Math.min(len * 0.48, surf.px(10));
-        shaft(end, c.teal);
-        g.fillStyle = c.teal;
-        g.beginPath(); g.moveTo(end + surf.px(2), 0); g.lineTo(end - a, -a * 0.65);
-        g.lineTo(end - a, a * 0.65); g.closePath(); g.fill();
-      }
-      g.restore();
-    });
-    tri.forEach((type, i) => {
-      const [x, y] = verts[i], active = st.asking === type;
-      rr(g, x - widths[i] / 2, y - height / 2, widths[i], height, surf.px(4));
-      g.fillStyle = active ? c.selected : st.progress[type] ? c.teal : c.ink; g.fill();
-      surf.text(type, x, y, { size, weight: 850, color: active ? c.onSelected : c.paper, align: 'center', baseline: 'middle' });
-    });
-  });
+    }
+    for (let i = 0; i < 3; i++) {
+      const type = TRIANGLES[k][i];
+      const [x, y] = VERTS[k][i];
+      const hot = st.asking === type;
+      g.fillStyle = hot ? '#fff2b8' : '#f7f8f4';
+      g.fillRect(x - 25, y - 9, 50, 18);
+      g.strokeStyle = INK[type]; g.lineWidth = hot ? 2 : 1;
+      g.strokeRect(x - 24.5, y - 8.5, 49, 17);
+      g.fillStyle = INK[type];
+      g.fillText(type, x, y + 1);
+    }
+  }
+  if (st.soul) {
+    g.fillStyle = '#c0392b';
+    g.fillText('SOUL > ALL', W / 2, 186);
+    g.fillStyle = '#7a808a';
+    g.fillText('(never resisted)', W / 2, 200);
+  } else {
+    g.fillStyle = '#7a808a';
+    g.fillText(st.label, W / 2, 192);
+  }
 }
 
 /**
@@ -143,19 +174,19 @@ export async function run(ctx) {
   const board = createBoard(opts.seed ?? 1);
   const reduced = !!ctx.reducedMotion;
 
-  const surf = ctx.surface({ w: 320, h: 200, hRange: [115, 350], className: 'wb-canvas', label: T.title });
-  const say = createSay({ who: T.speaker, look: 'researcher', text: T.lines.intro });
-  const question = el('p', { class: 'wb-question' });
-  const progress = el('p', { class: 'wb-progress', text: fmt(T.progress, { n: 0 }) });
+  const canvas = el('canvas', { class: 'mg-canvas wb-canvas', width: W, height: H, role: 'img', 'aria-label': T.title });
+  const sayWho = el('span', { class: 'mg-say-who px', text: T.speaker });
+  const sayLine = el('span', { class: 'mg-say-line', text: T.lines.intro });
+  const say = el('p', { class: 'mg-say', 'aria-live': 'polite' }, sayWho, sayLine);
+  const question = el('p', { class: 'wb-question px' });
   const cardRow = el('div', { class: 'wb-cards', role: 'group' });
-  ctx.body.append(el('div', { class: 'mg-stack wb' }, surf.stage, progress, say.el, question, cardRow));
+  ctx.body.append(el('div', { class: 'mg-stack' }, canvas, say, question, cardRow));
   ctx.body.classList.add('is-ui');
+  const g = canvas.getContext('2d');
 
-  const st = { progress: {}, asking: null };
-  surf.draw = () => drawBoard(surf, st);
-  whenFonts(surf.draw);
+  const st = { progress: {}, asking: null, blink: true, soul: false, label: fmt(T.progress, { n: 0 }) };
   const animating = new Set();
-  let cursor = 0, busy = false, dirty = true;
+  let cursor = 0, busy = false, dirty = true, lastBlink = 0;
   let finish;
   const done = new Promise((res) => { finish = res; });
   const onAbort = () => finish({ won: false, score: 0 });
@@ -163,7 +194,7 @@ export async function run(ctx) {
 
   const cards = [0, 1, 2].map((i) => {
     const b = el('button', {
-      type: 'button', class: 'wb-card mg-key',
+      type: 'button', class: 'wb-card px',
       onpointerdown: (e) => e.stopPropagation(),
       onclick: (e) => { e.stopPropagation(); cursor = i; paintCursor(); pick(i); },
       onfocus: () => { cursor = i; paintCursor(); },
@@ -173,7 +204,7 @@ export async function run(ctx) {
   });
 
   function paintCursor() { cards.forEach((c, i) => c.classList.toggle('is-cursor', i === cursor)); }
-  function lineFor(line) { say.set(line); }
+  function lineFor(line) { sayLine.textContent = line; }
   function showQuestion() {
     const q = currentQuestion(board);
     st.asking = q ? q.attacker : null;
@@ -182,6 +213,7 @@ export async function run(ctx) {
     question.textContent = fmt(T.question, { a: q.attacker, verb: T.verbs[q.attacker] });
     q.choices.forEach((t, i) => {
       cards[i].textContent = t;
+      cards[i].style.setProperty('--ink', INK[t]);
       cards[i].setAttribute('aria-label', fmt(T.cardLabel, { t }));
       cards[i].classList.remove('is-wrong');
     });
@@ -198,10 +230,10 @@ export async function run(ctx) {
     try {
       if (correct) {
         ctx.audio?.play?.('confirm');
-        ctx.setStatus(fmt(T.right, { a: q.attacker, verb: T.verbs[q.attacker], b: q.answer }), 'good');
+        ctx.setStatus(fmt(T.right, { a: q.attacker, verb: T.verbs[q.attacker], b: q.answer }));
         st.progress[q.attacker] = reduced ? 1 : 0.01;
         if (!reduced) animating.add(q.attacker);
-        progress.textContent = fmt(T.progress, { n: board.drawn.size });
+        st.label = fmt(T.progress, { n: board.drawn.size });
         st.asking = null; dirty = true;
         await ctx.sleep(reduced ? 250 : 550);
         const k = triangleOf(q.attacker);
@@ -213,7 +245,7 @@ export async function run(ctx) {
         ctx.audio?.play?.('back');
         ctx.attempts.fail();
         cards[i].classList.add('is-wrong');
-        ctx.setStatus(fmt(T.wrong, { a: q.attacker, verbBase: T.verbBase[q.attacker], b: choice }), 'bad');
+        ctx.setStatus(fmt(T.wrong, { a: q.attacker, verbBase: T.verbBase[q.attacker], b: choice }));
         await ctx.sleep(reduced ? 500 : 900);
       }
     } catch { return; } // aborted
@@ -226,11 +258,11 @@ export async function run(ctx) {
     cardRow.hidden = true;
     question.textContent = '';
     ctx.attempts.succeed();
-    ctx.setStatus(T.done, 'good');
+    ctx.setStatus(T.done);
     lineFor(T.lines.outro);
     await ctx.sleep(reduced ? 1200 : 1800);
     lineFor(T.lines.soul);
-    progress.textContent = 'SOUL > ALL (never resisted)';
+    st.soul = true; dirty = true;
     await ctx.sleep(reduced ? 1400 : 2000);
     finish({ won: true, score: scoreFor(board.wrong) });
   }
@@ -257,10 +289,13 @@ export async function run(ctx) {
       }
       dirty = true;
     }
-    if (dirty) { surf.draw(); dirty = false; }
+    if (!reduced && st.asking && now - lastBlink > 450) { st.blink = !st.blink; lastBlink = now; dirty = true; }
+    if (dirty) { drawBoard(g, st); dirty = false; }
   });
 
   showQuestion();
+  drawBoard(g, st);
+  document.fonts?.load?.(FONT).then(() => { dirty = true; }, () => {});
 
   try {
     return await done;

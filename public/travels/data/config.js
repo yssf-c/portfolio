@@ -124,7 +124,7 @@ const config = {
         { text: 'Wander Frigiliana\'s white-village lanes',  done: true },
         { text: 'Walk the Caminito del Rey gorge',          done: true },
       ],
-      rewards: ['400 XP', 'Title: Coastal Wanderer'],
+      rewards: ['400 XP', '🎉 Title: Coastal Wanderer'],
     },
     {
       status: 'completed',
@@ -148,7 +148,7 @@ const config = {
         { text: 'Whale watching from Victoria\'s Inner Harbour',         done: true },
         { text: 'Sunset fish & chips at Fisherman\'s Wharf, Victoria',   done: true },
       ],
-      rewards: ['350 XP', 'Title: Polar Plunger'],
+      rewards: ['350 XP', '🥶 Title: Polar Plunger'],
     },
     {
       status: 'completed',
@@ -166,7 +166,7 @@ const config = {
         { text: 'Catch a second surf session',             done: true },
         { text: 'Survive the 8h+ drive home',              done: true },
       ],
-      rewards: ['280 XP', 'Title: Wave Rider'],
+      rewards: ['280 XP', '🏄 Title: Wave Rider'],
     },
     {
       status: 'completed',
@@ -183,7 +183,7 @@ const config = {
         { text: 'See the Caves of Hercules',             done: true },
         { text: 'Watch the Atlantic sunset',             done: true },
       ],
-      rewards: ['180 XP', 'Title: Atlantic Dreamer'],
+      rewards: ['180 XP', '🌅 Title: Atlantic Dreamer'],
     },
   ],
 

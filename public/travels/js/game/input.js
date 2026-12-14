@@ -72,26 +72,9 @@ export function createInput({ canvas, mode, on }) {
     if (dir) release(dir);
   });
 
-  // Touch / pointer holds: released on cancel, blur and layer change, so a
-  // finger lifted over another layer can never leave Youssef walking
-  const padDirs = new Set();
-  let padRoot = null;
-  const releaseTouch = () => {
-    for (const d of padDirs) release(d);
-    padDirs.clear();
-    aPad = false; aPointer = false;
-    padRoot?.querySelectorAll('.is-down').forEach((n) => n.classList.remove('is-down'));
-  };
-  const clearAll = () => { held.clear(); shift = false; aKey = false; releaseTouch(); };
+  const clearAll = () => { held.clear(); shift = false; aKey = false; aPad = false; aPointer = false; };
   window.addEventListener('blur', clearAll);
   document.addEventListener('visibilitychange', () => { if (document.hidden) clearAll(); });
-  if (typeof MutationObserver !== 'undefined' && document.body) {
-    let lastMode = document.body.dataset.mode;
-    new MutationObserver(() => {
-      const m = document.body.dataset.mode;
-      if (m !== lastMode) { lastMode = m; releaseTouch(); }
-    }).observe(document.body, { attributes: true, attributeFilter: ['data-mode'] });
-  }
 
   // Click / tap on the map
   canvas.addEventListener('pointerdown', (e) => {
@@ -107,71 +90,35 @@ export function createInput({ canvas, mode, on }) {
   // ── Touch D-pad ──
   function bindPad(root) {
     if (!root) return;
-    padRoot = root;
     root.querySelectorAll('[data-pad]').forEach((btn) => {
       const dir = btn.dataset.pad;
       const down = (e) => {
         e.preventDefault();
         on.gesture?.();
-        try { btn.setPointerCapture?.(e.pointerId); } catch { /* pointer already gone */ }
+        btn.setPointerCapture?.(e.pointerId);
         btn.classList.add('is-down');
-        if (mode() === 'play') { press(dir); padDirs.add(dir); }
+        if (mode() === 'play') press(dir);
       };
-      const up = () => { btn.classList.remove('is-down'); release(dir); padDirs.delete(dir); };
+      const up = () => { btn.classList.remove('is-down'); release(dir); };
       btn.addEventListener('pointerdown', down);
       btn.addEventListener('pointerup', up);
       btn.addEventListener('pointercancel', up);
       btn.addEventListener('lostpointercapture', up);
       btn.addEventListener('contextmenu', (e) => e.preventDefault());
-      // assistive activation (a click with no pointer behind it, detail 0):
-      // one short step, never a second action after a real press
-      btn.addEventListener('click', (e) => {
-        if (e.detail !== 0 || mode() !== 'play') return;
-        press(dir);
-        setTimeout(() => release(dir), 140);
-      });
     });
     const a = root.querySelector('[data-btn="a"]');
     const b = root.querySelector('[data-btn="b"]');
     a?.addEventListener('pointerdown', (e) => {
       e.preventDefault(); on.gesture?.();
-      try { a.setPointerCapture?.(e.pointerId); } catch { /* pointer already gone */ }
-      a.classList.add('is-down');
       aPad = true;
       if (mode() === 'play') on.action?.();
       else (on.uiHold || on.uiConfirm)?.();
     });
     b?.addEventListener('pointerdown', (e) => {
       e.preventDefault(); on.gesture?.();
-      try { b.setPointerCapture?.(e.pointerId); } catch { /* pointer already gone */ }
-      b.classList.add('is-down');
-      if (mode() === 'play') setRun(!touchRun);
+      if (mode() === 'play') { touchRun = !touchRun; b.classList.toggle('is-on', touchRun); }
       else on.uiBack?.();
     });
-    // the run toggle is a real state: shown on the key and exposed to assistive tech
-    function setRun(v) {
-      touchRun = v;
-      b?.classList.toggle('is-on', touchRun);
-      b?.setAttribute('aria-pressed', touchRun ? 'true' : 'false');
-    }
-    a?.addEventListener('click', (e) => {
-      if (e.detail !== 0) return;
-      if (mode() === 'play') on.action?.();
-      else on.uiConfirm?.();
-    });
-    b?.addEventListener('click', (e) => {
-      if (e.detail !== 0) return;
-      if (mode() === 'play') setRun(!touchRun);
-      else on.uiBack?.();
-    });
-    for (const btn of [a, b]) {
-      if (!btn) continue;
-      const up = () => { btn.classList.remove('is-down'); if (btn === a) aPad = false; };
-      btn.addEventListener('pointerup', up);
-      btn.addEventListener('pointercancel', up);
-      btn.addEventListener('lostpointercapture', up);
-      btn.addEventListener('contextmenu', (e) => e.preventDefault());
-    }
   }
 
   return {

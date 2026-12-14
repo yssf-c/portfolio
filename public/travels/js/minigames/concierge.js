@@ -15,12 +15,12 @@
 // ═══════════════════════════════════════════════
 
 import { el } from '../ui/dom.js';
-import { fmt, createSay } from './frame.js';
+import { fmt } from './frame.js';
 import { fromList, applyMove, legalMoves, whyIllegal, moveLabel, colorOf } from '../game/chess.js';
 import { createBoardView } from './chessboard.js';
 import { CONCIERGE_TEXT } from '../../data/story/minigames.js';
 
-export const meta = { id: 'concierge', title: CONCIERGE_TEXT.title, dpad: true, dpadA: true };
+export const meta = { id: 'concierge', title: CONCIERGE_TEXT.title, dpad: true };
 export const TEXT = CONCIERGE_TEXT;
 
 export const POSITION = Object.freeze(fromList({
@@ -77,29 +77,25 @@ export async function run(ctx) {
   const onAbort = () => finish({ won: false, score: 0 });
   ctx.signal.addEventListener('abort', onAbort, { once: true });
 
-  const view = createBoardView({ voidRow: true, label: T.title, surface: ctx.surface });
-  const say = createSay({ who: T.speaker, cls: 'cb-say is-bot' });
+  const view = createBoardView({ voidRow: true, label: T.title });
+  const who = el('span', { class: 'mg-say-who px', text: T.speaker });
+  const line = el('span', { class: 'mg-say-line' });
+  const say = el('p', { class: 'mg-say cb-say is-bot', 'aria-live': 'polite' }, who, line);
   const callBtn = el('button', { type: 'button', class: 'cb-btn is-call', text: T.callChoice });
   const playBtn = el('button', { type: 'button', class: 'cb-btn', text: T.playChoice });
   const btns = el('div', { class: 'cb-btns', role: 'group' }, callBtn, playBtn);
-  ctx.body.append(el('div', { class: 'mg-stack cb', onpointerdown: (e) => e.stopPropagation() }, view.stage, say.el, btns));
+  ctx.body.append(el('div', { class: 'mg-stack cb', onpointerdown: (e) => e.stopPropagation() }, view.el, say, btns));
   ctx.body.classList.add('is-ui');
 
   let board, i, phase, sel, cursor, last, ghost, pick = 0, busy = false;
-  const talk = (t) => say.set(t);
-  const sqText = (sq) => fmt(T.squareLabel || '{sq}', { sq });
-  const mvText = (m) => (m ? `${m.from} → ${m.to}` : '');
+  const talk = (t) => { line.textContent = t; ctx.setStatus(t); };
   const targets = () => (phase === 'move' && sel ? legalMoves(board, 'w').filter((m) => m.from === sel).map((m) => m.to) : []);
-  const paint = () => {
-    view.draw(board, { cursor: phase === 'move' ? cursor : null, sel, last, ghost, targets: targets() });
-    if (phase === 'move') ctx.setStatus(sel ? sqText(sel) : '');
-  };
+  const paint = () => view.draw(board, { cursor: phase === 'move' ? cursor : null, sel, last, ghost, targets: targets() });
   const paintBtns = () => {
-    // hidden between verdicts, but the row keeps its place (activities.css) so the board doesn't jump
+    btns.hidden = phase !== 'verdict';
     callBtn.classList.toggle('is-cursor', pick === 0);
     playBtn.classList.toggle('is-cursor', pick === 1);
     callBtn.disabled = playBtn.disabled = busy || phase !== 'verdict';
-    btns.hidden = phase !== 'verdict';
   };
 
   async function botTurn() {
@@ -110,7 +106,6 @@ export async function run(ctx) {
     board = r.board; last = r.move; ghost = r.ghost || null;
     ctx.audio?.play?.(r.legal ? 'select' : 'cursor');
     talk(r.legal ? fmt(T.bot.verified, { move: moveLabel(before, r.move) }) : T.bot.h9);
-    ctx.setStatus(mvText(r.move));
     phase = 'verdict'; pick = 1; busy = false;
     paint(); paintBtns();
     current = r;
@@ -131,7 +126,6 @@ export async function run(ctx) {
     const v = judgeCall(current.legal, call);
     if (v === 'won') {
       ctx.attempts.succeed();
-      ctx.setStatus(mvText(current.move), 'good');
       talk(T.called);
       await ctx.sleep(reduced ? 1600 : 2400);
       finish({ won: true, score: Math.max(0, 100 - ctx.attempts.fails * 20) });
@@ -145,7 +139,6 @@ export async function run(ctx) {
     }
     ctx.attempts.fail();
     ctx.audio?.play?.('back');
-    ctx.setStatus(mvText(current.move), 'bad');
     talk(v === 'objection' ? T.objection : T.playOn);
     await ctx.sleep(reduced ? 1500 : 2200);
     busy = false;
@@ -171,10 +164,8 @@ export async function run(ctx) {
 
   callBtn.addEventListener('click', (e) => { e.stopPropagation(); verdict(true).catch(() => {}); });
   playBtn.addEventListener('click', (e) => { e.stopPropagation(); verdict(false).catch(() => {}); });
-  const unbind = view.bindPointer({
-    onHover: (sq) => { if (busy || phase !== 'move') return; cursor = sq; paint(); },
-    onPick: (sq) => { choose(sq).catch(() => {}); },
-  });
+  const onPointer = (e) => { e.stopPropagation(); choose(view.squareAt(e.clientX, e.clientY)).catch(() => {}); };
+  view.el.addEventListener('pointerdown', onPointer);
   const offDir = ctx.onDir((d) => {
     if (busy) return;
     if (phase === 'verdict') { pick = d === 'left' || d === 'up' ? 0 : 1; ctx.audio?.play?.('select'); paintBtns(); return; }
@@ -189,7 +180,8 @@ export async function run(ctx) {
   try {
     return await done;
   } finally {
-    offDir(); offPress(); unbind();
+    offDir(); offPress();
+    view.el.removeEventListener('pointerdown', onPointer);
     ctx.signal.removeEventListener('abort', onAbort);
   }
 }

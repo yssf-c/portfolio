@@ -1,28 +1,10 @@
 // ═══════════════════════════════════════════════
-// ENCOUNTER — a wildlife sighting on one themed surface
-// (interface-orders 19). Three actions: SNAP PHOTO ·
-// SHARE SNACK · WAVE & WALK. Resolves with
-// 'photo'|'snack'|'wave'. No emoji: the animal is Owner
-// D's drawing (setArtResolver), over one flat habitat
-// silhouette on a flat raised field.
+// ENCOUNTER — retro handheld-style "wild sighting"
+// card. Three actions: SNAP PHOTO · SHARE SNACK ·
+// WAVE & WALK. Resolves with 'photo'|'snack'|'wave'.
 // ═══════════════════════════════════════════════
 
-import { el, clear, svgIcon } from './dom.js';
-
-const SVG_NS = 'http://www.w3.org/2000/svg';
-/** One quiet habitat silhouette (rolling ground), flat, in the land colour. */
-function habitat() {
-  const svg = document.createElementNS(SVG_NS, 'svg');
-  svg.setAttribute('class', 'enc-habitat');
-  svg.setAttribute('viewBox', '0 0 400 60');
-  svg.setAttribute('preserveAspectRatio', 'none');
-  svg.setAttribute('aria-hidden', 'true');
-  const path = document.createElementNS(SVG_NS, 'path');
-  path.setAttribute('d', 'M0 34C60 18 112 20 170 30S290 44 340 26 400 20 400 20V60H0Z');
-  path.setAttribute('fill', 'currentColor');
-  svg.append(path);
-  return svg;
-}
+import { el, clear } from './dom.js';
 
 const OPEN_GUARD_MS = 180; // a held key from the overworld can't pick on frame 1
 const PREV = ['ArrowUp', 'ArrowLeft', 'KeyW', 'KeyA'];
@@ -38,8 +20,6 @@ export function createEncounter(root, audio) {
   let choices = [];
   let btns = [];
   let lastFocus = null;
-  // creature → a canvas of D's original drawing, or null (none yet)
-  let artFor = () => null;
 
   function paint() {
     btns.forEach((b, i) => {
@@ -93,7 +73,7 @@ export function createEncounter(root, audio) {
     ];
     active = 0;
 
-    const name = String(creature?.name || 'WILD FRIEND');
+    const name = String(creature?.name || 'WILD FRIEND').toUpperCase();
     btns = choices.map((c, i) => el('button', {
       type: 'button', class: `enc-choice enc-${c.id}`, role: 'radio',
       'aria-label': `${c.label}, plus ${c.xp} XP`,
@@ -101,17 +81,10 @@ export function createEncounter(root, audio) {
       onpointerenter: () => { if (active !== i) { active = i; audio.play('cursor'); paint(); } },
       onclick: (e) => { e.stopPropagation(); active = i; paint(); finish(c.id); },
     },
-    svgIcon('M9.5 6.5 15 12l-5.5 5.5', { width: 2.5, size: 12, cls: 'enc-caret' }),
-    el('span', { class: 'enc-lbl', text: c.label }),
-    el('span', { class: 'enc-xp', text: `+${c.xp} XP` })));
-
-    let art = null;
-    try { art = artFor(creature); } catch { art = null; }
-    if (art) {
-      const img = el('canvas', { class: 'enc-art', width: String(art.width), height: String(art.height) });
-      img.getContext('2d').drawImage(art, 0, 0);
-      art = img;
-    }
+    el('span', { class: 'enc-caret', 'aria-hidden': 'true', text: '▶' }),
+    el('span', { class: 'enc-ico', 'aria-hidden': 'true', text: c.ico }),
+    el('span', { class: 'enc-lbl px', text: c.label }),
+    el('span', { class: 'enc-xp px', text: `+${c.xp} XP` })));
 
     const titleId = 'enc-title';
     const card = el('div', {
@@ -119,13 +92,18 @@ export function createEncounter(root, audio) {
       role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': titleId, tabindex: '-1',
     },
     el('div', { class: 'enc-top' },
-      creature?.region ? el('span', { class: 'enc-region', text: creature.region }) : null,
-      el('span', { class: `enc-state ${alreadySeen ? 'seen' : 'new'}`, text: alreadySeen ? 'Seen' : 'New' })),
-    el('div', { class: 'enc-stage', 'aria-hidden': 'true' }, habitat(), art),
-    el('h2', { class: 'enc-name', id: titleId, text: name }),
+      el('span', { class: 'enc-kicker px', text: alreadySeen ? 'WILD ENCOUNTER' : 'WILD SIGHTING!' }),
+      el('span', { class: `enc-badge px ${alreadySeen ? 'seen' : 'new'}`, text: alreadySeen ? '★ SEEN' : '✦ NEW!' }),
+      creature?.region ? el('span', { class: 'enc-region', text: creature.region }) : null),
+    el('div', { class: 'enc-stage', 'aria-hidden': 'true' },
+      el('span', { class: 'enc-grass l' }),
+      el('span', { class: 'enc-grass r' }),
+      el('span', { class: 'enc-shadow' }),
+      el('span', { class: 'enc-emoji', text: creature?.emoji || '❔' })),
+    el('h2', { class: 'enc-name px', id: titleId, text: name }),
     creature?.intro ? el('p', { class: 'enc-intro', text: creature.intro }) : null,
     el('div', { class: 'enc-choices', role: 'radiogroup', 'aria-label': `YOUSSEF's move` }, btns),
-    el('div', { class: 'enc-hint', text: '◀ ▶ choose · SPACE pick · ESC wave' }));
+    el('div', { class: 'enc-hint px', text: '◀ ▶ choose · SPACE pick · ESC wave' }));
 
     root.append(card);
     root.hidden = false;
@@ -141,8 +119,6 @@ export function createEncounter(root, audio) {
 
   return {
     get open() { return !!resolve; },
-    /** fn(creature) → a canvas of the animal (Owner D), or null */
-    setArtResolver(fn) { if (typeof fn === 'function') artFor = fn; },
     show,
     confirm() { if (resolve) finish(choices[active]?.id || 'photo'); },
     back() { if (resolve) finish('wave'); },

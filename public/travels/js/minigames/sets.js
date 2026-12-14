@@ -10,9 +10,8 @@
 // nextImpact(t, seed), createSets / stepSets, solve().
 // ═══════════════════════════════════════════════
 
-import { createSay, uiColors, roundRect, fmt, pickLine } from './frame.js';
-import { oval, loadArt } from './boardkit-b.js';
 import { el } from '../ui/dom.js';
+import { fmt, pickLine } from './frame.js';
 import { SETS_TEXT } from '../../data/story/minigames.js';
 
 export const meta = { id: 'sets', title: SETS_TEXT.title };
@@ -124,81 +123,56 @@ export function solve({ seed = 1 } = {}) {
 // ── drawing: 160×120 side view, beach left, sandbar right ──
 const W = 160, H = 120, SEA_Y = 78;
 const posX = (pos) => 22 + pos * 16;
+const PAL = { sky: '#9fb7c9', sky2: '#c3d2dc', cloud: '#e6edf1', sea: '#2d5f7a', sea2: '#3d7896', sand: '#d8c08a', sand2: '#b99f69', foam: '#f2f6f8', crest: '#bfe0ec', me: '#f2c14e', meDark: '#7a5a1a', skin: '#e0b080', local: '#e8742a', zone: 'rgba(192,96,80,0.25)' };
 const wave = {};
 
-function draw(surf, sim, v, art) {
-  const g = surf.begin(), c = uiColors(), density = surf.dpr * surf.scale;
-  const extra = surf.h - H;
-  g.fillStyle = '#B5DCE2'; g.fillRect(0, 0, W, surf.h);
-  g.translate(0, extra * 0.54);
-  // Gulls over the headlands.
-  g.strokeStyle = '#39656B'; g.lineWidth = 0.7;
-  for (const [x, y] of [[54, 33], [65, 27], [71, 31]]) {
-    g.beginPath(); g.moveTo(x - 4, y); g.quadraticCurveTo(x - 2, y - 2, x, y);
-    g.quadraticCurveTo(x + 2, y - 2, x + 4, y); g.stroke();
-  }
-  g.fillStyle = '#EFF2E3';
-  for (const [x, y] of [[42, 21], [118, 14], [82, 32]]) {
-    for (let i = -2; i <= 2; i++) {
-      oval(g, x + i * 6, y, 9, 6 - Math.abs(i) * 2); g.fill();
-    }
-  }
-  // Two headlands framing the channel at Cox Bay.
-  for (const side of [1, -1]) {
-    g.save();
-    if (side < 0) { g.translate(W, 5); g.scale(-1, 1); }
-    for (let i = 0; i < 44; i++) {
-      const x = i * 1.55, y = 22 + i * 0.69 + Math.sin(i / 4) * 3;
-      g.fillStyle = i % 3 ? '#447679' : '#39656B';
-      g.beginPath(); g.moveTo(x, y); g.lineTo(x - 6, 56); g.lineTo(x + 6, 56); g.fill();
-    }
-    g.restore();
-  }
-  g.fillStyle = '#327589'; g.fillRect(0, 52, W, 68);
-  g.fillStyle = '#3C929B'; g.fillRect(0, 64, W, 56);
-  g.fillStyle = '#6CB5B2'; g.fillRect(0, 87, W, 33 + extra);
-  for (let i = 0; i < 70 + extra / 2; i++) {
-    g.fillStyle = i % 4 ? '#A0D6CC' : '#D5EBDA';
-    oval(g, (i * 43 + v.ripple) % W, 53 + i * 17 % (66 + Math.floor(extra * 0.46)), 1 + i % 5, 0.42); g.fill();
-  }
-  for (const [x, y, rx, ry] of [[-6, 108, 45, 36], [151, 83, 29, 9]]) {
-    for (const [pad, color] of [[3, '#DAF1E5'], [1.5, '#BD9468'], [0, '#E9C88E']]) {
-      g.fillStyle = color; oval(g, x, y, rx + pad, ry + pad); g.fill();
-    }
-  }
-  for (let i = 1; i < SANDBAR; i++) {
-    g.fillStyle = v.showZone ? c.scarf : c.paper;
-    oval(g, posX(i), SEA_Y + 3, 1.5, 0.85); g.fill();
-  }
-  art?.figure(g, 'local2', 'left', 0, 146, 81, 24, density);
+function draw(g, sim, v) {
+  g.fillStyle = PAL.sky; g.fillRect(0, 0, W, SEA_Y);
+  g.fillStyle = PAL.sky2; g.fillRect(0, SEA_Y - 18, W, 18);
+  g.fillStyle = PAL.cloud; g.fillRect(20, 14, 24, 4); g.fillRect(26, 11, 12, 3); g.fillRect(104, 22, 30, 4);
+  // sea + beach + sandbar
+  g.fillStyle = PAL.sea; g.fillRect(0, SEA_Y, W, H - SEA_Y);
+  g.fillStyle = PAL.sea2;
+  for (let x = 0; x < W; x += 8) g.fillRect((x + (v.ripple | 0)) % W, SEA_Y + 4 + (x % 3) * 6, 4, 1);
+  g.fillStyle = PAL.sand; g.fillRect(0, SEA_Y + 2, 30, H - SEA_Y);
+  g.fillStyle = PAL.sand2; g.fillRect(0, SEA_Y + 2, 30, 1);
+  g.fillStyle = PAL.sand; g.fillRect(posX(SANDBAR) - 8, SEA_Y + 6, 30, 4);
+  g.fillStyle = PAL.sand2; g.fillRect(posX(SANDBAR) - 8, SEA_Y + 10, 30, 1);
+  // impact zone tint
+  if (v.showZone) { g.fillStyle = PAL.zone; g.fillRect(posX(1) - 6, SEA_Y, posX(SANDBAR - 1) - posX(1) + 12, 4); }
+  // wave
   const w = waveAt(sim.t, sim.seed, wave);
   if (w.phase === 'approach') {
-    const x = 150 - w.p * 92, h = 6 + w.p * 21;
-    g.save(); g.translate(x, 81);
-    g.beginPath(); g.moveTo(-24, 0); g.quadraticCurveTo(7, -3, -8, -h);
-    g.bezierCurveTo(13, -h - 3, 14, 0, 42, 0);
-    g.fillStyle = '#17647C'; g.fill();
-    g.beginPath(); g.moveTo(-10, -h + 3); g.quadraticCurveTo(-4, -h - 7, 11, -h + 5);
-    g.strokeStyle = '#E3F7EC'; g.lineCap = 'round'; g.lineWidth = 3; g.stroke();
-    g.restore();
+    const x = W - w.p * (W - posX(4)) * 0.75;
+    const hgt = 4 + Math.round(w.p * 14);
+    g.fillStyle = PAL.sea2; g.fillRect(x - 10, SEA_Y - hgt, 26, hgt + 2);
+    g.fillStyle = PAL.crest; g.fillRect(x - 10, SEA_Y - hgt, 26, 2);
   } else if (w.phase === 'impact') {
-    g.fillStyle = '#E3F7EC';
-    for (let i = 0; i < 23; i++) {
-      oval(g, 27 + i * 4.4, 80, 6, (5 + i % 5) * (1 - w.p)); g.fill();
-    }
+    const reach = posX(0) + (1 - w.p) * 8;
+    g.fillStyle = PAL.foam;
+    for (let x = reach; x < posX(SANDBAR) - 6; x += 4) g.fillRect(x | 0, SEA_Y - 10 + ((x * 7) % 5) + Math.round(w.p * 6), 4, 12 - Math.round(w.p * 6));
   }
-  const wading = sim.pos > 0 && sim.pos < SANDBAR;
-  art?.figure(g, 'youssef', 'right', sim.pos % 2, v.x, 80 + (v.tumble ? 3 : 0), 25, density);
-  if (wading) { g.fillStyle = '#ABDDD3'; oval(g, v.x, 80, 8, 1.6); g.fill(); }
-  g.translate(0, -extra * 0.54);
-  g.fillStyle = c.navy; roundRect(g, 4, 4, 33, 11, 4); g.fill();
-  for (let i = 0; i < WAVES_PER_SET; i++) {
-    g.fillStyle = v.lull ? c.mint : i < v.broken ? c.brass : c.navy;
-    oval(g, 11 + i * 9.5, 9.5, 2.7, 2.7); g.fill();
-    g.strokeStyle = c.paper; g.lineWidth = 0.65; g.stroke();
-  }
+  // set counter: three pips, lit as each wave of the set breaks
+  g.fillStyle = 'rgba(10,10,10,0.6)'; g.fillRect(4, 4, 24, 8);
+  for (let i = 0; i < WAVES_PER_SET; i++) { g.fillStyle = v.lull ? '#5a9a6a' : i < v.broken ? PAL.foam : '#3a4a55'; g.fillRect(6 + i * 7, 6, 5, 4); }
+  // Local 2 on the sandbar
+  const lx = posX(SANDBAR) + 10;
+  g.fillStyle = PAL.local; g.fillRect(lx - 2, SEA_Y - 4, 5, 7);
+  g.fillStyle = PAL.skin; g.fillRect(lx - 1, SEA_Y - 7, 3, 3);
+  g.fillRect(lx + (v.wave ? 3 : -3), SEA_Y - 9, 1, 4);
+  // me
+  const mx = Math.round(v.x), my = SEA_Y - 5 + (sim.knocked || v.tumble > 0 ? 3 : 0);
+  g.fillStyle = PAL.meDark; g.fillRect(mx - 2, my + 4, 2, 4); g.fillRect(mx + 1, my + 4, 2, 4);
+  g.fillStyle = v.tumble > 0 && v.blink ? '#fff' : PAL.me; g.fillRect(mx - 3, my - 2, 6, 6);
+  g.fillStyle = PAL.skin; g.fillRect(mx - 2, my - 5, 4, 3);
+  // waterline over the legs when wading
+  if (sim.pos > 0 && sim.pos < SANDBAR) { g.fillStyle = 'rgba(45,95,122,0.8)'; g.fillRect(mx - 4, SEA_Y + 2, 9, 3); }
 }
 
+/**
+ * ctx.opts: { seed = 1 }
+ * Resolves { won: true, score } on reaching the sandbar.
+ */
 export async function run(ctx) {
   const T = ctx.text || SETS_TEXT;
   let said = 0; // feedback pools (data) are taken in turn
@@ -206,12 +180,11 @@ export async function run(ctx) {
   const reduced = !!ctx.reducedMotion;
   const sim = createSets(opts.seed ?? 1);
 
-  const surf = ctx.surface({ w: W, h: H, hRange: [120, 186], className: 'sets-canvas', label: T.title });
-  const say = createSay({ who: T.speaker, look: 'local2', text: T.line });
-  ctx.body.append(el('div', { class: 'mg-stack sets' }, surf.stage, say.el));
-  let art;
-  loadArt().then((a) => { art = a; });
-  const view = { x: posX(0), ripple: 0, tumble: 0, lull: false, broken: 0, showZone: false };
+  const canvas = el('canvas', { class: 'mg-canvas sets-canvas', width: W, height: H, role: 'img', 'aria-label': T.title });
+  const say = el('p', { class: 'mg-say' }, el('span', { class: 'mg-say-who px', text: T.speaker }), el('span', { class: 'mg-say-line', text: T.line }));
+  ctx.body.append(el('div', { class: 'mg-stack' }, canvas, say));
+  const g = canvas.getContext('2d');
+  const view = { x: posX(0), ripple: 0, tumble: 0, blink: false, wave: false, lull: false, broken: 0, showZone: false };
 
   let pressed = false, over = false, last = 0, lastPhase = '', lastLull = null;
   let finish;
@@ -228,8 +201,8 @@ export async function run(ctx) {
     over = true;
     ctx.attempts.succeed();
     ctx.audio?.play?.('confirm');
-    ctx.setStatus(fmt(T.steps, { n: sim.pos, total: SANDBAR }), 'good');
-    say.line.textContent = T.win;
+    ctx.setStatus(T.win);
+    say.lastChild.textContent = T.win;
     await ctx.sleep(1800);
     finish({ won: true, score: Math.max(0, 100 - sim.knocks * 15) });
   }
@@ -262,12 +235,14 @@ export async function run(ctx) {
       lastPhase = w.phase;
     }
     view.tumble = Math.max(0, view.tumble - dt);
+    view.blink = ((now / 120) | 0) % 2 === 0;
+    view.wave = ((now / 400) | 0) % 2 === 0;
     if (!reduced) view.ripple = (view.ripple + dt * 0.01) % W;
     const tx = posX(sim.pos);
     view.x = reduced ? tx : view.x + (tx - view.x) * Math.min(1, dt / (view.tumble ? 140 : 90));
-    draw(surf, sim, view, art);
+    draw(g, sim, view);
   });
-  draw(surf, sim, view, art);
+  draw(g, sim, view);
 
   try {
     return await done;

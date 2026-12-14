@@ -416,15 +416,8 @@ describe("page shell", () => {
     assert.match(html, /name="twitter:card"/);
     for (const icon of ["/favicon.ico", "/favicon-light.svg", "/favicon-dark.svg", "/apple-touch-icon.png"]) assert.ok(html.includes(icon), icon);
   });
-  test("self-hosts its OFL fonts (no external font host), never CSS @import", () => {
-    assert.doesNotMatch(html, /fonts\.googleapis\.com|fonts\.gstatic\.com/);
-    const tokens = readFileSync(join(ROOT, "css", "tokens.css"), "utf8");
-    assert.match(tokens, /@font-face \{\s*font-family: 'Nunito Sans';[\s\S]*?NunitoSans-var\.woff2/);
-    assert.match(tokens, /@font-face \{\s*font-family: 'Noto Naskh Arabic';[\s\S]*?NotoNaskhArabic-var\.woff2/);
-    for (const f of ["NunitoSans-var.woff2", "NotoNaskhArabic-var.woff2", "OFL-NunitoSans.txt", "OFL-NotoNaskhArabic.txt"]) {
-      assert.ok(readdirSync(join(ROOT, "assets", "fonts")).includes(f), `assets/fonts/${f}`);
-    }
-    for (const css of ["tokens.css", "game.css", "menu.css", "overlays.css"]) assert.doesNotMatch(readFileSync(join(ROOT, "css", css), "utf8"), /Press Start 2P/);
+  test("loads fonts with <link>, never CSS @import", () => {
+    assert.match(html, /fonts\.googleapis\.com\/css2\?family=Press\+Start\+2P/);
     for (const css of ["tokens.css", "game.css", "menu.css"]) {
       assert.doesNotMatch(readFileSync(join(ROOT, "css", css), "utf8"), /@import/);
     }
@@ -435,7 +428,7 @@ describe("page shell", () => {
     assert.match(html, /<meta name="twitter:card" content="summary_large_image">/);
     assert.doesNotMatch(html, /og:image:alt" content="Pixel-art Amsterdam/);
   });
-  test("sound, music, camera & theme buttons use original 24-grid SVG icons, not emoji", () => {
+  test("sound, music, camera & theme buttons use crisp pixel SVG icons, not emoji", () => {
     const icons = { "btn-sound": 2, "btn-music": 2, "btn-theme": 2, "btn-camera": 1 };
     for (const [id, n] of Object.entries(icons)) {
       const m = html.match(new RegExp(`<button id="${id}"[\\s\\S]*?</button>`));
@@ -444,8 +437,8 @@ describe("page shell", () => {
       const svgs = m[0].match(/<svg [^>]*>/g) || [];
       assert.equal(svgs.length, n, `${id} has ${n} state icon(s)`);
       for (const svg of svgs) {
-        assert.match(svg, /viewBox="0 0 24 24"/, `${id} svg is on the 24 grid`);
-        assert.match(svg, /stroke="currentColor"|fill="currentColor"/, `${id} svg follows the theme colour`);
+        assert.match(svg, /shape-rendering="crispEdges"/, `${id} svg is crisp`);
+        assert.match(svg, /fill="currentColor"/, `${id} svg follows the theme colour`);
         assert.match(svg, /aria-hidden="true"/);
       }
       assert.match(m[0], /aria-hidden="true"/);
@@ -2212,8 +2205,8 @@ describe("achilles arc: review fixes", () => {
     // Both the Stickerdex and the sticker card use the shared helper + the rebook flag
     assert.match(MENU_SRC, /stickerMemory\(s, \{ tripYear: yr, rebooked \}\)/);
     assert.match(MODAL_SRC, /stickerMemory\(sticker, \{ tripYear: year, rebooked \}\)/);
-    // the menu preview and the collect fanfare (the fridge shows its own detail since the HD redraw)
-    assert.equal([...MAIN_SRC.matchAll(/stickerModal\.show\([^)]*rebooked: state\.isStepDone\('the_comeback', 'rebook_2027'\)/g)].length, 2);
+    // the menu preview, the fridge preview and the collect fanfare
+    assert.equal([...MAIN_SRC.matchAll(/stickerModal\.show\([^)]*rebooked: state\.isStepDone\('the_comeback', 'rebook_2027'\)/g)].length, 3);
     assert.match(MENU_SRC, /isRebooked\(state\) \? '☆ RESCHEDULED · 2027' : '☆ POSTPONED · 2027'/);
   });
 
@@ -3329,29 +3322,25 @@ describe("Wave 4B: coastlines, minimap & HUD contrast", () => {
     }
   });
 
-  test("the menu map is drawn as vector land (lakes cut out) at device density, with no per-pixel pass", () => {
+  test("the menu map cuts lakes out of the land and uses an allocation-free 4-neighbour BFS", () => {
     const menu = readFileSync(join(ROOT, "js", "ui", "menu.js"), "utf8");
-    const geo = menu.slice(menu.indexOf("function renderGeoCanvas"), menu.indexOf("function declutter"));
-    assert.match(geo, /pathOf\(config\.continents \|\| \[\]\)/);
-    assert.match(geo, /pathOf\(config\.lakes \|\| \[\]\)/);
-    assert.match(geo, /globalCompositeOperation = 'destination-out'/);
-    assert.doesNotMatch(geo, /getImageData|putImageData/, "no per-pixel raster pass");
-    assert.match(menu, /const geoScale = \(\) =>/);
+    assert.match(menu, /rasterize\(config\.continents \|\| \[\], config\.lakes \|\| \[\]\)/);
+    assert.match(menu, /globalCompositeOperation = 'destination-out'/);
+    const bfs = menu.slice(menu.indexOf("const relax ="), menu.indexOf("const pal ="));
+    assert.doesNotMatch(bfs, /const nb = \[/, "no per-pixel neighbour array");
     assert.match(menu, /width: '12px', height: '12px'/, "WORLD pins are 12px");
     const css = readFileSync(join(ROOT, "css", "menu.css"), "utf8");
     assert.match(css, /button\.pin::before \{ content: ''; position: absolute; inset: -5px;/, "≥20px hit area");
   });
 
-  test("the minimap is the HD 176×96 desktop map, hidden indoors and on phones", () => {
+  test("the minimap canvas keeps the radar's exact 384:208 aspect on desktop and mobile", () => {
     const css = readFileSync(join(ROOT, "css", "game.css"), "utf8");
     const sizes = [...css.matchAll(/\.minimap canvas \{ width: (\d+)px; height: (\d+)px;/g)].map((m) => [Number(m[1]), Number(m[2])]);
-    assert.deepEqual(sizes, [[176, 96]]);
-    assert.ok(Math.abs(176 / 96 - 384 / 208) < 0.02, "the 384×208 backing still fits the box");
-    assert.match(css, /\.minimap\.is-indoor \{ display: none; \}/);
-    const phone = css.slice(css.indexOf("@media (max-width: 700px) {\n  .hud-tl"));
-    assert.match(phone, /\.hud-br \{ display: none; \}/, "no radar over phone terrain");
-    const mm = readFileSync(join(ROOT, "js", "ui", "minimap.js"), "utf8");
-    assert.match(mm, /classList\.toggle\('is-indoor', indoor\)/);
+    assert.ok(sizes.length >= 2);
+    for (const [w, h] of sizes) assert.ok(Math.abs(w / h - 384 / 208) < 0.01, `${w}×${h} matches 384:208`);
+    assert.deepEqual(sizes[0], [204, 110]);
+    assert.ok(sizes.some(([w, h]) => w === 136 && h === 74));
+    assert.match(css, /--mm-h: 90px;/, "the phone 3-band layout follows the 74px canvas");
   });
 
   test("day theme: quest-tracker arc name & compass meet AA contrast on #fcf8ee", () => {

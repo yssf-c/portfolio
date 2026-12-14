@@ -8,7 +8,7 @@
 // ═══════════════════════════════════════════════
 
 import { el } from '../ui/dom.js';
-import { fmt, createSay } from './frame.js';
+import { fmt } from './frame.js';
 import { seededRng } from '../game/battle.js';
 import { BAKERY_TEXT } from '../../data/story/minigames.js';
 
@@ -86,53 +86,10 @@ export function solve({ seed = 1 } = {}) {
   return { won: sols.length === 1 && checkRanking(p, order).ok, order, score: 100 };
 }
 
-// Three cuts from the tasting tray. The return shows the same layers as the
-// cut face. Each topping stays with its bakery when the bar changes rank.
-function paintBar(surf, variant) {
-  const g = surf.begin();
-  const rng = seededRng(831 + variant);
-  const cream = ['#FFE59C', '#FFCE72', '#FFEDBB'][variant];
-  const cocoa = ['#673A30', '#855045', '#533039'][variant];
-  const fill = (color, path) => { g.fillStyle = color; g.fill(new Path2D(path)); };
-  g.clearRect(0, 0, surf.w, surf.h);
-  fill('#48252B', 'M5 15 L24 3 Q26 2 29 2 H94 Q98 2 98 5 V36 L80 49 Q78 51 74 51 H8 Q4 51 4 47 V18 Z');
-  fill('#85503B', 'M6 35 H77 V49 H9 Q6 49 6 46 Z');
-  fill('#5A302B', 'M77 35 L96 22 V35 L77 49 Z');
-  for (let i = 0; i < 50; i++) {
-    const x = 8 + rng() * 86, y = 37 + rng() * 10 - Math.max(0, x - 77) * 0.7;
-    g.fillStyle = ['#AC6B43', '#E6B77E', '#4D2F2D', '#CD8B54'][i % 4];
-    g.beginPath(); g.ellipse(x, y, 1 + rng() * 1.6, 0.6 + rng() * 0.8, rng() * 3, 0, 2 * Math.PI); g.fill();
-  }
-  fill(cream, 'M6 20 H77 V36 Q71 35 60 36 T35 36 T6 36 Z');
-  fill('#D99752', 'M77 20 L96 7 V23 L77 36 Z');
-  fill('#3E2224', 'M5 16 H78 L97 4 V12 L78 25 Q65 24 48 25 T18 25 H5 Z');
-  fill(cocoa, 'M5 16 L24 4 Q26 3 31 3 H95 L77 17 H5 Z');
-  if (variant === 0) {
-    // Piped chocolate zigzag.
-    g.strokeStyle = '#B97B55'; g.lineWidth = 2; g.lineCap = 'round';
-    g.stroke(new Path2D('M16 14 Q44 -4 32 10 T47 10 T62 10 T77 10 L84 6'));
-  } else if (variant === 1) {
-    for (let i = 0; i < 29; i++) {
-      const y = 5 + rng() * 10;
-      g.fillStyle = i % 3 ? '#FFF3D5' : '#D5A77D';
-      g.beginPath(); g.ellipse(28 - (y - 5) * 1.5 + rng() * 60, y, 2.3, 0.85, rng() * 3, 0, Math.PI * 2); g.fill();
-    }
-  } else {
-    for (const x of [30, 51, 72]) {
-      g.save(); g.translate(x, 9); g.rotate(-0.28);
-      fill('#C28243', 'M-9 0 Q-9 -5 -5 -4 Q-3 -7 0 -4 Q4 -6 5 -3 Q11 -3 8 2 Q6 5 1 4 Q-8 6 -9 0');
-      g.lineWidth = 1.6; g.strokeStyle = '#82432B';
-      g.stroke(new Path2D('M-7 1 Q0 -1 7 0 M-4 0 L-2 -3 M1 0 L4 3'));
-      g.restore();
-    }
-  }
-}
-
-function barArt(ctx, variant) {
-  const surf = ctx.surface({ w: 102, h: 54, className: 'bk-art' });
-  surf.el.setAttribute('aria-hidden', 'true');
-  surf.draw = () => paintBar(surf, variant);
-  return surf.stage;
+function barArt(variant) {
+  // a tiny Nanaimo bar: crumb base, custard, dark glaze — tinted per bakery
+  return el('span', { class: `bk-bar bk-bar-${variant}`, 'aria-hidden': 'true' },
+    el('span', { class: 'bk-glaze' }), el('span', { class: 'bk-custard' }), el('span', { class: 'bk-base' }));
 }
 
 /**
@@ -152,10 +109,10 @@ export async function run(ctx) {
   const onAbort = () => finish({ won: false, score: 0 });
   ctx.signal.addEventListener('abort', onAbort, { once: true });
 
-  const bars = puzzle.bakeries.map((_, i) => barArt(ctx, i));
-  const clueList = el('ol', { class: 'bk-clues', 'aria-label': T.sign },
+  const sign = el('p', { class: 'bk-sign px', text: T.sign });
+  const clueList = el('ol', { class: 'bk-clues' },
     puzzle.clues.map((c, i) => el('li', { class: 'bk-clue' },
-      el('span', { class: 'bk-clue-n', text: fmt(T.clueLabel, { n: i + 1 }) }),
+      el('span', { class: 'bk-clue-n px', text: fmt(T.clueLabel, { n: i + 1 }) }),
       el('span', { text: clueText(puzzle, c, T) }))));
   const slots = [0, 1, 2].map((i) => el('button', {
     type: 'button', class: 'bk-slot', 'aria-label': T.rankLabels[i],
@@ -168,15 +125,11 @@ export async function run(ctx) {
     onpointerdown: (e) => e.stopPropagation(),
     onclick: (e) => { e.stopPropagation(); cursor = i; place(i); },
     onfocus: () => { cursor = i; paint(); },
-  }, el('span', { class: 'bk-num', text: fmt(T.bakeryLabel, { n: i + 1 }) }), el('span', { class: 'bk-tray' }, bars[i]), el('span', { class: 'bk-name', text: name })));
+  }, el('span', { class: 'bk-num px', text: fmt(T.bakeryLabel, { n: i + 1 }) }), barArt(i), el('span', { class: 'bk-name', text: name })));
   shelf.append(...bakeryBtns);
-  const say = createSay({ who: T.judge, look: 'bar_judge', text: T.pick });
-  const judge = say.el;
-  const judgeLineEl = say.line;
-  judgeLineEl.classList.add('bk-judge-line');
-  const judgeIs = (isHint) => { say.text(isHint); say.who.textContent = isHint ? T.hintSpeaker : T.judge; say.face(isHint ? 'researcher' : 'bar_judge'); };
-  const podium = el('div', { class: 'bk-podium', role: 'group' }, slots);
-  ctx.body.append(el('div', { class: 'mg-stack bk' }, clueList, shelf, podium, judge));
+  const judge = el('p', { class: 'mg-say', 'aria-live': 'polite' }, el('span', { class: 'mg-say-who px', text: T.judge }), el('span', { class: 'mg-say-line bk-judge-line', text: T.pick }));
+  const judgeLineEl = judge.querySelector('.bk-judge-line');
+  ctx.body.append(el('div', { class: 'mg-stack bk' }, sign, clueList, shelf, el('div', { class: 'bk-podium' }, slots), judge));
   ctx.body.classList.add('is-ui');
 
   function paint() {
@@ -184,18 +137,14 @@ export async function run(ctx) {
       b.classList.toggle('is-cursor', i === cursor);
       b.classList.toggle('is-placed', order.includes(i));
       b.disabled = order.includes(i);
-      const tray = b.querySelector('.bk-tray');
-      if (!b.disabled && bars[i].parentNode !== tray) tray.append(bars[i]);
     });
     slots.forEach((s, i) => {
       const k = order[i];
-      s.disabled = k === undefined;
-      s.setAttribute('aria-label', [T.rankLabels[i], puzzle.bakeries[k]].filter(Boolean).join(', '));
-      s.replaceChildren(el('span', { class: 'bk-rank', text: T.rankLabels[i] }));
-      if (k !== undefined) s.append(el('span', { class: 'bk-tray' }, bars[k]), el('span', { class: 'bk-slot-name', text: puzzle.bakeries[k] }));
+      if (k === undefined) s.replaceChildren(el('span', { class: 'bk-rank px', text: T.rankLabels[i] }), el('span', { class: 'bk-empty', text: '?' }));
+      else s.replaceChildren(el('span', { class: 'bk-rank px', text: T.rankLabels[i] }), barArt(k), el('span', { class: 'bk-slot-name', text: puzzle.bakeries[k] }));
       s.classList.toggle('is-filled', k !== undefined);
     });
-    if (!busy && judge.classList.contains('is-text') && order.length) judgeIs(false);
+    if (!busy && judge.classList.contains('is-text') && order.length) { judge.classList.remove('is-text'); judge.firstChild.textContent = T.judge; }
     if (!busy && !judge.classList.contains('is-text')) judgeLineEl.textContent = order.length ? fmt(T.next, { rank: T.rankLabels[order.length] || '' }) : T.pick;
   }
   function moveCursor(step) {
@@ -221,7 +170,7 @@ export async function run(ctx) {
   }
   async function judgeNow() {
     busy = true;
-    judgeIs(false);
+    judge.classList.remove('is-text'); judge.firstChild.textContent = T.judge;
     judgeLineEl.textContent = T.judging;
     await ctx.sleep(reduced ? 400 : 900);
     const res = checkRanking(puzzle, order);
@@ -229,8 +178,7 @@ export async function run(ctx) {
       ctx.attempts.succeed();
       ctx.audio?.play?.('confirm');
       judgeLineEl.textContent = T.right;
-      say.face('bar_judge', 'grin');
-      slots.forEach((sl) => sl.classList.add('is-right'));
+      ctx.setStatus(T.right);
       await ctx.sleep(2000);
       finish({ won: true, score: Math.max(0, 100 - wrongs * 20) });
       return;
@@ -240,14 +188,11 @@ export async function run(ctx) {
     ctx.audio?.play?.('back');
     const line = judgeLine(res.mistake, T);
     judgeLineEl.textContent = line;
-    say.face('bar_judge', 'focus');
-    slots.forEach((sl, i) => sl.classList.toggle('is-wrong', !!res.mistake && (order[i] === res.mistake.ahead || order[i] === res.mistake.behind)));
+    ctx.setStatus(line);
     await ctx.sleep(reduced ? 1200 : 1800);
     order.length = 0;
     cursor = 0;
     busy = false;
-    slots.forEach((sl) => sl.classList.remove('is-wrong'));
-    judgeIs(false);
     paint();
   }
 
@@ -259,7 +204,7 @@ export async function run(ctx) {
   });
   const offPress = ctx.onPress(() => place(cursor));
   // the frame shows T.hint (Lab Mate's text); flag who sent it in the Judge's bubble
-  const offHint = ctx.onHint(() => { if (!busy) { judgeIs(true); judgeLineEl.textContent = T.hint; } });
+  const offHint = ctx.onHint(() => { judge.classList.add('is-text'); judge.firstChild.textContent = T.hintSpeaker; judgeLineEl.textContent = T.hint; });
   paint();
 
   try {

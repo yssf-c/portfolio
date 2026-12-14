@@ -10,13 +10,12 @@
 // stepEdgewalk, playEdgewalk, solve().
 // ═══════════════════════════════════════════════
 
-import { createSay, uiColors, roundRect, canvasFont, fmt, pickLine } from './frame.js';
-import { oval, loadArt } from './boardkit-b.js';
 import { el } from '../ui/dom.js';
+import { fmt, pickLine } from './frame.js';
 import { seededRng } from '../game/battle.js';
 import { EDGEWALK_TEXT } from '../../data/story/minigames.js';
 
-export const meta = { id: 'edgewalk', title: EDGEWALK_TEXT.title, hold: true };
+export const meta = { id: 'edgewalk', title: EDGEWALK_TEXT.title };
 export const TEXT = EDGEWALK_TEXT;
 
 export const RING = 100;           // percent of the ring
@@ -119,73 +118,67 @@ export const clock = (ms) => {
 };
 
 // ── drawing: 160×120 — the ring from above, the flag, both clocks ──
-const W = 160, H = 120, CX = 58, CY = 71, R = 40;
-function draw(surf, sim, v, art) {
-  const g = surf.begin(), c = uiColors();
-  const extra = surf.h - H;
-  g.fillStyle = '#497C96'; g.fillRect(0, 0, W, surf.h);
-  g.translate(0, extra / 2);
-  for (let i = 0; i < 10; i++) {
-    g.fillStyle = '#84B7C2'; oval(g, i * 37 % W, 21 - i * 3, 5, 0.4); g.fill();
+const W = 160, H = 120, CX = 58, CY = 66, R = 40;
+const FONT = '8px "Press Start 2P", monospace';
+const PAL = { sky: '#14213d', sky2: '#1d2f52', city: '#24324f', lit: '#f2c14e', lake: '#1a3a5a', deck: '#8a8f9c', deckDark: '#5d6370', pod: '#c9ced6', podDark: '#7a808a', me: '#e8742a', ace: '#6aacb8', flagPole: '#c9ced6', calm: '#5a9a6a', warn: '#f2c14e', gust: '#c0392b', text: '#e8e0d2', wind: 'rgba(220,235,255,0.5)' };
+
+function draw(g, sim, v) {
+  g.fillStyle = PAL.sky; g.fillRect(0, 0, W, H);
+  g.fillStyle = PAL.lake; g.fillRect(0, 0, W, 30);
+  g.fillStyle = PAL.sky2; g.fillRect(0, 30, W, 2);
+  // city blocks far below
+  g.fillStyle = PAL.city;
+  for (let i = 0; i < 14; i++) g.fillRect((i * 23) % W, 36 + ((i * 37) % 70), 8 + (i % 3) * 4, 6 + (i % 4) * 3);
+  g.fillStyle = PAL.lit;
+  for (let i = 0; i < 18; i++) g.fillRect((i * 29 + 5) % W, 38 + ((i * 41) % 72), 1, 1);
+  // the ring (deck) and the pod in the middle
+  for (let a = 0; a < 64; a++) {
+    const t = (a / 64) * Math.PI * 2;
+    const x = Math.round(CX + Math.cos(t) * R), y = Math.round(CY + Math.sin(t) * R * 0.8);
+    g.fillStyle = PAL.deckDark; g.fillRect(x - 3, y - 2, 6, 5);
+    g.fillStyle = PAL.deck; g.fillRect(x - 3, y - 3, 6, 4);
   }
-  g.fillStyle = '#37536E'; g.fill(new Path2D('M0 32 L70 23 L92 29 L160 19 V155 H0Z'));
-  for (let i = 0; i < 46 + extra / 3; i++) {
-    const x = i * 37 % W, y = 35 + i * 29 % (90 + Math.floor(extra / 2)), h = 5 + i % 6 * 2;
-    g.fillStyle = '#233D59'; g.fillRect(x, y, 10, h);
-    g.fillStyle = '#58738A'; g.fillRect(x, y, 10, 3);
-    g.fillStyle = '#EEC981';
-    for (let k = 5; k < h; k += 3) g.fillRect(x + 2, y + k, 2 + k % 4, 1);
-  }
-  // Observation pod and the concentric rails above the city.
-  for (const [r, y, width, color] of [[40, 75, 16, '#45596C'], [40, 71, 16, '#D3CFBB'], [46, 71, 1, '#B64C36'], [34, 71, 1, '#B64C36']]) {
-    oval(g, CX, y, r, r * 0.8); g.strokeStyle = color; g.lineWidth = width; g.stroke();
-  }
-  for (let i = 0; i < 36; i++) {
-    const a = i * Math.PI / 18;
-    g.beginPath();
-    for (const r of [35, 45]) g.lineTo(CX + r * Math.cos(a), CY + 0.8 * r * Math.sin(a));
-    g.strokeStyle = '#9A988B'; g.lineWidth = 0.45; g.stroke();
-  }
-  g.fillStyle = '#273E54'; oval(g, CX, CY, 29, 23); g.fill();
-  g.fillStyle = '#93B7BF'; oval(g, CX, CY - 5, 29, 23); g.fill();
-  for (let i = 0; i < 12; i++) {
-    const t = i * Math.PI / 6;
-    g.beginPath(); g.moveTo(CX, CY - 5); g.lineTo(CX + 29 * Math.cos(t), CY - 5 + 23 * Math.sin(t));
-    g.strokeStyle = '#537C90'; g.lineWidth = 1; g.stroke();
-  }
-  g.fillStyle = '#F0E5C9'; oval(g, CX, CY - 6, 18, 14); g.fill();
-  g.fillStyle = c.ink; g.font = canvasFont(850, Math.max(7, surf.px(14)));
-  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(Math.floor(sim.pos) + '%', CX, CY - 6);
-  g.fillStyle = c.scarf; g.fillRect(CX - 1, 33, 2, 12);
-  function walker(pos, look, radius) {
-    const t = -Math.PI / 2 + pos / RING * 2 * Math.PI;
-    const dir = Math.abs(Math.sin(t)) > 0.7 ? (Math.sin(t) < 0 ? 'right' : 'left') : Math.cos(t) > 0 ? 'down' : 'up';
-    const wobble = look === 'youssef' && sim.stagger > 0 && !v.reduced ? (v.blink ? 2 : -2) : 0;
-    art?.figure(g, look, dir, v.reduced ? 0 : Math.floor(pos) % 3, CX + Math.cos(t) * radius + wobble, CY + Math.sin(t) * radius * 0.8, 18, surf.scale * surf.dpr);
-  }
-  walker(acePos(sim.t, sim.parMs), 'duelist_ace', R + 5);
-  walker(sim.pos, 'youssef', R - 5);
+  g.fillStyle = PAL.podDark; g.fillRect(CX - 26, CY - 20, 52, 40);
+  g.fillStyle = PAL.pod; g.fillRect(CX - 24, CY - 22, 48, 38);
+  g.fillStyle = PAL.podDark; for (let x = CX - 22; x < CX + 22; x += 6) g.fillRect(x, CY - 18, 3, 4);
+  // finish marker at the start line (top of the ring)
+  g.fillStyle = PAL.text; g.fillRect(CX - 1, CY - R * 0.8 - 6, 2, 6);
+  // walkers: angle runs clockwise from the top
+  const dot = (pos, color, wob) => {
+    const t = -Math.PI / 2 + (pos / RING) * Math.PI * 2;
+    const x = Math.round(CX + Math.cos(t) * R + wob), y = Math.round(CY + Math.sin(t) * R * 0.8);
+    g.fillStyle = '#10131a'; g.fillRect(x - 3, y - 6, 6, 8);
+    g.fillStyle = color; g.fillRect(x - 2, y - 5, 4, 6);
+  };
+  dot(acePos(sim.t, sim.parMs), PAL.ace, 0);
+  dot(sim.pos, PAL.me, sim.stagger > 0 && !v.reduced ? (v.blink ? 2 : -2) : 0);
+  // wind streaks during a gust
   if (sim.phase === 'gust' && !v.reduced) {
-    g.fillStyle = '#C4E9EE';
-    for (let i = 0; i < 10; i++) {
-      oval(g, (i * 47 + v.wind) % (W + 30) - 15, 28 + i * 29 % 85, 9, 0.5); g.fill();
-    }
+    g.fillStyle = PAL.wind;
+    for (let i = 0; i < 12; i++) g.fillRect(((i * 47 + v.wind) % (W + 30)) - 30, 34 + ((i * 29) % 80), 14, 1);
   }
-  g.fillStyle = '#E7DBBF'; g.fillRect(121, 36, 2, 57);
-  g.fillStyle = c.navy; roundRect(g, 116, 90, 12, 6, 2); g.fill();
-  g.save(); g.translate(122, 37);
-  const calm = sim.phase === 'calm', warn = sim.phase === 'warn';
-  g.fillStyle = calm ? c.mint : warn ? c.brass : c.scarf;
-  if (warn && v.blink && !v.reduced) g.rotate(0.2);
-  g.fill(new Path2D(calm ? 'M0 0 Q12 5 10 24 L0 16Z' : warn ? 'M0 0 Q12 -6 24 4 L24 17 Q12 7 0 13Z' : 'M0 0 H32 L26 7 L32 14 H0Z'));
-  g.restore();
-  g.translate(0, -extra / 2);
-  g.fillStyle = c.navy; g.fillRect(0, 0, W, 14);
-  g.font = canvasFont(850, Math.max(6, surf.px(13)));
-  g.fillStyle = c.brass; g.fillText(v.you + ' ' + clock(sim.t), 40, 7);
-  g.fillStyle = c.paper; g.fillText(v.ace + ' ' + clock(sim.parMs), 120, 7);
+  // flag (right side): limp when calm, flicking on warn, straight out in a gust
+  const fx = 132, fy = 38;
+  g.fillStyle = PAL.flagPole; g.fillRect(fx, fy, 2, 46);
+  const col = sim.phase === 'gust' ? PAL.gust : sim.phase === 'warn' ? PAL.warn : PAL.calm;
+  g.fillStyle = col;
+  if (sim.phase === 'calm') { g.fillRect(fx + 2, fy + 1, 4, 12); g.fillRect(fx + 6, fy + 4, 2, 9); }
+  else if (sim.phase === 'warn') { const k = v.blink ? 0 : 3; g.fillRect(fx + 2, fy + 1, 10, 5); g.fillRect(fx + 12, fy + 1 + k, 6, 5); }
+  else { g.fillRect(fx + 2, fy + 1, 20, 6); g.fillRect(fx - 8 + 30, fy + 2, 4, 4); }
+  g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(fx - 10, fy + 50, 26, 10);
+  g.fillStyle = col; g.fillRect(fx - 8, fy + 52, 22, 6);
+  // clocks
+  g.font = FONT; g.textBaseline = 'top'; g.textAlign = 'left';
+  g.fillStyle = 'rgba(0,0,0,0.7)'; g.fillRect(2, 2, W - 4, 22);
+  g.fillStyle = PAL.me; g.fillText(`${v.you} ${clock(sim.t)}`, 5, 4);
+  g.fillStyle = PAL.ace; g.fillText(`${v.ace} ${clock(sim.parMs)}`, 5, 14);
+  g.fillStyle = PAL.text; g.textAlign = 'right'; g.fillText(`${Math.floor(sim.pos)}%`, W - 5, 9);
 }
 
+/**
+ * ctx.opts: { seed = 1, parMs = 35000 }
+ * Resolves { won: true, score } on a lap under par (slower laps are fails; run it back).
+ */
 export async function run(ctx) {
   const T = ctx.text || EDGEWALK_TEXT;
   let said = 0; // feedback pools (data) are taken in turn
@@ -194,32 +187,36 @@ export async function run(ctx) {
   const baseSeed = opts.seed ?? 1;
   const reduced = !!ctx.reducedMotion;
 
-  const surf = ctx.surface({ w: W, h: H, hRange: [120, 176], className: 'ew-canvas', label: T.title });
-  const say = createSay({ who: T.speaker, look: 'duelist_ace', text: T.ready });
-  ctx.body.append(el('div', { class: 'mg-stack ew' }, surf.stage, say.el));
+  // The 8 px font reads small on a 160×120 canvas, so this one draws at 2× (320×240)
+  const canvas = el('canvas', { class: 'mg-canvas ew-canvas', width: W * 2, height: H * 2, role: 'img', 'aria-label': T.title });
+  const sayLine = el('span', { class: 'mg-say-line', text: T.ready });
+  const say = el('p', { class: 'mg-say' }, el('span', { class: 'mg-say-who px', text: T.speaker }), sayLine);
+  ctx.body.append(el('div', { class: 'mg-stack' }, canvas, say));
+  const g = canvas.getContext('2d');
+  g.scale(2, 2);
+  g.imageSmoothingEnabled = false;
 
   let tries = 0;
   let sim = createEdgewalk(baseSeed, { parMs });
   let holding = false, started = false, over = false, last = 0, lastPhase = 'calm';
-  let art;
-  loadArt().then((a) => { art = a; });
   const view = { blink: false, wind: 0, reduced, you: T.you, ace: T.ace };
   let finish;
   const done = new Promise((res) => { finish = res; });
   const onAbort = () => finish({ won: false, score: 0 });
   ctx.signal.addEventListener('abort', onAbort, { once: true });
-  ctx.setStatus('');
+  ctx.setStatus(T.instructions);
 
   const offPress = ctx.onPress(() => { holding = true; if (!started && !over) { started = true; ctx.setStatus(T.walking); } });
   const offRelease = ctx.onRelease(() => { holding = false; if (started && !over && sim.phase !== 'calm') ctx.setStatus(T.braced); });
+  const offHint = ctx.onHint(() => { sayLine.textContent = T.hint; });
 
   async function end() {
     over = true;
     if (sim.won) {
       ctx.attempts.succeed();
       ctx.audio?.play?.('confirm');
-      ctx.setStatus(`${clock(sim.finishMs)} / ${clock(parMs)}`, 'good');
-      say.line.textContent = T.win;
+      ctx.setStatus(T.win);
+      sayLine.textContent = T.win;
       await ctx.sleep(2000);
       finish({ won: true, score: scoreFor(sim) });
       return;
@@ -227,13 +224,13 @@ export async function run(ctx) {
     ctx.attempts.fail();
     ctx.audio?.play?.('back');
     ctx.setStatus(`${clock(sim.finishMs)} / ${clock(parMs)}`);
-    say.line.textContent = T.lose;
+    sayLine.textContent = T.lose;
     await ctx.sleep(2200);
     tries++;
     sim = createEdgewalk(baseSeed + tries, { parMs });
     started = false; over = false; lastPhase = 'calm';
-    say.line.textContent = T.ready;
-    ctx.setStatus('');
+    sayLine.textContent = T.ready;
+    ctx.setStatus(T.instructions);
   }
 
   const offTick = ctx.onTick((now) => {
@@ -254,14 +251,15 @@ export async function run(ctx) {
       if (!sim.done && sim.t > parMs) { sim.done = true; sim.won = false; sim.finishMs = sim.t; }
       if (sim.done) end().catch(() => {});
     }
-    draw(surf, sim, view, art);
+    draw(g, sim, view);
   });
-  draw(surf, sim, view, art);
+  draw(g, sim, view);
+  document.fonts?.load?.(FONT).then(() => draw(g, sim, view), () => {});
 
   try {
     return await done;
   } finally {
-    offPress(); offRelease(); offTick();
+    offPress(); offRelease(); offHint(); offTick();
     ctx.signal.removeEventListener('abort', onAbort);
   }
 }

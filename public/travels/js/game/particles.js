@@ -16,6 +16,9 @@ const HEART_COLORS = ['#f05a8c', '#ff7aa8', '#e8406c'];
 const DROP_COLORS = ['#ffffff', '#bfe8fa', '#6ac4ec', '#3a96d8'];
 const CONFETTI_COLORS = ['#f05a5a', '#f2c23e', '#5ad06a', '#4cb4f0', '#c07af0', '#ff9a3c', '#ffffff'];
 
+// Pixel masks (row strings) for shaped particles
+const HEART_BIG = ['.X.X.', 'XXXXX', '.XXX.', '..X..'];
+const HEART_SMALL = ['X.X', 'XXX', '.X.'];
 
 const pick = (arr) => arr[(Math.random() * arr.length) | 0];
 
@@ -27,6 +30,18 @@ export function createParticles() {
     if (motion?.matches && ['dust', 'leaf', 'firefly', 'snow', 'petal', 'mist', 'ember', 'sand', 'confetti'].includes(p.type)) return;
     if (list.length >= MAX) list.shift();
     list.push({ vx: 0, vy: 0, g: 0, size: 1, age: 0, drag: 0, sway: 0, swayF: 0, phase: 0, ...p });
+  }
+
+  function drawMask(ctx, mask, x, y) {
+    for (let r = 0; r < mask.length; r++) {
+      const row = mask[r];
+      let run = -1;
+      for (let c = 0; c <= row.length; c++) {
+        const on = c < row.length && row.charCodeAt(c) === 88; // 'X'
+        if (on && run < 0) run = c;
+        else if (!on && run >= 0) { ctx.fillRect(x + run, y + r, c - run, 1); run = -1; }
+      }
+    }
   }
 
   return {
@@ -189,9 +204,7 @@ export function createParticles() {
       }
     },
 
-    // Draw in world space (ctx already transformed). HD: every particle is a
-    // small antialiased shape at its true sub-unit position (no 1-unit squares,
-    // no plus-sign stars); water twinkles are short broken horizontals.
+    // Draw in world space (ctx already transformed)
     draw(ctx, view) {
       for (const p of list) {
         if (p.x < view.x - 8 || p.y < view.y - 8 || p.x > view.x + view.w + 8 || p.y > view.y + view.h + 8) continue;
@@ -199,52 +212,52 @@ export function createParticles() {
         const type = p.type;
         let alpha = 1 - t;
         if (type === 'firefly') alpha = (0.5 + 0.5 * Math.sin(p.age * 5 + p.phase)) * Math.min(1, (p.life - p.age));
-        else if (type === 'twinkle') alpha = Math.sin(t * Math.PI) * 0.4;
+        else if (type === 'twinkle') alpha = Math.sin(t * Math.PI);
         else if (type === 'snow' || type === 'petal') alpha = Math.min(1, t * 6, (1 - t) * 3);
-        else if (type === 'mist') alpha = Math.sin(t * Math.PI) * 0.4;
+        else if (type === 'mist') alpha = Math.sin(t * Math.PI) * 0.55;
         else if (type === 'sand') alpha = Math.sin(t * Math.PI) * 0.5;
         else if (type === 'heart') alpha = Math.min(1, (1 - t) * 2.5);
         else if (type === 'confetti') alpha = Math.min(1, (1 - t) * 3);
         else if (type === 'ember') alpha = (1 - t) * (0.75 + 0.25 * Math.sin(p.age * 30 + p.phase));
-        else if (type === 'dust') alpha = (1 - t) * 0.6;
         ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
         ctx.fillStyle = p.color;
         const s = p.size;
-        const x = p.x, y = p.y;
-        ctx.beginPath();
-        if (type === 'twinkle') {
-          // light broken on the water: two short horizontal dashes
-          ctx.strokeStyle = 'rgba(236,248,255,1)'; ctx.lineWidth = 0.35; ctx.lineCap = 'round';
-          ctx.moveTo(x - 1.6, y); ctx.lineTo(x - 0.2, y); ctx.moveTo(x + 0.4, y + 0.15); ctx.lineTo(x + 1.3, y + 0.15);
-          ctx.stroke();
-          continue;
-        } else if (type === 'star' || type === 'spark') {
-          ctx.arc(x, y, 0.35 + s * 0.25, 0, Math.PI * 2);
+        const x = Math.round(p.x), y = Math.round(p.y);
+        if (type === 'star' || type === 'twinkle' || type === 'spark') {
+          ctx.fillRect(x, y - s, 1, s * 2 + 1);
+          ctx.fillRect(x - s, y, s * 2 + 1, 1);
         } else if (type === 'snow') {
-          ctx.arc(x, y, s > 1 ? 0.6 : 0.4, 0, Math.PI * 2);
-        } else if (type === 'petal' || type === 'confetti' || type === 'leaf') {
-          // tumbling: a sliver that turns as it falls
-          const flip = Math.sin(p.age * (p.swayF || 4) * 1.7 + p.phase);
-          const w = type === 'confetti' ? 0.9 : 0.8, h = Math.max(0.18, Math.abs(flip) * 0.55);
-          ctx.ellipse(x, y, w, h, p.phase + p.age * 2, 0, Math.PI * 2);
+          if (s > 1) { ctx.fillRect(x, y - 1, 1, 3); ctx.fillRect(x - 1, y, 3, 1); } // tiny crystal
+          else ctx.fillRect(x, y, 1, 1);
+        } else if (type === 'petal' || type === 'confetti') {
+          // tumbling: flips between a flat and an upright sliver
+          const flip = Math.sin(p.age * p.swayF * 1.7 + p.phase);
+          if (flip > 0.35) ctx.fillRect(x, y, 2, 1);
+          else if (flip < -0.35) ctx.fillRect(x, y, 1, 2);
+          else ctx.fillRect(x, y, 1, 1);
         } else if (type === 'mist') {
-          ctx.arc(x, y, 0.8 + t * 2.2, 0, Math.PI * 2);
+          // rounded puff that swells as it rises: 2×2 → 5×5
+          const w = 2 + Math.floor(t * 4), h = w >> 1;
+          if (w <= 2) ctx.fillRect(x - 1, y - 1, 2, 2);
+          else { ctx.fillRect(x - h, y - h + 1, w, w - 2); ctx.fillRect(x - h + 1, y - h, w - 2, w); }
         } else if (type === 'ember') {
+          // white-hot → gold → orange → deep red as it cools
           ctx.fillStyle = t < 0.25 ? '#fff4c0' : t < 0.5 ? '#ffd050' : t < 0.75 ? '#ff9a30' : '#e0502a';
-          ctx.arc(x, y, 0.32, 0, Math.PI * 2);
+          const a = ctx.globalAlpha;
+          ctx.globalAlpha = a * 0.3;
+          ctx.fillRect(x - 1, y - 1, 3, 3);
+          ctx.globalAlpha = a;
+          ctx.fillRect(x, y, 1, 1);
         } else if (type === 'heart') {
-          const k = s > 1 ? 1.1 : 0.75;
-          ctx.moveTo(x, y + 1.2 * k);
-          ctx.bezierCurveTo(x - 2 * k, y - 0.2 * k, x - 1.1 * k, y - 1.7 * k, x, y - 0.6 * k);
-          ctx.bezierCurveTo(x + 1.1 * k, y - 1.7 * k, x + 2 * k, y - 0.2 * k, x, y + 1.2 * k);
-        } else if (type === 'firefly') {
-          ctx.arc(x, y, 0.45, 0, Math.PI * 2);
-        } else if (type === 'dust') {
-          ctx.arc(x, y, 0.6 + t * 1.2, 0, Math.PI * 2);
+          if (s > 1) drawMask(ctx, HEART_BIG, x - 2, y - 2);
+          else drawMask(ctx, HEART_SMALL, x - 1, y - 1);
         } else {
-          ctx.arc(x, y, Math.max(0.35, s * 0.4), 0, Math.PI * 2);
+          ctx.fillRect(x, y, s, s);
         }
-        ctx.fill();
+        if (type === 'firefly') {
+          ctx.globalAlpha *= 0.25;
+          ctx.fillRect(x - 1, y - 1, 3, 3);
+        }
       }
       ctx.globalAlpha = 1;
     },

@@ -8,7 +8,6 @@
 // ═══════════════════════════════════════════════
 
 import { G, O, TILE } from './tiles.js';
-import { hooks as ArtHooks } from './art/core.js';
 import { findPath } from './pathfinding.js';
 import { isRoad } from './abilities.js';
 import { createFollower, placeFollower, followStep, followTick } from './follower.js';
@@ -157,7 +156,6 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
   let control = null;           // set piece steering (a beam): gets the held direction instead of Youssef
                                 // ({ walk: true }: Youssef still walks; only A goes to control.press)
   let focus = null;             // camera target other than Youssef ({ px, py }) — set pieces
-  const motion = { moving: false, dx: 0, dy: 0 }; // reused camera-lead input (no per-frame allocation)
 
   const busy = () => paused > 0 || blocked();
 
@@ -577,16 +575,14 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
         else if (g === G.FLOWERS || g === G.TULIPS) { if (Math.random() < 0.25 * drift) particles.petal(x, y); }
         else if (g === G.DESERT && warm) { if (Math.random() < 0.35 * drift) particles.sandMote(x, y); }
       }
-      // Story weather (autumn leaves, Chapter 6 snow, May petals): light.js draws it at the §10 counts
-      // when it sets Art.hooks.weatherDrift (E-7); these legacy spawns are the fallback only
-      if (!ArtHooks.weatherDrift) {
-        const lf = renderer.atmosphere?.leaves || 0;
-        if (lf > 0.01 && Math.random() < lf * drift) particles.petal(v.x + Math.random() * v.w, v.y + Math.random() * v.h * 0.6, AUTUMN);
-        const sn = renderer.atmosphere?.snow || 0;
-        for (let k = 0; k < 3; k++) if (sn > 0.01 && Math.random() < sn * drift) particles.snowflake(v.x + Math.random() * v.w, v.y + Math.random() * v.h * 0.7);
-        const pt = renderer.atmosphere?.petals || 0;
-        if (pt > 0.01 && Math.random() < pt * drift) particles.petal(v.x + Math.random() * v.w, v.y + Math.random() * v.h * 0.6);
-      }
+      // Autumn (story weather): maple leaves drift across the view
+      const lf = renderer.atmosphere?.leaves || 0;
+      if (lf > 0.01 && Math.random() < lf * drift) particles.petal(v.x + Math.random() * v.w, v.y + Math.random() * v.h * 0.6, AUTUMN);
+      // Chapter 6: snowfall over Ottawa, tulip petals in May
+      const sn = renderer.atmosphere?.snow || 0;
+      for (let k = 0; k < 3; k++) if (sn > 0.01 && Math.random() < sn * drift) particles.snowflake(v.x + Math.random() * v.w, v.y + Math.random() * v.h * 0.7);
+      const pt = renderer.atmosphere?.petals || 0;
+      if (pt > 0.01 && Math.random() < pt * drift) particles.petal(v.x + Math.random() * v.w, v.y + Math.random() * v.h * 0.6);
       if (renderer.night > 0.5) {
         if (Math.random() < 0.5) {
           const x = v.x + Math.random() * v.w, y = v.y + Math.random() * v.h;
@@ -599,10 +595,9 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
 
     // Timed set pieces (tide races, fog walks) advance only while the game is free
     hooks.tick?.(dt, busy());
-    // The camera leads the walk (not a set piece's focus): direction of travel this step
-    motion.moving = !focus && player.moving && !player.sliding;
-    motion.dx = DELTA[player.dir][0]; motion.dy = DELTA[player.dir][1];
-    renderer.follow(focus ? focus.px : player.px, focus ? focus.py : player.py, dt, false, motion);
+    renderer.follow(focus ? focus.px : player.px, focus ? focus.py : player.py, dt);
+    // Idle frames build the next ground chunk ahead of the camera
+    if (!player.moving) renderer.prewarm?.(player.px, player.py);
   }
 
   // "Press A" bubble over whatever interactive thing Youssef is idly facing,
@@ -620,11 +615,9 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
     raf = 0;
     if (!running) return;
     // rAF timestamps can precede the performance.now() taken at start
-    const interval = now - last;
-    const dt = Math.max(0, Math.min(0.05, interval / 1000 || 0));
+    const dt = Math.max(0, Math.min(0.05, (now - last) / 1000 || 0));
     last = Math.max(last, now);
     raf = requestAnimationFrame(frame);
-    const work0 = performance.now();
     try {
       update(dt);
       renderer.render({
@@ -636,12 +629,7 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
         injured: isBooted(),
         emote: emote ? emote.kind : null,
         prompt: emote ? null : interactPrompt(),
-        locked: paused > 0, // a scripted scene holds the field: no roaming marks
       });
-      // HD budget: frame interval + CPU work feed the automatic tier fallback;
-      // then up to 1.5 ms of speculative ground building ahead of the walk
-      renderer.reportFrame?.(interval, performance.now() - work0, !paused);
-      renderer.prewarm?.(player.px, player.py);
       onFrame?.(now, time);
     } catch (err) {
       console.error('[travels] frame error', err);
@@ -768,7 +756,7 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
         defeatedDuelists: state.defeatedDuelistsSet, // cached; the renderer falls back to its shared empty Set
         collected: stickersOn() ? state.collectedSet : ALL_COLLECTED,
         snappedPhotos: state.snappedPhotosSet,
-        particles, marker: null, emote: null, prompt: null, clean: true,
+        particles, marker: null, emote: null, prompt: null,
         injured: isBooted(),
       });
     },
