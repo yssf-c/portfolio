@@ -24,7 +24,8 @@ export function createCurioDecor({ story }) {
   };
   // decals draw on the ground by default; `layer: 'air'` draws above
   // buildings, props and people (still under the night light), for marks
-  // on walls, railings and posts
+  // on walls, railings and posts. The art gets the view too (v.px / v.py:
+  // where Youssef is drawn), for a roof that lifts while he is under it.
   const pass = (g, v, t, air) => {
     const ds = current(v.map);
     for (let i = 0; i < ds.length; i++) {
@@ -32,7 +33,7 @@ export function createCurioDecor({ story }) {
       if ((d.layer === 'air') !== air) continue;
       if (d.x < v.x0 - 1 || d.x > v.x1 + 1 || d.y < v.y0 - 1 || d.y > v.y1 + 1) continue;
       const draw = DECAL_ART[d.kind];
-      if (draw) draw(g, d.x * TILE, d.y * TILE, t, d);
+      if (draw) draw(g, d.x * TILE, d.y * TILE, t, d, v);
     }
   };
   return {

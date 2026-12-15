@@ -2004,10 +2004,19 @@ async function storyTrigger(map, x, y) {
 // scoped to a rect: walking out of it lifts the override (hooks.arrived)
 let atmoScope = null;
 let atmoPreset = null; // the music reads the story's night (the bonfire)
+// A story area may lay a partial atmosphere ({ rain: 0 }: under the Cox Bay
+// rock) over whatever the story has set, without replacing it
+let areaPartial = null;
+const partialAtmo = (o) => !!o && typeof o === 'object' && !o.preset;
+function drawAtmosphere() {
+  const p = atmoPreset;
+  const o = areaPartial ? (typeof p === 'string' ? { preset: p, ...areaPartial } : { ...(p || {}), ...areaPartial }) : p;
+  renderer.setAtmosphere?.(o || null);
+}
 function setAtmosphere(preset, scope = null) {
   atmoScope = preset ? scope : null;
-  renderer.setAtmosphere?.(preset || null);
   atmoPreset = preset || null;
+  drawAtmosphere();
   if (engineReady) audio.setRegion(musicRegionAt(engine.player.x, engine.player.y));
 }
 
@@ -2015,6 +2024,7 @@ function setAtmosphere(preset, scope = null) {
 // while a beat needs it (Halifax fog). Re-applied every step, map change,
 // story beat and at boot, so a reload mid-fog is still foggy.
 let areaKey = null, areaAtmo = false, areaVis = false;
+const AREA_FADE_MS = 520;
 function applyArea(force = false) {
   if (!engineReady || setPieces?.active?.kind === 'beam') return;
   const p = engine.player;
@@ -2022,10 +2032,15 @@ function applyArea(force = false) {
   const key = a ? a.id : null;
   if (key === areaKey && !force) return;
   areaKey = key;
-  if (a && a.atmosphere !== undefined) { setAtmosphere(a.atmosphere || null); areaAtmo = true; }
+  if (a && partialAtmo(a.atmosphere)) { areaPartial = a.atmosphere; drawAtmosphere(); areaAtmo = 'partial'; }
+  else if (a && a.atmosphere !== undefined) { if (areaPartial) areaPartial = null; setAtmosphere(a.atmosphere || null); areaAtmo = true; }
+  else if (areaAtmo === 'partial') { areaPartial = null; drawAtmosphere(); areaAtmo = false; }
   else if (areaAtmo) { setAtmosphere(null); areaAtmo = false; }
-  if (a && a.visibility) { renderer.setVisibility(a.visibility); areaVis = true; }
-  else if (areaVis) { renderer.setVisibility(null); areaVis = false; }
+  // walking in or out eases the veil (a cave going dark around you); a story
+  // beat, a reload or a map change re-applies it on the spot
+  const fade = force ? 0 : AREA_FADE_MS;
+  if (a && a.visibility) { renderer.setVisibility(a.visibility, { fade }); areaVis = true; }
+  else if (areaVis) { renderer.setVisibility(null, { fade }); areaVis = false; }
 }
 
 const MINIGAMES = { hoop: hoopGame };

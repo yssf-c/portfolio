@@ -4,8 +4,10 @@
 // Style A: drawn with fillRect on the 2x art grid (one art pixel = half
 // a world pixel), dark-slate outline, no smoothing, no gradients.
 //
-//   DECAL_ART[kind](g, px, py, t, d)   px, py = the tile's top-left in
-//                                      world pixels; d = the decal row
+//   DECAL_ART[kind](g, px, py, t, d, v)   px, py = the tile's top-left in
+//                                      world pixels; d = the decal row;
+//                                      v = the renderer's view (v.px / v.py:
+//                                      where Youssef is drawn)
 // Add a kind here and use it from any curio part's decals[].
 // ═══════════════════════════════════════════════
 import home from './curio_home.js';
