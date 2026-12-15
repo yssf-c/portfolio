@@ -228,19 +228,27 @@ async function tipoffScene(ui, c, resumed = false) {
     await ui.wait(700);
     await ui.say(T.firstQuarter);
 
-    // 3. Camera glides tight onto the centre-hung Jumbotron -> seamless static glitch & Lockdown broadcast!
+    // 3. Camera glides tight onto the centre-hung Jumbotron -> TV static glitch, crimson hijack & slamming shutters IN-WORLD!
     ui.camera(SCOREBOARD_AT.x, SCOREBOARD_AT.y - 0.5, { slow: true });
+    await ui.wait(700);
+    ui.board({ mode: 'static' });
+    ui.sound('bump');
     await ui.wait(650);
     ui.sound('select');
     ui.board({ mode: 'standby' });
-    await ui.wait(350);
-    await ui.cutscene?.('arena_lockdown');
+    ui.arenaShow?.({ mode: 'lockdown_fx', shutters: false });
+    await ui.wait(500);
+    ui.arenaShow?.({ mode: 'lockdown_fx', shutters: true });
+    await ui.wait(420);
+    ui.sound('bump');
+    await ui.wait(550);
     await ui.screen(T.standbyScreen, 'standby');
     ui.board({ mode: 'ground' });
     await ui.say(T.groundStop);
     await ui.say(T.boards);
 
     // 4. Camera smoothly glides UP to the Owner's Box to catch the Collector leaving!
+    ui.arenaShow?.({ mode: 'freeze' });
     ui.visibility(null);
     ui.refresh(); // the linen suit appears
     ui.camera(OWNERS_BOX.x, OWNERS_BOX.y + 2, { slow: true });
@@ -433,22 +441,26 @@ async function gamePointScene(ui, c) {
       await ui.wait(520);
     }
 
-    // 3. Slow camera tilt UP onto the dark overhead scoreboard -> golden hourglass turns!
+    // 3. Slow camera tilt UP onto the dark overhead scoreboard -> golden hourglass turns IN-WORLD!
     ui.camera(SCOREBOARD_AT.x, SCOREBOARD_AT.y - 0.5, { slow: true });
-    await ui.wait(750);
+    await ui.wait(800);
     ui.board({ mode: 'hourglass' });
+    ui.arenaShow?.({ mode: 'fate_hourglass' });
     ui.sound('select');
-    await ui.wait(550);
-    // Place Rival Fate's actual world sprite at half court BEFORE dissolving back from the close-up!
-    c.setFlag('c5:gamepoint');
-    ui.refresh();
-    await ui.cutscene?.('arena_fate');
-
-    // 4. Seamless dissolve back to the live dark court: Youssef & Rival Fate stand face-to-face!
-    ui.arenaShow?.({ mode: 'fate_aura' });
-    ui.camera(CENTRE.x, CENTRE.y + 1.5, { slow: true });
-    await ui.wait(650);
+    await ui.wait(950);
     await ui.say(T.gamePoint.slice(2, 3));
+
+    // 4. Smooth camera glide down to frame scoreboard, half court & Youssef -> rift & lightning manifest Rival Fate IN-WORLD!
+    ui.camera(CENTRE.x, CENTRE.y + 1.2, { slow: true });
+    await ui.wait(550);
+    ui.arenaShow?.({ mode: 'fate_arrive' });
+    await ui.wait(680);
+    ui.sound('critHit');
+    c.setFlag('c5:gamepoint'); // RIVAL FATE appears inside the lightning strike right on centre court!
+    ui.refresh();
+    await ui.wait(750);
+    ui.arenaShow?.({ mode: 'fate_aura' });
+    await ui.wait(450);
     await ui.say(T.gamePoint.slice(3));
   } finally {
     ui.letterbox?.(false);

@@ -132,21 +132,27 @@ export function createDreamDecor({ crossing = () => null } = {}) {
       return;
     }
 
-    if (show.mode === 'fate_aura') {
-      const fx = 16 * TILE + 8, fy = 12 * TILE + 13;
-      const pulse = Math.round(Math.sin(t * 4) * 2);
-      rect(g, 'rgba(42,20,76,0.65)', fx - 14 - pulse, fy - 4, 28 + pulse * 2, 8);
-      rect(g, 'rgba(242,194,62,0.45)', fx - 10, fy - 2, 20, 4);
-      for (let i = 0; i < 4; i++) {
-        const sx = fx - 10 + ((i * 7 + Math.floor(t * 9)) % 20);
-        const sy = fy - 4 - ((Math.floor(t * 22) + i * 9) % 24);
-        rect(g, i % 2 ? '#ffe48a' : '#e83044', sx, sy, 2, 2);
-      }
+    if (show.mode === 'fate_hourglass') {
+      // Keep the quiet basketball resting beside Youssef while golden sand streams from the scoreboard above
+      drawCourtBall(g, 16 * TILE + 19, 15 * TILE + 14, 0);
       return;
     }
 
-    // Live 5v5 basketball on the real Arena hardwood ('tipoff' / 'freeze')
-    const frozen = show.mode === 'freeze';
+    if (show.mode === 'fate_arrive' || show.mode === 'fate_aura') {
+      const fx = 16 * TILE + 8, fy = 12 * TILE + 13;
+      const e = show.mode === 'fate_arrive' ? Math.max(0, t - show.t0) : 2.0;
+      const grow = Math.min(1, e / 0.65);
+      const pulse = Math.round(Math.sin(t * 4) * 2);
+      const rw = Math.round((14 + pulse) * grow);
+      const rh = Math.max(2, Math.round(4 * grow));
+      rect(g, 'rgba(42,20,76,0.72)', fx - rw, fy - rh, rw * 2, rh * 2);
+      rect(g, 'rgba(242,194,62,0.5)', fx - Math.round(10 * grow), fy - Math.max(1, rh - 1), Math.round(20 * grow), Math.max(2, (rh - 1) * 2));
+      drawCourtBall(g, 16 * TILE + 19, 15 * TILE + 14, 0);
+      return;
+    }
+
+    // Live 5v5 basketball on the real Arena hardwood ('tipoff' / 'freeze' / 'lockdown_fx')
+    const frozen = show.mode === 'freeze' || show.mode === 'lockdown_fx';
     const rawE = frozen ? (show.freezeE ?? 4.8) : Math.max(0, t - show.t0);
     if (!frozen) show.freezeE = rawE;
     const step = frozen ? 0 : (Math.floor(rawE * 10) % 2 ? 1 : -1);
@@ -332,9 +338,92 @@ export function createDreamDecor({ crossing = () => null } = {}) {
     }
   }
 
+  function drawArenaTop(g, v, t, show) {
+    if (!show) return;
+    if (show.topT0 == null) show.topT0 = t;
+    const e = Math.max(0, t - show.topT0);
+    const f = Math.floor(t * 16);
+
+    if (show.mode === 'lockdown_fx') {
+      // Subtle crimson emergency wash + heavy ribbed steel shutters slamming down on the viewport edges!
+      const pulse = 0.08 + 0.06 * Math.sin(t * 6);
+      rect(g, `rgba(180,20,36,${pulse.toFixed(3)})`, v.ox, v.oy, v.w, v.h);
+      if (show.shutters) {
+        if (show.shutterT0 == null) show.shutterT0 = t;
+        const se = Math.max(0, t - show.shutterT0);
+        const u = Math.min(1, se / 0.45);
+        const drop = Math.round(u * v.h);
+        const sw = 22;
+        const drawShutter = (sx) => {
+          rect(g, '#343848', sx, v.oy, sw, drop);
+          for (let sy = 4; sy < drop - 6; sy += 5) {
+            rect(g, '#52586e', sx + 2, v.oy + sy, sw - 4, 2);
+            rect(g, '#1c1e2a', sx + 2, v.oy + sy + 2, sw - 4, 1);
+          }
+          if (drop >= 8) {
+            rect(g, '#e8b430', sx, v.oy + drop - 6, sw, 6);
+            for (let hx = 0; hx < sw - 2; hx += 6) rect(g, '#181a24', sx + hx, v.oy + drop - 6, 3, 6);
+          }
+        };
+        drawShutter(v.ox);
+        drawShutter(v.ox + v.w - sw);
+        if (u >= 0.95 && se < 0.72) {
+          rect(g, '#fff8c8', v.ox + sw - 2, v.oy + drop - 4, 4, 2);
+          rect(g, '#fff8c8', v.ox + v.w - sw - 2, v.oy + drop - 4, 4, 2);
+        }
+      }
+      return;
+    }
+
+    if (show.mode === 'fate_hourglass' || show.mode === 'fate_arrive' || show.mode === 'fate_aura') {
+      // Luminous golden sand motes drifting down from the real overhead hourglass scoreboard onto centre court!
+      const sx0 = 16 * TILE + 8, sy0 = 11 * TILE + 4;
+      for (let i = 0; i < 6; i++) {
+        const mx = sx0 - 12 + ((i * 5 + Math.floor(t * 7)) % 24);
+        const my = sy0 + ((Math.floor(t * 18) + i * 7) % 34);
+        rect(g, (f + i) % 2 ? '#fff4b8' : '#f2c23e', mx, my, 2, 2);
+      }
+    }
+
+    if (show.mode === 'fate_arrive') {
+      const fx = 16 * TILE + 8, fy = 12 * TILE + 12;
+      // Twin crackling golden-crimson pixel lightning bolts striking straight down from scoreboard to half court!
+      if (e >= 0.55 && e < 1.35) {
+        const shift = (f % 2) ? 3 : -3;
+        const drawBolt = (x0, y0, x1, y1, col) => {
+          const steps = 14;
+          for (let s = 0; s <= steps; s++) {
+            const u = s / steps;
+            const bx = x0 + (x1 - x0) * u + Math.sin(u * Math.PI) * shift;
+            const by = y0 + (y1 - y0) * u;
+            rect(g, col, bx, by, 2, 3);
+          }
+        };
+        drawBolt(fx - 12, fy - 42, fx - 5, fy, '#f2c23e');
+        drawBolt(fx - 11, fy - 42, fx - 4, fy, '#fff8d4');
+        drawBolt(fx + 12, fy - 40, fx + 5, fy, '#e83044');
+        drawBolt(fx + 11, fy - 40, fx + 4, fy, '#f2c23e');
+      }
+      // Crisp brief lightning flash right as Rival Fate materializes at half court!
+      if (e >= 0.68 && e < 0.92) {
+        const a = Math.max(0, 0.55 * (1 - (e - 0.68) / 0.24));
+        rect(g, `rgba(255,248,220,${a.toFixed(3)})`, v.ox, v.oy, v.w, v.h);
+      }
+    }
+
+    if (show.mode === 'fate_aura') {
+      const fx = 16 * TILE + 8, fy = 12 * TILE + 12;
+      for (let i = 0; i < 4; i++) {
+        const sx = fx - 10 + ((i * 7 + Math.floor(t * 9)) % 20);
+        const sy = fy - 2 - ((Math.floor(t * 20) + i * 8) % 22);
+        rect(g, i % 2 ? '#ffe48a' : '#e83044', sx, sy, 2, 2);
+      }
+    }
+  }
+
   const decor = {
     set(o = {}) {
-      if (o.arenaShow && opts.arenaShow && o.arenaShow.mode === 'freeze') {
+      if (o.arenaShow && opts.arenaShow && (o.arenaShow.mode === 'freeze' || o.arenaShow.mode === 'lockdown_fx')) {
         o = { ...o, arenaShow: { ...o.arenaShow, t0: opts.arenaShow.t0, freezeE: opts.arenaShow.freezeE ?? 4.8 } };
       }
       opts = { ...opts, ...o };
@@ -438,6 +527,7 @@ export function createDreamDecor({ crossing = () => null } = {}) {
           rect(g, '#f4f0e8', x + 6, y + 5, 2, 5);
         }
       }
+      if (v.map === 'arena' && opts.arenaShow) drawArenaTop(g, v, t, opts.arenaShow);
     },
   };
   return decor;

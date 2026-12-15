@@ -600,6 +600,18 @@ export function createRenderer(canvas, initialWorld) {
       ctx.fillRect(bx + 6, by + 6, 36, 30);
       return;
     }
+    if (b.mode === 'static') {
+      scr('#101420');
+      const f = reducedMotion ? 0 : Math.floor(t * 20);
+      for (let sy = 0; sy < 12; sy += 2) {
+        for (let sx = 0; sx < 32; sx += 4) {
+          const n = ((sx * 19 + sy * 37 + f * 53) & 7);
+          ctx.fillStyle = n < 2 ? '#eef4ff' : n < 5 ? '#5c667e' : '#181c2c';
+          ctx.fillRect(bx + 8 + sx, by + 12 + sy, 4, 2);
+        }
+      }
+      return;
+    }
     if (b.mode === 'standby') { scr('#3a0a10'); centre('STANDBY', 4, (reducedMotion || Math.sin(t * 6) > -0.4) ? '#ff5a3c' : '#7a1a1a'); }
     else if (b.mode === 'ground') { scr('#3a0a10'); centre('GROUND', 1, '#ff5a3c'); centre('STOP', 7, '#ff5a3c'); }
     else if (b.mode === 'green') { scr('#0a2a14'); centre('ON', 1, '#5fe07a'); centre('TIME', 7, '#5fe07a'); }
