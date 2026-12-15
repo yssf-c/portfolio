@@ -21,15 +21,59 @@ const HEART_BIG = ['.X.X.', 'XXXXX', '.XXX.', '..X..'];
 const HEART_SMALL = ['X.X', 'XXX', '.X.'];
 
 const pick = (arr) => arr[(Math.random() * arr.length) | 0];
+// Drifting kinds that reduced motion leaves out
+const DRIFT = { dust: 1, leaf: 1, firefly: 1, snow: 1, petal: 1, mist: 1, ember: 1, sand: 1, confetti: 1 };
+
+/**
+ * A fixed pool of MAX particle records: spawning reuses a dead one (or the
+ * oldest when all are alive), dying swaps the last live one into its slot.
+ * Nothing is allocated once the pool is warm.
+ */
+export function createPool(max = MAX) {
+  const pool = [];
+  let n = 0;
+  let oldest = 0; // when full, overwrite round-robin (roughly the oldest)
+  return {
+    get count() { return n; },
+    get items() { return pool; },
+    spawn() {
+      let p;
+      if (n < max) {
+        p = pool[n];
+        if (!p) { p = { type: '', x: 0, y: 0, vx: 0, vy: 0, g: 0, size: 1, age: 0, life: 1, drag: 0, sway: 0, swayF: 0, phase: 0, color: '' }; pool[n] = p; }
+        n++;
+      } else {
+        p = pool[oldest];
+        oldest = (oldest + 1) % max;
+      }
+      p.vx = 0; p.vy = 0; p.g = 0; p.size = 1; p.age = 0; p.drag = 0; p.sway = 0; p.swayF = 0; p.phase = 0;
+      return p;
+    },
+    kill(i) {
+      const last = --n;
+      if (i !== last) { const t = pool[i]; pool[i] = pool[last]; pool[last] = t; }
+    },
+  };
+}
 
 export function createParticles() {
   const motion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
-  const list = [];
+  const pool = createPool(MAX);
+  const list = pool.items;
 
-  function add(p) {
-    if (motion?.matches && ['dust', 'leaf', 'firefly', 'snow', 'petal', 'mist', 'ember', 'sand', 'confetti'].includes(p.type)) return;
-    if (list.length >= MAX) list.shift();
-    list.push({ vx: 0, vy: 0, g: 0, size: 1, age: 0, drag: 0, sway: 0, swayF: 0, phase: 0, ...p });
+  /** Fill a pooled particle from the fields given (a short-lived literal per spawn call, not per frame). */
+  function add(o) {
+    if (motion?.matches && DRIFT[o.type]) return;
+    const p = pool.spawn();
+    p.type = o.type; p.x = o.x; p.y = o.y; p.life = o.life; p.color = o.color;
+    if (o.vx !== undefined) p.vx = o.vx;
+    if (o.vy !== undefined) p.vy = o.vy;
+    if (o.g !== undefined) p.g = o.g;
+    if (o.size !== undefined) p.size = o.size;
+    if (o.drag !== undefined) p.drag = o.drag;
+    if (o.sway !== undefined) p.sway = o.sway;
+    if (o.swayF !== undefined) p.swayF = o.swayF;
+    if (o.phase !== undefined) p.phase = o.phase;
   }
 
   function drawMask(ctx, mask, x, y) {
@@ -45,7 +89,7 @@ export function createParticles() {
   }
 
   return {
-    get count() { return list.length; },
+    get count() { return pool.count; },
 
     dust(x, y) {
       for (let i = 0; i < 3; i++) {
@@ -184,10 +228,10 @@ export function createParticles() {
     },
 
     update(dt) {
-      for (let i = list.length - 1; i >= 0; i--) {
+      for (let i = pool.count - 1; i >= 0; i--) {
         const p = list[i];
         p.age += dt;
-        if (p.age >= p.life) { list.splice(i, 1); continue; }
+        if (p.age >= p.life) { pool.kill(i); continue; }
         if (p.type === 'firefly') {
           p.vx += (Math.random() - 0.5) * 20 * dt;
           p.vy += (Math.random() - 0.5) * 20 * dt;
@@ -206,7 +250,9 @@ export function createParticles() {
 
     // Draw in world space (ctx already transformed)
     draw(ctx, view) {
-      for (const p of list) {
+      const n = pool.count;
+      for (let i = 0; i < n; i++) {
+        const p = list[i];
         if (p.x < view.x - 8 || p.y < view.y - 8 || p.x > view.x + view.w + 8 || p.y > view.y + view.h + 8) continue;
         const t = p.age / p.life;
         const type = p.type;

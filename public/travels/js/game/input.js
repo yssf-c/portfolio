@@ -22,6 +22,68 @@ export function isModifiedKey(e) {
   return e.metaKey || e.ctrlKey || e.altKey || /^F\d{1,2}$/.test(e.key || '');
 }
 
+// A held direction's life across pauses (a dialogue, a scene, a door):
+//   LIVE     walks
+//   PAUSED   held while the game was busy; waits for resume() (after a short grace)
+//   RESUMED  walks again on the same press; it never re-triggers a bump interaction,
+//            and a second pause on it makes it DEAD
+//   DEAD     ignored until the key / pad button is released and pressed again
+export const LIVE = 0, PAUSED = 1, RESUMED = 2, DEAD = 3;
+
+/**
+ * The held-direction book-keeping, pure (no DOM) so it can be tested:
+ * press / release / suspend / resume / current / clear.
+ */
+export function createHeld(now = () => performance.now()) {
+  // at most four entries (one per direction): a plain array, so the per-frame
+  // reads below never allocate an iterator
+  const held = []; // { dir, order, at, phase }
+  let order = 0;
+  const find = (dir) => { for (let i = 0; i < held.length; i++) if (held[i].dir === dir) return i; return -1; };
+  // current() reuses one object: it runs every frame
+  const cur = { dir: null, order: 0, heldMs: 0, resumed: false };
+  return {
+    press(dir) {
+      if (find(dir) < 0) held.push({ dir, order: ++order, at: now(), phase: LIVE });
+    },
+    release(dir) { const i = find(dir); if (i >= 0) held.splice(i, 1); },
+    has: (dir) => find(dir) >= 0,
+    phase(dir) { const i = find(dir); return i < 0 ? -1 : held[i].phase; },
+    get size() { return held.length; },
+    clear() { held.length = 0; },
+    /** The game went busy: every held press waits; a resumed one is spent. */
+    suspend() {
+      for (let i = 0; i < held.length; i++) {
+        const h = held[i];
+        if (h.phase === LIVE) h.phase = PAUSED;
+        else if (h.phase === RESUMED) h.phase = DEAD;
+      }
+    },
+    /** The game is free again (after the grace): paused presses walk on. */
+    resume() {
+      let any = false;
+      for (let i = 0; i < held.length; i++) if (held[i].phase === PAUSED) { held[i].phase = RESUMED; any = true; }
+      return any;
+    },
+    /** True while some press waits for resume(). */
+    get waiting() {
+      for (let i = 0; i < held.length; i++) if (held[i].phase === PAUSED) return true;
+      return false;
+    },
+    /** Most recently pressed direction that may walk (null if none). Reused object. */
+    current() {
+      let best = null;
+      for (let i = 0; i < held.length; i++) {
+        const h = held[i];
+        if ((h.phase === LIVE || h.phase === RESUMED) && (!best || h.order > best.order)) best = h;
+      }
+      if (!best) return null;
+      cur.dir = best.dir; cur.order = best.order; cur.heldMs = now() - best.at; cur.resumed = best.phase === RESUMED;
+      return cur;
+    },
+  };
+}
+
 /**
  * @param {object} o
  * @param {HTMLCanvasElement} o.canvas
@@ -29,19 +91,15 @@ export function isModifiedKey(e) {
  * @param {object} o.on  { action, menu, map, runToggle, camera, quests, tap(clientX, clientY), gesture }
  */
 export function createInput({ canvas, mode, on }) {
-  const held = new Map(); // dir → press order
-  let order = 0;
+  const held = createHeld();
   let shift = false;
   let touchRun = false;
-  const pressedAt = new Map();
   // A held down (keyboard action keys, the touch A button, or a mouse /
   // finger held on the map) — the Caminito's Clip-In reads it
   let aKey = false, aPad = false, aPointer = false, aPointerAt = 0;
 
-  function press(dir) {
-    if (!held.has(dir)) { held.set(dir, ++order); pressedAt.set(dir, performance.now()); }
-  }
-  function release(dir) { held.delete(dir); }
+  const press = (dir) => held.press(dir);
+  const release = (dir) => held.release(dir);
 
   window.addEventListener('keydown', (e) => {
     on.gesture?.();
@@ -51,7 +109,9 @@ export function createInput({ canvas, mode, on }) {
     const dir = KEY_DIR[e.code];
     if (dir) {
       e.preventDefault();
-      press(dir);
+      // An auto-repeat of a key the game never saw go down (it went down
+      // inside a menu or a dialogue, or was cleared) is not a new press
+      if (!e.repeat || held.has(dir)) press(dir);
       return;
     }
     if (ACTION_KEYS.has(e.code)) aKey = true;
@@ -124,13 +184,22 @@ export function createInput({ canvas, mode, on }) {
   return {
     bindPad,
     clear: clearAll,
+    /**
+     * The game went busy (a dialogue, a scene, a door): held directions stop
+     * walking but are remembered; the A / pointer holds are dropped.
+     */
+    suspend() { held.suspend(); aKey = false; aPad = false; aPointer = false; },
+    /** The game is free again: directions still physically held walk on. */
+    resume: () => held.resume(),
+    /** Some held direction is waiting for resume(). */
+    get waiting() { return held.waiting; },
     get running() { return shift || touchRun; },
-    /** Most recently pressed direction still held, plus how long it's been held */
-    current() {
-      let best = null, bestOrder = -1;
-      for (const [dir, o] of held) if (o > bestOrder) { best = dir; bestOrder = o; }
-      return best ? { dir: best, order: bestOrder, heldMs: performance.now() - (pressedAt.get(best) || 0) } : null;
-    },
+    /**
+     * Most recently pressed direction that may walk, plus how long it's been
+     * held and whether it survived a pause ({ dir, order, heldMs, resumed };
+     * one reused object — read it, don't keep it).
+     */
+    current: () => held.current(),
     anyHeld() { return held.size > 0; },
     /** A is held right now (action key, touch A, or a press held on the map). */
     // (a press on the map counts once it is held past a click, so click-to-walk still walks)

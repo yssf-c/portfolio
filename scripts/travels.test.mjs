@@ -1858,7 +1858,8 @@ describe("achilles arc: engine walking-boot mechanics", () => {
         const p = engine.player;
         if (held) held = { ...held, dir: (p.moving ? p.toX : p.x) === A.x ? "right" : "left" };
         const fn = pending; pending = null; fn?.(clock);
-        if (p.moving && p.t === 0) log.durs.push(p.dur);
+        // a step that started this frame (a held walk carries the last step's leftover in: t < one frame)
+        if (p.moving && p.t < 20) log.durs.push(p.dur);
         assert.ok(walkTo || [A.x, B.x].includes(p.x), "stays on the pacing tiles");
       }
       engine.stop();

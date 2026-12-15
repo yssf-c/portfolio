@@ -42,6 +42,20 @@ class Heap {
   }
 }
 
+// Search buffers shared by every call (a click on the 384×208 world used to
+// allocate ~1.4 MB of typed arrays). A generation stamp marks what this search
+// touched, so nothing is refilled between searches either.
+let cap = 0, gen = 0;
+let gCost = null, from = null, seen = null, closed = null;
+function buffers(n) {
+  if (n > cap) {
+    cap = n;
+    gCost = new Float64Array(n); from = new Int32Array(n); seen = new Uint32Array(n); closed = new Uint32Array(n);
+    gen = 0;
+  }
+  if (++gen >= 0xffffffff) { seen.fill(0); closed.fill(0); gen = 1; }
+}
+
 /**
  * Find a path from (sx,sy) to (gx,gy).
  * opts.adjacent — stop on any walkable tile next to the goal (for NPCs, signs).
@@ -69,23 +83,23 @@ export function findPath(grid, sx, sy, gx, gy, opts = {}) {
     if (!open) return null;
   }
 
-  const g = new Float64Array(w * h).fill(Infinity);
-  const from = new Int32Array(w * h).fill(-1);
-  const closed = new Uint8Array(w * h);
+  buffers(w * h);
+  const stamp = gen;
+  const costOf = (i) => (seen[i] === stamp ? gCost[i] : Infinity);
   const heur = (x, y) => {
     const d = Math.abs(x - gx) + Math.abs(y - gy);
     return adjacent ? Math.max(0, d - 1) : d;
   };
   const start = sy * w + sx;
-  g[start] = 0;
+  gCost[start] = 0; seen[start] = stamp; from[start] = -1;
   const heap = new Heap();
   heap.push({ i: start, f: heur(sx, sy), dir: -1 });
   let expanded = 0;
 
   while (heap.size) {
     const cur = heap.pop();
-    if (closed[cur.i]) continue;
-    closed[cur.i] = 1;
+    if (closed[cur.i] === stamp) continue;
+    closed[cur.i] = stamp;
     const cx = cur.i % w, cy = (cur.i / w) | 0;
     if (isGoal(cx, cy)) {
       const out = [];
@@ -97,11 +111,11 @@ export function findPath(grid, sx, sy, gx, gy, opts = {}) {
       const nx = cx + DIRS[d][0], ny = cy + DIRS[d][1];
       if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
       const ni = ny * w + nx;
-      if (closed[ni] || grid.isSolid(nx, ny)) continue;
+      if (closed[ni] === stamp || grid.isSolid(nx, ny)) continue;
       // Tiny turn penalty → straighter, more natural walks
-      const cost = g[cur.i] + 1 + (cur.dir !== -1 && cur.dir !== d ? 0.001 : 0);
-      if (cost < g[ni]) {
-        g[ni] = cost;
+      const cost = gCost[cur.i] + 1 + (cur.dir !== -1 && cur.dir !== d ? 0.001 : 0);
+      if (cost < costOf(ni)) {
+        gCost[ni] = cost; seen[ni] = stamp;
         from[ni] = cur.i;
         heap.push({ i: ni, f: cost + heur(nx, ny) * 1.0001, dir: d });
       }
