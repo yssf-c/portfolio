@@ -8,7 +8,8 @@
 //                                      world pixels; d = the decal row;
 //                                      v = the renderer's view (v.px / v.py:
 //                                      where Youssef is drawn)
-// Add a kind here and use it from any curio part's decals[].
+// Add a kind here and use it from any curio part's decals[] (or a
+// chapter module's: story.decals reads every registered module).
 // ═══════════════════════════════════════════════
 import home from './curio_home.js';
 import canada from './curio_canada.js';
@@ -75,6 +76,23 @@ function feather(g, px, py, t) {
   a(g, '#a9a3b4', px, py, 13, 18, 6, 1);
 }
 
+/** A boarding pass lying flat on a table top (Ace's, Paris, not torn):
+ *  cream card, a red airline band, the stub's perforation. d.ay: how far
+ *  down the tile the table top sits (art px, default 6). */
+function boarding_pass(g, px, py, t, d) {
+  const y = d.ay ?? 6;
+  a(g, 'rgba(40,24,16,0.35)', px, py, 8, y + 2, 18, 9);   // its shadow on the wood
+  a(g, INK, px, py, 7, y, 18, 1); a(g, INK, px, py, 7, y + 9, 18, 1);
+  a(g, INK, px, py, 6, y + 1, 1, 8); a(g, INK, px, py, 25, y + 1, 1, 8);
+  a(g, '#f6eccc', px, py, 7, y + 1, 18, 8);
+  a(g, '#c8283c', px, py, 7, y + 1, 18, 2);                // the airline band
+  a(g, '#6a6478', px, py, 9, y + 4, 6, 1); a(g, '#6a6478', px, py, 9, y + 6, 4, 1);   // PARIS, a seat
+  a(g, '#b8ae94', px, py, 19, y + 3, 1, 6);                // the stub's perforation, unbroken
+  a(g, '#3a3a52', px, py, 21, y + 4, 2, 3);                // the barcode
+  a(g, '#fffaf0', px, py, 8, y + 3, 1, 1);
+  void t;
+}
+
 /** A faint glint on something worth a second look (rare, slow). */
 function glint(g, px, py, t, d) {
   const phase = (t + (d.x * 7 + d.y * 13) % 11) % 5.5;
@@ -84,4 +102,4 @@ function glint(g, px, py, t, d) {
 }
 
 
-export const DECAL_ART = { rose, tally, clock, feather, glint, ...home, ...canada, ...europe, ...south };
+export const DECAL_ART = { rose, tally, clock, feather, glint, boarding_pass, ...home, ...canada, ...europe, ...south };
