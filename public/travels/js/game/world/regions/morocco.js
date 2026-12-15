@@ -15,9 +15,12 @@ export const region = {
     {
       id: 'tangier', rect: [123, 78, 141, 86], T: [124, 79],
       build(h) {
-        const { clearArea, plaza, building, lamps, obj } = h;
+        const { clearArea, plaza, building, lamps, obj, setG } = h;
         // — TANGIER (no sticker) — Kasbah & the Caves of Hercules
         clearArea(125, 79, 140, 86, G.DESERT);
+        // a stub of the old Kasbah sea wall over the strait, west of the bridge
+        // landing (js/story/curio/south.js: a rose on it)
+        for (let x = 130; x <= 132; x++) setG(x, 79, G.WALL);
         plaza(128, 81, 139, 85, G.PLAZA);
         building(134, 79, 2, 2, 'moroccan', { variant: 1, name: 'Tangier Kasbah', info: 'The Kasbah of Tangier, white and blue above the strait.' });
         building(137, 79, 2, 2, 'moroccan', { variant: 0 });
