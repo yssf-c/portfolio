@@ -505,7 +505,7 @@ function createDriver({ modules = {}, frontier = null, save = null, seed = 7 } =
     visibility() {}, sound() {},
     // the camera and the cuts (js/ui/transitions.js): logged, instant here
     async camera(x) { if (x == null) log.push("camera:back"); },
-    async pan(x, y) { log.push(`pan:${x},${y}`); }, async panBack() { log.push("pan:back"); },
+    async pan(x, y) { log.push(`pan:${x},${y}`); }, async panBack() { log.push("pan:back"); }, async guide(x, y) { log.push(`guide:${x},${y}`); },
     shake() {}, async fade() { log.push("fade"); }, async unfade() { log.push("unfade"); },
     letterbox() {},
     // Chapter 5: the Arena's mood (logged so the tests can read it) and RIVAL FATE

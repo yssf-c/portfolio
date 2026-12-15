@@ -2215,6 +2215,12 @@ function createRuntime() {
       await doorway(mapOf(mapId) || world, x, y, dir);
     },
     cutscene: (id, opts) => cutscene.play(id, opts),
+    /** Walk Youssef himself to (x, y) on the current map (A*, even while a
+     *  scene holds the game), then face `dir`. → Promise when he arrives. */
+    async guide(x, y, { dir = null, ms } = {}) {
+      await engine.guideTo(x, y, ms ? { ms } : {});
+      if (dir) engine.face('player', dir);
+    },
     async guideToHouse() {
       // Start on the normal Ottawa view, walk Youssef right up to his house's front door, then pixel-iris into the bedroom
       if (engine.world === world) {
@@ -2460,7 +2466,7 @@ function createRuntime() {
   }
   return ui;
 }
-const GATED = ['say', 'ask', 'wait', 'walk', 'emote', 'goto', 'guideToHouse', 'flight', 'drive', 'cutscene', 'fight', 'minigame',
+const GATED = ['say', 'ask', 'wait', 'walk', 'emote', 'goto', 'guide', 'guideToHouse', 'flight', 'drive', 'cutscene', 'fight', 'minigame',
   'magnet', 'stamp', 'photo', 'sight', 'card', 'screen', 'fridge', 'run', 'beam', 'bridges', 'shoot', 'ice', 'place', 'wake',
   'pan', 'panBack', 'fade', 'unfade', 'credits', 'finalCard', 'fate', 'seatArena'];
 

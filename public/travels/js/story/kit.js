@@ -36,6 +36,7 @@
 //   pan(x, y, { ms = 900, ease = 'inOut' }) → Promise   glide to tile (x, y)
 //                              (ease 'inOut' | 'out' | 'in' | 'linear')
 //   panBack({ ms = 700 }) → Promise          glide back to Youssef
+//   guide(x, y, { dir, ms }) → Promise       walk Youssef himself to (x, y) on this map
 //   shake(strength = 2, ms = 280)            a short stepped shake of the frame
 //   fade(ms = 420) / unfade(ms = 520) → Promise   flat black and back (no gradients)
 //   place(x, y, dir) → Promise   on the current map, through a short dip to black
