@@ -93,6 +93,9 @@ export function createRenderer(canvas, initialWorld) {
   let board = null;            // the Arena scoreboard face (setBoard), null = the sprite's own
   let crowd = 0;               // the Arena crowd on the seats: 0 empty · 1 seated · 2 on its feet        // set piece drawing: { ground(ctx, view, t), figures(t), top(ctx, view, t) }
   let vis = null;              // set piece: visibility spec (fog / dark + lights)
+  // a story area's veil eases in and out (setVisibility(spec, { fade })):
+  // visK is how much of it shows, visOut the spec still fading away
+  let visK = 1, visGoal = 1, visRate = 0, visOut = null;
   const [tmp16, tctx16] = makeCanvas(TILE, TILE);
   // A chunk is built a row of tiles at a time (ground rows, then edge rows),
   // so prewarm() can spread one over several frames under a time budget;
@@ -423,7 +426,9 @@ export function createRenderer(canvas, initialWorld) {
    *   emote: '!' | '?' | 'heart' | 'camera' | 'shiver' | 'music'
    *   prompt.kind: 'npc' | 'duelist' | 'sign' | 'ferry' | 'building' | 'photo'
    */
-  const layerView = { map: null, x0: 0, y0: 0, x1: 0, y1: 0, ox: 0, oy: 0, w: 0, h: 0, tile: TILE };
+  // px, py: Youssef's drawn position (world pixels, tile corner) for decor
+  // that reacts to him (a cave roof that lifts while he is under it)
+  const layerView = { map: null, x0: 0, y0: 0, x1: 0, y1: 0, ox: 0, oy: 0, w: 0, h: 0, tile: TILE, px: 0, py: 0 };
   function sortFig(d) {
     const ty = Math.round(d.y);
     const row = duelRows[ty];
@@ -508,6 +513,7 @@ export function createRenderer(canvas, initialWorld) {
     // one view object for set pieces and decor, refilled per frame
     const lv0 = layerView;
     lv0.map = world.id; lv0.x0 = x0; lv0.y0 = y0; lv0.x1 = x1; lv0.y1 = y1; lv0.ox = ox; lv0.oy = oy; lv0.w = cam.vw; lv0.h = cam.vh;
+    lv0.px = s.player.px; lv0.py = s.player.py;
     const spView = spOverlay ? lv0 : null;
     if (spOverlay?.ground) spOverlay.ground(ctx, spView, reducedMotion ? 0 : t);
     const dView = decor ? lv0 : null;
@@ -660,7 +666,15 @@ export function createRenderer(canvas, initialWorld) {
       if (atmo.lightning && !reducedMotion) drawLightning(ox, oy, s.dt);
     }
     if (world.dark) drawDark(ox, oy, s);
-    if (vis) drawVisibility(ox, oy, s);
+    if (vis || visOut) {
+      if (visK !== visGoal) {
+        const step = reducedMotion ? 1 : (s.dt || 0) * visRate;
+        visK = visGoal > visK ? Math.min(visGoal, visK + step) : Math.max(visGoal, visK - step);
+        if (visK <= 0) visOut = null;
+      }
+      const spec = vis || visOut;
+      if (spec) drawVisibility(ox, oy, s, spec);
+    }
     if (spOverlay?.top) spOverlay.top(ctx, spView, t);
     if (decor?.top) decor.top(ctx, dView, reducedMotion ? 0 : t);
 
@@ -674,7 +688,7 @@ export function createRenderer(canvas, initialWorld) {
       if (p && p.kind === 'duelist' && p.x === d.x && p.y === d.y) continue;
       drawDuelBadge(d, t, defeated.has(d.id));
     }
-    if (p) drawPrompt(p, t);
+    if (p) drawPrompt(p, t, player);
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
   }
@@ -857,8 +871,7 @@ export function createRenderer(canvas, initialWorld) {
   // beams this frame (pooled records: no per-frame objects)
   const beams = [];
   let beamN = 0;
-  function drawVisibility(ox, oy, s) {
-    const spec = vis;
+  function drawVisibility(ox, oy, s, spec) {
     const tMs = (s.t || 0) * 1000;
     const vw = Math.ceil(cam.vw) + 2, vh = Math.ceil(cam.vh) + 2;
     if (!veil || veil.width !== vw || veil.height !== vh) {
@@ -870,7 +883,7 @@ export function createRenderer(canvas, initialWorld) {
     const dark = spec.mode === 'dark';
     v.globalCompositeOperation = 'source-over';
     v.clearRect(0, 0, vw, vh);
-    v.globalAlpha = veilAt(spec, tMs);
+    v.globalAlpha = veilAt(spec, tMs) * visK;
     v.fillStyle = dark ? '#05060c' : FOG_CSS;
     v.fillRect(0, 0, vw, vh);
     v.globalAlpha = 1;
@@ -902,7 +915,7 @@ export function createRenderer(canvas, initialWorld) {
     ctx.globalCompositeOperation = 'lighter';
     for (let i = 0; i < beamN; i++) {
       const b = beams[i];
-      ctx.globalAlpha = 0.16;
+      ctx.globalAlpha = 0.16 * visK;
       ctx.fillStyle = '#ffe9a8';
       ctx.beginPath(); ctx.moveTo(b.cx + lx, b.cy + ly); ctx.arc(b.cx + lx, b.cy + ly, b.len, b.a - b.half, b.a + b.half); ctx.closePath(); ctx.fill();
     }
@@ -910,7 +923,7 @@ export function createRenderer(canvas, initialWorld) {
       const l = lights[i];
       if (l.kind !== 'point' || !l.glow) continue;
       const flick = reducedMotion ? 1 : 0.8 + 0.2 * Math.sin(tMs / 90 + l.x);
-      ctx.globalAlpha = 0.35 * flick;
+      ctx.globalAlpha = 0.35 * flick * visK;
       ctx.fillStyle = l.color || '#ffd070';
       ctx.fillRect(l.x * TILE + 4, l.y * TILE - 2, 8, 8);
     }
@@ -1168,9 +1181,19 @@ export function createRenderer(canvas, initialWorld) {
 
   // Tiny bobbing speech bubble "···" (or a camera at photo spots) — tells
   // players Space / A will interact
-  function drawPrompt(p, t) {
+  // The bubble never sits on Youssef: over a tile below him it moves to his
+  // side (level with the target), over his own tile it rises above his cap
+  function drawPrompt(p, t, pl) {
     const bob = Math.round(Math.sin(t * 5) * 1);
-    const x = p.x * TILE + 3, y = p.y * TILE - (PROMPT_LIFT[p.kind] ?? 12) + bob;
+    let x = p.x * TILE + 3, y = p.y * TILE - (PROMPT_LIFT[p.kind] ?? 12) + bob;
+    if (pl) {
+      const ppx = figX(pl.px), ppy = figY(pl.py);
+      // the bubble's box (outline included) against the drawn sprite (16 × 20, 4 above the tile)
+      if (x < ppx + 16 && x + 11 > ppx && y - 1 < ppy + 16 && y + 10 > ppy - 4) {
+        if (p.y > pl.y) x = Math.round(ppx) + 15;
+        else y = Math.round(ppy) - 4 - 11 + bob;
+      }
+    }
     ctx.fillStyle = '#1a1a24';
     ctx.fillRect(x + 1, y - 1, 9, 1); ctx.fillRect(x + 1, y + 7, 9, 1);
     ctx.fillRect(x, y, 1, 7); ctx.fillRect(x + 10, y, 1, 7);
@@ -1625,8 +1648,18 @@ export function createRenderer(canvas, initialWorld) {
     get board() { return board; },
     setCrowd(level = 0) { crowd = Math.max(0, Math.min(2, Number(level) || 0)); },
     get crowd() { return crowd; },
-    /** Reduced visibility (js/game/visibility.js spec), or null. Times follow the engine clock. */
-    setVisibility(spec = null) { vis = spec || null; },
+    /** Reduced visibility (js/game/visibility.js spec), or null. Times follow the engine clock.
+     *  fade (ms): ease the veil in from clear / out to clear instead of a cut
+     *  (story areas you walk into); a spec swapped for another is always a cut. */
+    setVisibility(spec = null, { fade = 0 } = {}) {
+      const next = spec || null;
+      if (!(fade > 0) || reducedMotion) { vis = next; visOut = null; visK = visGoal = 1; return; }
+      visRate = 1000 / fade;
+      if (next) {
+        if (!vis && !visOut) visK = 0;     // from clear: ease in
+        vis = next; visOut = null; visGoal = 1;
+      } else if (vis) { visOut = vis; vis = null; visGoal = 0; }
+    },
     get visibility() { return vis; },
     /** The atmosphere currently drawn (resolved descriptor; read-only). */
     get atmosphere() { return atmo; },

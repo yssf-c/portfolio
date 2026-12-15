@@ -27,10 +27,19 @@
 //   tracker(ctx) → override the HUD line ({ text, target })
 //   areas:    [{ id, map, x0, y0, x1, y1, when?(ctx), atmosphere?, visibility? }]
 //             persistent mood over a rect while when(ctx) holds (active
-//             modules): an atmosphere preset and/or a visibility spec
+//             modules): an atmosphere preset (or a partial object such as
+//             { rain: 0 }, laid over the story's own) and/or a visibility spec
 //             (js/game/visibility.js; a function of ctx is allowed). main.js
 //             re-applies it on every step, map change, story beat and reload,
 //             so fog survives a save and lifts the moment the beat is done.
+//   openTiles(ctx)  → [{ map, x, y }]  tiles that are walkable right now even
+//             though the map draws them solid (a rock that has swung open)
+//   blockTiles(ctx) → [{ map, x, y }]  tiles that are solid right now even
+//             though the map is open there (a barrier the story puts down).
+//             Both are merged across every registered module and layer
+//             (blocks win), and read whenever the map's walker is rebuilt
+//             (after every story beat). Not to be confused with `opens`,
+//             the regions a chapter opens.
 //   onResume(ctx) → a scene to re-run after a reload (a set piece that was
 //             in progress: the tide comes back in). Called once at boot.
 //
@@ -330,16 +339,31 @@ export function createStory({ state, chapters = CHAPTERS, modules = {}, legacyTr
     /** createWalker() options for a map: abilities, seals, actors, hidden entities. */
     walkerOptions(map) {
       const w = map.w;
-      const actorTiles = new Set(api.actors(map.id).map((a) => a.y * w + a.x));
+      const solidTiles = new Set(api.actors(map.id).map((a) => a.y * w + a.x));
+      for (const t of api.tilesFor('blockTiles', map.id)) solidTiles.add(t.y * w + t.x);
+      const openTiles = new Set();
+      for (const t of api.tilesFor('openTiles', map.id)) openTiles.add(t.y * w + t.x);
       const hid = api.hidden();
       const hiddenTiles = new Set();
       if (hid.size) for (const list of [map.npcs, map.duelists, map.travellers]) for (const e of list || []) if (hid.has(e.id)) hiddenTiles.add(e.y * w + e.x);
       return {
         // a dream (Chapter 6) borrows a region's look, never its story seal
         has: api.hasAbility, canEnter: map.dream ? () => true : api.canEnter,
-        extraSolid: actorTiles.size ? (x, y) => actorTiles.has(y * w + x) : null,
+        extraSolid: solidTiles.size ? (x, y) => solidTiles.has(y * w + x) : null,
         ignore: hiddenTiles.size ? (x, y) => hiddenTiles.has(y * w + x) : null,
+        open: openTiles.size ? (x, y) => openTiles.has(y * w + x) : null,
       };
+    },
+    /** Story tiles on `mapId` from every module's openTiles(ctx) / blockTiles(ctx). */
+    tilesFor(kind, mapId) {
+      if (api.legacy) return [];
+      const c = ctx();
+      const out = [];
+      for (const m of allModules()) {
+        const list = typeof m[kind] === 'function' ? m[kind](c) : null;
+        if (list) for (const t of list) if (t && t.map === mapId && Number.isInteger(t.x) && Number.isInteger(t.y)) out.push(t);
+      }
+      return out;
     },
     /** Ids of world npcs / duelists / travellers the story hides right now. */
     hidden() {

@@ -69,6 +69,7 @@ export const CH6_SPOTS = {
   homeIn: { x: 5, y: 6, dir: 'up' },         // just inside the door
   fridge: { x: 10, y: 3 },                   // in front of the fridge
   table: { x: 2, y: 6 },                     // in front of the kitchen table
+  tableTop: { x: 2, y: 5 },                  // the kitchen table itself (house prop 'table')
   aceDoor: { x: 6, y: 6 },                   // just inside the door
   acePorch: { x: 6, y: 7 },                  // Tower Ace on the doormat, in the doorway
   aceOut: { x: 6, y: 8 },                    // outside the door, at the knock
@@ -640,6 +641,12 @@ export default {
     { id: 'c6_agent', map: 'world', ...P.agent, dir: 'right', look: 'gate_agent', name: 'GATE AGENT', when: (c) => inCh6(c) && f(c, 'c6:sami') && !f(c, 'c6:rebook') },
     // Dream 5: Fate under the basket, still
     { id: 'c6_fate', map: 'arena', ...NEWYORK_DREAM.fate, dir: 'right', look: 'fate', name: 'RIVAL FATE', still: true, when: (c) => dreaming(c) === 'newyork' },
+  ],
+
+  // Ace's Paris boarding pass, left on the kitchen table after the chess
+  // (T.aceLeaves; the table reads T.passIdle while it lies there)
+  decals: [
+    { id: 'c6_pass', map: 'house', ...P.tableTop, kind: 'boarding_pass', layer: 'air', when: (c) => inCh6(c) && f(c, 'c6:chess') },
   ],
 
   areas: [

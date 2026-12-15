@@ -913,7 +913,7 @@ describe("Phase 2: Prologue → Chapter 1 → Delayed, played on foot through th
     assert.ok(d.state.has("tofino"), "TOFINO magnet");
     // the bonfire memory → fly home
     d.answers.push(0);
-    await go(d, 7, 84);
+    await go(d, 7, 85) // Youssef's own place in the ring (the step's target);
     assert.ok(d.log.includes("atmosphere:bonfire_night") && d.log.includes("photo:photo_tofino"));
     assert.ok(d.said.includes("TIDE WARDEN: Keep the fire low when the wind turns."));
     assert.ok(d.story.isComplete("ch1"));
@@ -948,7 +948,7 @@ describe("Phase 2: Prologue → Chapter 1 → Delayed, played on foot through th
   test("the long way home: Route 1 on foot through the Rockies ends Chapter 1", { timeout: 120000 }, async () => {
     const d = story2(buildWarpSave("c1-bonfire", { world, maps }));
     d.answers.push(1); // WALK ROUTE 1
-    await go(d, 7, 84);
+    await go(d, 7, 85);
     assert.ok(d.story.flag("c1:walk"));
     assert.equal(d.story.currentId, "ch1");
     const ott = world.flyPointById("ottawa");

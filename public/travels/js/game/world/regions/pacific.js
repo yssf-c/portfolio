@@ -14,8 +14,11 @@ export const COX_CAVE = {
   floor: [[3, 90], [4, 90], [3, 91], [4, 91], [4, 92]],
   mouth: { x: 4, y: 92 },
   lamp: { x: 3, y: 89 },   // an old lamp on a shelf of rock (faced from 3,90)
-  door: { x: 4, y: 89 },   // the back wall that was never rock (faced from 4,90)
+  door: { x: 4, y: 89 },   // the back wall that was never rock (faced from 4,90; walkable once open)
+  nook: { x: 4, y: 88 },   // the dry ledge behind it, the suitcase on it (faced from 4,89)
   apron: [[3, 93], [4, 93], [5, 93]],
+  // the dark under the rock (a story area): the chamber and the passage
+  inside: { x0: 3, y0: 88, x1: 4, y1: 91 },
 };
 
 export const region = {

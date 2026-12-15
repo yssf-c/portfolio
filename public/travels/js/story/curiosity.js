@@ -12,6 +12,8 @@
 //   actors:   [{ id, map, x, y, dir, look, name, still?, when?(ctx) }]
 //   decals:   [{ id, map, x, y, kind, when?(ctx) }]       small drawn marks (js/ui/curiodecor.js)
 //   hooks:    { actor(ctx, a), npc(ctx, n), ... }         same as a chapter's hooks
+//   areas:    [{ id, map, x0, y0, x1, y1, when?, visibility? }]  a mood over a rect
+//   openTiles(ctx) / blockTiles(ctx) → [{ map, x, y }]  tiles the story opens / closes
 //   clues:    ['clueId', ...]                             clues this part can award (tests check coverage)
 //
 // Award a clue with note(ctx, id): writes it in NOTES, toasts, and
@@ -49,6 +51,10 @@ export const CURIOSITY = {
   decals: merge('decals'),
   hooks: mergedHooks(),
   hides: (c) => PARTS.flatMap((p) => p.hides?.(c) || []),
+  // story-opened / story-blocked tiles and persistent moods (story.js)
+  openTiles: (c) => PARTS.flatMap((p) => p.openTiles?.(c) || []),
+  blockTiles: (c) => PARTS.flatMap((p) => p.blockTiles?.(c) || []),
+  areas: merge('areas'),
   clues: merge('clues'),
 };
 

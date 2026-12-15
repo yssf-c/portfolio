@@ -18,7 +18,8 @@
 //
 // Quiet from the bench to the final card: no toasts, no level-up fanfare
 // (ui.quiet); the bench and the credits hide the HUD and Youssef
-// (ui.cinema). Flags: ep:start ep:bench ep:credits ep:fridge ep:knock
+// (ui.cinema). After the credits the quiet keeps the HUD (and the HOME card
+// in it) on screen: ui.quiet(true, { hud: true }). Flags: ep:start ep:bench ep:credits ep:fridge ep:knock
 // ep:ball ep:done
 // ═══════════════════════════════════════════════
 
@@ -28,6 +29,7 @@ import { play, at } from './kit.js';
 import { hold, look, back, framed, reduced } from './direct.js';
 
 const inEp = (c) => c.story.currentId === 'epilogue';
+const KEEP_HUD = { hud: true }; // after the credits: quiet, with the HUD on screen
 const f = (c, k) => !!c.flag(k);
 /** The friends are in the house (from the knock until they all go out to the driveway). */
 const home = (c) => inEp(c) && f(c, 'ep:door') && !f(c, 'ep:knock');
@@ -119,6 +121,7 @@ async function creditsScene(ui, c, { dark = false } = {}) {
 // Home: still black from the reel; the move happens in the dark and the
 // house comes up with Youssef back in frame at his own door.
 async function homeScene(ui, c, { dark = false } = {}) {
+  ui.quiet?.(true, KEEP_HUD);
   if (dark) {
     await ui.goto('house', P.homeIn.x, P.homeIn.y, P.homeIn.dir);
     ui.heal?.({ quiet: true });
@@ -154,7 +157,7 @@ async function fridgeScene(ui, c) {
 // come in two by two off the doormat — nobody pops in.
 async function knockScene(ui, c) {
   if (f(c, 'ep:knock')) return;
-  ui.quiet?.(true);
+  ui.quiet?.(true, KEEP_HUD);
   await framed(ui, async () => {
     await hold(ui, 700);
     ui.sound?.('bump');
@@ -210,7 +213,7 @@ async function knockScene(ui, c) {
 async function hoopScene(ui, c) {
   if (f(c, 'ep:done')) return;
   if (!f(c, 'ep:knock')) return;
-  ui.quiet?.(true);
+  ui.quiet?.(true, KEEP_HUD);
   ui.atmosphere?.('driveway_evening');
   if (!f(c, 'ep:ball')) {
     ui.face?.('ep_ace', 'left');

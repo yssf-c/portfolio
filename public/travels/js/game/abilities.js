@@ -50,9 +50,10 @@ export function gateAbility(world, x, y) {
  * Returns { w, h, isSolid, why } — `why(x,y)` explains a refusal:
  *   { kind:'ability', ability } | { kind:'sealed', region } | { kind:'solid' } | null
  */
-export function createWalker(world, { has = () => false, canEnter = () => true, extraSolid = null, ignore = null } = {}) {
-  // extraSolid(x, y): story actors standing on the tile (solid)
+export function createWalker(world, { has = () => false, canEnter = () => true, extraSolid = null, ignore = null, open = null } = {}) {
+  // extraSolid(x, y): story actors standing on the tile, story blocks (solid)
   // ignore(x, y): a world entity the story hides there (treat as its bare tile)
+  // open(x, y): the story has opened a tile the map draws solid (walkable)
   const bareSolid = (x, y) => groundSolid(world.groundAt(x, y)) || world.objectAt(x, y) !== O.NONE;
   const regionOk = (x, y) => {
     if (!world.regionAt) return true;
@@ -62,7 +63,9 @@ export function createWalker(world, { has = () => false, canEnter = () => true, 
   function why(x, y) {
     if (!world.inBounds(x, y)) return { kind: 'solid' };
     if (extraSolid && extraSolid(x, y)) return { kind: 'solid' };
-    if (ignore && ignore(x, y)) {
+    if (open && open(x, y)) {
+      // fall through to the region seal only
+    } else if (ignore && ignore(x, y)) {
       if (bareSolid(x, y)) return { kind: 'solid' };
     } else if (world.isSolid(x, y)) {
       const need = gateAbility(world, x, y);

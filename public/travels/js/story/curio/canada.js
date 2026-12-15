@@ -47,7 +47,7 @@ export const CANADA_SPOTS = {
   cox: COX_CAVE,
 };
 const P = CANADA_SPOTS;
-const L = COX_CAVE.lamp, D = COX_CAVE.door;
+const L = COX_CAVE.lamp, D = COX_CAVE.door, NOOK = COX_CAVE.nook, IN = COX_CAVE.inside;
 
 // ── State ──
 const F = {
@@ -84,12 +84,25 @@ const LAMP_MS = { long: 950, short: 320, gap: 280 };
 // Visibility specs for the cave scene (built once; the renderer only reads them)
 const lampLight = (r) => ({ id: 'cox_lamp', kind: 'point', x: L.x, y: L.y, r, glow: true, color: '#ffd070' });
 const dark = (density, lights = []) => ({ mode: 'dark', density, sight: 1.2, fixedSight: true, lights });
+// The cave itself is dark while you stand in it (a story area): daylight
+// through the mouth, Youssef's own few feet, and the lamp once it burns
+const mouthLight = { id: 'cox_mouth', kind: 'point', x: COX_CAVE.mouth.x, y: COX_CAVE.mouth.y, r: 1.3 };
+const CAVE_DARK = 0.74;
+const DRY = { rain: 0, mist: 0, clouds: 0 };
+// the burning lamp lights the chamber, not the rock behind it (no glow
+// square: the lamp decal draws its own flame, and the roof may be over it)
+const lampBurning = { id: 'cox_lamp', kind: 'point', x: L.x, y: L.y + 0.6, r: 1.8 };
+const CAVE = {
+  shut: { ...dark(CAVE_DARK, [mouthLight]), sight: 1.3 },
+  lit: { ...dark(CAVE_DARK, [mouthLight, lampBurning]), sight: 1.3 },
+};
 const V = {
-  dim: [dark(0.3), dark(0.55), dark(0.8)],
+  dim: [dark(0.78, [mouthLight]), dark(0.82), dark(0.86)],
   dark: dark(0.86),
   lit: dark(0.86, [lampLight(2.1)]),
   hold: dark(0.8, [lampLight(2.4), { id: 'cox_rock', kind: 'point', x: D.x, y: D.y, r: 1.1 }]),
-  lift: [dark(0.6, [lampLight(2.6)]), dark(0.4, [lampLight(2.8)]), dark(0.2, [lampLight(3)])],
+  lift: [dark(0.82, [lampLight(2)]), dark(0.78, [mouthLight, lampBurning])],
+  back: [dark(0.82, [mouthLight]), dark(0.78, [mouthLight])],
 };
 
 // ── Carry-On's Pockets ──
@@ -195,9 +208,11 @@ async function lampScene(ui, c) {
     await rockOpens(ui, c);
   } finally {
     COX_FX.lamp = false;
-    const lift = isOpen(c) ? V.lift : V.dim.slice().reverse();
-    for (const v of lift) { ui.visibility?.(v); await ui.wait?.(170); }
+    // the dark eases back to the cave's own (with the lamp burning, if it
+    // opened), then the story area takes over again on the same frame
+    for (const v of isOpen(c) ? V.lift : V.back) { ui.visibility?.(v); await ui.wait?.(170); }
     ui.visibility?.(null);
+    ui.refresh?.();
     ui.camera?.(null);
     ui.letterbox?.(false);
   }
@@ -221,6 +236,19 @@ async function hollowScene(ui, c) {
   c.setFlag(F.hollow);
 }
 
+// the cave's floor tiles in shadow, and the roof over the chamber (world tiles)
+const SHADE = [];
+for (let y = 90; y <= 91; y++) for (let x = IN.x0; x <= IN.x1; x++) {
+  SHADE.push({ id: `cuc_shade_${x}_${y}`, map: 'world', x, y, kind: 'cox_shade', l: x === IN.x0, r: x === IN.x1, t: y === 90 });
+}
+const LIFT = { x0: IN.x0, x1: IN.x1, y: COX_CAVE.mouth.y };
+const ROOF = [];
+for (let y = IN.y0; y <= IN.y1; y++) for (let x = IN.x0; x <= IN.x1; x++) {
+  ROOF.push({ id: `cuc_roof_${x}_${y}`, map: 'world', x, y, kind: 'cox_roof', layer: 'air', lift: LIFT, edge: y === IN.y1 });
+}
+const OPENED = [{ map: 'world', x: D.x, y: D.y }];
+const NONE = [];
+
 const near = (rects, when, run, id) => rects.map((r, k) => ({ id: `${id}${k}`, map: 'world', ...r, when, run }));
 
 const CANADA = {
@@ -232,7 +260,7 @@ const CANADA = {
     spot('cuc_hoard_ledger', P.hoard.map, P.hoard.x, P.hoard.y,
       (c) => play(c, (ui) => clueScene(ui, c, 'l_ledger', T.ledger, T.ledgerAgain)), hoardOpen),
     spot('cuc_cox_lamp', 'world', L.x, L.y, (c) => play(c, (ui) => lampScene(ui, c))),
-    spot('cuc_cox_case', 'world', D.x, D.y, (c) => play(c, (ui) => caseScene(ui, c)), isOpen),
+    spot('cuc_cox_case', 'world', NOOK.x, NOOK.y, (c) => play(c, (ui) => caseScene(ui, c)), isOpen),
     spot('cuc_grove_hollow', 'world', P.grove.x, P.grove.y, (c) => play(c, (ui) => hollowScene(ui, c)), (c) => f(c, 'c1:grove')),
   ],
 
@@ -251,11 +279,29 @@ const CANADA = {
     { id: 'cuc_token', map: 'world', ...P.vancouver.goose, kind: 'goose_token', when: gooseAtMarket },
     { id: 'cuc_bagel', map: 'world', ...P.montreal.goose, kind: 'goose_bagel', when: gooseAtCanal },
     { id: 'cuc_bollard', map: 'world', ...P.halifax.bollard, kind: 'hfx_bollard' },
+    // the sea cave: the back wall, the shadowed floor and the mouth (ground)
+    { id: 'cuc_wall_l', map: 'world', ...L, kind: 'cox_wall' },
+    { id: 'cuc_wall_r', map: 'world', ...D, kind: 'cox_wall', when: (c) => !isOpen(c) },
+    ...SHADE,
+    { id: 'cuc_mouth', map: 'world', ...COX_CAVE.mouth, kind: 'cox_mouth', when: (c) => !isOpen(c) },
+    { id: 'cuc_mouth_lit', map: 'world', ...COX_CAVE.mouth, kind: 'cox_mouth', lit: true, when: isOpen },
     { id: 'cuc_lamp', map: 'world', ...L, kind: 'cox_lamp', when: (c) => !isOpen(c) },
     { id: 'cuc_lamp_lit', map: 'world', ...L, kind: 'cox_lamp', lit: true, when: isOpen },
     { id: 'cuc_rock', map: 'world', ...D, kind: 'cox_door', when: (c) => !isOpen(c) },
-    { id: 'cuc_rock_open', map: 'world', ...D, kind: 'cox_door', open: true, when: (c) => isOpen(c) && !f(c, F.case) },
-    { id: 'cuc_rock_empty', map: 'world', ...D, kind: 'cox_door', open: true, empty: true, when: (c) => f(c, F.case) },
+    { id: 'cuc_rock_open', map: 'world', ...D, kind: 'cox_door', open: true, when: isOpen },
+    { id: 'cuc_case', map: 'world', ...NOOK, kind: 'cox_nook', when: (c) => isOpen(c) && !f(c, F.case) },
+    { id: 'cuc_case_empty', map: 'world', ...NOOK, kind: 'cox_nook', empty: true, when: (c) => f(c, F.case) },
+    // ...and the rock over it all (air): the roof that hides the chamber
+    // until you walk in under its overhang
+    ...ROOF,
+  ],
+
+  // the rock behind the lamp, once it has swung open, is a passage
+  openTiles: (c) => (isOpen(c) ? OPENED : NONE),
+
+  areas: [
+    // dark and dry under the rock (the drizzle stops at the mouth)
+    { id: 'cuc_cox_dark', map: 'world', ...IN, atmosphere: DRY, visibility: (c) => (isOpen(c) ? CAVE.lit : CAVE.shut) },
   ],
 
   hooks: {

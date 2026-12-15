@@ -4,8 +4,11 @@
 //             New York, and an unlabelled Ottawa
 //             outline. Pick one to read its memory
 //             and the move it teaches.
-//   CARRY-ON  the four moves taken into battle;
-//             AUTO-PACK (default) or packed by hand
+//   KIT       Duels v2: the carry-on pack (six
+//             techniques + a snack, AUTO-PACK or by
+//             hand), the binder of all 72 techniques
+//             and the foe pages (js/ui/kitpanel.js).
+//             Tab id stays 'carryon' (story calls it).
 //   PASSPORT  the eight Keeper stamps and the ten
 //             field abilities
 // Overlay protocol (main.js): open / onKey / confirm
@@ -18,7 +21,7 @@ import { visibleMagnets, MAGNET_MOVES } from '../../data/magnets.js';
 import { STAMPS } from '../../data/stamps.js';
 import { ABILITIES } from '../../data/abilities.js';
 import { stickerMemory } from '../game/stickers.js';
-import { CARRY_SLOTS, carryOnOf, learnedMoves, resolveCarryOn, packSlot } from '../game/carryon.js';
+import { createKitPanel } from './kitpanel.js';
 
 export const FRIDGE_TABS = ['magnets', 'carryon', 'passport'];
 
@@ -40,7 +43,6 @@ export function createFridge(root, { home = () => false, config, stickers = [], 
   let resolveShow = null;
   let lastFocus = null;
   let selMagnet = null;   // magnet id shown in the detail card
-  let selSlot = null;     // 0-based carry-on slot being repacked
   let statusMsg = '';
 
   const stickerById = () => new Map((stickers || []).map((s) => [s.id, s]));
@@ -70,6 +72,14 @@ export function createFridge(root, { home = () => false, config, stickers = [], 
     el('p', { class: 'fr-keys', 'aria-hidden': 'true', text: T.keysHelp }));
   root.append(el('div', { class: 'fr-backdrop', onclick: () => close() }), panel);
 
+  const kit = createKitPanel({
+    state, config, audio,
+    onChange: () => onChangeCarryOn?.(),
+    status: (msg) => { statusMsg = msg; },
+    rerender: () => render(),
+    focusKey: (key) => panel.querySelector(`[data-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: false }),
+  });
+
   // ── rendering ──
   function render() {
     const keep = document.activeElement?.dataset?.key;
@@ -84,7 +94,7 @@ export function createFridge(root, { home = () => false, config, stickers = [], 
     body.dataset.tab = tab;
     clear(body);
     if (tab === 'magnets') renderMagnets();
-    else if (tab === 'carryon') renderCarryOn();
+    else if (tab === 'carryon') kit.render(body, { editable });
     else renderPassport();
     status.textContent = statusMsg;
     if (keep && isOpen) {
@@ -160,83 +170,6 @@ export function createFridge(root, { home = () => false, config, stickers = [], 
     return card;
   }
 
-  function renderCarryOn() {
-    const choice = carryOnOf(state);
-    const res = resolveCarryOn({ state, config });
-    const learned = learnedMoves({ state, config });
-    const packedIds = res.moves.map((m) => m.id);
-    const ro = !editable;
-    body.append(el('p', { class: 'fr-count', text: T.carryTitle }));
-    body.append(el('div', { class: 'fr-auto' },
-      el('button', {
-        type: 'button', class: `fr-toggle px ${choice.auto ? 'is-on' : ''}`, role: 'switch', 'aria-checked': choice.auto ? 'true' : 'false',
-        'aria-disabled': ro ? 'true' : null, dataset: { key: 'auto', nav: 'item' },
-        onclick: () => { if (!ro) toggleAuto(choice, res); },
-      }, `${T.autoLabel} `, el('span', { class: 'fr-toggle-val', text: choice.auto ? T.autoOn : T.autoOff })),
-      el('p', { class: 'fr-dim fr-small', text: ro ? T.readOnlyNote : choice.auto ? T.autoOnNote : T.autoOffNote })));
-
-    const slots = el('div', { class: 'fr-slots', role: 'list' });
-    for (let i = 0; i < CARRY_SLOTS; i++) {
-      const mv = res.moves[i];
-      slots.append(el('div', { role: 'listitem' }, el('button', {
-        type: 'button', class: `fr-slot ${selSlot === i ? 'is-sel' : ''}`, 'aria-pressed': selSlot === i ? 'true' : 'false',
-        'aria-disabled': ro ? 'true' : null, dataset: { key: `slot:${i}`, nav: 'item' },
-        onclick: () => { if (ro) return; selSlot = selSlot === i ? null : i; statusMsg = selSlot === null ? T.pickSlot : fmt(T.pickMove, { n: i + 1 }); audio.play?.('select'); render(); },
-      },
-      el('span', { class: 'fr-slot-n px', text: fmt(T.slot, { n: i + 1 }) }),
-      mv ? el('span', { class: 'fr-slot-move' }, el('span', { class: 'px', text: mv.label }), ' ', typePill(mv.type)) : el('span', { class: 'fr-dim', text: T.emptySlot }),
-      mv?.desc ? el('span', { class: 'fr-slot-desc', text: mv.desc }) : null)));
-    }
-    body.append(slots);
-
-    body.append(el('h3', { class: 'fr-sub px', text: T.learnedTitle }));
-    if (!learned.length) { body.append(el('p', { class: 'fr-dim', text: T.noLearned })); return; }
-    const list = el('div', { class: 'fr-learned', role: 'list' });
-    for (const mv of learned) {
-      const packed = packedIds.includes(mv.id);
-      list.append(el('div', { role: 'listitem' }, el('button', {
-        type: 'button', class: `fr-learn ${packed ? 'is-packed' : ''}`,
-        'aria-disabled': ro || selSlot === null ? 'true' : null, dataset: { key: `move:${mv.id}`, nav: 'item' },
-        onclick: () => pickMove(mv, res),
-      },
-      el('span', { class: 'fr-learn-top' }, el('span', { class: 'px', text: mv.label }), ' ', typePill(mv.type), packed ? el('span', { class: 'fr-packed px', text: T.inSlot }) : null),
-      el('span', { class: 'fr-slot-desc', text: mv.desc || '' }),
-      mv.source ? el('span', { class: 'fr-dim fr-small', text: mv.source }) : null)));
-    }
-    body.append(list);
-  }
-
-  function save(next) {
-    state?.setCarryOn?.(next);
-    onChangeCarryOn?.();
-  }
-
-  function toggleAuto(choice, res) {
-    if (choice.auto) {
-      save({ auto: false, slots: res.moves.map((m) => m.id) });
-      statusMsg = T.autoToggledOff;
-    } else {
-      save({ auto: true, slots: choice.slots });
-      selSlot = null;
-      statusMsg = T.autoToggledOn;
-    }
-    audio.play?.('select');
-    render();
-  }
-
-  function pickMove(mv, res) {
-    if (!editable) return;
-    if (selSlot === null) { statusMsg = T.pickSlot; audio.play?.('back'); render(); return; }
-    const n = selSlot + 1;
-    save({ auto: false, slots: packSlot(res.moves.map((m) => m.id), selSlot, mv.id) });
-    statusMsg = fmt(T.packed, { move: mv.label, n });
-    const key = `slot:${selSlot}`;
-    selSlot = null;
-    audio.play?.('confirm');
-    render();
-    panel.querySelector(`[data-key="${key}"]`)?.focus({ preventScroll: true });
-  }
-
   function renderPassport() {
     const have = STAMPS.filter((s) => hasStamp(s.id)).length;
     body.append(el('p', { class: 'fr-count px', text: fmt(T.stampsCount, { have }) }), el('p', { class: 'fr-dim fr-small', text: T.passportTitle }));
@@ -272,7 +205,7 @@ export function createFridge(root, { home = () => false, config, stickers = [], 
   // ── navigation ──
   function setTab(id, focusTab = false) {
     if (!FRIDGE_TABS.includes(id)) return;
-    if (id !== tab) { audio.play?.('select'); selSlot = null; statusMsg = ''; }
+    if (id !== tab) { audio.play?.('select'); statusMsg = ''; if (id === 'carryon') kit.open(); }
     tab = id;
     render();
     if (focusTab) tabBtns[FRIDGE_TABS.indexOf(id)].focus({ preventScroll: true });
@@ -303,12 +236,12 @@ export function createFridge(root, { home = () => false, config, stickers = [], 
   }
 
   // ── open / close ──
-  function show(which = 'magnets', { editable: ed = true } = {}) {
+  function show(which = 'magnets', { editable: ed = true, view = null } = {}) {
     if (isOpen) close();
     tab = FRIDGE_TABS.includes(which) ? which : 'magnets';
     editable = ed !== false;
-    selSlot = null;
     statusMsg = '';
+    if (tab === 'carryon') kit.open({ view: view || 'pack' });
     lastFocus = document.activeElement;
     isOpen = true;
     clearTimeout(closeTimer);
@@ -340,7 +273,7 @@ export function createFridge(root, { home = () => false, config, stickers = [], 
 
   function back() {
     if (!isOpen) return;
-    if (tab === 'carryon' && selSlot !== null) { selSlot = null; statusMsg = T.pickSlot; audio.play?.('back'); render(); return; }
+    if (tab === 'carryon' && kit.back()) return;
     close();
   }
 

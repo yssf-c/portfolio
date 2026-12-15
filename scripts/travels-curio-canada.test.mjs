@@ -83,7 +83,7 @@ describe("Curio Canada: clues", () => {
     await s.story.spotAt("tide_cave", CANADA_SPOTS.hoard.x, CANADA_SPOTS.hoard.y).run();
     s.answers.push(...LAMP_SIGNAL);
     await s.story.spotAt("world", COX_CAVE.lamp.x, COX_CAVE.lamp.y).run();
-    await s.story.spotAt("world", COX_CAVE.door.x, COX_CAVE.door.y).run();
+    await s.story.spotAt("world", COX_CAVE.nook.x, COX_CAVE.nook.y).run();
     assert.deepEqual([...s.noted].sort(), [...CANADA.clues].sort());
     for (const id of CANADA.clues) assert.ok(s.story.flag(clueFlag(id)), `${id} written in NOTES`);
   });
@@ -114,7 +114,10 @@ describe("Curio Canada: places", () => {
     for (const sp of CANADA.spots) {
       const m = maps[sp.map];
       assert.ok(m && m.inBounds(sp.x, sp.y), `${sp.id} on a real map`);
-      const faces = N4.map(([dx, dy]) => [sp.x + dx, sp.y + dy]).filter(([x, y]) => !m.isSolid(x, y) && reachers[sp.map](x, y));
+      // a tile the story opens (the passage behind the lamp) counts once it is open
+      const opened = (x, y) => (CANADA.openTiles?.({ flag: () => true }) || []).some((t) => t.map === sp.map && t.x === x && t.y === y)
+        && N4.some(([dx, dy]) => !m.isSolid(x + dx, y + dy) && reachers[sp.map](x + dx, y + dy));
+      const faces = N4.map(([dx, dy]) => [sp.x + dx, sp.y + dy]).filter(([x, y]) => (!m.isSolid(x, y) && reachers[sp.map](x, y)) || opened(x, y));
       assert.ok(faces.length, `${sp.id}: some reachable tile faces it`);
     }
     // the bollard is on the Maritimes side of the pier (the Atlantic opens only in the postgame)
@@ -235,7 +238,9 @@ describe("Curio Canada: the lamp", () => {
   test("a wrong signal leaves the rock shut; the right one opens it, then the suitcase", async () => {
     const s = at(makeStory(), "ch3");
     const lamp = () => s.story.spotAt("world", COX_CAVE.lamp.x, COX_CAVE.lamp.y);
-    assert.equal(s.story.spotAt("world", COX_CAVE.door.x, COX_CAVE.door.y), null, "no suitcase behind solid rock");
+    assert.equal(s.story.spotAt("world", COX_CAVE.nook.x, COX_CAVE.nook.y), null, "no suitcase behind solid rock");
+    const walker = () => createWalker(world, s.story.walkerOptions(world));
+    assert.ok(walker().isSolid(COX_CAVE.door.x, COX_CAVE.door.y), "the rock is shut");
     assert.ok(decalIds(s).includes("cuc_rock") && !decalIds(s).includes("cuc_rock_open"));
     s.answers.push(1, 0, 0, 1);
     await lamp().run();
@@ -247,15 +252,19 @@ describe("Curio Canada: the lamp", () => {
     assert.ok(s.story.flag(CANADA_FLAGS.open));
     assert.ok(s.said.includes(CURIO_SCENES.lampOpen[1]));
     assert.ok(s.noted.includes("l_lamp"));
-    assert.ok(decalIds(s).includes("cuc_rock_open") && decalIds(s).includes("cuc_lamp_lit"));
+    assert.ok(decalIds(s).includes("cuc_rock_open") && decalIds(s).includes("cuc_lamp_lit") && decalIds(s).includes("cuc_case"));
+    // the rock that swung open is a passage you can walk into; the ledge is still rock
+    assert.ok(!walker().isSolid(COX_CAVE.door.x, COX_CAVE.door.y), "the passage opens");
+    assert.ok(walker().isSolid(COX_CAVE.nook.x, COX_CAVE.nook.y), "the ledge stays solid (faced from the passage)");
+    assert.equal(s.story.spotAt("world", COX_CAVE.door.x, COX_CAVE.door.y), null, "nothing to inspect in the passage itself");
     // the lamp burns on, and asks no more
     const asked = s.said.length;
     await lamp().run();
     assert.deepEqual(s.said.slice(asked), CURIO_CANADA_TEXT.lampLit);
     // the suitcase
-    await s.story.spotAt("world", COX_CAVE.door.x, COX_CAVE.door.y).run();
+    await s.story.spotAt("world", COX_CAVE.nook.x, COX_CAVE.nook.y).run();
     assert.ok(s.noted.includes("r96_case") && s.story.flag(CANADA_FLAGS.case));
-    assert.ok(decalIds(s).includes("cuc_rock_empty") && !decalIds(s).includes("cuc_rock_open"));
+    assert.ok(decalIds(s).includes("cuc_case_empty") && !decalIds(s).includes("cuc_case"));
   });
 
   test("anyone who guesses the signal gets in, notes or no notes", async () => {
@@ -264,6 +273,38 @@ describe("Curio Canada: the lamp", () => {
     s.answers.push(...LAMP_SIGNAL);
     await s.story.spotAt("world", COX_CAVE.lamp.x, COX_CAVE.lamp.y).run();
     assert.ok(s.story.flag(CANADA_FLAGS.open));
+  });
+});
+
+describe("Curio Canada: the sea cave reads as a cave", () => {
+  test("dark and dry while you stand inside; the lamp lights it once it burns", () => {
+    const s = at(makeStory(), "ch3");
+    const inside = s.story.areaAt("world", 3, 90);
+    assert.equal(inside?.id, "cuc_cox_dark");
+    assert.equal(inside.visibility.mode, "dark");
+    assert.equal(inside.atmosphere.rain, 0, "no drizzle under the rock");
+    assert.ok(!inside.visibility.lights.some((l) => l.id === "cox_lamp"), "the lamp is cold");
+    assert.equal(s.story.areaAt("world", COX_CAVE.mouth.x, COX_CAVE.mouth.y), null, "the mouth is still daylight");
+    assert.equal(s.story.areaAt("world", 4, 93), null);
+    s.story.setFlag(CANADA_FLAGS.open);
+    assert.ok(s.story.areaAt("world", 4, 89).visibility.lights.some((l) => l.id === "cox_lamp"), "the lamp burns on");
+  });
+
+  test("the roof covers the chamber from outside and lifts as Youssef walks in under it", async () => {
+    const { roofLift } = await import("../public/travels/js/game/pixelart/curio_canada.js");
+    const roof = CANADA.decals.filter((d) => d.kind === "cox_roof");
+    for (let y = COX_CAVE.inside.y0; y <= COX_CAVE.inside.y1; y++) for (let x = COX_CAVE.inside.x0; x <= COX_CAVE.inside.x1; x++) {
+      assert.ok(roof.some((d) => d.x === x && d.y === y && d.layer === "air"), `roof over ${x},${y}`);
+    }
+    const L = roof[0].lift, T = 16;
+    const v = (x, y) => ({ px: x * T, py: y * T });
+    assert.equal(roofLift(v(4, 93), L), 0, "on the sand: roof on");
+    assert.equal(roofLift(v(4, 92), L), 0, "in the mouth: under the overhang");
+    assert.equal(roofLift(v(4, 91.5), L), 0.5, "walking in: half lifted");
+    assert.equal(roofLift(v(3, 90), L), 1);
+    assert.equal(roofLift(v(4, 89), L), 1, "in the passage");
+    assert.equal(roofLift(v(6, 90), L), 0, "beside the rock");
+    assert.equal(roofLift(null, L), 0);
   });
 });
 
