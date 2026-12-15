@@ -123,7 +123,7 @@ export const STORY_FOES = {
   // tuned copy (balance: scripts/travels-story.test.mjs simulator checks).
   tide_warden_ch1: {
     ...TIDE_WARDEN,
-    id: 'tide_warden', level: 12, maxHp: 132, sprite: 'tide_warden',
+    id: 'tide_warden', level: 12, maxHp: 160, sprite: 'tide_warden', // Duels v2: 132 → 160 (a Keeper fight, not a sprint)
     barks: [{ turn: 2, text: 'TIDE WARDEN: Cold enough yet? Watch the rip current!' }],
     moves: TIDE_WARDEN.moves.map((m) => ({ ...m, power: Math.round((m.power || 0) * 1.35) })),
   },
@@ -158,16 +158,16 @@ export const STORY_FOES = {
     barks: [{ turn: 3, text: 'LAY: Dee, the water\'s at my ankles! Wrap this up!' }],
     moves: [
       { id: 'cone_wall', label: 'CONE WALL', type: 'DELAY', power: 14, inflict: 'delayed', line: 'DEE: Lane closed. Please use the scenic route.' },
-      { id: 'wet_boots', label: 'WET BOOTS', type: 'WAVE', power: 20, line: 'LAY: My boots are full of the Bay of Fundy!' },
+      { id: 'wet_boots', label: 'WET BOOTS', type: 'WAVE', power: 23, line: 'LAY: My boots are full of the Bay of Fundy!' }, // Duels v2: 20 → 23
       { id: 'manifest', label: 'MANIFEST', type: 'GRAPH', power: 11, inflict: 'redtape', line: 'DEE: Your luggage is on the manifest. As OURS.' },
-      { id: 'gate_change', label: 'GATE CHANGE', type: 'DELAY', power: 23, line: 'DEE: Gate change! Gate change!' },
+      { id: 'gate_change', label: 'GATE CHANGE', type: 'DELAY', power: 26, line: 'DEE: Gate change! Gate change!' }, // Duels v2: 23 → 26
     ],
   },
 
   // Chapter 2 — Old Lantern on the Halifax pier, the false light in the fog.
   old_lantern: {
     id: 'old_lantern', name: 'OLD LANTERN', title: 'THE WRECKERS', type: 'SOUL', role: 'boss',
-    level: 12, maxHp: 210, xp: 320, sprite: 'old_lantern',
+    level: 12, maxHp: 190, xp: 320, sprite: 'old_lantern', // Duels v2: 210 → 190
     intro: 'OLD LANTERN: Step onto my pier and see how a false light bites!',
     victoryLine: 'OLD LANTERN: Fine, fine! Keep your true north. Tough crowd this season.',
     defeatLine: 'Lured off the pier by a false light. Warm up at the harbourfront and come back.',
@@ -187,7 +187,7 @@ export const STORY_FOES = {
     ...GALE_CAPTAIN,
     id: 'gale_captain', level: 14, maxHp: 168, sprite: 'gale_captain',
     barks: [{ turn: 2, text: 'GALE CAPTAIN: Hold your hat! Noon gun\'s loaded!' }],
-    moves: GALE_CAPTAIN.moves.map((m) => ({ ...m, power: Math.round((m.power || 0) * 1.5) })),
+    moves: GALE_CAPTAIN.moves.map((m) => ({ ...m, power: Math.round((m.power || 0) * 1.15) })), // Duels v2: 1.5 → 1.15 (she now picks her shots)
   },
   // Chapter 3, Keeper 5 — the Canal Racer by the lock. config.duelists keeps
   // her protected intro / victory lines; the chapter fights this tuned copy.
@@ -195,7 +195,7 @@ export const STORY_FOES = {
     ...CANAL_RACER,
     id: 'canal_racer', level: 15, maxHp: 158, xp: 340, sprite: 'canal_racer', role: 'keeper',
     barks: [{ turn: 2, text: 'CANAL RACER: Keep up! Nobody brakes for a tram here!' }],
-    moves: CANAL_RACER.moves.map((m) => ({ ...m, power: Math.round((m.power || 0) * 1.8), ...(m.heal ? { heal: 24 } : {}) })),
+    moves: CANAL_RACER.moves.map((m) => ({ ...m, power: Math.round((m.power || 0) * 1.5), ...(m.heal ? { heal: 24 } : {}) })), // Duels v2: 1.8 → 1.5
   },
 
   // Chapter 3 — Tower Ace's ambush under the Eiffel Tower.
@@ -285,7 +285,7 @@ export const STORY_FOES = {
   // fights this tuned copy.
   gorge_guardian_ch4: {
     ...GORGE_GUARDIAN,
-    id: 'gorge_guardian', level: 17, maxHp: 320, xp: 380, sprite: 'gorge_guardian', role: 'keeper',
+    id: 'gorge_guardian', level: 17, maxHp: 360, xp: 380, sprite: 'gorge_guardian', role: 'keeper', // Duels v2: 320 → 360
     barks: [{ turn: 2, text: 'GORGE GUARDIAN: Don\'t look down. Eyes on the cable.' }],
     moves: GORGE_GUARDIAN.moves.map((m) => ({ ...m, power: Math.round((m.power || 0) * 1.3) })),
   },
@@ -296,7 +296,7 @@ export const STORY_FOES = {
   // the decoy except a camera move (GEAR), which sees which shadow is real.
   atlas_mirage_ch4: {
     ...ATLAS_MIRAGE,
-    id: 'atlas_mirage', level: 18, maxHp: 232, xp: 420, sprite: 'atlas_mirage', role: 'keeper',
+    id: 'atlas_mirage', level: 18, maxHp: 196, xp: 420, sprite: 'atlas_mirage', role: 'keeper', // Duels v2: 232 → 196
     countdown: { move: 'mirage_veil', turns: 3, repeat: true },
     barks: [{ turn: 2, text: 'ATLAS MIRAGE: Heat bends the horizon. A sharp lens sees which shadow is mine.' }],
     moves: ATLAS_MIRAGE.moves.map((m) => {
@@ -340,7 +340,7 @@ export const STORY_FOES = {
   // announcement every third turn (the clock shows it coming).
   final_call: {
     id: 'final_call', name: 'LT. FINAL CALL', title: 'BROADCAST BOOTH', type: 'DELAY', role: 'boss',
-    level: 20, maxHp: 189, xp: 420, sprite: 'final_call',
+    level: 20, maxHp: 175, xp: 420, sprite: 'final_call', // Duels v2: 189 → 175
     intro: 'LT. FINAL CALL: Final call for Youssef. Proceeding to involuntary cancellation.',
     victoryLine: 'LT. FINAL CALL: ...announcement cancelled. Gate override is... on centre court.',
     defeatLine: 'Escorted down from the booth. Grab a pretzel at the concession stand and climb back up.', // new
@@ -351,7 +351,7 @@ export const STORY_FOES = {
       { id: 'congestion', label: 'CONGESTION', type: 'DELAY', power: 14, inflict: 'delayed', line: 'Feedback screeches out of every speaker in the bowl.' }, // new
       { id: 'involuntary', label: 'AUTO-CANCEL', type: 'DELAY', power: 12, strip: 'boost', line: 'A red stamp comes down: CANCELLED.' }, // new
       { id: 'pa_blast', label: 'PA BLAST', type: 'GEAR', power: 22, line: 'LT. FINAL CALL leans into the microphone. Every speaker in the bowl goes off.' }, // new
-      { id: 'last_call', label: 'LAST CALL', type: 'DELAY', power: 30, line: 'LT. FINAL CALL: This is the last and final call.' }, // new
+      { id: 'last_call', label: 'LAST CALL', type: 'DELAY', power: 27, line: 'LT. FINAL CALL: This is the last and final call.' }, // new; Duels v2: 30 → 27
     ],
   },
 
@@ -395,15 +395,15 @@ export const STORY_FOES = {
   // Youssef's WAVE, GRIT and SPEED stay in the bag (js/game/comeback.js).
   ace_chess: {
     id: 'ace_chess', name: 'TOWER ACE', title: 'KITCHEN TABLE', type: 'GRAPH', role: 'rival',
-    level: 15, maxHp: 195, xp: 260, sprite: 'tower_ace',
+    level: 15, maxHp: 180, xp: 260, sprite: 'tower_ace', // Duels v2: 195 → 180
     intro: 'TOWER ACE: Seated match. White to move. No running required.',
     victoryLine: 'TOWER ACE: Checkmate. Okay, three-zero. I\'m coming back next week.',
     defeatLine: 'TOWER ACE: Mate in four. Set them up again.', // new
     rematchLine: 'TOWER ACE: Again? Board\'s set.', // new
     barks: [{ turn: 2, text: 'TOWER ACE: Hey - did that café guy in Paris teach you that line?' }],
     moves: [
-      { id: 'opening_book', label: 'OPENING BOOK', type: 'GRAPH', power: 19, line: 'Ace plays the first ten moves without looking up.' }, // new
-      { id: 'knight_fork', label: 'KNIGHT FORK', type: 'GRAPH', power: 26, line: 'A knight lands on two of your pieces at once.' }, // new
+      { id: 'opening_book', label: 'OPENING BOOK', type: 'GRAPH', power: 17, line: 'Ace plays the first ten moves without looking up.' }, // new; Duels v2: 19 → 17
+      { id: 'knight_fork', label: 'KNIGHT FORK', type: 'GRAPH', power: 23, line: 'A knight lands on two of your pieces at once.' }, // new; Duels v2: 26 → 23
       { id: 'castle', label: 'CASTLE', type: 'GRAPH', power: 0, effect: 'guard', line: 'Ace castles. The king tucks in behind a wall of pawns.' }, // new
       { id: 'pin', label: 'PIN', type: 'GRAPH', power: 14, inflict: 'delayed', inflictChance: 0.3, line: 'Your bishop is pinned. Moving it would cost the queen.' }, // new
     ],
@@ -419,8 +419,8 @@ export const STORY_FOES = {
     defeatLine: 'DR. SAMI: Not yet. Rest tonight. We go again tomorrow.', // new
     rematchLine: 'DR. SAMI: Again. Warm up first.', // new
     moves: [
-      { id: 'resistance_band', label: 'RESISTANCE BAND', type: 'GRIT', power: 16, line: 'DR. SAMI: Resistance band. Push through cleanly.' },
-      { id: 'hop_test', label: 'SINGLE-LEG HOP TEST', type: 'SPEED', power: 22, line: 'DR. SAMI: Single-leg hop test. Land soft, knees bent.' },
+      { id: 'resistance_band', label: 'RESISTANCE BAND', type: 'GRIT', power: 18, line: 'DR. SAMI: Resistance band. Push through cleanly.' }, // Duels v2: 16 → 18
+      { id: 'hop_test', label: 'SINGLE-LEG HOP TEST', type: 'SPEED', power: 24, line: 'DR. SAMI: Single-leg hop test. Land soft, knees bent.' }, // Duels v2: 22 → 24
       { id: 'one_more_set', label: 'ONE MORE SET', type: 'GRIT', power: 9, ramp: 6, line: 'DR. SAMI: One more set.' },
       { id: 'clipboard', label: 'CLIPBOARD', type: 'GRIT', power: 0, effect: 'guard', line: 'DR. SAMI writes something down. You can\'t see what.' }, // new
     ],
@@ -456,7 +456,7 @@ export const STORY_FOES = {
   // GRAPH: SPEED blitzes it; DELAY is weak into it.
   grand_maitre: {
     id: 'grand_maitre', name: 'LE GRAND MAÎTRE', title: 'SACRÉ-CŒUR, SUNSET', type: 'GRAPH', role: 'rival',
-    level: 23, maxHp: 286, xp: 420, sprite: 'cafe_regular', trainerLook: 'barista',
+    level: 23, maxHp: 265, xp: 420, sprite: 'cafe_regular', trainerLook: 'barista', // Duels v2: 286 → 265
     intro: 'LE GRAND MAÎTRE: Sunset over Paris. Sicilian Defence. Show me your board.',
     victoryLine: 'LE GRAND MAÎTRE: Magnifique. You saw the fork coming. Take the PARIS magnet, and the view.',
     defeatLine: 'Back at the foot of the steps. The board is still set at the top.', // new
@@ -488,9 +488,9 @@ export const STORY_FOES = {
       { hp: 0.4, text: 'TOWER ACE: Saw that coming! Come on, hit me with something new!' },
     ],
     moves: [
-      { id: 'quick_step', label: 'QUICK STEP', type: 'SPEED', power: 24, line: 'Ace is already behind you. How?' },
+      { id: 'quick_step', label: 'QUICK STEP', type: 'SPEED', power: 25, line: 'Ace is already behind you. How?' }, // Duels v2: 24 → 25
       { id: 'lean_back', label: 'LEAN BACK', type: 'SPEED', effect: 'boost', line: 'Ace leans back on a spire like he\'s 108 metres up. He is.' }, // new
-      { id: 'skyline_glare', label: 'SKYLINE GLARE', type: 'GEAR', power: 14, effect: 'dazzle', chance: 0.3, line: 'Milan sun flashes off his visor!' },
+      { id: 'skyline_glare', label: 'SKYLINE GLARE', type: 'GEAR', power: 15, effect: 'dazzle', chance: 0.3, line: 'Milan sun flashes off his visor!' }, // Duels v2: 14 → 15
     ],
   },
 
@@ -565,7 +565,7 @@ export const STORY_FOES = {
   // id; reads the 2026 opener from rival_fate's memory.
   fate_2027: {
     id: 'fate_2027', name: 'RIVAL FATE', title: "SUMMER '27", type: 'FATE', role: 'boss',
-    level: 27, maxHp: 380, xp: 900, sprite: 'rival_fate', memoryOf: 'rival_fate', quietWin: true,
+    level: 27, maxHp: 300, xp: 900, sprite: 'rival_fate', memoryOf: 'rival_fate', quietWin: true, // Duels v2: 380 → 300 (shorter, harder-hitting)
     intro: 'RIVAL FATE: A year. Do you stand any differently now?', // new
     victoryLine: 'The hourglass is empty. Nothing moves on the plateau.', // new
     defeatLine: 'Snow, silence, the station below. Fate has not moved from the summit.', // new
@@ -575,9 +575,9 @@ export const STORY_FOES = {
     countdown: { move: 'hourglass', turns: 3, repeat: true, label: 'HOURGLASS', only: true },
     favour: { ids: ['patience', 'slow_ferry', 'unfinished_minaret'], mul: 1.5 },
     moves: [
-      { id: 'sand_fall', label: 'SAND FALL', type: 'FATE', power: 16, line: 'Sand pours down out of a clear sky.' }, // new
-      { id: 'wrong_turn', label: 'WRONG TURN', type: 'FATE', power: 12, effect: 'dazzle', chance: 0.3, line: 'Every path on the plateau looks the same for a moment.' }, // new
-      { id: 'hourglass', label: 'HOURGLASS', type: 'FATE', power: 28, line: 'The last grain drops. Time lands all at once.' }, // new
+      { id: 'sand_fall', label: 'SAND FALL', type: 'FATE', power: 18, line: 'Sand pours down out of a clear sky.' }, // new; Duels v2: 16 → 18
+      { id: 'wrong_turn', label: 'WRONG TURN', type: 'FATE', power: 13, effect: 'dazzle', chance: 0.3, line: 'Every path on the plateau looks the same for a moment.' }, // new
+      { id: 'hourglass', label: 'HOURGLASS', type: 'FATE', power: 32, line: 'The last grain drops. Time lands all at once.' }, // new; Duels v2: 28 → 32
     ],
     beat: {
       at: 0.5,
@@ -587,15 +587,65 @@ export const STORY_FOES = {
       then: {
         line: 'RIVAL FATE: Still standing. Then finish it.', // new
         countdown: null, favour: null, weakTo: ['GRIT', 'SOUL'], foeHp: 0.3, // the snap cost the hourglass too
+        weak: ['GRIT', 'SOUL'], composure: 6, // Duels v2: what lands now also rattles it
         moves: [
-          { id: 'sand_fall', label: 'SAND FALL', type: 'FATE', power: 12, line: 'Sand pours down out of a clear sky.' }, // new
-          { id: 'long_way', label: 'THE LONG WAY', type: 'FATE', power: 16, line: 'Fate stretches the road out under your feet.' }, // new
+          { id: 'sand_fall', label: 'SAND FALL', type: 'FATE', power: 14, line: 'Sand pours down out of a clear sky.' }, // new; Duels v2: 12 → 14
+          { id: 'long_way', label: 'THE LONG WAY', type: 'FATE', power: 18, line: 'Fate stretches the road out under your feet.' }, // new; Duels v2: 16 → 18
           { id: 'turned_glass', label: 'TURNED GLASS', type: 'FATE', power: 0, effect: 'guard', line: 'Fate turns the hourglass on its side. Nothing falls.' }, // new
         ],
       },
     },
   },
 };
+
+// ── Duels v2: composure and weak lists (js/game/battle.js) ──
+// composure: pips a weak-type hit chips off; at 0 the foe is FLUSTERED
+// (loses its next action, takes ×1.5). Ordinary 2–3, Keepers 4–5, bosses
+// 6–8. weak: mostly the type chart; every Keeper and boss also has one
+// surprise of their own, and weakWhy says why when it is revealed.
+// Carry-On (the goose) brings her own when she joins a fight.
+export const CARRY_ON_KIT = Object.freeze({ weak: ['DELAY', 'SOUL'], weakWhy: { SOUL: 'She will do anything for a bagel.' } });
+const ACE_GEAR = { GEAR: 'He always stops for the photo.' };
+export const FOE_KIT = {
+  lab_mate: { composure: 2, weak: ['SPEED', 'GEAR'] },
+  ace_warmup: { composure: 2, weak: ['DELAY', 'GEAR'], weakWhy: ACE_GEAR },
+  dee_lay: { composure: 3, weak: ['GRAPH', 'SPEED'] },
+  bar_judge: { composure: 4, weak: ['SPEED', 'GEAR'], weakWhy: { GEAR: 'He poses for every photo of a bar.' } },
+  local_plunge: { composure: 3, weak: ['GEAR', 'GRIT'] },
+  tide_warden_ch1: { composure: 4, weak: ['GEAR', 'GRIT'], weakWhy: { GRIT: 'She respects anyone who goes in at eleven degrees.' } },
+  magnetist: { composure: 4, weak: ['GRIT', 'WAVE'], weakWhy: { WAVE: 'Water runs downhill. Even here.' } },
+  dee_lay_cave: { composure: 3, weak: ['GRAPH', 'SPEED'] },
+  old_lantern: { composure: 6, weak: ['GEAR', 'GRAPH'], weakWhy: { GRAPH: 'A map with true north on it. The lantern goes quiet.' } },
+  gale_captain_ch2: { composure: 4, weak: ['GEAR', 'GRAPH'], weakWhy: { GRAPH: 'A plotted course leaves the gale nothing to argue with.' } },
+  canal_racer_ch3: { composure: 4, weak: ['DELAY', 'SOUL'], weakWhy: { SOUL: 'Nobody in Amsterdam rides past a warm stroopwafel.' } },
+  ace_paris: { composure: 4, weak: ['DELAY', 'GEAR'], weakWhy: ACE_GEAR },
+  dee_lay_valet: { composure: 3, weak: ['GRAPH', 'SPEED'] },
+  collector: { composure: 6, weak: ['SOUL', 'GRAPH'], weakWhy: { SOUL: 'He has never been there.' } },
+  el_arquitecto: { composure: 4, weak: ['SPEED', 'GRIT'], weakWhy: { GRIT: 'He respects anything built slowly, by hand.' } },
+  gorge_guardian_ch4: { composure: 4, weak: ['WAVE', 'SPEED'], weakWhy: { SPEED: 'Cross without stopping and there is nothing to guard.' } },
+  atlas_mirage_ch4: { composure: 4, weak: ['GEAR', 'SOUL'], weakWhy: { SOUL: 'An old friend\'s tea. The mirage cannot fake that.' } },
+  ushers_ny: { composure: 3, weak: ['GRAPH', 'SPEED'] },
+  final_call: { composure: 6, weak: ['GRAPH', 'SPEED'], weakWhy: { SPEED: 'Run for the gate and the last call is just a call.' } },
+  director_standby: { composure: 7, weak: ['GRAPH', 'SPEED'], weakWhy: { SPEED: 'She cannot reschedule someone already moving.' } },
+  ace_chess: { composure: 4, weak: ['DELAY', 'SOUL'], weakWhy: { SOUL: 'He came for the company, not the board.' } },
+  dr_sami: { composure: 6, weak: ['WAVE', 'DELAY'], weakWhy: { DELAY: 'Patience. The one thing a rehab test cannot rush.' } },
+  sacre_painter: { composure: 3, weak: ['GRIT', 'SOUL'] },
+  sacre_busker: { composure: 3, weak: ['SPEED', 'GEAR'] },
+  grand_maitre: { composure: 4, weak: ['SPEED', 'DELAY'], weakWhy: { DELAY: 'He plays fast. Making him wait is the whole game.' } },
+  ace_spire: { composure: 5, weak: ['DELAY', 'GRIT'], weakWhy: { GRIT: 'Marble does not hurry. Neither do you, up here.' } },
+  k27_tide: { composure: 3, weak: ['GEAR', 'GRIT'] },
+  k27_gale: { composure: 3, weak: ['GEAR', 'GRAPH'] },
+  k27_racer: { composure: 3, weak: ['DELAY', 'SOUL'] },
+  k27_gorge: { composure: 3, weak: ['WAVE', 'SPEED'] },
+  k27_mirage: { composure: 3, weak: ['GEAR', 'SOUL'] },
+  fate_2027: { composure: 8, weak: ['DELAY', 'SOUL'], weakWhy: { SOUL: 'Fate keeps time. It cannot keep company.' } },
+};
+for (const [id, kit] of Object.entries(FOE_KIT)) {
+  const f = STORY_FOES[id];
+  if (!f) continue;
+  Object.assign(f, kit);
+  for (const p of f.phases || []) if (p.name === 'CARRY-ON') Object.assign(p, CARRY_ON_KIT);
+}
 
 export const TURN_TEXT = {
   queued: move => `Queued · ${move}`,

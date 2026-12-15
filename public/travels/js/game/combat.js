@@ -5,93 +5,51 @@
 // from the game state + config, so it is trivially
 // testable and always in sync with the save.
 //
-//  buildLoadout()         → the 4 moves duel.battle()
-//                           / duel.run() use, plus the
-//                           first-arc passive, the
-//                           order synergy and badges
+//  buildLoadout()         → the 4 story-core moves (the
+//                           seed of the v2 auto-pack in
+//                           carryon.js; duel.run() uses
+//                           them), plus the first-arc
+//                           passive, the order synergy
+//                           and badges
 //  getNextCampaignStep()  → the exact next waypoint for
 //                           the HUD tracker & Prof. Atlas
 //  describeDirection()    → "NORTH-WEST · 38 tiles"
 // ═══════════════════════════════════════════════
 
+import { TECH } from '../../data/techniques.js';
+
 // ── Fixed moves (no arc / pickup) ──
-// Every slot-4 recovery move carries `pp: 2` — at most two uses per battle,
-// so no duel can be stalled out by healing forever.
-const STARTER_MOVES = {
-  trail_dash: {
-    id: 'trail_dash', label: 'TRAIL DASH', type: 'SPEED', power: 18,
-    desc: 'Quick opening dash across the map.', source: 'Starter',
-    line: 'Trail runners on — a quick dash straight in!',
-  },
-  skyline_focus: {
-    id: 'skyline_focus', label: 'SKYLINE FOCUS', type: 'SPEED', power: 24, crit: 0.3,
-    desc: '356m CN Tower nerve — sharp critical strike.', source: 'Tower Ace',
-    line: 'EdgeWalk nerves of steel — a pinpoint strike!',
-  },
-  min_cut: {
-    id: 'min_cut', label: 'MIN-CUT FINISHER', type: 'GRAPH', power: 30, effect: 'pierce',
-    desc: 'Graph theory shortcut — shatters any guard.', source: 'Proper Triangulation',
-    line: 'Find the minimum cut… and sever it. Q.E.D.!',
-  },
-  canal_cadence: {
-    id: 'canal_cadence', label: 'CANAL CADENCE', type: 'SPEED', power: 26, effect: 'boost',
-    desc: 'Amsterdam bike pace — hits and powers up next move.', source: 'Canal Racer',
-    line: '*TRING TRING!* Full Jordaan cadence!',
-  },
-  graph_shortcut: {
-    id: 'graph_shortcut', label: 'GRAPH SHORTCUT', type: 'GRAPH', power: 20, effect: 'pierce',
-    desc: 'Shortest path strike — ignores guard.', source: 'uOttawa Lab',
-    line: 'Dijkstra says: this is the shortest path to victory!',
-  },
-  golden_hour: {
-    id: 'golden_hour', label: 'GOLDEN HOUR', type: 'GEAR', power: 26, effect: 'dazzle',
-    desc: 'Master A7III shot — blinds foe & hits hard!', source: '3+ Postcards',
-    line: 'Golden-hour backlight, f/1.8, perfect exposure — blinding!',
-  },
-  shutter_burst: {
-    id: 'shutter_burst', label: 'SHUTTER BURST', type: 'GEAR', power: 21, effect: 'dazzle',
-    desc: 'Crisp camera flash — can dazzle foe.', source: 'Sony A7III',
-    line: 'Ten frames a second — click-click-click-FLASH!',
-  },
-  a7iii_flash: {
-    id: 'a7iii_flash', label: 'A7III FLASH', type: 'GEAR', power: 16, effect: 'dazzle',
-    desc: 'Quick lens flash that can dazzle the opponent.', source: 'Sony A7III',
-    line: 'The A7III flash pops right in their eyes!',
-  },
-  larache_atay: {
-    id: 'larache_atay', label: 'LARACHE ATAY', type: 'SOUL', heal: 34, effect: 'boost', pp: 2,
-    desc: 'Mint tea poured high — heals 34 HP & boosts next attack!', source: 'Med & Morocco Arc',
-    line: 'Nana mint tea poured from a great height. Pure focus!',
-  },
-  paella_feast: {
-    id: 'paella_feast', label: 'PAELLA FEAST', type: 'SOUL', heal: 38, pp: 2,
-    desc: 'Barcelona saffron paella — restores 38 HP!', source: 'Bag: Paella',
-    line: 'A pan of saffron paella the size of a table!',
-  },
-  espeto_grill: {
-    id: 'espeto_grill', label: 'ESPETO GRILL', type: 'SOUL', heal: 30, pp: 2,
-    desc: 'Málaga olive-wood sardines — restores 30 HP!', source: 'Bag: Espeto',
-    line: 'Sardines charred over olive wood, right on the beach!',
-  },
-  mint_tea_sip: {
-    id: 'mint_tea_sip', label: 'MINT TEA SIP', type: 'SOUL', heal: 26, effect: 'boost', pp: 2,
-    desc: 'Warm Larache mint tea — restores 26 HP & boosts!', source: 'Bag: Mint Tea',
-    line: 'A warm glass of Larache mint tea. Sweet and sharp!',
-  },
-  cafe_snack: {
-    id: 'cafe_snack', label: 'CAFÉ SNACK', type: 'SOUL', heal: 24, pp: 2,
-    desc: 'Quick pastry bite — restores 24 HP!', source: 'Bag: Snack',
-    line: 'A quick pastry bite between rounds!',
-  },
-  second_wind: {
-    id: 'second_wind', label: 'SECOND WIND', type: 'SOUL', heal: 22, pp: 2,
-    desc: 'Catch your breath — restores 22 HP.', source: 'Grit',
-    line: 'Deep breath. Plant the feet. Ready for anything.',
-  },
+// The numbers live in the Kit (data/techniques.js); this table only says
+// where each of the legacy loadout's moves comes from (a display string:
+// the menu and the fridge show it). Snacks keep PP; techniques use
+// momentum and cooldowns.
+const STARTER_SOURCE = {
+  trail_dash: 'Starter',
+  skyline_focus: 'Tower Ace',
+  min_cut: 'Proper Triangulation',
+  canal_cadence: 'Canal Racer',
+  graph_shortcut: 'uOttawa Lab',
+  golden_hour: '3+ Postcards',
+  shutter_burst: 'Sony A7III',
+  a7iii_flash: 'Sony A7III',
+  larache_atay: 'Med & Morocco Arc',
+  paella_feast: 'Bag: Paella',
+  espeto_grill: 'Bag: Espeto',
+  mint_tea_sip: 'Bag: Mint Tea',
+  cafe_snack: 'Bag: Snack',
+  second_wind: 'Grit',
 };
 
 /** Fresh copy of a fixed move (callers may tag / mutate their copy freely). */
-const fixed = (key, slot) => ({ ...STARTER_MOVES[key], slot });
+const fixed = (key, slot) => ({ ...TECH[key], kit: TECH[key].source, source: STARTER_SOURCE[key], slot });
+/** A config move (arc reward / synergy) with its Kit fields (cost, cooldown, link, ranks). */
+const withKit = (m) => {
+  const t = m && TECH[m.id];
+  if (!t) return m;
+  const out = { ...t, ...m, kit: t.source };
+  if (typeof m.source !== 'string') delete out.source;
+  return out;
+};
 
 const fn = (v) => typeof v === 'function';
 /** Prologue Travel Style → the firstArcPassives key it grants. */
@@ -117,7 +75,7 @@ function arcRewardMove(config, arcId, slot, rank) {
   const arc = arcById(config, arcId);
   const m = arc && config?.arcMoves?.[arc.rewardMove];
   if (!m) return null;
-  return { ...m, slot, source: `Arc #${rank} (${arc.short || arc.name})`, arc: arc.id };
+  return { ...withKit(m), slot, source: `Arc #${rank} (${arc.short || arc.name})`, arc: arc.id };
 }
 
 /**
@@ -149,7 +107,7 @@ export function buildLoadout({ state, config } = {}) {
       synergy = {
         style: syn.style,
         orderKey,
-        move: { ...syn.move, slot: 1, synergy: true, source: syn.style },
+        move: { ...withKit(syn.move), slot: 1, synergy: true, source: syn.style },
       };
     }
   }

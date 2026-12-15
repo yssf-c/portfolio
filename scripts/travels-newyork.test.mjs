@@ -360,19 +360,22 @@ describe("the battle clock and CANCELLATION (js/game/battle.js)", () => {
 // ─────────────────────────────────────────────────────────────
 describe("Chapter 5 foes: Director Standby is the hardest fight so far, and falls to sensible play", () => {
   const careless = (b) => availableMoves(b).find((m) => m.usable)?.index ?? 0;
-  const clockwise = (b) => {
-    const c = countdownLeft(b);
-    if (c && c.left === 1 && b.player.hp < b.player.max * 0.7) {
-      const h = availableMoves(b).find((a) => a.usable && (a.move.effects?.includes("guard") || ((a.move.heal > 0 || a.move.regen) && !a.move.power)));
-      if (h) return h.index;
-    }
-    return defaultPolicy(b);
-  };
+  // Duels v2 (deliberate change): the clock's strike is a CHARGE intent the
+  // duel shows, and the sensible policy guards it or heals ahead of it on its
+  // own. (v1 needed a wrapper that grabbed the first heal-or-guard on the last
+  // tick; in a six-slot pack that is often the weakest answer.)
+  const clockwise = defaultPolicy;
+  // Duels v2: a real save reaches the Arena with its techniques ranked up. The
+  // warp save starts every count at zero, so bank the career uses a straight
+  // playthrough has by now (recorded by the balance harness; a lower bound:
+  // one win per story fight, no route trainers, no retries).
+  const CH5_USES = { graph_shortcut: 35, read_the_set: 20, shutter_burst: 15, a7iii_flash: 15, fundy_tidebreak: 14, paella_feast: 12, trail_dash: 8, canal_cadence: 8 };
   const rate = (foe, policy, style) => {
     const save = buildWarpSave("ch-ch5", { world, maps });
     save.story.flags.travel_style = style;
     const st = newState(save);
     st.collect("new_york");
+    st.addTechUses(CH5_USES);
     foe = scaleFoe(foe, st.level);
     const lo = resolveCarryOn({ state: st, config });
     let won = 0, turns = 0;

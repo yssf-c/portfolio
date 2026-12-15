@@ -29,6 +29,8 @@ export const MAP_IDS = ['world', 'house', 'cn_tower', 'magnetic_hill', 'tide_cav
   'dream_coxbay', 'dream_hopewell', 'dream_amsterdam', 'dream_tangier', // Ch 6 (the fridge dreams)
   'sacrecoeur', 'duomo', 'como', 'cinque', 'jungfrau']; // Ch 7
 const ID_RE = /^[a-z0-9_:-]{1,48}$/;
+const CARRY_MAX = 6;           // Duels v2 pack: technique slots (the snack slot is separate)
+const MAX_TECH_USES = 9999;
 const idList = (a, max = 256) => (Array.isArray(a) ? [...new Set(a.filter((v) => typeof v === 'string' && ID_RE.test(v)))].slice(0, max) : []);
 
 export const XP_REWARD = {
@@ -175,8 +177,12 @@ export function createGameState({
       story: { chapter: 'prologue', done: {}, flags: {}, completed: [] },
       abilities: [],          // granted abilities (story / stamps add more on top)
       stamps: [],             // passport stamps earned (data/stamps.js ids)
-      carryOn: { auto: true, slots: [] },
+      carryOn: { auto: true, slots: [], snack: null }, // Duels v2: 6 technique slots + the snack slot
       learnedMoves: [],       // quest / moment moves learned outside magnets
+      // ── Duels v2 "The Kit" ──
+      techUses: {},           // technique id → career uses (Rank II at 8, III at 20)
+      knownTech: [],          // techniques taught outright (on top of data/techniques.js sources)
+      foeNotes: {},           // foe id → weakness types revealed in battle
       respawn: null,          // { map, x, y, dir, town } — last rest stop
       visitedTowns: [],       // towns walked into (Fly targets)
       defeatedTravellers: [],
@@ -380,7 +386,7 @@ export function createGameState({
     out.abilities = idList(raw.abilities, 32);
     out.stamps = idList(raw.stamps, 16);
     const co = raw.carryOn && typeof raw.carryOn === 'object' ? raw.carryOn : {};
-    out.carryOn = { auto: co.auto !== false, slots: idList(co.slots, 4) };
+    out.carryOn = { auto: co.auto !== false, slots: idList(co.slots, CARRY_MAX), snack: typeof co.snack === 'string' && ID_RE.test(co.snack) ? co.snack : null };
     out.learnedMoves = idList(raw.learnedMoves, 64);
     const r = raw.respawn;
     out.respawn = r && typeof r === 'object' && MAP_IDS.includes(r.map) && Number.isInteger(r.x) && Number.isInteger(r.y)
@@ -399,6 +405,19 @@ export function createGameState({
     if (raw.battleMemory && typeof raw.battleMemory === 'object') {
       for (const [k, v] of Object.entries(raw.battleMemory).slice(0, 128)) {
         if (ID_RE.test(k) && v && typeof v === 'object') out.battleMemory[k] = { opener: str(v.opener, 48) || null, openerLabel: str(v.openerLabel, 48) || null };
+      }
+    }
+    out.techUses = {};
+    if (raw.techUses && typeof raw.techUses === 'object') {
+      for (const [k, v] of Object.entries(raw.techUses).slice(0, 128)) if (ID_RE.test(k) && Number.isFinite(v) && v > 0) out.techUses[k] = Math.min(MAX_TECH_USES, Math.floor(v));
+    }
+    out.knownTech = idList(raw.knownTech, 128);
+    out.foeNotes = {};
+    if (raw.foeNotes && typeof raw.foeNotes === 'object') {
+      for (const [k, v] of Object.entries(raw.foeNotes).slice(0, 160)) {
+        if (!ID_RE.test(k) || !Array.isArray(v)) continue;
+        const types = [...new Set(v.filter((t) => typeof t === 'string' && /^[A-Z]{2,8}$/.test(t)))].slice(0, 9);
+        if (types.length) out.foeNotes[k] = types;
       }
     }
     out.typeUsage = {};
@@ -1146,10 +1165,55 @@ export function createGameState({
 
     // ── Carry-on & learned moves ──
     get carryOn() { return data.carryOn; },
-    setCarryOn({ auto = true, slots = [] } = {}) {
-      data.carryOn = { auto: auto !== false, slots: idList(slots, 4) };
+    setCarryOn({ auto = true, slots = [], snack } = {}) {
+      const keep = snack === undefined ? data.carryOn?.snack ?? null : snack;
+      data.carryOn = { auto: auto !== false, slots: idList(slots, CARRY_MAX), snack: typeof keep === 'string' && ID_RE.test(keep) ? keep : null };
       persist(); emit();
       return data.carryOn;
+    },
+
+    // ── Duels v2: the Kit (ranks, taught techniques, foe notes) ──
+    get techUses() { return data.techUses; },
+    techUseCount(id) { return data.techUses[id] || 0; },
+    /** Add a battle's uses ({ techId: n }, battleResult().uses). Returns [{ id, rank }] that ranked up. */
+    addTechUses(uses) {
+      const up = [];
+      if (!uses || typeof uses !== 'object') return up;
+      const rank = (n) => (n >= 20 ? 3 : n >= 8 ? 2 : 1);
+      for (const [id, n] of Object.entries(uses).slice(0, 16)) {
+        if (!ID_RE.test(id) || !Number.isFinite(n) || n <= 0) continue;
+        const before = data.techUses[id] || 0;
+        const after = Math.min(MAX_TECH_USES, before + Math.floor(n));
+        data.techUses[id] = after;
+        if (rank(after) > rank(before)) up.push({ id, rank: rank(after) });
+      }
+      dirty = true;
+      return up;
+    },
+    get knownTech() { return data.knownTech; },
+    knowsTech(id) { return data.knownTech.includes(id); },
+    learnTech(id) {
+      if (typeof id !== 'string' || !ID_RE.test(id) || data.knownTech.includes(id) || data.knownTech.length >= 128) return false;
+      data.knownTech.push(id); persist(); emit(); return true;
+    },
+    /** Weakness types revealed for a foe (a copy; [] if none). */
+    foeNotesOf(id) { return [...(data.foeNotes[id] || [])]; },
+    get foeNotes() { return data.foeNotes; },
+    /** Merge a battle's reveals ({ foeId: [types] }, battleResult().revealed). Returns how many were new. */
+    addFoeNotes(revealed) {
+      let added = 0;
+      if (!revealed || typeof revealed !== 'object') return added;
+      for (const [id, list] of Object.entries(revealed).slice(0, 8)) {
+        if (!ID_RE.test(id) || !Array.isArray(list)) continue;
+        const have = data.foeNotes[id] || [];
+        for (const t of list) {
+          if (typeof t !== 'string' || !/^[A-Z]{2,8}$/.test(t) || have.includes(t) || have.length >= 9) continue;
+          have.push(t); added++;
+        }
+        if (have.length && Object.keys(data.foeNotes).length < 160) data.foeNotes[id] = have;
+      }
+      if (added) dirty = true;
+      return added;
     },
     get learnedMoveIds() { return data.learnedMoves; },
     learnMove(id) {

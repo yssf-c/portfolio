@@ -26,7 +26,7 @@ import * as tea from "../public/travels/js/minigames/teapour.js";
 import { flashReady, flashLight } from "../public/travels/js/game/visibility.js";
 import { KASBAH, cueOf, loopAt, walkKasbah, followCues, loopHelp } from "../public/travels/js/game/kasbah.js";
 import {
-  createBattle, resolveTurn, availableMoves, veilBlocks, simulateBattle, seededRng, defaultPolicy, scaleFoe, normalizeMove,
+  createBattle, resolveTurn, availableMoves, veilBlocks, simulateBattle, seededRng, defaultPolicy, POLICIES, scaleFoe, normalizeMove,
 } from "../public/travels/js/game/battle.js";
 import { COASTS, STYLE_COAST, coastAt, coastStats, rankCoasts, scoreOf } from "../public/travels/js/game/synergy.js";
 import { buildLoadout } from "../public/travels/js/game/combat.js";
@@ -455,7 +455,11 @@ describe("Chapter 4's maps", () => {
 describe("Chapter 4 balance (the pure simulator, a played save's carry-on)", () => {
   const stickers = buildStickers(config.magnets);
   const mem = (seed) => { const m = new Map(Object.entries(seed)); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
-  const careless = (b) => availableMoves(b).find((m) => m.usable)?.index ?? 0;
+  // "never a wall" is measured on the casual player (battle.js POLICIES.average:
+  // usually the hardest affordable hit, sometimes anything). Duels v2 (deliberate
+  // change): v1 used first-move-every-turn, but in a six-slot pack slot 1 is the
+  // pricey signature, so mashing it is a different (and worse) player now.
+  const casual = POLICIES.average;
   for (const [warp, foe] of [["c4-arq", "el_arquitecto"], ["c4-gorge", "gorge_guardian_ch4"], ["c4-wall", "atlas_mirage_ch4"]]) {
     test(`${foe}: a sensible player wins nearly always, and it lasts a few rounds`, () => {
       for (const style of ["water", "road", "table"]) {
@@ -466,17 +470,17 @@ describe("Chapter 4 balance (the pure simulator, a played save's carry-on)", () 
         st.load();
         const lo = resolveCarryOn({ state: st, config });
         const spec = scaleFoe(STORY_FOES[foe], st.level);
-        let won = 0, turns = 0, carelessWon = 0;
+        let won = 0, turns = 0, casualWon = 0;
         const N = 60;
         for (let i = 0; i < N; i++) {
           const player = { name: "Y", level: st.level, hp: st.maxHp, maxHp: st.maxHp, moves: lo.moves, passive: lo.passive };
           const r = simulateBattle({ player, foe: spec, policy: defaultPolicy, rng: seededRng(i + 1) });
           if (r.outcome === "won") { won++; turns += r.turns || 0; }
-          if (simulateBattle({ player: { ...player }, foe: spec, policy: careless, rng: seededRng(i + 1) }).outcome === "won") carelessWon++;
+          if (simulateBattle({ player: { ...player }, foe: spec, policy: casual, rng: seededRng(i + 1) }).outcome === "won") casualWon++;
         }
         assert.ok(won / N >= 0.9, `${style}: sensible wins ${won}/${N}`);
         assert.ok(turns / won >= 3.5, `${style}: not a walkover (${(turns / won).toFixed(1)} rounds)`);
-        assert.ok(carelessWon / N >= 0.5, `${style}: never a wall (${carelessWon}/${N} careless)`);
+        assert.ok(casualWon / N >= 0.5, `${style}: never a wall (${casualWon}/${N} casual)`);
       }
     });
   }

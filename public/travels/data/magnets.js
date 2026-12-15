@@ -7,18 +7,14 @@
 // the magnet's legacy sticker capsule on the map is
 // how it is earned (see js/game/story.js).
 //
-// Collecting a magnet teaches its move (`move` id
-// in MAGNET_MOVES). Moves use the battle contract
-// documented in js/game/battle.js:
-//   type      WAVE | GRIT | GEAR | SPEED | GRAPH | DELAY | SOUL | FATE
-//   power, hits, crit (0–1), heal, effect / effects
-//   ('dazzle' | 'boost' | 'pierce' | 'guard'), chance,
-//   pp, priority, counter, escalate, powerRange, fixed,
-//   drain, desperation, regen {hp,turns}, recharge,
-//   cleanse, ramp, healFull, inflict, inflictChance.
-// The six "Existing move" entries keep the numbers
-// they have today in config.arcMoves / combat.js.
+// Collecting a magnet teaches its move (`move` id).
+// Duels v2: every move is a technique in
+// data/techniques.js (the battle contract is in
+// js/game/battle.js); MAGNET_MOVES / QUEST_MOVES
+// below are views onto that catalog.
 // ═══════════════════════════════════════════════
+
+import { TECH } from './techniques.js';
 
 export const MAGNET_TABLE = [
   // Canada
@@ -55,68 +51,17 @@ export const MAGNET_TABLE = [
 // (assets/new_york.webp, assets/ottawa.webp) from a later phase.
 export const LEGACY_MAGNET_IDS = MAGNET_TABLE.filter((m) => !m.isNew).map((m) => m.id);
 
-export const MAGNET_MOVES = {
-  seawall_sprint: { id: 'seawall_sprint', label: 'SEAWALL SPRINT', type: 'SPEED', power: 20, priority: true,
-    desc: 'Always strikes first — cedar mist at your back.', line: 'Full tilt round Stanley Park before anyone blinks!' },
-  sugar_rush: { id: 'sugar_rush', label: 'SUGAR RUSH', type: 'SOUL', heal: 15, effect: 'boost', pp: 3,
-    desc: 'Heal 15 and boost your next strike.', line: 'Crumb, custard, dark glaze — pure Nanaimo fuel!' },
-  cox_bay_swell: { id: 'cox_bay_swell', label: 'COX BAY SWELL', type: 'WAVE', power: 30, effect: 'dazzle',
-    desc: 'Eleven-degree Pacific surf — heavy hit and dazzles the foe.', line: 'A wall of freezing Cox Bay whitewater crashes down!' },
-  wood_fired: { id: 'wood_fired', label: 'WOOD-FIRED', type: 'SOUL', heal: 30, pp: 2,
-    desc: 'Heal 30 HP with a warm sesame bagel.', line: 'Still steaming off the Montréal wood fire.' },
-  rampart: { id: 'rampart', label: 'RAMPART', type: 'GRIT', effect: 'guard', counter: 0.5,
-    desc: 'Guard, then send back half of what you blocked.', line: 'Behind Québec\'s stone walls — take the hit, send half back!' },
-  fundy_tidebreak: { id: 'fundy_tidebreak', label: 'FUNDY TIDEBREAK', type: 'WAVE', power: 18, hits: 2,
-    desc: 'Fifteen metres of Fundy water — strikes twice.', line: 'The Bay of Fundy surges in… and surges back!' },
-  first_wave: { id: 'first_wave', label: 'FIRST WAVE', type: 'WAVE', power: 16, escalate: 8,
-    desc: 'Stronger every time you use it in a battle.', line: 'Paddle hard, pop up clean — then paddle straight back out!' },
-  canal_cadence: { id: 'canal_cadence', label: 'CANAL CADENCE', type: 'SPEED', power: 26, effect: 'boost',
-    desc: 'Jordaan bike pace — hits and boosts your next move.', line: '*TRING TRING!* Full commuter speed — out of the red lane!' },
-  red_carpet: { id: 'red_carpet', label: 'RED CARPET', type: 'GEAR', power: 10, hits: 3, effect: 'dazzle', chance: 0.35,
-    desc: 'Three flashbulb bursts along La Croisette — may dazzle.', line: 'Flash! Flash! Flash! Nobody gets a candid!' },
-  golden_hour: { id: 'golden_hour', label: 'GOLDEN HOUR', type: 'GEAR', power: 26, effect: 'dazzle',
-    desc: 'Backlit A7III shot — hits hard and blinds the foe.', line: 'Castle Hill at f/1.8, golden backlight — blindingly clean!' },
-  high_roller: { id: 'high_roller', label: 'HIGH ROLLER', type: 'GRAPH', powerRange: [10, 50],
-    desc: 'Power rolls anywhere from 10 to 50.', line: 'Chips on black at the Monaco felt. The wheel spins…' },
-  magic_square: { id: 'magic_square', label: 'MAGIC SQUARE', type: 'GRAPH', fixed: 33,
-    desc: 'Always deals exactly 33 damage.', line: 'Every row, column, and diagonal locks to thirty-three.' },
-  caminito_strike: { id: 'caminito_strike', label: 'CAMINITO STRIKE', type: 'GRIT', power: 34, effect: 'pierce',
-    desc: 'One plank wide, 100 m up — pierces any guard.', line: 'No wobble on the cliff planks — straight through their guard!' },
-  maro_cascade: { id: 'maro_cascade', label: 'MARO CASCADE', type: 'WAVE', power: 24, drain: 0.5,
-    desc: 'Hit and heal for half the damage dealt.', line: 'Fresh waterfall off the Nerja cliffs straight into salt sea!' },
-  larache_atay: { id: 'larache_atay', label: 'LARACHE ATAY', type: 'SOUL', heal: 34, effect: 'boost', pp: 2,
-    desc: 'Mint tea poured high — heals 34 HP and boosts next attack.', line: 'Sweet nana mint poured from shoulder height — foam to the rim.' },
-  buzzer_beater: { id: 'buzzer_beater', label: 'BUZZER BEATER', type: 'SPEED', power: 18, desperation: true,
-    desc: 'Hits harder the lower your HP drops.', line: 'Three… two… one… high off the glass!' },
-  sicilian_defence: { id: 'sicilian_defence', label: 'SICILIAN DEFENCE', type: 'GRAPH', effects: ['guard', 'boost'],
-    desc: 'Guard and boost in one turn.', line: '1. e4 c5. Quiet at the café table, sharp on the counter.' },
-  spire: { id: 'spire', label: 'SPIRE', type: 'GRIT', power: 26, crit: 0.5,
-    desc: 'High critical chance off the Duomo roof.', line: 'A forest of white marble spires — and one needle-sharp point!' },
-  slow_ferry: { id: 'slow_ferry', label: 'SLOW FERRY', type: 'SOUL', regen: { hp: 15, turns: 3 }, pp: 2,
-    desc: 'Heal 15 HP a turn for three turns.', line: 'Top deck on Lake Como. Let the villas drift past.' },
-  five_villages: { id: 'five_villages', label: 'FIVE VILLAGES', type: 'GRIT', power: 8, hits: 5,
-    desc: 'Five quick cliff-trail hits in a row.', line: 'Riomaggiore, Manarola, Corniglia, Vernazza, Monterosso!' },
-  top_of_europe: { id: 'top_of_europe', label: 'TOP OF EUROPE', type: 'GRIT', power: 52, recharge: true,
-    desc: 'The biggest hit in the game, then catch your breath a turn.', line: 'Snow in July at 3,454 metres — everything goes white!' },
-  chapel_bridge: { id: 'chapel_bridge', label: 'CHAPEL BRIDGE', type: 'SOUL', cleanse: true, effect: 'guard',
-    desc: 'Clears dazzle and delay, then puts your guard up.', line: 'Warm timber planks over the Reuss. Clear head, steady footing.' },
-  unfinished_minaret: { id: 'unfinished_minaret', label: 'UNFINISHED MINARET', type: 'SOUL', power: 12, ramp: 6,
-    desc: 'Grows stronger every turn the battle lasts.', line: 'Eight centuries at Hassan Tower — stronger every turn.' },
-  homeward_bound: { id: 'homeward_bound', label: 'HOMEWARD BOUND', type: 'SOUL', healFull: true, pp: 1,
-    desc: 'Full heal, once per battle.', line: 'Homemade magnet on the kitchen door. Full strength.' },
-};
+// Duels v2: the moves themselves live in the technique catalog
+// (data/techniques.js: cost, cooldown, link, ranks). These tables point at
+// it so the fridge, the magnet toast and the story all read one truth.
+export const MAGNET_MOVES = Object.freeze(Object.fromEntries(
+  MAGNET_TABLE.filter((r) => r.move && TECH[r.move]).map((r) => [r.move, TECH[r.move]]),
+));
 
 // Quest moves taught outside the magnets (bible: "Quest moves on top of
-// these"). GRAPH SHORTCUT, MIN-CUT FINISHER and SKYLINE FOCUS already live
-// in combat.js; the rest arrive with later chapters.
-export const QUEST_MOVES = {
-  tight_bound: { id: 'tight_bound', label: 'TIGHT BOUND', type: 'GRAPH', power: 22, effect: 'pierce', crit: 0.2,
-    desc: 'Pierces guard with high crit — zero wasted slack.', line: 'Minimum feature size: pushed to the tightest bound.' },
-  heel_drop: { id: 'heel_drop', label: 'HEEL DROP', type: 'GRIT', power: 20, effect: 'guard',
-    desc: 'Hit, then guard. Three seconds down, no rushing.', line: 'Three seconds down. Hold the heel. Guard up.' },
-  patience: { id: 'patience', label: 'PATIENCE', type: 'DELAY', power: 10, ramp: 8,
-    desc: 'Hits harder the longer the battle lasts.', line: 'Week by week. The quiet work adds up.' },
-};
+// these"). GRAPH SHORTCUT, MIN-CUT FINISHER and SKYLINE FOCUS are starters /
+// Keeper techniques in the catalog; these three arrive with Chapter 6.
+export const QUEST_MOVES = Object.freeze({ tight_bound: TECH.tight_bound, heel_drop: TECH.heel_drop, patience: TECH.patience });
 
 /**
  * How many magnets are on the fridge door, out of how many slots. The ONE

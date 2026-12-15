@@ -1427,6 +1427,7 @@ const config = {
     tide_warden: {
       id: 'tide_warden', name: 'TIDE WARDEN', title: 'COX BAY SWELL', arc: 'pacific', role: 'boss',
       type: 'WAVE',
+      composure: 4, weak: ['GEAR', 'GRIT'], weakWhy: { GRIT: 'She respects anyone who goes in at eleven degrees.' },
       level: 12, maxHp: 110, xp: 220, badge: '🌊 Pacific Badge', perk: 'Unlocks COX BAY SWELL',
       intro: 'Tide Warden plants a board in the sand. "Eleven-degree water in July. Paddle out."',
       victoryLine: 'The Tide Warden shakes off the spray. "Not bad, grom. You read that set like a local."',
@@ -1442,6 +1443,7 @@ const config = {
     gale_captain: {
       id: 'gale_captain', name: 'GALE CAPTAIN', title: 'FUNDY SQUALL', arc: 'atlantic', role: 'boss',
       type: 'WAVE',
+      composure: 4, weak: ['GEAR', 'GRAPH'], weakWhy: { GRAPH: 'A plotted course leaves the gale nothing to argue with.' },
       level: 14, maxHp: 120, xp: 240, badge: '🧭 Atlantic Badge', perk: 'Unlocks FUNDY TIDEBREAK',
       intro: 'Gale Captain turns up her collar. "Fog like chowder, tide with opinions. Still keen?"',
       victoryLine: '"Ha! Sea legs after all." The Gale Captain salutes. "Fair winds, sailor. You earned that."',
@@ -1457,6 +1459,7 @@ const config = {
     gorge_guardian: {
       id: 'gorge_guardian', name: 'GORGE GUARDIAN', title: 'CAMINITO DEL REY', arc: 'med', role: 'midboss',
       type: 'GRIT',
+      composure: 4, weak: ['WAVE', 'SPEED'], weakWhy: { SPEED: 'Cross without stopping and there is nothing to guard.' },
       level: 13, maxHp: 100, xp: 180, perk: 'Opens the road to the Atlas Mirage',
       intro: 'Gorge Guardian clips into the cable. "A hundred metres of air below. After you."',
       victoryLine: '"Not even a wobble." The Gorge Guardian unclips. "Go on. The Strait of Gibraltar is waiting."',
@@ -1472,6 +1475,7 @@ const config = {
     atlas_mirage: {
       id: 'atlas_mirage', name: 'ATLAS MIRAGE', title: 'STRAIT OF GIBRALTAR', arc: 'med', role: 'boss',
       type: 'MIXED',
+      composure: 4, weak: ['GEAR', 'SOUL'], weakWhy: { SOUL: 'An old friend\'s tea. The mirage cannot fake that.' },
       level: 16, maxHp: 130, xp: 280, badge: '🌅 Med-Atlas Badge', perk: 'Unlocks CAMINITO STRIKE',
       intro: 'A figure steps out of the heat. "Two continents, fourteen kilometres. Which is real?"',
       victoryLine: 'The mirage settles into an old friend\'s smile. "Marhba. You see it now. Both shores are real."',
@@ -1487,6 +1491,7 @@ const config = {
     tower_ace: {
       id: 'tower_ace', name: 'TOWER ACE', title: 'SKYLINE RIVAL', arc: 'pacific', role: 'rival',
       type: 'SPEED',
+      composure: 3, weak: ['DELAY', 'GEAR'], weakWhy: { GEAR: 'He always stops for the photo.' },
       level: 10, maxHp: 90, xp: 140,
       intro: 'Tower Ace flips up a crimson visor. "356 metres, hands-free, twice. Your turn."',
       victoryLine: '"Okay, you\'ve got a head for heights." Ace grins. "Next skyline, then."',
@@ -1502,6 +1507,7 @@ const config = {
     canal_racer: {
       id: 'canal_racer', name: 'CANAL RACER', title: 'JORDAAN SPRINT', arc: 'med', role: 'rival',
       type: 'SPEED',
+      composure: 3, weak: ['DELAY', 'SOUL'], weakWhy: { SOUL: 'Nobody in Amsterdam rides past a warm stroopwafel.' },
       level: 11, maxHp: 95, xp: 150,
       intro: '*TRING TRING!* "Red lane is MY lane. Three bridges, two canals, one winner. Go!"',
       victoryLine: '"Faster than a tram!" She tosses a stroopwafel. "Respect, tourist. Real respect."',

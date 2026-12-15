@@ -19,6 +19,7 @@ import {
 import { isInteractive, createEngine } from "../public/travels/js/game/engine.js";
 import { plural, nearestFly, haversineKm } from "../public/travels/js/ui/menu.js";
 import { buildLoadout, getNextCampaignStep, describeDirection, mainArcs, grandArc, focusArc } from "../public/travels/js/game/combat.js";
+import { TECHNIQUES, TECH } from "../public/travels/data/techniques.js";
 
 const ROOT = join(import.meta.dirname, "..", "public", "travels");
 const world = buildWorld();
@@ -3140,18 +3141,25 @@ describe("Wave 4B: battle balance & move copy", () => {
     assert.match(config.firstArcPassives.pacific.desc, new RegExp(`\\+${Math.round((mul - 1) * 100)}% damage`));
   });
 
-  test("every slot-4 recovery move is capped at pp: 2 per battle (SECOND WIND: heal 22, no guard)", () => {
-    const heals = [...COMBAT.matchAll(/^ {2}(\w+): \{\n([\s\S]*?)\n {2}\},/gm)].filter(([, , body]) => /\bheal: \d+/.test(body));
-    assert.ok(heals.length >= 6, "LARACHE ATAY, PAELLA, ESPETO, MINT TEA, CAFÉ SNACK, SECOND WIND");
-    for (const [, id, body] of heals) assert.match(body, /\bpp: 2\b/, `${id} has pp: 2`);
-    const sw = COMBAT.match(/second_wind: \{\n([\s\S]*?)\n {2}\},/)[1];
-    assert.match(sw, /heal: 22/);
-    assert.doesNotMatch(sw, /effect: 'guard'/, "no stacked guard on top of the heal");
+  test("recovery is capped per battle: snacks carry pp 2 (SUGAR RUSH 3); SECOND WIND heals 22 and rests 3 turns", () => {
+    // Duels v2 (deliberate change): the moves live in data/techniques.js. Snacks keep a
+    // per-battle pp cap; SECOND WIND is a technique (cost 1, cooldown 3), not a pp move.
+    const snacks = TECHNIQUES.filter((t) => t.snack);
+    assert.ok(snacks.length >= 6, "LARACHE ATAY, PAELLA, ESPETO, MINT TEA, CAFÉ SNACK, WOOD-FIRED, SUGAR RUSH");
+    for (const t of snacks) {
+      assert.ok(t.heal > 0, `${t.id} heals`);
+      assert.equal(t.pp, t.id === "sugar_rush" ? 3 : 2, `${t.id} pp`);
+    }
+    const sw = TECH.second_wind;
+    assert.equal(sw.heal, 22);
+    assert.equal(sw.cost, 1);
+    assert.equal(sw.cooldown, 3);
+    assert.ok(sw.effect !== "guard" && !(sw.effects || []).includes("guard"), "no stacked guard on top of the heal");
     // …and the live loadout carries them
     const st = campaignState(); st.load();
     const s4 = buildLoadout({ state: st, config }).moves[3];
     assert.ok(s4.heal > 0 && !s4.power, "slot 4 is the recovery slot");
-    assert.equal(s4.pp, 2);
+    assert.ok(s4.snack ? s4.pp === 2 : s4.id === "second_wind" && s4.cooldown === 3, `${s4.id}: capped (pp 2) or resting (cooldown 3)`);
     clearArc(st, "med");
     const atay = buildLoadout({ state: st, config }).moves[3];
     assert.equal(atay.id, "larache_atay");
@@ -3183,7 +3191,7 @@ describe("Wave 4B: battle balance & move copy", () => {
     const ai = BATTLE.slice(BATTLE.indexOf("export function chooseFoeMove"), BATTLE.indexOf("function endOfRound"));
     assert.match(ai, /const i = foePlan\(b\);[\s\S]*?b\.foeHeals\+\+/, "one counter for every heal the foe uses");
     assert.match(ai, /const healsLeft = b\.foeHeals < FOE_MAX_HEALS;/);
-    assert.match(ai, /isHeal\(m\) && \(f\.hp >= f\.max \* 0\.8 \|\| !healsLeft\)/, "rotation skips heals once the cap is hit");
+    assert.match(ai, /isHealMove\(m\) && \(f\.hp >= f\.max \* 0\.8 \|\| !healsLeft\)/, "rotation skips heals once the cap is hit");
     assert.doesNotMatch(ai.slice(ai.indexOf("function foePlan(")), /foeHeals\+\+/, "foePlan never double-counts");
   });
 

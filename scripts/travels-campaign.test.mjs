@@ -39,7 +39,7 @@ import { createLegacyTracker } from "../public/travels/js/story/legacy.js";
 import { createWalker, flyTargets } from "../public/travels/js/game/abilities.js";
 import { findPath } from "../public/travels/js/game/pathfinding.js";
 import { findSpotter } from "../public/travels/js/game/travellers.js";
-import { simulateBattle, seededRng, scaleFoe, easierFoe } from "../public/travels/js/game/battle.js";
+import { simulateBattle, seededRng, scaleFoe, easierFoe, battleResult, notesKey } from "../public/travels/js/game/battle.js";
 import { resolveCarryOn, learnedMoves } from "../public/travels/js/game/carryon.js";
 import { battleExtras, seatedMoves } from "../public/travels/js/game/comeback.js";
 import { buildWarpSave } from "../public/travels/js/game/warps.js";
@@ -190,15 +190,22 @@ function createDriver({ modules = {}, frontier = null, save = null, seed = 7 } =
 
     /** Seeded battle with the packed carry-on; the same loss rules as main.js. */
     fight(id, spec, { soft = false } = {}) {
-      const lo = resolveCarryOn({ state, config });
+      const lo = resolveCarryOn({ state, config, foe: spec }); // Duels v2 (main.js wiring): auto mode packs for this duel
       // the walking boot's seated pack + learned traits, exactly as main.js battlePack()
       const ex = battleExtras({ injuryStage: state.injuryStage, learnedMoveIds: state.learnedMoveIds, dreaming: !!d.dreaming });
       const moves = ex.blockTypes.length ? seatedMoves(lo.moves, learnedMoves({ state, config }), ex.blockTypes) : lo.moves;
       d.lastPack = { moves, ...ex };
       const easier = state.hasFlag(`easier_${id}`);
-      const foe = easier ? easierFoe(scaleFoe(spec, state.level)) : scaleFoe(spec, state.level);
+      // Duels v2 (main.js wiring): the foe arrives with the weaknesses already noted
+      const notes = state.foeNotesOf(notesKey(spec));
+      const known = notes.length ? { ...spec, revealed: notes } : spec;
+      const foe = easier ? easierFoe(scaleFoe(known, state.level)) : scaleFoe(known, state.level);
       const r = simulateBattle({ player: { name: "YOUSSEF", level: state.level, hp: state.hp, maxHp: state.maxHp, moves, passive: lo.passive, blockTypes: ex.blockTypes, traits: ex.traits }, foe, rng, memory: state.battleMemory(spec.memoryOf || id) || {} });
       const res = { outcome: r.outcome === "won" ? "won" : "lost", events: r.events };
+      // …and afterwards every technique's uses (ranks) and what was revealed are banked, won or lost
+      const out = battleResult(r.battle);
+      state.addTechUses(out.uses);
+      state.addFoeNotes(out.revealed);
       // main.js fightFoe(): the opener and the move types used are remembered (Ace's counter-pick reads them)
       state.rememberBattle(id, { opener: r.battle?.opener?.id || null, openerLabel: r.battle?.opener?.label || null, typeUsage: r.battle?.usage || null });
       (d.fights ||= []).push({ id, outcome: res.outcome, events: r.events, easier, foe });
@@ -2155,10 +2162,16 @@ describe("Phase 4b: Chapter 6 — the comeback, week by week", () => {
   });
 
   test("balance from every travel style: Ace's seated chess is winnable; Dr. Sami's test is firm but fair", () => {
+    // Duels v2: a real save reaches Chapter 6 with its techniques ranked up; the
+    // warp save starts every count at zero, so bank the career uses a straight
+    // playthrough has by now (balance harness; a lower bound: one win per story
+    // fight, no route trainers, no retries).
+    const CH6_USES = { graph_shortcut: 41, read_the_set: 22, a7iii_flash: 17, shutter_burst: 15, fundy_tidebreak: 14, paella_feast: 12, trail_dash: 8, canal_cadence: 8 };
     const odds = (warp, foe, style, blockedSlots = false) => {
       const save = buildWarpSave(warp, { world, maps });
       save.story.flags.travel_style = style;
       const d = story2(save);
+      d.state.addTechUses(CH6_USES);
       if (blockedSlots) {
         const bad = learnedMoves({ state: d.state, config }).filter((m) => ["WAVE", "GRIT", "SPEED"].includes(m.type)).map((m) => m.id);
         d.state.setCarryOn({ auto: false, slots: bad.slice(0, 4) });
