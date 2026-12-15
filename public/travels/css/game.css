@@ -1447,10 +1447,14 @@ body[data-mode]:not([data-mode="play"]) .quest-tracker { opacity: 0; pointer-eve
 body.overlay-focus .toast, body:not([data-mode="play"]):not([data-mode="menu"]):not([data-mode="fridge"]) .toast { visibility: hidden; }
 /* an arrival: the zone banner plays over the travel theater's fade-out and the establishing shot */
 body[data-mode="fly"] #zone-banner, body[data-mode="arrive"] #zone-banner { visibility: visible; }
-body.field-focus .hud, body:not([data-mode="play"]) .hud { visibility: hidden; }
+/* the HUD eases out and back in (no pop around every line of dialogue): opacity
+   fades, visibility flips after the fade-out and at once on the way back */
+.hud { transition: opacity 0.16s steps(4, end), visibility 0s linear 0s; }
+body.field-focus .hud, body:not([data-mode="play"]) .hud { visibility: hidden; opacity: 0; transition: opacity 0.12s steps(3, end), visibility 0s linear 0.12s; }
+@media (prefers-reduced-motion: reduce) { .hud, body.field-focus .hud, body:not([data-mode="play"]) .hud { transition: none; } }
 /* the doorway iris covers the HUD as it closes and uncovers it as it opens: no pop out / back in
    (after the rule above: same specificity, so order decides) */
-body[data-mode="wipe"]:not(.field-focus) .hud { visibility: visible; }
+body[data-mode="wipe"]:not(.field-focus) .hud { visibility: visible; opacity: 1; transition: none; }
 body.field-camera[data-mode="play"] #btn-camera { visibility: visible; }
 
 @media (max-width: 700px) {
