@@ -50,6 +50,7 @@ import {
 } from '../game/maps/continental.js';
 import { play, at } from './kit.js';
 import { sandstormTrigger } from './ch4.js';
+import { fateNoticed, clocksRun } from './curio/europe.js';
 
 const inCh7 = (c) => c.story.currentId === 'ch7';
 const f = (c, k) => !!c.flag(k);
@@ -335,6 +336,7 @@ async function fateScene(ui, c) {
   if (await ui.ask(T.fateAsk, T.fateChoices) !== 0) { await ui.say(T.fateLater); return; }
   ui.respawn(SUMMIT_REST);
   ui.heal?.({ quiet: true });
+  await fateNoticed(ui, c); // the curiosity layer: only if the summit clock was wound
   if (await ui.fight('fate_2027', { town: 'interlaken', calm: true, spec: fateToday() }) !== 'won') {
     return;
   }
@@ -356,6 +358,7 @@ async function fateScene(ui, c) {
   } finally {
     ui.quiet?.(false);
   }
+  await clocksRun(ui, c); // the curiosity layer: only if the summit clock was wound
   await ui.magnet('jungfraujoch', { calm: true });
   ui.refresh?.();
   await ui.say(T.cogDown);
