@@ -7,9 +7,10 @@
 // Hassan Tower esplanade, a sparrow keeps him company by the Rideau locks).
 // Any input, a scene or a menu ends it, and everything eases back.
 //
-// The spots sit beside, never on, the curiosity layer's tiles
-// (js/story/curio/*: the Rideau lock gates and reeds at 142–145, 63–65, the
-// Rabat rose at 255,199, the Sphinx rail on the Jungfraujoch's row 0).
+// The spots sit beside, never on, the curiosity layer's tiles and the
+// tiles you inspect them from (js/story/curio/*: the Rideau lock gates and
+// reeds at 142–145, 63–65; the Rabat rose and strokes at 255–256,199, read
+// from row 198–199; the Sphinx rail on the Jungfraujoch's row 0).
 // ═══════════════════════════════════════════════
 
 /** Seconds of standing still before a spot answers. */
@@ -24,13 +25,13 @@ export const LINGER_SPOTS = [
   // the Villa Carlotta garden, the lake below (Chapter 7's slow ferry)
   { id: 'como', map: 'como', x0: 1, y0: 3, x1: 7, y1: 4, look: { x: 12, y: 7 }, reward: 'perch', bird: 'sparrow' },
   // the summit plateau over the sea of cloud
-  { id: 'jungfrau', map: 'jungfrau', x0: 1, y0: 1, x1: 15, y1: 3, look: { x: 8, y: 0 }, reward: 'walkup', bird: 'chough', count: 1 },
+  { id: 'jungfrau', map: 'jungfrau', x0: 1, y0: 2, x1: 15, y1: 3, look: { x: 8, y: 0 }, reward: 'walkup', bird: 'chough', count: 1 },
   // the wide sand of Cox Bay, Tofino
   { id: 'coxbay', map: 'world', x0: 6, y0: 75, x1: 11, y1: 86, look: { x: 2, y: 80 }, reward: 'flyby', bird: 'gull' },
   // the Hassan Tower esplanade, Rabat
-  { id: 'rabat', map: 'world', x0: 251, y0: 196, x1: 262, y1: 199, look: { x: 261, y: 194 }, reward: 'walkup', bird: 'pigeon', count: 3 },
+  { id: 'rabat', map: 'world', x0: 251, y0: 196, x1: 262, y1: 197, look: { x: 261, y: 194 }, reward: 'walkup', bird: 'pigeon', count: 3 },
   // the east bank of the Rideau Canal's last lock, Ottawa
-  { id: 'rideau', map: 'world', x0: 145, y0: 61, x1: 148, y1: 65, look: { x: 143, y: 59 }, reward: 'perch', bird: 'sparrow' },
+  { id: 'rideau', map: 'world', x0: 146, y0: 62, x1: 148, y1: 65, look: { x: 143, y: 59 }, reward: 'perch', bird: 'sparrow' },
 ];
 
 /** The linger spot at a tile, or null. */

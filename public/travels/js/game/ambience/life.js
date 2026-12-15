@@ -329,7 +329,7 @@ export function createLife({ particles, sound = () => {}, cry = () => {} } = {})
     },
 
     // ── drawing (renderer decor layers; world px, ctx already transformed) ──
-    ground(g, v) {
+    ground(g) {
       // ripples
       for (let i = 0; i < ripples.length; i++) {
         const r = ripples[i];
@@ -363,7 +363,7 @@ export function createLife({ particles, sound = () => {}, cry = () => {} } = {})
         if (b.state === GROUND && b.t >= 0) drawStanding(g, b);
       }
     },
-    air(g, v) {
+    air(g) {
       for (let i = 0; i < birds.length; i++) {
         const b = birds[i];
         if (b.t < 0) continue;

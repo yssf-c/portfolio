@@ -36,7 +36,10 @@ export function createAmbience({ audio, particles, renderer, engine: getEngine, 
   const env = { bed: 'forest', night: 0, rain: 0, wind: 0, deep: 0, shallow: 0, mood: 'off', dialog: false, linger: false, tram: false };
   const lifeEnv = { bed: 'forest', birdy: 0, gulls: false, night: 0, rain: 0, wind: 0, reduced: false, running: false, view: null, world: null, player: null, occupied: null };
   const lingerArgs = { mapId: 'world', player: null, free: true, held: false };
-  let last = -1, ctl = 0, tileKey = -1, mapRef = null, panned = false;
+  let last = -1, ctl = 0, tileKey = -1, mapRef = null;
+  // our camera glide: 0 none · 1 ours (gliding or holding) · 2 replaced by a
+  // scene's own pan / focus (then the scene owns the camera: no glide back)
+  let pan = 0, panSeq = 0;
 
   const occupied = (x, y) => !!engine?.entityAt?.(x, y);
   lifeEnv.occupied = occupied;
@@ -46,7 +49,12 @@ export function createAmbience({ audio, particles, renderer, engine: getEngine, 
       env.linger = true;
       audio.linger?.(true);
       const p = engine.player, reduced = reducedMotion();
-      if (!reduced && engine.panTo) { panned = true; engine.panTo(spot.look.x, spot.look.y, { ms: 3200, ease: 'inOut' }); }
+      if (!reduced && engine.panTo) {
+        const seq = ++panSeq;
+        pan = 1;
+        engine.panTo(spot.look.x, spot.look.y, { ms: 3200, ease: 'inOut' })
+          .then((ok) => { if (!ok && seq === panSeq && pan === 1) pan = 2; });
+      }
       const day = renderer.night < 0.5 && (renderer.atmosphere?.rain || 0) < 0.3;
       if (!day || !lifeAllowed('perch', reduced)) return;
       if (spot.reward === 'perch') life.perch(spot.bird, p, { count: 1, onHead: true });
@@ -57,7 +65,8 @@ export function createAmbience({ audio, particles, renderer, engine: getEngine, 
       env.linger = false;
       audio.linger?.(false);
       life.unperch(engine.player);
-      if (panned) { panned = false; engine.panTo?.(null, { ms: moved ? 500 : 700 }); }
+      if (pan === 1) engine.panTo?.(null, { ms: moved ? 500 : 700 });
+      pan = 0; panSeq++;
     },
   });
 
@@ -95,7 +104,7 @@ export function createAmbience({ audio, particles, renderer, engine: getEngine, 
       const world = engine.world, p = engine.player;
       if (!world || !p) return;
       if (world !== mapRef) {
-        if (linger.active) { audio.linger?.(false); env.linger = false; panned = false; }
+        if (linger.active) { audio.linger?.(false); env.linger = false; pan = 0; panSeq++; }
         mapRef = world; tileKey = -1; linger.reset(); life.clear();
       }
       const key = p.y * world.w + p.x;
@@ -127,8 +136,8 @@ export function createAmbience({ audio, particles, renderer, engine: getEngine, 
     },
     /** The renderer's decor layers (composeDecor with the others). */
     decor: {
-      ground(g, v) { life.ground(g, v); },
-      air(g, v) { life.air(g, v); },
+      ground(g) { life.ground(g); },
+      air(g) { life.air(g); },
       top(g, v, t) { life.top(g, v, t, renderer.windows); },
     },
     /** Debug: what is playing and living here. */

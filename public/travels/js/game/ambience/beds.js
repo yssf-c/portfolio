@@ -62,7 +62,6 @@ export const TOWN_BED = {
   paris: 'city', cannes: 'med', nice: 'med', monaco: 'med', amsterdam: 'city',
   lucerne: 'lake', interlaken: 'alpine', lake_como: 'lake', milan: 'city', la_spezia: 'med',
   tangier: 'medina', larache: 'coast', rabat: 'medina', oasis: 'desert',
-  newyork: 'metro',
 };
 
 // interior / set-piece map → bed (a map wins over everything)
