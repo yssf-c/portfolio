@@ -265,7 +265,7 @@ export const STORY_FOES = {
   // on the guard turn and strike after it.
   el_arquitecto: {
     id: 'el_arquitecto', name: 'EL ARQUITECTO', title: 'THE BASÍLICA', type: 'GRAPH', role: 'keeper',
-    level: 16, maxHp: 182, xp: 360, sprite: 'el_arquitecto',
+    level: 16, maxHp: 196, xp: 360, sprite: 'el_arquitecto', // 182 → 196: the Ch1–2 momentum sinks (CLEAN FINISH, COX BAY SWELL) still packed at Lv 16 ended him in ~4 turns
     intro: 'EL ARQUITECTO: A building unfinished for a century still stands. Show me your balance.',
     victoryLine: 'EL ARQUITECTO: True lines. Take the BARCELONA stamp and magnet.',
     defeatLine: 'The scaffolding wins this round. Rest in the plaza and measure twice.', // new
@@ -576,7 +576,7 @@ export const STORY_FOES = {
     favour: { ids: ['patience', 'slow_ferry', 'unfinished_minaret'], mul: 1.5 },
     moves: [
       { id: 'sand_fall', label: 'SAND FALL', type: 'FATE', power: 18, line: 'Sand pours down out of a clear sky.' }, // new; Duels v2: 16 → 18
-      { id: 'wrong_turn', label: 'WRONG TURN', type: 'FATE', power: 20, effect: 'dazzle', chance: 0.9, line: 'Every path on the plateau looks the same for a moment.' }, // new; 13 → 20, dazzle 0.3 → 0.9 (2027 rules: the read before the HOURGLASS — guard with an attack while dazzled and the guard may never go up)
+      { id: 'wrong_turn', label: 'WRONG TURN', type: 'FATE', power: 19, effect: 'dazzle', chance: 0.8, line: 'Every path on the plateau looks the same for a moment.' }, // new; 13 → 19, dazzle 0.3 → 0.8 (2027 rules: the read before the HOURGLASS — guard with an attack while dazzled and the guard may never go up)
       { id: 'hourglass', label: 'HOURGLASS', type: 'FATE', power: 26, line: 'The last grain drops. Time lands all at once.' }, // new; Duels v2: 28 → 32; 2027 rules: 32 → 26 (at 32 two unguarded strikes ended an average player's fight before the snap: 10–19% wins)
     ],
     beat: {
