@@ -1,0 +1,346 @@
+/* ═══════════════════════════════════════════════
+   DUELS v2 — "The Kit" (duel.battle() only; the scripted
+   run() keeps game.css's classic look). Loaded after
+   game.css, so these rules refine the shared duel frame.
+   Flat UI: solid fills, hard 1–2 px edges, no gradients,
+   glare or glow. Pixel art (gems, MO cells, shards, intent
+   icons) comes from pixelart/duels.js as --art-* data URLs
+   set on .duel-screen; flat colours stand in when absent.
+   ═══════════════════════════════════════════════ */
+
+/* ── Frame: fit a 16:10 arena + the kit panel on one screen ── */
+.duel-screen.is-kit {
+  width: min(760px, 100%, calc((100dvh - 330px) * 1.6));
+  min-width: min(560px, 100%);
+  gap: 6px;
+  box-shadow: inset 0 0 0 3px var(--duel-bg), inset 0 0 0 5px #6a5a3a, 0 10px 0 rgba(0, 0, 0, 0.4);
+}
+.duel-screen.is-kit .duel-arena { max-height: none; }
+/* flatten the shared pieces that still carried glow / gradients */
+.duel-screen.is-kit .duel-passive,
+[data-theme="night"] .duel-screen.is-kit .duel-passive { background: #f2c23e; box-shadow: 0 1px 0 rgba(0, 0, 0, 0.25); }
+.duel-screen.is-kit .duel-arena.is-victory .duel-hud.player {
+  box-shadow: inset 0 0 0 2px var(--duel-hud-bg), inset 0 0 0 4px #f2c23e, 0 4px 0 rgba(0, 0, 0, 0.3);
+}
+.duel-screen.is-kit .duel-banner { background: #1a1408; }
+.duel-screen.is-kit .duel-hud { gap: 4px; }
+
+/* ── MOMENTUM: 10 gold cells under Youssef's HP ── */
+.duel-mo { display: flex; align-items: center; gap: 5px; }
+.duel-mo[hidden] { display: none; }
+.duel-mo-tag {
+  flex: none; font-size: 6px; line-height: 1; padding: 2px 3px 1px; border-radius: 2px;
+  background: #b8841c; color: #fff8e0;
+}
+.duel-mo.is-low .duel-mo-tag { background: #a03828; }
+.duel-mo-pips { display: flex; gap: 2px; min-width: 0; }
+.duel-mo-pip {
+  flex: none; display: block; width: 12px; height: 16px;
+  background: #3a3e52 var(--art-moOff) center / 100% 100% no-repeat;
+  image-rendering: pixelated; image-rendering: crisp-edges;
+}
+.duel-mo-pip.is-on { background-color: #f2c23e; background-image: var(--art-moOn); }
+.duel-mo-pip.is-fill { animation: duelCellIn 0.24s steps(3) both; }
+.duel-mo-pip.is-spend { animation: duelMoSpend 0.3s steps(3) both; }
+.duel-mo-num { margin-left: auto; font-size: 8px; line-height: 1; min-width: 2ch; text-align: right; }
+@keyframes duelCellIn {
+  0% { transform: translateY(-5px); background-color: #3a3e52; background-image: var(--art-moOff); }
+  34% { transform: translateY(-3px); }
+}
+@keyframes duelMoSpend {
+  0%, 40% { transform: translateY(2px); background-color: #f2c23e; background-image: var(--art-moOn); }
+}
+
+/* ── COMPOSURE gems + WEAK slots under the foe's HP ── */
+.duel-foekit { display: flex; align-items: center; justify-content: space-between; gap: 4px 8px; flex-wrap: wrap; }
+.duel-foekit[hidden], .duel-comp[hidden], .duel-weak[hidden] { display: none; }
+.duel-comp { position: relative; display: flex; gap: 2px; }
+.duel-comp-pip {
+  flex: none; display: block; width: 16px; height: 16px;
+  background: #3a3e52 var(--art-pipOff) center / 100% 100% no-repeat;
+  image-rendering: pixelated; image-rendering: crisp-edges;
+}
+.duel-comp-pip.is-on { background-color: #4cc4d8; background-image: var(--art-pipOn); }
+.duel-comp-pip.is-crack { animation: duelGemCrack 0.36s steps(4) both; }
+.duel-comp-pip.is-fill { animation: duelGemIn 0.26s steps(3) both; }
+@keyframes duelGemCrack {
+  0% { transform: translateX(-2px); background-color: #4cc4d8; background-image: var(--art-pipOn); }
+  25% { transform: translateX(2px); background-color: #4cc4d8; background-image: var(--art-pipOn); }
+  50% { transform: translate(-1px, 1px); }
+}
+@keyframes duelGemIn { 0% { transform: translateY(-5px); background-image: var(--art-pipOff); } }
+/* BREAK: every gem bursts into Style A shards */
+.duel-shard {
+  position: absolute; z-index: 2; width: 8px; height: 8px; pointer-events: none;
+  background: var(--art-shard0, #4cc4d8) center / 100% 100% no-repeat;
+  image-rendering: pixelated; image-rendering: crisp-edges;
+  animation: duelShard 0.56s steps(7) forwards;
+}
+.duel-shard.s1 { background-image: var(--art-shard1); }
+.duel-shard.s2 { background-image: var(--art-shard2); }
+@keyframes duelShard {
+  60% { opacity: 1; }
+  100% { transform: translate(var(--dx), var(--dy)) rotate(var(--dr)); opacity: 0; }
+}
+.duel-weak { display: flex; align-items: center; gap: 3px; flex-wrap: wrap; }
+.duel-weak-tag { font-size: 6px; line-height: 1; color: #a03828; letter-spacing: 0.04em; }
+.duel-weak-slot {
+  min-width: 16px; text-align: center;
+  font-size: 6px; line-height: 1; padding: 2px 3px 1px; border-radius: 2px;
+  color: #6a6a7a; border: 1px dashed #8a8aa0;
+}
+.duel-weak-slot.is-known { color: #fff; background: var(--type, #6a6a7a); border: 1px solid var(--type, #6a6a7a); }
+.duel-weak-slot.is-reveal { animation: duelFlip 0.5s steps(5) both; }
+@keyframes duelFlip { 0% { transform: scaleX(0); } 60% { transform: scaleX(1.2); } }
+
+/* ── FLUSTERED: the foe's status pill ── */
+.duel-status[data-kind="fluster"] { background: #d0507e; color: #fff; }
+
+/* ── INTENT: the foe's committed next action, over its head ── */
+.duel-intent {
+  position: absolute; z-index: 3; right: 3%; top: 3%; max-width: 46%;
+  display: flex; align-items: center; gap: 6px;
+  padding: 5px 7px 5px 5px;
+  background: var(--duel-hud-bg); color: var(--duel-hud-fg);
+  border: 2px solid var(--duel-hud-edge); border-radius: 6px;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.3);
+  pointer-events: none;
+  transition: opacity 0.3s steps(3);
+}
+.duel-intent[hidden] { display: none; }
+.duel-intent::after { /* the bubble's tail, pointing at the foe */
+  content: ''; position: absolute; right: 34%; bottom: -8px;
+  border: 4px solid transparent; border-top: 6px solid var(--duel-hud-edge); border-bottom: 0;
+}
+.duel-intent[data-weight="HEAVY"] { border-color: #c8483c; }
+.duel-intent[data-weight="HEAVY"]::after { border-top-color: #c8483c; }
+.duel-intent-ico {
+  flex: none; display: block; width: 24px; height: 24px;
+  background: center / 100% 100% no-repeat; image-rendering: pixelated; image-rendering: crisp-edges;
+}
+.duel-intent-ico[data-weight="light"] { background-image: var(--art-i-light); }
+.duel-intent-ico[data-weight="heavy"] { background-image: var(--art-i-heavy); }
+.duel-intent-ico[data-weight="heal"] { background-image: var(--art-i-heal); }
+.duel-intent-ico[data-weight="guard"] { background-image: var(--art-i-guard); }
+.duel-intent-ico[data-weight="hex"] { background-image: var(--art-i-hex); }
+.duel-intent-ico[data-weight="charge"] { background-image: var(--art-i-charge); }
+.duel-intent-body { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.duel-intent-name { font-size: 8px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.duel-intent-tags { display: flex; gap: 3px; }
+.duel-intent-w, .duel-intent-type {
+  font-size: 6px; line-height: 1; padding: 2px 4px 1px; border-radius: 2px; color: #fff; letter-spacing: 0.04em;
+}
+.duel-intent-w { background: #5a6a8a; }
+.duel-intent[data-weight="HEAVY"] .duel-intent-w { background: #c8483c; }
+.duel-intent[data-weight="HEAL"] .duel-intent-w { background: #2f8a4a; }
+.duel-intent[data-weight="GUARD"] .duel-intent-w { background: #1f8fa0; }
+.duel-intent[data-weight="HEX"] .duel-intent-w { background: #7a5ab8; }
+.duel-intent[data-weight="CHARGE"] .duel-intent-w { background: #d08a1c; }
+.duel-intent-type { background: var(--type, #6a6a7a); }
+.duel-intent-type[hidden], .duel-intent-next[hidden] { display: none; }
+.duel-intent-next { font-size: 6px; line-height: 1; color: #6a4ab8; }
+/* CHARGE: the countdown clock lives inside the bubble (was a free-floating badge) */
+.duel-intent .duel-clock {
+  position: static; flex: none; align-self: stretch; justify-content: center;
+  padding: 3px 5px 2px; gap: 2px; box-shadow: none;
+}
+.duel-intent .duel-clock[hidden] { display: none; }
+.duel-intent .duel-clock-n { font-size: 13px; text-shadow: none; }
+.duel-intent .duel-clock-l { font-size: 5px; }
+.duel-intent.is-last .duel-clock { border-color: #ff5a3c; }
+.duel-intent.is-last .duel-clock-n { animation: blink 0.8s steps(2) infinite; }
+.duel-intent.is-in { animation: duelIntentIn 0.42s steps(5) both; }
+@keyframes duelIntentIn { 0% { transform: translateY(-12px); opacity: 0; } 60% { transform: translateY(2px); opacity: 1; } }
+.duel-intent.is-spent { opacity: 0; }
+/* a BREAK cancels the plan: crossed out in red, kept until the next intent */
+.duel-intent.is-cancelled > * { opacity: 0.4; }
+.duel-intent.is-cancelled::before {
+  content: ''; position: absolute; left: -5px; right: -5px; top: calc(50% - 2px); height: 4px;
+  background: #c8483c; transform: rotate(-7deg); z-index: 1;
+}
+
+/* ── LINK pop over Youssef ── */
+.duel-linkpop {
+  position: absolute; z-index: 4; left: 14%; bottom: 52%;
+  font-size: 9px; line-height: 1; padding: 4px 6px 3px;
+  background: #f2c23e; color: #3a2a08; border: 2px solid #8a6a1a; border-radius: 3px;
+  pointer-events: none;
+}
+.duel-linkpop[hidden] { display: none; }
+.duel-linkpop.is-on { animation: duelLinkPop 0.9s steps(6) both; }
+@keyframes duelLinkPop {
+  0% { transform: translateY(8px); opacity: 0; }
+  20%, 80% { transform: none; opacity: 1; }
+  100% { transform: translateY(-6px); opacity: 0; }
+}
+
+/* ── BREAK: freeze-frame (everything holds, the foe flashes white) + stagger ── */
+.duel-arena.is-freeze, .duel-arena.is-freeze * { animation-play-state: paused !important; }
+.duel-arena.is-freeze .duel-mon.foe .duel-sprite { filter: brightness(0) invert(1); }
+.duel-arena .duel-mon.foe.is-stagger { animation: duelStagger 0.72s steps(6); }
+@keyframes duelStagger {
+  15% { transform: translateX(7%); }
+  35% { transform: translate(-6%, 3%); }
+  55% { transform: translate(4%, 5%); }
+  75% { transform: translate(-2%, 3%); }
+}
+
+/* ── Command area: narration / detail box over the kit panel, full width ── */
+.duel-cmd.is-kit, .duel-cmd.is-kit.is-choosing { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.duel-cmd.is-kit .duel-box { min-height: 92px; height: auto; padding: 11px 16px 12px; overflow: hidden; }
+.duel-cmd.is-kit .duel-text { font-size: 14px; line-height: 1.55; }
+.duel-cmd.is-kit .duel-text[hidden] { display: none; }
+.duel-detail { display: flex; flex-direction: column; gap: 7px; }
+.duel-detail[hidden] { display: none; }
+.duel-detail-h {
+  margin: 0; font-size: 9px; line-height: 1.3; color: #f2c23e; letter-spacing: 0.04em;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.duel-detail-b {
+  margin: 0; font-family: 'Roboto Mono', monospace; font-size: 13px; line-height: 1.45; font-weight: 500;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+
+/* The panel */
+.duel-moves.duel-kit { display: flex; flex-direction: column; gap: 4px; padding: 5px 6px 6px; }
+.duel-moves.duel-kit[hidden] { display: none; }
+.duel-moves.duel-kit.is-idle { opacity: 0.55; pointer-events: none; }
+.duel-moves.duel-kit.is-idle .duel-kit-head { visibility: hidden; }
+.duel-kit-head {
+  margin: 0 2px; font-size: 7px; line-height: 1.2; color: #4a4a5e; letter-spacing: 0.04em;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.duel-kit-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.duel-kit-grid[data-n="1"], .duel-kit-grid[data-n="2"], .duel-kit-grid[data-n="4"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.duel-kit-row {
+  display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px;
+  padding-top: 4px; border-top: 2px solid rgba(44, 58, 106, 0.16);
+}
+.duel-kit-row[hidden] { display: none; }
+
+/* A technique card: name + rank / type + hint · cost */
+.duel-kit .duel-tech {
+  position: relative;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "name rank" "meta cost";
+  column-gap: 6px; row-gap: 6px; align-items: center;
+  min-height: 50px; padding: 7px 8px 6px 14px;
+  background: #fffdf6; color: var(--duel-menu-fg);
+  border: 2px solid rgba(44, 58, 106, 0.2); border-left: 4px solid var(--type, #8a8aa0);
+  border-radius: 4px;
+}
+.duel-kit .duel-tech:hover { background: #fff; }
+.duel-kit .duel-tech.is-active { border-color: var(--dlg-border); border-left-color: var(--type, var(--dlg-border)); background: #fff; box-shadow: inset 0 0 0 1px var(--dlg-border); }
+.duel-kit .duel-caret { position: absolute; left: 3px; top: 8px; font-size: 8px; }
+.duel-kit .duel-move-lbl { grid-area: name; font-size: 8px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
+.duel-kit .duel-move-meta { grid-area: meta; overflow: hidden; }
+.duel-kit .duel-move-meta > * { flex: none; }
+.duel-tech-rank {
+  grid-area: rank; justify-self: end; font-size: 6px; line-height: 1; padding: 2px 3px 1px; border-radius: 2px;
+  color: #5a5a6e; border: 1px solid #b8b4c8;
+}
+.duel-tech-rank[data-rank="2"] { color: #fff; background: #9a6a3a; border-color: #9a6a3a; }
+.duel-tech-rank[data-rank="3"] { color: #3a2a08; background: #f2c23e; border-color: #b8841c; }
+.duel-tech-pips, .duel-tech-free, .duel-tech-cd { grid-area: cost; justify-self: end; }
+.duel-tech-pips { display: flex; gap: 1px; }
+.duel-tech-pips i {
+  display: block; width: 6px; height: 8px;
+  background: #f2c23e var(--art-moOn) center / 100% 100% no-repeat; image-rendering: pixelated;
+}
+.duel-tech-free { font-size: 6px; line-height: 1; padding: 2px 3px 1px; color: #2f6a3a; border: 1px solid #7ab07a; border-radius: 2px; }
+.duel-tech-cd { font-size: 7px; line-height: 1; padding: 3px 4px 2px; border-radius: 2px; background: #3a3e52; color: #fff; }
+.duel-tech-pill { font-size: 6px; line-height: 1; padding: 3px 4px 2px; border-radius: 2px; background: rgba(44, 58, 106, 0.12); color: var(--duel-menu-fg); }
+.duel-tech-pill.is-mo { background: #f2c23e; color: #3a2a08; }
+
+/* States: cooling (greyed, CD n) · short of MO (cost cells empty) · spent · LINK (flat gold) */
+.duel-kit .duel-tech.is-spent { opacity: 1; }
+.duel-kit .duel-tech.is-spent:not(.is-cool):not(.is-short) { opacity: 0.5; }
+.duel-kit .duel-tech.is-cool { background: #e6e3da; border-left-color: #a8a6b4; }
+.duel-kit .duel-tech.is-cool .duel-move-lbl,
+.duel-kit .duel-tech.is-cool .duel-move-meta,
+.duel-kit .duel-tech.is-cool .duel-tech-rank { opacity: 0.5; }
+.duel-kit .duel-tech.is-short .duel-move-lbl, .duel-kit .duel-tech.is-short .duel-move-meta { opacity: 0.55; }
+.duel-kit .duel-tech.is-short .duel-tech-pips i { background-color: #3a3e52; background-image: var(--art-moOff); }
+.duel-kit .duel-tech.is-link { border-color: #e0a828; box-shadow: inset 0 0 0 1px #e0a828; }
+.duel-kit .duel-tech.is-link.is-active { box-shadow: inset 0 0 0 2px var(--dlg-border); }
+.duel-tech-link {
+  position: absolute; right: 8px; top: -7px;
+  font-size: 6px; line-height: 1; padding: 2px 4px 1px; border-radius: 2px;
+  background: #f2c23e; color: #3a2a08; border: 1px solid #b8841c;
+}
+.duel-kit .duel-tech.is-nope { animation: duelNope 0.32s steps(4); }
+@keyframes duelNope { 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
+
+/* The bottom row: CATCH BREATH · snack · LUCID */
+.duel-kit .duel-tech.is-breath, .duel-kit .duel-tech.is-lucid {
+  grid-template-columns: minmax(0, 1fr); grid-template-areas: "name" "meta";
+  min-height: 40px; row-gap: 5px; border-left-color: #b8841c;
+}
+.duel-kit .duel-tech.is-lucid { border-left-color: #6a4ab8; }
+.duel-kit .duel-tech.is-lucid .duel-move-lbl { color: #6a4ab8; }
+.duel-kit .duel-tech.is-snack { min-height: 40px; }
+
+/* ── Phones ── */
+@media (max-width: 720px) {
+  .duel-screen.is-kit { width: 100%; min-width: 0; }
+  .duel-cmd.is-kit .duel-box { min-height: 84px; height: auto; padding: 10px 12px 12px; }
+  .duel-cmd.is-kit .duel-text { font-size: 13px; }
+  .duel-detail { gap: 6px; }
+  .duel-detail-h { font-size: 8px; }
+  .duel-detail-b { font-size: 12px; line-height: 1.4; }
+  .duel-kit-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .duel-kit .duel-tech { min-height: 46px; padding: 6px 6px 5px 12px; row-gap: 5px; column-gap: 4px; }
+  .duel-kit .duel-move-lbl { font-size: 7px; }
+  .duel-kit .duel-caret { left: 2px; font-size: 7px; }
+  .duel-kit .duel-tech.is-breath, .duel-kit .duel-tech.is-lucid, .duel-kit .duel-tech.is-snack { min-height: 42px; }
+  .duel-mo-pips { gap: 1px; }
+  .duel-screen.is-kit .duel-hud.foe { width: 58%; }
+  .duel-intent { max-width: 44%; right: 2%; top: 2%; gap: 4px; padding: 4px 5px 4px 4px; }
+  .duel-intent-ico { width: 16px; height: 16px; }
+  .duel-intent-name { font-size: 7px; }
+  .duel-comp-pip { width: 16px; height: 16px; }
+}
+@media (max-width: 360px) {
+  .duel-mo-pip { width: 10px; height: 14px; }
+  .duel-kit .duel-move-lbl { font-size: 6px; }
+}
+/* short landscape: one line of detail, slimmer cards */
+@media (max-height: 520px) and (min-width: 560px) {
+  .duel-screen.is-kit { width: min(760px, 100%); }
+  .duel-screen.is-kit .duel-arena { height: calc(100dvh - 260px); }
+  .duel-cmd.is-kit .duel-box { min-height: 62px; height: auto; padding: 8px 12px; }
+  .duel-detail-b { -webkit-line-clamp: 2; font-size: 11px; }
+  .duel-kit .duel-tech { min-height: 36px; padding: 4px 6px 4px 12px; row-gap: 3px; }
+  .duel-kit-head { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .duel-mo-pip.is-fill, .duel-mo-pip.is-spend, .duel-comp-pip.is-crack, .duel-comp-pip.is-fill,
+  .duel-weak-slot.is-reveal, .duel-intent.is-in, .duel-intent.is-last .duel-clock-n,
+  .duel-linkpop.is-on, .duel-arena .duel-mon.foe.is-stagger, .duel-kit .duel-tech.is-nope { animation: none; }
+  .duel-shard { display: none; }
+  .duel-intent { transition: none; }
+}
+
+/* the active card IS the focus indicator (dark ring + caret): no second outline over a LINK's gold */
+.duel-kit .duel-tech:focus-visible { outline: none; }
+@media (max-width: 720px) {
+  .duel-screen.is-kit .duel-hud.foe { width: 56%; }
+  .duel-intent { max-width: 40%; }
+  .duel-intent-body { overflow: hidden; }
+  .duel-intent-tags { flex-wrap: wrap; overflow: hidden; max-height: 9px; }
+  .duel-intent .duel-clock { padding: 2px 4px 1px; }
+  .duel-intent .duel-clock-n { font-size: 10px; }
+  .duel-intent .duel-clock-l { display: none; }
+}
+/* one turn left: the clock's frame flashes, the number stays readable */
+.duel-intent.is-last .duel-clock-n { animation: none; }
+.duel-intent.is-last .duel-clock { animation: duelClockLast 0.8s steps(2) infinite; }
+@keyframes duelClockLast { 50% { border-color: #5a4636; } }
+@media (prefers-reduced-motion: reduce) { .duel-intent.is-last .duel-clock { animation: none; } }
+
+/* desktop: the foe stands a little lower so the intent bubble clears its head */
+@media (min-width: 721px) {
+  .duel-screen.is-kit .duel-mon.foe { top: 13%; height: 33%; }
+  .duel-weak-slot, .duel-weak-tag { font-size: 7px; }
+}

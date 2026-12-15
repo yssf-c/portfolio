@@ -2476,3 +2476,197 @@ export function makeDuelBackdropHi(venue = '', night = false) {
   );
   return c;
 }
+
+// ═══════════════════════════════════════════════
+// DUELS v2 — battle UI pixel art (Style A, 1 art px per char,
+// shown at integer CSS scale with image-rendering: pixelated).
+//  pipOn / pipOff   8×8  foe COMPOSURE gem (full / empty socket)
+//  moOn / moOff     6×8  Youssef's MOMENTUM cell (full / empty)
+//  shard0..2        4×4  composure shards for the BREAK shatter
+//  intent.*        12×12 INTENT weight icons:
+//    LIGHT feather · HEAVY kettlebell · HEAL heart ·
+//    GUARD shield · HEX spark · CHARGE hourglass
+// Flat colours only (no gradients), dark-slate outline 'K'.
+// ═══════════════════════════════════════════════
+
+const UI_PAL = {
+  K: '#181a26', // dark-slate outline (OUT_DARK)
+  // composure gem (teal) + socket
+  C: '#4cc4d8', c: '#d8fbff', D: '#2a7e98', S: '#3a3e52', s: '#4c5168',
+  // momentum cell (gold)
+  G: '#f2c23e', g: '#fff0a8', O: '#b8841c', E: '#2e3040', e: '#3c3f54',
+  // feather
+  W: '#f0ecdc', w: '#b8b0a0',
+  // kettlebell
+  I: '#5a6074', i: '#9aa2b8', J: '#3a3e50',
+  // heart
+  R: '#e8505e', r: '#ffd0d6', H: '#a83040',
+  // shield
+  B: '#3a86d0', b: '#c4e6fc', N: '#24609e',
+  // hex spark
+  P: '#9a5ad8', p: '#efd8ff', Q: '#64389a',
+  // hourglass
+  T: '#c8aa76', Y: '#f2c23e', L: '#cfe6f0', t: '#8a6a3a',
+};
+
+const UI_ART = {
+  pipOn: [
+    '...KK...',
+    '..KccK..',
+    '.KcCCCK.',
+    'KcCCCCDK',
+    'KCCCCDDK',
+    '.KCCDDK.',
+    '..KDDK..',
+    '...KK...',
+  ],
+  pipOff: [
+    '...KK...',
+    '..KssK..',
+    '.KsSSSK.',
+    'KsSSSSSK',
+    'KSSSSSSK',
+    '.KSSSSK.',
+    '..KSSK..',
+    '...KK...',
+  ],
+  moOn: [
+    'KKKKKK',
+    'KggGGK',
+    'KgGGGK',
+    'KGGGGK',
+    'KGGGGK',
+    'KGGGOK',
+    'KOOOOK',
+    'KKKKKK',
+  ],
+  moOff: [
+    'KKKKKK',
+    'KeeeeK',
+    'KeEEEK',
+    'KEEEEK',
+    'KEEEEK',
+    'KEEEEK',
+    'KEEEEK',
+    'KKKKKK',
+  ],
+  shard0: ['KK..', 'KcK.', '.KCK', '..KK'],
+  shard1: ['.KK.', 'KCcK', '.KDK', '..K.'],
+  shard2: ['K...', 'KCK.', 'KCDK', 'KKKK'],
+};
+
+const UI_INTENT = {
+  LIGHT: [
+    '..........KK',
+    '........KKWK',
+    '.......KWWwK',
+    '......KWWwK.',
+    '.....KWWwWK.',
+    '....KWWwWK..',
+    '...KWWwWK...',
+    '...KWwWK....',
+    '..KWwKK.....',
+    '..KwKK......',
+    '.KwK........',
+    'KK..........',
+  ],
+  HEAVY: [
+    '...KKKKKK...',
+    '..KIIIIIIK..',
+    '..KIK..KIK..',
+    '..KIK..KIK..',
+    '.KKKKKKKKKK.',
+    'KIIIIIIIIIIK',
+    'KIiiIIIIIIJK',
+    'KIiIIIIIIIJK',
+    'KIIIIIIIIIJK',
+    'KIIIIIIIIJJK',
+    '.KJJJJJJJJK.',
+    '..KKKKKKKK..',
+  ],
+  HEAL: [
+    '............',
+    '..KKK..KKK..',
+    '.KRRRKKRRRK.',
+    'KRrrRRRRRRRK',
+    'KRrRRRRRRRHK',
+    'KRRRRRRRRRHK',
+    '.KRRRRRRRHK.',
+    '..KRRRRRHK..',
+    '...KRRRHK...',
+    '....KRHK....',
+    '.....KK.....',
+    '............',
+  ],
+  GUARD: [
+    '.KKKKKKKKKK.',
+    'KBBBBBNBBBBK',
+    'KBbbBBNBBBBK',
+    'KBbBBBNBBBBK',
+    'KBBBBBNBBBBK',
+    'KNNNNNNNNNNK',
+    '.KBBBBNBBBK.',
+    '.KBBBBNBBBK.',
+    '..KBBBNBBK..',
+    '...KBBNBK...',
+    '....KBNK....',
+    '.....KK.....',
+  ],
+  HEX: [
+    '.....K....K.',
+    '....KPK..KpK',
+    '....KPK...K.',
+    '...KPPPK....',
+    'KKKPPpPPKKK.',
+    'KPPPpppPPPK.',
+    'KKKPPpPPKKK.',
+    '...KPPQK....',
+    '....KPK.....',
+    '.K..KQK.....',
+    'KpK..K......',
+    '.K..........',
+  ],
+  CHARGE: [
+    'KKKKKKKKKKKK',
+    'KTTTTTTTTTTK',
+    '.KYYYYYYYYK.',
+    '..KYYYYYYK..',
+    '...KYYYYK...',
+    '....KYYK....',
+    '....KLYK....',
+    '...KLLYLK...',
+    '..KLLYYLLK..',
+    '.KLYYYYYYLK.',
+    'KttttttttttK',
+    'KKKKKKKKKKKK',
+  ],
+};
+
+function drawRows(rows) {
+  const [c, ctx] = makeCanvas(rows[0].length, rows.length);
+  const p = painter(ctx);
+  rows.forEach((row, y) => {
+    for (let x = 0; x < row.length; x++) {
+      const col = UI_PAL[row[x]];
+      if (col) p.P(x, y, col);
+    }
+  });
+  return c;
+}
+
+let uiArt = null;
+/**
+ * The duel screen's v2 UI art, built once:
+ * { pipOn, pipOff, moOn, moOff, shard0, shard1, shard2, intent: { LIGHT, HEAVY, HEAL, GUARD, HEX, CHARGE } }
+ * (canvases; the duel turns them into data URLs once and shows them through CSS).
+ */
+export function makeDuelUiArtHi() {
+  if (uiArt) return uiArt;
+  const out = { intent: {} };
+  for (const [k, rows] of Object.entries(UI_ART)) out[k] = drawRows(rows);
+  for (const [k, rows] of Object.entries(UI_INTENT)) out.intent[k] = drawRows(rows);
+  uiArt = out;
+  return out;
+}
+/** Raw grids (tests check every row is the same width and uses known colours). */
+export const DUEL_UI_ART = { UI_PAL, UI_ART, UI_INTENT };
