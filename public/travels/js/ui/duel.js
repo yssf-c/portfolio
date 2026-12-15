@@ -22,6 +22,16 @@
 // soft-locks, and a polite live region (inside the
 // modal, so it's never inert) announces each line once.
 // Every timer lives in one cancellable set (no rAF loop).
+//
+// Duels v2 "The Kit" (battle() only; run() is unchanged):
+// up to 6 technique cards + CATCH BREATH + the snack (+ LUCID)
+// in one stable panel that stays on screen (dimmed) while the
+// round plays; MOMENTUM pips under Youssef's HP; COMPOSURE
+// pips + WEAK slots under the foe's; the foe's INTENT bubble
+// (which also carries a countdown clock as a CHARGE); the
+// BREAK shatter. Everything is read through kitSlot / kitFoe /
+// kitMomentum below, which accept a missing field: with the
+// pre-v2 engine the screen draws exactly what it did before.
 // ═══════════════════════════════════════════════
 
 import { el, clear } from './dom.js';
@@ -29,13 +39,13 @@ import {
   makeDuelBackdropHi, makeYoussefBackSpriteHi, makeRivalSpriteHi,
   makeDuelistSpriteHi, makeTrainerBattleSpriteHi, resolveDuelVenue,
 } from '../game/pixelart.js';
+import { makeDuelUiArtHi } from '../game/pixelart/duels.js';
 import { TURN_TEXT } from '../../data/story/foes.js';
 import { VEIL_TEXT } from '../../data/story/ch4.js';
 import { BOOT_BATTLE_TEXT as BOOT } from '../../data/story/ch6.js';
-import {
-  normalizeMove, createBattle, startEvents, resolveTurn, availableMoves, playerLocked, lucidReady, lucidPeek,
-  battleOver, battleResult, scaleFoe,
-} from '../game/battle.js';
+// A namespace import: v2 exports (CATCH_BREATH_INDEX, MOMENTUM_MAX, foeIntent…)
+// may not exist yet, and a missing named import would fail the whole module.
+import * as BX from '../game/battle.js';
 
 const GUARD_MS = 180;       // a held key from the overworld can't skip frame 1
 const SHUTTER_MS = 420;     // battle-flash intro length
@@ -44,6 +54,7 @@ const CLOSE_MS = 420;       // final fade before resolving
 const HP_TICK_MS = 33;      // HP drain step
 const INTRO_MS = 760;       // slide-in (0.5s) + HUD fade (0.35s + 0.35s delay) + slack
 const CANCEL = Symbol('duel-cancel');
+const MAX_SLOTS = 7;        // Duels v2: 6 technique slots + 1 snack
 
 const KEY_LEFT = ['ArrowLeft', 'KeyA'];
 const KEY_RIGHT = ['ArrowRight', 'KeyD'];
@@ -78,6 +89,17 @@ const CAUTIOUS_T3 = 3;
 const HEAVY_FRAC = 0.22;    // a hit this big (of max HP) shakes the screen
 const NO_PP_LINE = 'No uses left for this battle!';
 const RED_TAPE_LINE = 'RED TAPE! The same move twice in a row? Denied.';
+// Duels v2 presentation
+const USE_MS = 500;         // "X goes for Y!" auto-advance (was 1100); its result is appended under it
+const KIT_CHAR_MS = 12;     // battle() typewriter (the story duel keeps CHAR_MS)
+const NOTE_MAX = 96;        // routine lines batched into one box up to this many characters
+const TICK_MS = 55;         // momentum / composure cells tick in this far apart
+const FREEZE_MS = 120;      // the BREAK freeze-frame
+const BREAK_SFX = 'critHit'; // swap for a dedicated 'break' sting once audio.js has one
+const NO_MO_LINE = 'Not enough momentum for that one yet.';
+const COOL_LINE = 'Still cooling down from last time.';
+const REFUSED_LINE = { momentum: NO_MO_LINE, mo: NO_MO_LINE, cost: NO_MO_LINE, cooldown: COOL_LINE, cd: COOL_LINE, once: NO_PP_LINE, used: NO_PP_LINE };
+const BREATH_DESC = 'Skip the attack: 3 extra MO this turn (5 in all) and 25% less damage taken this round.';
 // Type-triangle reactions, taken in turn so a long fight never repeats one back to back
 const STRONG_LINES = ['Clean read! Right through the opening!', 'Caught them off-balance!', 'Right on the seam!'];
 const WEAK_LINES = ['They saw it coming. Barely a dent.', 'Didn\'t stick. Wrong match-up.', 'Shrugged off.'];
@@ -93,6 +115,7 @@ const INFLICT_NOTE = {
   redtape: 'Inflicts RED TAPE: no same move twice in a row.',
 };
 const STATUS_TAG = {
+  flustered: ['FLUSTERED', 'fluster'],
   boost: ['ATK+', 'buff'], guard: ['GUARD', 'guard'], dazed: ['DAZED', 'daze'],
   delayed: ['DELAYED', 'delayed'], jetlag: ['JET-LAG', 'jetlag'], redtape: ['RED TAPE', 'redtape'], regen: ['REGEN', 'regen'],
   veil: ['VEIL', 'guard'],
@@ -208,7 +231,7 @@ const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
 const typeClass = (type) => `t-${String(type).toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
 
 /** Sanitise one move object (player or foe) into the battle.js move shape. */
-const normMove = (m, i) => normalizeMove(m, i);
+const normMove = (m, i) => BX.normalizeMove(m, i);
 
 /** One-line tactical readout: "2×22 WAVE · Strikes twice!" ('' when there's nothing to say). */
 function moveDetail(m) {
@@ -256,6 +279,235 @@ function storyMoves(moves) {
   if (!list.length) return null;
   for (const d of MOVES_T1) if (list.length < 4 && !list.some((m) => m.id === d.id)) list.push(d);
   return list;
+}
+
+// ═══ Duels v2 "The Kit": what the screen reads from the engine ═══
+// Every reader takes the battle state `b` (and an availableMoves() row) and
+// tolerates a missing field, so the same screen runs on the pre-v2 engine.
+//
+// Player  b.player.momentum (or .mo) 0…max · max: b.player.momentumMax | E.MOMENTUM_MAX | 10
+// Slot    availableMoves row a / move m:  cost  a.cost | m.cost
+//         cooldown left  a.cooldownLeft | a.cdLeft | b.player.cooldowns[i]   (total: m.cooldown)
+//         link ready     a.linkReady | a.linked | a.link === true            (rule: m.link {after, bonus})
+//         rank 1–3       a.rank | m.rank        snack slot: m.snack | m.slot === 'snack' | m.source.kind === 'snack'
+//         refusals       a.reason 'momentum'|'mo'|'cost' (short of MO) · 'cooldown'|'cd' · 'once'|'used'
+// Breath  resolveTurn(b, E.CATCH_BREATH_INDEX | E.BREATH_INDEX) — the button exists only when one is exported
+// Foe     b.foe.composure / composureMax (| maxComposure) · b.foe.weak [type | {type, revealed}] +
+//         b.foe.revealed (| known) [types] · b.foe.flustered (turns or true | status.flustered)
+// Intent  b.foe.intent | b.intent | E.foeIntent(b) → {move (object | index | id), label?, type?,
+//         weight: LIGHT|HEAVY|HEAL|GUARD|HEX|CHARGE, turns? (| left), next? (LUCID's second), cancelled?} · b.foe.intentNext
+// Events  intent {move, weight, turns?} · momentum {who, value, delta} · break {foe} · reveal {type}
+//         link {tech, bonus?} · cooldown {tech, left} · composure {value, max} (optional; else hit.composure
+//         or hit.weakHit) · status {status: 'flustered', on} — plus every pre-v2 event
+export const WEIGHTS = ['LIGHT', 'HEAVY', 'HEAL', 'GUARD', 'HEX', 'CHARGE'];
+const WEIGHT_WORD = {
+  LIGHT: 'a light hit', HEAVY: 'a heavy hit', HEAL: 'a heal', GUARD: 'a guard', HEX: 'a status hex', CHARGE: 'a wind-up',
+};
+const KIT_MO_MAX = 10;
+const ROMAN = ['', 'I', 'II', 'III'];
+const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+const firstNum = (...vs) => { for (const v of vs) if (isNum(v)) return v; return null; };
+const clampN = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const UP = (v) => String(v ?? '').toUpperCase();
+const typeSet = (v) => new Set((v instanceof Set ? [...v] : Array.isArray(v) ? v : []).map(UP));
+const REASON_MO = ['momentum', 'mo', 'cost'];
+const REASON_CD = ['cooldown', 'cd', 'cooling'];
+const REASON_ONCE = ['once', 'used'];
+
+/** Engine index for CATCH BREATH, or null when this engine has none. */
+export function breathIndex(E = BX) {
+  const v = E.CATCH_BREATH_INDEX ?? E.BREATH_INDEX;
+  return v === undefined || v === null ? null : v;
+}
+
+/** Momentum { value, max } or null (pre-v2 engine: no momentum, no MO row). */
+export function kitMomentum(b, E = BX) {
+  const p = b?.player;
+  const v = firstNum(p?.momentum, p?.mo);
+  if (v === null) return null;
+  const max = Math.max(1, Math.round(firstNum(p.momentumMax, E.MOMENTUM_MAX) ?? KIT_MO_MAX));
+  return { value: clampN(Math.round(v), 0, max), max };
+}
+
+/** One technique slot's v2 state. Absent fields → null / 0 / false (drawn as today). */
+export function kitSlot(b, a, i) {
+  const m = a?.move || b?.player?.moves?.[i] || {};
+  const p = b?.player || {};
+  const cost = firstNum(a?.cost, m.cost);
+  const cdLeft = Math.max(0, firstNum(a?.cooldownLeft, a?.cdLeft, p.cooldowns?.[i]) ?? 0);
+  const rank = firstNum(a?.rank, m.rank);
+  const reason = a?.reason || null;
+  return {
+    cost: cost === null ? null : Math.max(0, Math.round(cost)),
+    cdLeft, cdTotal: Math.max(0, firstNum(m.cooldown) ?? 0),
+    link: !!(a?.linkReady || a?.linked || a?.link === true),
+    rank: rank === null ? 0 : clampN(Math.floor(rank), 1, 3),
+    snack: !!(m.snack || m.slot === 'snack' || m.source?.kind === 'snack'),
+    reason,
+    short: REASON_MO.includes(reason),
+    cooling: REASON_CD.includes(reason) || cdLeft > 0,
+    once: REASON_ONCE.includes(reason),
+  };
+}
+
+/** A move's weight when the engine didn't tag it (pre-v2 / LUCID peeks). */
+export function guessWeight(m) {
+  if (!m) return 'LIGHT';
+  if ((m.heal > 0 || m.healFull || m.regen) && !(m.power > 0)) return 'HEAL';
+  const fx = Array.isArray(m.effects) ? m.effects : m.effect ? [m.effect] : [];
+  if (fx.includes('guard') || m.veil) return 'GUARD';
+  if (m.inflict && !(m.power > 0)) return 'HEX';
+  const dmg = (m.fixed || m.power || (m.powerRange ? m.powerRange[1] : 0)) * Math.max(1, m.hits || 1);
+  return dmg >= 30 ? 'HEAVY' : 'LIGHT';
+}
+
+/** Any intent-shaped object (state, event, LUCID peek, clock) → { label, type, weight, turns, id, next } | null. */
+export function normIntent(r, b, depth = 0) {
+  if (!r || typeof r !== 'object') return null;
+  const moves = b?.foe?.moves || [];
+  let mv = r.move ?? r.moveIndex ?? r.index ?? null;
+  if (isNum(mv)) mv = moves[mv] || null;
+  else if (typeof mv === 'string') mv = moves.find((m) => m.id === mv) || { id: mv, label: UP(mv).replace(/_/g, ' ') };
+  const label = UP(r.label || mv?.label || mv?.name || '');
+  const weight = WEIGHTS.includes(UP(r.weight)) ? UP(r.weight) : guessWeight(mv);
+  if (!label && !mv) return null;
+  const nextRaw = depth ? null : (r.next ?? b?.foe?.intentNext ?? null);
+  return {
+    label: label || '???',
+    type: r.type || mv?.type || null,
+    weight,
+    turns: firstNum(r.turns, r.left, r.turnsLeft),
+    id: String(mv?.id || label),
+    cancelled: !!r.cancelled,
+    next: nextRaw ? normIntent(nextRaw, b, 1) : null,
+  };
+}
+
+/** The foe's v2 state: composure, weak slots, flustered, committed intent. */
+export function kitFoe(b, E = BX) {
+  const f = b?.foe;
+  if (!f) return null;
+  const composure = firstNum(f.composure);
+  const max = firstNum(f.composureMax, f.maxComposure) ?? composure;
+  const revealed = typeSet(f.revealed ?? f.known);
+  const raw = Array.isArray(f.weak) ? f.weak : null;
+  const weak = raw ? raw.map((w) => {
+    const type = typeof w === 'string' ? UP(w) : w?.type ? UP(w.type) : null;
+    const known = !!type && ((w && typeof w === 'object' && !!(w.revealed || w.known)) || revealed.has(type));
+    return { type: known ? type : null, known };
+  }) : null;
+  const fl = f.flustered ?? f.status?.flustered;
+  // (pre-v2: a LUCID peek commits b.foeNext, a move index — shown as the intent too)
+  let intent = f.intent ?? b.intent ?? (isNum(b.foeNext) && b.foeNext >= 0 ? { move: b.foeNext } : null);
+  if (!intent && typeof E.foeIntent === 'function') {
+    try { intent = E.foeIntent(b); } catch { intent = null; }
+  }
+  return {
+    composure: composure === null ? null : Math.max(0, Math.round(composure)),
+    max: max === null ? null : Math.max(1, Math.round(max)),
+    weak,
+    flustered: fl === true || (isNum(fl) && fl > 0),
+    intent: normIntent(intent, b),
+  };
+}
+
+const AFTER_WORD = { guard: 'a guard', heal: 'a heal' };
+const BONUS_WORDS = {
+  power: (v) => `+${Math.round(v * 100)}% power`,
+  cost: (v) => `${Math.abs(v)} MO cheaper`,
+  hits: (v) => `+${v} hit${v === 1 ? '' : 's'}`,
+  inflict: (v) => `inflicts ${STATUS_TAG[typeof v === 'object' ? v.status : v]?.[0] || UP(v?.status || v)}`,
+  reveal: () => 'reveals a weakness',
+  crit: () => 'sharper crits',
+  refund: (v) => `${v} MO back`,
+};
+/** "+50% power, 2 MO back" from a link bonus. */
+export function bonusWords(bonus) {
+  if (!bonus || typeof bonus !== 'object') return '';
+  return Object.entries(bonus).filter(([k, v]) => BONUS_WORDS[k] && v).map(([k, v]) => BONUS_WORDS[k](v)).join(', ');
+}
+function afterWords(after, moves) {
+  const k = String(after || '');
+  if (AFTER_WORD[k]) return AFTER_WORD[k];
+  if (BX.TYPES?.includes?.(UP(k)) || /^[A-Z]+$/.test(k)) return `a ${UP(k)} move`;
+  const m = (moves || []).find((x) => x?.id === k);
+  return m ? m.label : UP(k).replace(/_/g, ' ');
+}
+const turnsWord = (n) => `${n} turn${n === 1 ? '' : 's'}`;
+
+/** The focused technique, in plain words (detail strip + aria label). */
+export function techWords(m, s, { eff = 'neutral', foe = 'the foe', moves = [], short = false } = {}) {
+  const bits = [];
+  if (s?.cooling && s.cdLeft > 0) bits.push(`Cooling down: ready in ${turnsWord(s.cdLeft)}.`);
+  if (m.fixed > 0) bits.push(`Deals ${m.fixed} fixed damage.`);
+  else if (m.powerRange) bits.push(`Power ${m.powerRange[0]} to ${m.powerRange[1]}.`);
+  else if (m.power > 0) bits.push(`Power ${m.power}${m.hits > 1 ? `, hits ${m.hits} times` : ''}.`);
+  if (m.healFull) bits.push('Restores all HP.');
+  else if (m.heal > 0) bits.push(`Restores ${m.heal} HP.`);
+  if (m.priority) bits.push('Goes first.');
+  const note = m.desc || EFFECT_NOTE[m.effect] || INFLICT_NOTE[typeof m.inflict === 'object' ? m.inflict?.status : m.inflict]
+    || (m.regen ? `Heals ${m.regen.hp} a turn for ${m.regen.turns} turns.` : '');
+  if (note) bits.push(note);
+  if (s?.cost !== null && s?.cost !== undefined && !s.short) bits.push(s.cost > 0 ? `Costs ${s.cost} MO.` : 'Free to use.');
+  if (s?.cdTotal > 0) bits.push(`Cooldown ${turnsWord(s.cdTotal)}.`);
+  if (m.link && typeof m.link === 'object') {
+    const bw = bonusWords(m.link.bonus);
+    bits.push(`Link: after ${afterWords(m.link.after, moves)}${bw ? `, ${bw}` : ''}.${s?.link ? ' Ready now.' : ''}`);
+  }
+  // (the card already shows ▲ STRONG / ▼ WEAK: the short form is for the strip)
+  if (!short && eff === 'strong') bits.push(`Strong against ${foe}.`);
+  else if (!short && eff === 'weak') bits.push(`Weak against ${foe}.`);
+  return bits.join(' ');
+}
+
+/**
+ * Arrow-key target by geometry (any grid shape): left / right stay on the
+ * row; up / down take the nearest button that way, favouring the same
+ * column. −1: none (no wrap).
+ */
+export function navTarget(rects, from, dx, dy) {
+  const a = rects[from];
+  if (!a) return -1;
+  const ax = a.x + a.w / 2, ay = a.y + a.h / 2;
+  let best = -1, score = Infinity;
+  rects.forEach((r, i) => {
+    if (i === from || !r || !(r.w > 0)) return;
+    if (dx && !(r.y < a.y + a.h && r.y + r.h > a.y)) return; // left / right stay on the row
+    const cx = r.x + r.w / 2 - ax, cy = r.y + r.h / 2 - ay;
+    const along = dx ? cx * dx : cy * dy;
+    if (along <= 2) return;
+    const s = along + Math.abs(dx ? cy : cx) * 2.5;
+    if (s < score) { score = s; best = i; }
+  });
+  return best;
+}
+
+/** Escape's target in the kit: a usable guard → CATCH BREATH → a pure heal → a heal → a dazzle → the first usable. */
+export function kitCautious(slots) {
+  const ok = (s) => s.usable;
+  const find = (fn) => slots.findIndex((s) => ok(s) && fn(s));
+  for (const i of [
+    find((s) => s.kind === 'move' && (s.move.effect === 'guard' || s.move.effects?.includes?.('guard'))),
+    find((s) => s.kind === 'breath'),
+    find((s) => s.kind === 'move' && s.move.heal > 0 && !s.move.power),
+    find((s) => s.kind === 'move' && s.move.heal > 0),
+    find((s) => s.kind === 'move' && s.move.effect === 'dazzle'),
+  ]) if (i >= 0) return i;
+  return Math.max(0, slots.findIndex(ok));
+}
+
+// The v2 art, once per page, as CSS custom properties (data URLs)
+let artVars = null;
+function duelArtVars() {
+  if (artVars) return artVars;
+  artVars = {};
+  try {
+    const art = makeDuelUiArtHi();
+    const url = (c) => `url("${c.toDataURL()}")`;
+    for (const k of ['pipOn', 'pipOff', 'moOn', 'moOff', 'shard0', 'shard1', 'shard2']) artVars[`--art-${k}`] = url(art[k]);
+    for (const w of WEIGHTS) artVars[`--art-i-${w.toLowerCase()}`] = url(art.intent[w]);
+  } catch { /* headless: flat CSS fallbacks */ }
+  return artVars;
 }
 
 export function createDuel(root, audio, cutscene = null) {
@@ -343,15 +595,19 @@ export function createDuel(root, audio, cutscene = null) {
   }
 
   // ── Narration ──
-  function say(msg, { auto = 0 } = {}) {
+  /** from: msg[0…from) is already on screen (the kit appends a result under its "goes for" line). */
+  function say(msg, { auto = 0, from = 0 } = {}) {
     audio.narration?.(true); // −3 dB under duel text, held across adjoining lines
     return wait((done) => {
       const instant = reducedMotion();
-      ui.moves.hidden = true;
+      const charMs = ui.kit ? KIT_CHAR_MS : CHAR_MS;
+      const stopMul = ui.kit ? 3 : 5;
+      if (ui.kit) idleKit();
+      else ui.moves.hidden = true;
       ui.cmd.classList.remove('is-choosing');
       ui.next.hidden = true;
-      announce(msg);
-      let shown = instant ? msg.length : 0;
+      announce(msg.slice(from));
+      let shown = instant ? msg.length : Math.max(0, Math.min(msg.length, from));
       ui.text.textContent = msg.slice(0, shown);
       const b = { kind: 'say', typed: instant, done };
       beat = b;
@@ -371,7 +627,7 @@ export function createDuel(root, audio, cutscene = null) {
         shown = Math.min(msg.length, shown + 1);
         ui.text.textContent = msg.slice(0, shown);
         if (shown % 3 === 1 && msg[shown - 1] !== ' ') audio.play('blip');
-        if (shown < msg.length) later(tick, /[.!…]/.test(msg[shown - 1]) ? CHAR_MS * 5 : CHAR_MS);
+        if (shown < msg.length) later(tick, /[.!…]/.test(msg[shown - 1]) ? charMs * stopMul : charMs);
         else finishTyping();
       };
       if (instant) finishTyping(); else later(tick, 40);
@@ -388,7 +644,11 @@ export function createDuel(root, audio, cutscene = null) {
       btn.tabIndex = on ? 0 : -1;
     });
     // Move Detail strip follows the cursor (visual only — each button's label carries it)
-    if (b.details) {
+    if (b.kit) {
+      const d = b.details[b.active];
+      ui.detailH.textContent = d?.head || '';
+      ui.detailB.textContent = d?.body || '';
+    } else if (b.details) {
       const d = b.details[b.active];
       ui.desc.textContent = d ? `${b.labels[b.active]} · ${d}` : b.labels[b.active];
     }
@@ -405,6 +665,14 @@ export function createDuel(root, audio, cutscene = null) {
     const b = beat;
     if (!b || b.kind !== 'pick') return;
     if (performance.now() - beatAt < GUARD_MS) return;
+    // The kit refuses a cooling / unaffordable card on the spot (the detail strip
+    // says why) — unless nothing is usable, when the engine's STRUGGLE takes over
+    if (b.kit && b.refuse?.[i]) {
+      if (i !== b.active) moveCursor(i, { sound: false });
+      audio.play('bump');
+      pulse(b.btns[i], 'is-nope', 320);
+      return;
+    }
     b.active = i;
     paintMoves();
     beat = null;
@@ -498,6 +766,142 @@ export function createDuel(root, audio, cutscene = null) {
     });
   }
 
+  // ── The Kit (battle): technique cards + CATCH BREATH + snack + LUCID ──
+  // One stable panel: built before the first line, dimmed (inert) while the
+  // round plays, live again for each pick — the layout never jumps.
+
+  /** Cost pips / FREE / cooldown badge for one card. */
+  function costNode(s) {
+    if (s.cooling && s.cdLeft > 0) return el('span', { class: 'duel-tech-cd px', 'aria-hidden': 'true', text: `CD ${s.cdLeft}` });
+    if (s.cost === null) return null;
+    if (s.cost === 0) return el('span', { class: 'duel-tech-free px', 'aria-hidden': 'true', text: 'FREE' });
+    return el('span', { class: 'duel-tech-pips', 'aria-hidden': 'true', dataset: { cost: String(s.cost) } },
+      Array.from({ length: Math.min(8, s.cost) }, () => el('i')));
+  }
+
+  /**
+   * Cards for every slot. slot: { kind: 'move'|'breath'|'lucid', index, move, a, s, usable }.
+   * → { btns, details: [{head, body}], refuse: bool[] }
+   */
+  function renderKit(slots, { foeName = '', mo = null, moves = [] } = {}) {
+    clear(ui.kitGrid);
+    clear(ui.kitRow);
+    const anyUsable = slots.some((x) => x.usable);
+    const details = [];
+    const refuse = [];
+    const wire = (k) => ({
+      onpointerenter: (e) => { if (e.pointerType !== 'touch') moveCursor(k, { focus: false }); },
+      onclick: (e) => {
+        e.stopPropagation();
+        if (beat?.kind !== 'pick') { advance(); return; }
+        if (e.pointerType === 'touch' && beat?.active !== k) moveCursor(k);
+        else pickNow(k);
+      },
+    });
+    const caret = () => el('span', { class: 'duel-caret', 'aria-hidden': 'true', text: '▶' });
+    const btns = slots.map((x, k) => {
+      if (x.kind === 'breath') {
+        details.push({ head: 'CATCH BREATH', body: x.desc });
+        refuse.push(false);
+        return el('button', {
+          type: 'button', class: 'duel-move duel-tech is-breath', dataset: { move: 'breath' },
+          'aria-label': `CATCH BREATH. ${x.desc}`, ...wire(k),
+        }, caret(), el('span', { class: 'duel-move-lbl px', text: 'CATCH BREATH' }),
+        el('span', { class: 'duel-move-meta', 'aria-hidden': 'true' },
+          el('span', { class: 'duel-tech-pill is-mo px', text: '+3 MO' }),
+          el('span', { class: 'duel-tech-pill px', text: '−25% DMG' })));
+      }
+      if (x.kind === 'lucid') {
+        details.push({ head: BOOT.lucidBtn, body: BOOT.lucidDesc });
+        refuse.push(false);
+        return el('button', {
+          type: 'button', class: 'duel-move duel-tech is-lucid', dataset: { move: 'lucid' },
+          'aria-label': `${BOOT.lucidBtn}. ${BOOT.lucidDesc}`, ...wire(k),
+        }, caret(), el('span', { class: 'duel-move-lbl px', text: BOOT.lucidBtn }),
+        el('span', { class: 'duel-move-meta', 'aria-hidden': 'true' }, el('span', { class: 'duel-tech-pill px', text: 'ONCE' })));
+      }
+      const m = x.move;
+      const s = x.s;
+      const a = x.a || {};
+      const eff = a.eff || 'neutral';
+      const reason = a.reason || null;
+      const pp = m.pp && Number.isInteger(a.ppLeft) ? `PP ${a.ppLeft}/${m.pp}` : '';
+      const why = reason === 'redtape' ? TURN_TEXT.repeat
+        : reason === 'seated' ? BOOT.seated
+          : reason === 'pp' ? TURN_TEXT.empty
+            : s.short ? `Needs ${s.cost} MO${mo ? `, you have ${mo.value}` : ''}.`
+              : s.once ? 'Already used this duel.'
+                : '';
+      const words = { eff, foe: foeName || 'the foe', moves };
+      const body = [why, techWords(m, s, { ...words, short: true })].filter(Boolean).join(' ');
+      const spoken = [why, techWords(m, s, words)].filter(Boolean).join(' ');
+      const head = [m.label, m.type, s.rank ? `RANK ${ROMAN[s.rank]}` : '', s.link ? 'LINK' : '', pp].filter(Boolean).join(' · ');
+      details.push({ head, body });
+      refuse.push(!x.usable && anyUsable);
+      const spent = !x.usable;
+      const hint = EFF_HINT[eff] ? el('span', { class: `duel-move-eff px is-${eff}`, text: EFF_HINT[eff] }) : null;
+      return el('button', {
+        type: 'button',
+        class: `duel-move duel-tech ${typeClass(m.type)}${spent ? ' is-spent' : ''}${reason === 'redtape' ? ' is-taped' : ''}`
+          + `${s.cooling ? ' is-cool' : ''}${s.short ? ' is-short' : ''}${s.link ? ' is-link' : ''}${s.snack ? ' is-snack' : ''}`,
+        'aria-label': `${m.label}, ${m.type} technique${s.rank ? `, rank ${s.rank}` : ''}${s.link ? ', link ready' : ''}${pp ? `, ${pp}` : ''}. ${spoken}${spent ? ' Not usable now.' : ''}`,
+        'aria-disabled': spent ? 'true' : null,
+        dataset: { move: m.id, eff, index: String(x.index) },
+        ...wire(k),
+      },
+      caret(),
+      el('span', { class: 'duel-move-lbl px', text: m.label }),
+      s.rank ? el('span', { class: 'duel-tech-rank px', 'aria-hidden': 'true', dataset: { rank: String(s.rank) }, text: ROMAN[s.rank] } ) : null,
+      el('span', { class: 'duel-move-meta', 'aria-hidden': 'true' },
+        el('span', { class: 'duel-move-type px', text: m.type }), hint,
+        pp ? el('span', { class: 'duel-move-pp px', text: pp }) : null),
+      costNode(s),
+      s.link ? el('span', { class: 'duel-tech-link px', 'aria-hidden': 'true', text: 'LINK' }) : null);
+    });
+    btns.forEach((btn, k) => (slots[k].kind === 'move' && !slots[k].s.snack ? ui.kitGrid : ui.kitRow).append(btn));
+    ui.kitGrid.dataset.n = String(ui.kitGrid.childElementCount);
+    ui.kitRow.hidden = !ui.kitRow.firstChild;
+    // keyboard / Tab order follows what the eye sees: the grid, then the bottom row
+    const order = [...ui.kitGrid.children, ...ui.kitRow.children];
+    const idx = order.map((n) => btns.indexOf(n));
+    return {
+      btns: idx.map((k) => btns[k]), details: idx.map((k) => details[k]), refuse: idx.map((k) => refuse[k]),
+      slots: idx.map((k) => slots[k]),
+    };
+  }
+
+  /** Narration time: the panel stays, dimmed and inert (clicks fall through to advance). */
+  function idleKit() {
+    ui.moves.hidden = !ui.kitGrid.firstChild;
+    ui.moves.classList.add('is-idle');
+    ui.moves.inert = true;
+    ui.text.hidden = false;
+    ui.detail.hidden = true;
+    for (const n of ui.moves.querySelectorAll('.is-active')) n.classList.remove('is-active');
+  }
+
+  /** → index into `slots` as reordered by renderKit (see the `slots` it hands back). */
+  function pickKit(view, prompt, cautious, start, ariaPrompt = prompt) {
+    audio.narration?.(false);
+    return wait((done) => {
+      const { btns, details, refuse } = view;
+      ui.kitHead.textContent = prompt;
+      ui.moves.setAttribute('aria-label', ariaPrompt);
+      ui.moves.classList.remove('is-idle');
+      ui.moves.inert = false;
+      ui.moves.hidden = false;
+      ui.text.hidden = true;
+      ui.detail.hidden = false;
+      ui.next.hidden = true;
+      ui.cmd.classList.add('is-choosing');
+      const active = Math.max(0, Math.min(btns.length - 1, start | 0));
+      beat = { kind: 'pick', kit: true, btns, active, cautious, done, details, refuse, labels: [] };
+      beatAt = performance.now();
+      paintMoves();
+      btns[active].focus({ preventScroll: true });
+    });
+  }
+
   // Narration owns focus on the dialog itself (a hidden move button can't hold it)
   function focusScreen() {
     if (ui && document.activeElement !== ui.screen) ui.screen.focus({ preventScroll: true });
@@ -561,10 +965,57 @@ export function createDuel(root, audio, cutscene = null) {
     return { box, fill, bar, num: numEl, status, nameEl, typeEl, hp: max, max };
   }
 
-  function build({ playerName, level, rivalCanvas, playerCanvas, foe, me, passive, title, foePx, venue = '' }) {
+  /** MOMENTUM: 10 cells under Youssef's HP (hidden until the engine reports momentum). */
+  function moRow(max) {
+    const pips = Array.from({ length: max }, () => el('i', { class: 'duel-mo-pip' }));
+    const numEl = el('span', { class: 'duel-mo-num px', 'aria-hidden': 'true', text: '0' });
+    const row = el('div', {
+      class: 'duel-mo', role: 'meter', hidden: true,
+      'aria-label': 'Momentum', 'aria-valuemin': '0', 'aria-valuemax': String(max), 'aria-valuenow': '0',
+    },
+    el('span', { class: 'duel-mo-tag px', 'aria-hidden': 'true', text: 'MO' }),
+    el('span', { class: 'duel-mo-pips', 'aria-hidden': 'true' }, pips),
+    numEl);
+    return { row, pips, num: numEl, value: 0, max };
+  }
+
+  /** COMPOSURE gems + WEAK slots under the foe's HP (each hidden until reported). */
+  function foeKitRow(name) {
+    const comp = el('span', {
+      class: 'duel-comp', role: 'meter', hidden: true,
+      'aria-label': `${name} composure`, 'aria-valuemin': '0', 'aria-valuemax': '0', 'aria-valuenow': '0',
+    });
+    const weak = el('span', { class: 'duel-weak', role: 'img', hidden: true, 'aria-label': '' },
+      el('span', { class: 'duel-weak-tag px', 'aria-hidden': 'true', text: 'WEAK' }));
+    const row = el('div', { class: 'duel-foekit', hidden: true }, comp, weak);
+    return { row, comp, weak, pips: [], slots: [], value: null, max: 0 };
+  }
+
+  /** The foe's INTENT bubble over its head (a countdown clock is a CHARGE intent). */
+  function intentBubble() {
+    const ico = el('i', { class: 'duel-intent-ico', 'aria-hidden': 'true' });
+    const name = el('span', { class: 'duel-intent-name px' });
+    const weight = el('span', { class: 'duel-intent-w px' });
+    const type = el('span', { class: 'duel-intent-type px', hidden: true });
+    const clock = el('span', { class: 'duel-clock px', hidden: true },
+      el('b', { class: 'duel-clock-n' }), el('small', { class: 'duel-clock-l', text: 'LEFT' }));
+    const next = el('span', { class: 'duel-intent-next px', hidden: true });
+    const box = el('div', { class: 'duel-intent', role: 'img', hidden: true, 'aria-label': '' },
+      ico,
+      el('span', { class: 'duel-intent-body' }, name, el('span', { class: 'duel-intent-tags' }, weight, type), next),
+      clock);
+    return { box, ico, name, weight, type, clock, next };
+  }
+
+  function build({ playerName, level, rivalCanvas, playerCanvas, foe, me, passive, title, foePx, venue = '', kit = false }) {
     clear(root);
     const foeHud = hudBox('foe', foe.name, foe.level, foe.sub, foe.max, null, foe.type || null);
     const meHud = hudBox('player', playerName, level, null, me.max, passive);
+    const mo = moRow(KIT_MO_MAX);
+    const fk = foeKitRow(foe.name);
+    meHud.box.append(mo.row);
+    foeHud.box.append(fk.row);
+    const intent = intentBubble();
     // rivalCanvas: one canvas, or [frame0, frame1] for a two-frame idle
     const frames = (Array.isArray(rivalCanvas) ? rivalCanvas : [rivalCanvas]).filter(Boolean);
     const foeSprite = spriteFrom(frames[0], foePx, 'duel-sprite');
@@ -584,26 +1035,34 @@ export function createDuel(root, audio, cutscene = null) {
       el('span', { class: 'duel-sky', 'aria-hidden': 'true' }, bgCanvas),
       el('span', { class: 'duel-plat foe', 'aria-hidden': 'true' }),
       el('span', { class: 'duel-plat player', 'aria-hidden': 'true' }),
-      foeMon, meMon, foeHud.box, meHud.box,
+      foeMon, meMon, foeHud.box, meHud.box, intent.box,
+      el('span', { class: 'duel-linkpop px', 'aria-hidden': 'true', hidden: true, text: 'LINK' }),
       el('span', { class: 'duel-redflash', 'aria-hidden': 'true' }),
       el('span', { class: 'duel-banner px', 'aria-hidden': 'true', hidden: true }),
-      el('span', { class: 'duel-clock px', 'aria-hidden': 'true', hidden: true },
-        el('b', { class: 'duel-clock-n' }), el('small', { class: 'duel-clock-l' })),
       el('span', { class: 'duel-blackout', 'aria-hidden': 'true' }));
 
     const text = el('p', { class: 'duel-text', 'aria-hidden': 'true' });
     const next = el('span', { class: 'duel-next', 'aria-hidden': 'true', text: '▼', hidden: true });
-    const box = el('div', { class: 'duel-box' }, text, next);
+    // Kit: the narration box doubles as the focused technique's detail strip
+    const detailH = el('p', { class: 'duel-detail-h px', 'aria-hidden': 'true' });
+    const detailB = el('p', { class: 'duel-detail-b', 'aria-hidden': 'true' });
+    const detail = el('div', { class: 'duel-detail', hidden: true }, detailH, detailB);
+    const box = el('div', { class: 'duel-box' }, text, kit ? detail : null, next);
     const desc = el('p', { class: 'duel-desc', 'aria-hidden': 'true', hidden: true });
-    const moves = el('div', { class: 'duel-moves', role: 'group', hidden: true });
-    const cmd = el('div', { class: 'duel-cmd' }, box, moves);
+    const kitHead = el('p', { class: 'duel-kit-head px', 'aria-hidden': 'true' });
+    const kitGrid = el('div', { class: 'duel-kit-grid' });
+    const kitRow = el('div', { class: 'duel-kit-row', hidden: true });
+    const moves = el('div', { class: `duel-moves${kit ? ' duel-kit is-idle' : ''}`, role: 'group', hidden: true },
+      kit ? [kitHead, kitGrid, kitRow] : null);
+    const cmd = el('div', { class: `duel-cmd${kit ? ' is-kit' : ''}` }, box, moves);
 
     const titleId = 'duel-title';
     const screen = el('div', {
-      class: 'duel-screen', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': titleId, tabindex: '-1',
+      class: `duel-screen${kit ? ' is-kit' : ''}`, role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': titleId, tabindex: '-1',
     },
     el('h2', { class: 'sr-only', id: titleId, text: `${title}: ${playerName} versus ${foe.name}` }),
     arena, cmd);
+    if (kit) for (const [k, v] of Object.entries(duelArtVars())) screen.style.setProperty(k, v);
     live = el('p', { class: 'sr-only', 'aria-live': 'polite', 'aria-atomic': 'true' });
     screen.append(live);
 
@@ -617,7 +1076,9 @@ export function createDuel(root, audio, cutscene = null) {
     ui = {
       screen, arena, cmd, box, text, next, moves, desc, shutter, foeMon, meMon, foe: foeHud, player: meHud,
       banner: arena.querySelector('.duel-banner'),
-      clock: arena.querySelector('.duel-clock'),
+      linkpop: arena.querySelector('.duel-linkpop'),
+      clock: intent.clock,
+      kit, detail, detailH, detailB, kitHead, kitGrid, kitRow, mo, fk, intent,
     };
     paintHp('foe', foe.hp);
     paintHp('player', me.hp);
@@ -769,17 +1230,208 @@ export function createDuel(root, audio, cutscene = null) {
     }
   }
 
+  // ── Kit painters (engine state → HUD; each animates only what changed) ──
+  /** MOMENTUM cells: gained cells tick in one by one (with a tick sound), spent ones blink out. */
+  function paintMo(value, { animate = true } = {}) {
+    const m = ui?.mo;
+    if (!m) return;
+    const v = clampN(Math.round(num(value)), 0, m.max);
+    const from = m.shown ? m.value : v;
+    m.shown = true;
+    m.value = v;
+    m.row.hidden = false;
+    m.row.setAttribute('aria-valuenow', String(v));
+    m.row.setAttribute('aria-valuetext', `${v} of ${m.max}`);
+    m.num.textContent = String(v);
+    m.row.classList.toggle('is-low', v <= 1);
+    m.row.classList.toggle('is-full', v >= m.max);
+    const anim = animate && from !== v && !reducedMotion();
+    for (const p of m.pips) p.classList.remove('is-fill', 'is-spend');
+    if (anim) void m.row.offsetWidth; // one reflow so the one-shots replay
+    m.pips.forEach((p, k) => {
+      const on = k < v;
+      const was = k < from;
+      p.classList.toggle('is-on', on);
+      if (!anim || on === was) return;
+      p.style.animationDelay = `${(on ? k - from : from - 1 - k) * TICK_MS}ms`;
+      p.classList.add(on ? 'is-fill' : 'is-spend');
+    });
+    if (animate && v > from) {
+      for (let k = 0; k < v - from; k++) later(() => audio.play('tick'), reducedMotion() ? 0 : k * TICK_MS);
+      audio.duelEvent?.('momentum');
+    }
+  }
+
+  /** COMPOSURE gems: a lost gem cracks out, a refill ticks back in. */
+  function paintComp(value, max, { animate = true } = {}) {
+    const k = ui?.fk;
+    if (!k || !isNum(value)) return;
+    const mx = Math.max(1, Math.round(num(max, value) || 1));
+    if (mx !== k.max) {
+      clear(k.comp);
+      k.pips = Array.from({ length: mx }, () => el('i', { class: 'duel-comp-pip' }));
+      k.comp.append(...k.pips);
+      k.max = mx;
+      k.value = null;
+      k.comp.setAttribute('aria-valuemax', String(mx));
+    }
+    const v = clampN(Math.round(value), 0, mx);
+    const from = k.value ?? v;
+    k.value = v;
+    k.row.hidden = false;
+    k.comp.hidden = false;
+    k.comp.setAttribute('aria-valuenow', String(v));
+    k.comp.setAttribute('aria-valuetext', v ? `${v} of ${mx}` : 'broken');
+    if (v > 0) k.comp.classList.remove('is-broken');
+    const anim = animate && from !== v && !reducedMotion();
+    for (const p of k.pips) p.classList.remove('is-crack', 'is-fill');
+    if (anim) void k.comp.offsetWidth;
+    k.pips.forEach((p, i) => {
+      const on = i < v;
+      const was = i < from;
+      p.classList.toggle('is-on', on);
+      if (!anim || on === was) return;
+      p.style.animationDelay = on ? `${(i - from) * TICK_MS}ms` : '0ms';
+      p.classList.add(on ? 'is-fill' : 'is-crack');
+    });
+  }
+
+  /** WEAK slots: `?` until found; a found type flips in (kept in the order it was found). */
+  function paintWeak(list, { animate = true } = {}) {
+    const k = ui?.fk;
+    if (!k || !Array.isArray(list) || !list.length) return;
+    k.row.hidden = false;
+    k.weak.hidden = false;
+    if (k.slots.length !== list.length) {
+      for (const s of k.slots) s.remove();
+      k.slots = list.map(() => el('span', { class: 'duel-weak-slot px', 'aria-hidden': 'true', text: '?' }));
+      k.weak.append(...k.slots);
+      k.known = [];
+    }
+    for (const w of list) if (w.known && !k.known.includes(w.type)) revealWeak(w.type, { animate });
+  }
+  function revealWeak(type, { animate = true } = {}) {
+    const k = ui?.fk;
+    const t = UP(type);
+    if (!k || !t || k.known?.includes(t)) return false;
+    const slot = k.slots[k.known.length];
+    k.known.push(t);
+    if (slot) {
+      slot.textContent = t;
+      slot.className = `duel-weak-slot px is-known ${typeClass(t)}`;
+      if (animate && !reducedMotion()) pulse(slot, 'is-reveal', 600);
+    }
+    const unknown = Math.max(0, k.slots.length - k.known.length);
+    k.weak.setAttribute('aria-label', `Weak to ${k.known.join(', ')}${unknown ? `, ${unknown} still unknown` : ''}`);
+    return true;
+  }
+
+  /** The INTENT bubble. Same intent → no re-slide; a new one slides in. */
+  function paintIntent(it, foeName, { animate = true, cancelled = false } = {}) {
+    const I = ui?.intent;
+    if (!I) return;
+    if (!it) { I.box.hidden = true; I.key = ''; return; }
+    const key = `${it.id}|${it.weight}|${it.next?.id || ''}`;
+    const fresh = key !== I.key || I.box.hidden;
+    I.key = key;
+    I.box.hidden = false;
+    I.box.dataset.weight = it.weight;
+    I.ico.dataset.weight = it.weight.toLowerCase();
+    I.name.textContent = it.label;
+    I.weight.textContent = it.weight;
+    I.type.hidden = !it.type;
+    I.type.textContent = it.type || '';
+    I.type.className = `duel-intent-type px${it.type ? ` ${typeClass(it.type)}` : ''}`;
+    const turns = isNum(it.turns) && it.turns > 0 ? it.turns : null;
+    I.clock.hidden = !turns;
+    I.clock.querySelector('.duel-clock-n').textContent = turns ? String(turns).padStart(2, '0') : '';
+    I.box.classList.toggle('is-last', turns === 1);
+    I.next.hidden = !it.next;
+    I.next.textContent = it.next ? `THEN ${it.next.label}` : '';
+    const off = cancelled || it.cancelled || (!fresh && I.box.classList.contains('is-cancelled'));
+    I.box.classList.toggle('is-cancelled', !!off);
+    if (fresh) I.box.classList.remove('is-spent');
+    I.box.setAttribute('aria-label', `${foeName} ${off ? 'had planned' : 'intends'} ${it.label}${it.type ? `, ${it.type} type` : ''}: ${WEIGHT_WORD[it.weight]}`
+      + `${turns ? `, in ${turnsWord(turns)}` : ''}${it.next ? `. Then ${it.next.label}` : ''}${off ? '. Cancelled' : ''}`);
+    if (fresh && animate) {
+      pulse(I.box, 'is-in', 420);
+      audio.play('blip');
+    }
+  }
+  function cancelIntent(foeName) {
+    const I = ui?.intent;
+    if (!I || I.box.hidden) return;
+    I.box.classList.add('is-cancelled');
+    I.box.classList.remove('is-spent');
+    I.box.setAttribute('aria-label', `${foeName}'s plan is cancelled`);
+  }
+
+  /** BREAK: gems shatter into shards, a 120 ms freeze-frame, the foe staggers, the intent is crossed out. */
+  async function breakFx(step, foeName) {
+    const k = ui.fk;
+    audio.play(BREAK_SFX);
+    audio.duelEvent?.('break');
+    if (k && !reducedMotion()) {
+      const host = k.comp;
+      const shards = [];
+      k.pips.forEach((pip, i) => {
+        for (let j = 0; j < 3; j++) {
+          const s = el('i', { class: `duel-shard s${(i + j) % 3}`, 'aria-hidden': 'true' });
+          s.style.left = `${pip.offsetLeft + 3}px`;
+          s.style.top = `${pip.offsetTop + 3}px`;
+          s.style.setProperty('--dx', `${(j - 1) * 12 + ((i * 7) % 5) - 2}px`);
+          s.style.setProperty('--dy', `${-8 - ((i + j * 3) % 4) * 5}px`);
+          s.style.setProperty('--dr', `${(j - 1) * 90}deg`);
+          shards.push(s);
+        }
+      });
+      host.append(...shards);
+      later(() => { for (const s of shards) s.remove(); }, 720);
+    }
+    if (k) { paintComp(0, k.max, { animate: false }); k.comp.classList.add('is-broken'); }
+    cancelIntent(foeName);
+    if (!reducedMotion()) {
+      ui.arena.classList.add('is-freeze');
+      await step(sleep(FREEZE_MS));
+      ui.arena.classList.remove('is-freeze');
+    }
+    pulse(ui.foeMon, 'is-stagger', 720);
+    pulse(ui.arena, 'is-shake', 560);
+  }
+
+  function linkPop() {
+    const n = ui?.linkpop;
+    if (!n) return;
+    n.hidden = false;
+    pulse(n, 'is-on', 900);
+    later(() => { n.hidden = true; }, 900);
+  }
+
+  /** A `cooldown` event mid-round: the dimmed card shows its new count straight away. */
+  function paintCardCd(id, left) {
+    const btn = id ? [...ui.kitGrid.children, ...ui.kitRow.children].find((n) => n.dataset.move === id) : null;
+    if (!btn) return;
+    btn.classList.toggle('is-cool', left > 0);
+    btn.querySelector('.duel-tech-pips, .duel-tech-free, .duel-tech-cd')?.remove();
+    if (left > 0) btn.append(el('span', { class: 'duel-tech-cd px', 'aria-hidden': 'true', text: `CD ${left}` }));
+  }
+
   // ── Playable battle script (battle) ──
   // game/battle.js resolves each round into events; this only animates and
   // narrates them, in order. Statuses shown on the HUD follow the events.
-  async function battleScript(t, o, b) {
+  // Pacing: routine lines queue up and are said together, auto-advancing;
+  // key lines (crits, BREAK, phases, story lines) wait for the player.
+  async function battleScript(t, o, b, E = BX) {
     const step = stepper(t);
     const P = o.playerName;
     const F = o.foe;
     const auto = () => (reducedMotion() ? 700 : 1100);
+    const sayUseMs = () => (reducedMotion() ? 500 : USE_MS);
+    const readMs = (msg) => (reducedMotion() ? 900 : Math.max(800, Math.min(2000, 350 + msg.length * 16)));
     const nameOf = (who) => (who === 'player' ? P : b.foe.name);
     const monOf = (who) => (who === 'player' ? ui.meMon : ui.foeMon);
     const disp = { player: {}, foe: {} };
+    const kit = { clock: null };
     let effN = 0; // STRONG_LINES / WEAK_LINES rotation
 
     function syncStatus() {
@@ -799,7 +1451,64 @@ export function createDuel(root, audio, cutscene = null) {
           ? String(m.line(nameOf(who === 'player' ? 'foe' : 'player'), nameOf(who)) || '') : String(m.line);
       } catch { return ''; }
     };
-    const sayAll = async (msgs) => { for (const msg of msgs) await step(say(msg)); };
+
+    const pend = [];
+    const note = (msg) => { if (msg) pend.push(String(msg)); };
+    // the box holds 3 lines: measure how many characters fit on one (monospace)
+    let cpl = 0;
+    const perLine = () => {
+      if (cpl) return cpl;
+      const w = ui.text.clientWidth;
+      const px = parseFloat(getComputedStyle(ui.text).fontSize) || 14;
+      cpl = w > 0 ? Math.max(20, Math.floor(w / (px * 0.6))) : 60;
+      return cpl;
+    };
+    const linesOf = (t) => t.split('\n').reduce((n, p) => n + Math.max(1, Math.ceil(p.length / perLine())), 0);
+    let useLine = ''; // the "goes for" line still on screen, which a result can join
+    async function flushNotes() {
+      while (pend.length) {
+        let msg = pend.shift();
+        while (pend.length && msg.length + 1 + pend[0].length <= NOTE_MAX) msg += ` ${pend.shift()}`;
+        const keep = useLine && ui.text.textContent === useLine && linesOf(`${useLine}\n${msg}`) <= 3 ? useLine : '';
+        useLine = '';
+        if (keep) await step(say(`${keep}\n${msg}`, { auto: readMs(msg), from: keep.length + 1 }));
+        else await step(say(msg, { auto: readMs(msg) }));
+      }
+    }
+    async function keyLine(msg, opts) {
+      await flushNotes();
+      // a crit / BREAK right after its "goes for" line joins it too, when it fits
+      const keep = useLine && ui.text.textContent === useLine && !opts && linesOf(`${useLine}\n${msg}`) <= 3 ? useLine : '';
+      useLine = '';
+      await step(say(keep ? `${keep}\n${msg}` : msg, keep ? { from: keep.length + 1 } : opts));
+    }
+    const sayAll = async (msgs) => { for (const msg of msgs) await keyLine(msg); };
+
+    const clockIntent = () => (kit.clock ? {
+      label: UP(kit.clock.label || kit.clock.move).replace(/_/g, ' '), type: null, weight: 'CHARGE',
+      turns: kit.clock.left, id: `clock:${kit.clock.move}`, next: null,
+    } : null);
+    function showIntent(it, animate = true) {
+      let x = it;
+      if (x && x.weight === 'CHARGE' && !isNum(x.turns) && kit.clock) x = { ...x, turns: kit.clock.left };
+      paintIntent(x || (disp.foe.flustered ? null : clockIntent()), b.foe.name, { animate });
+    }
+    /** Engine state → HUD (MO, composure, weak slots, flustered, intent). */
+    function reconcile(animate) {
+      const mo = kitMomentum(b, E);
+      if (mo) {
+        if (mo.max !== ui.mo.max) { const r = moRow(mo.max); ui.mo.row.replaceWith(r.row); ui.mo = r; }
+        paintMo(mo.value, { animate });
+      }
+      const kf = kitFoe(b, E);
+      if (!kf) return;
+      if (kf.composure !== null) paintComp(kf.composure, kf.max, { animate });
+      if (kf.weak) paintWeak(kf.weak, { animate });
+      if (kf.flustered !== !!disp.foe.flustered) { disp.foe.flustered = kf.flustered; syncStatus(); }
+      if (kf.intent) showIntent(kf.intent, animate);
+      else if (disp.foe.flustered && !ui.intent.box.hidden) cancelIntent(b.foe.name); // the plan stays crossed out
+      else showIntent(null, animate);
+    }
 
     // The move being narrated: its flavour / crit / effectiveness lines are
     // said once its hits have landed (before any secondary effect).
@@ -808,17 +1517,17 @@ export function createDuel(root, audio, cutscene = null) {
       if (!cur) return;
       const c = cur;
       cur = null;
-      const msgs = [];
-      const flavour = lineOf(c.move, c.who);
-      if (flavour) msgs.push(flavour);
+      note(c.link);
+      note(lineOf(c.move, c.who));
+      const tail = [];
       if (c.hits) {
-        if (c.crits) msgs.push(c.crits > 1 ? 'Two perfect hits!' : 'A perfect hit!');
-        if (c.hits > 1) msgs.push(`${c.hits} hits in a row!`);
-        if (c.eff === 'strong') msgs.push(STRONG_LINES[effN++ % STRONG_LINES.length]);
-        else if (c.eff === 'weak') msgs.push(WEAK_LINES[effN++ % WEAK_LINES.length]);
-        if (c.guardNote) msgs.push(c.guardNote);
+        if (c.hits > 1) tail.push(`${c.hits} hits in a row!`);
+        if (c.eff === 'strong') tail.push(STRONG_LINES[effN++ % STRONG_LINES.length]);
+        else if (c.eff === 'weak') tail.push(WEAK_LINES[effN++ % WEAK_LINES.length]);
+        if (c.guardNote) tail.push(c.guardNote);
       }
-      await sayAll(msgs);
+      if (c.crits) await keyLine([c.crits > 1 ? 'Two perfect hits!' : 'A perfect hit!', ...tail].join(' '));
+      else for (const x of tail) note(x);
     }
 
     const STATUS_ON = {
@@ -831,6 +1540,7 @@ export function createDuel(root, audio, cutscene = null) {
       jetlag: (n) => `${n}'s body clock catches up. JET-LAG gone.`,
       redtape: (n) => `${n} cut through the RED TAPE!`,
     };
+    const techId = (x) => (x && typeof x === 'object' ? x.id : isNum(x) ? b.player.moves[x]?.id : x) || '';
 
     async function play(events) {
       for (const [index, e] of events.entries()) {
@@ -839,15 +1549,20 @@ export function createDuel(root, audio, cutscene = null) {
         switch (e.kind) {
           case 'use': {
             await flush();
+            await flushNotes();
             const m = e.move;
             if (e.beat) { cur = null; break; } // the beat's strike is told by its 'snap' event
+            if (who === 'foe' && ui.intent && !ui.intent.box.hidden && !ui.intent.box.classList.contains('is-cancelled')) {
+              ui.intent.box.classList.add('is-spent'); // the plan goes off
+            }
             if (who === 'player' && m.synergy) {
               audio.play('buff');
               pulse(ui.meMon, 'duel-buff', 900);
             }
-            cur = { who, move: m, hits: 0, crits: 0, eff: 'neutral', guardNote: '' };
+            cur = { who, move: m, hits: 0, crits: 0, eff: 'neutral', guardNote: '', link: '' };
             if (m.power > 0 || m.fixed > 0 || m.powerRange) pulse(monOf(who), 'is-lunge', 320);
-            await step(say(`${n} goes for ${m.label}!`, { auto: auto() }));
+            useLine = `${n} goes for ${m.label}!`;
+            await step(say(useLine, { auto: sayUseMs() }));
             break;
           }
           case 'hit': {
@@ -856,15 +1571,20 @@ export function createDuel(root, audio, cutscene = null) {
               audio.play('hit');
               pulse(monOf(e.target), 'is-flash', 520);
               await step(drainHp(e.target, e.hp, 380));
-              await step(say(`${n} struck back from behind the guard!`));
+              note(`${n} struck back from behind the guard!`);
               break;
             }
-            if (!cur || cur.who !== who) cur = { who, move: e.move, hits: 0, crits: 0, eff: 'neutral', guardNote: '' };
+            if (!cur || cur.who !== who) cur = { who, move: e.move, hits: 0, crits: 0, eff: 'neutral', guardNote: '', link: '' };
 
             audio.play(e.crit ? 'critHit' : 'hit');
             pulse(monOf(e.target), 'is-flash', 520);
             if (e.crit) pulse(ui.arena, 'is-crit', 640);
             if (e.damage * e.hits >= ui[e.target].max * HEAVY_FRAC && (e.crit || who === 'foe')) pulse(ui.arena, 'is-shake', 560);
+            // a weakness hit chips one composure gem (the engine's count wins when it sends one)
+            if (e.target === 'foe' && ui.fk.value !== null) {
+              if (isNum(e.composure)) paintComp(e.composure, ui.fk.max);
+              else if (e.weakHit && ui.fk.value > 0) paintComp(ui.fk.value - 1, ui.fk.max);
+            }
             const next = events[index + 1];
             if (next?.kind !== 'hit' || next.counter || next.target !== e.target) {
               await step(drainHp(e.target, e.hp, 380));
@@ -879,10 +1599,10 @@ export function createDuel(root, audio, cutscene = null) {
             if (e.reason === 'decoy') {
               audio.play('bump');
               pulse(monOf(e.who === 'player' ? 'foe' : 'player'), 'is-wobble', 700);
-              await step(say(VEIL_TEXT.decoy(e.move.label)));
+              note(VEIL_TEXT.decoy(e.move.label));
               break;
             }
-            await step(say(`${n} is still seeing spots. The swing goes wide.`));
+            note(`${n} is still seeing spots. The swing goes wide.`);
             break;
           case 'status': {
             const s = e.status;
@@ -893,17 +1613,25 @@ export function createDuel(root, audio, cutscene = null) {
             }
             disp[who][s] = !!e.on;
             syncStatus();
+            if (s === 'flustered') {
+              if (!e.on) {
+                await flush();
+                note(`${n} pulls itself together.`);
+              }
+              break;
+            }
             if (s === 'boost' && e.stripped) {
               await flush();
               audio.play('bump');
               pulse(monOf(who), 'is-wobble', 700);
-              await step(say(`${n}'s wind-up goes nowhere. Power-up gone.`));
+              note(`${n}'s wind-up goes nowhere. Power-up gone.`);
               break;
             }
             if (s === 'veil') {
               monOf(who).classList.remove('is-veiled');
               await flush();
-              await step(say(e.seen ? VEIL_TEXT.seen(n) : VEIL_TEXT.fade(n), { auto: e.seen ? 0 : auto() }));
+              if (e.seen) await keyLine(VEIL_TEXT.seen(n));
+              else note(VEIL_TEXT.fade(n));
               break;
             }
             if (STATUS_ON[s]) {
@@ -911,14 +1639,14 @@ export function createDuel(root, audio, cutscene = null) {
               if (e.on) {
                 audio.play('bump');
                 pulse(monOf(who), 'is-wobble', 700);
-                await step(say(STATUS_ON[s](n)));
+                note(STATUS_ON[s](n));
               } else {
-                await step(say(STATUS_OFF[s](n), { auto: auto() }));
+                note(STATUS_OFF[s](n));
               }
             } else if (s === 'regen' && e.on) {
               await flush();
               audio.play('heal');
-              await step(say(`${n} settles in. HP comes back for ${e.turns} turns.`));
+              note(`${n} settles in. HP comes back for ${e.turns} turns.`);
             }
             break;
           }
@@ -929,33 +1657,37 @@ export function createDuel(root, audio, cutscene = null) {
               audio.play('buff');
               pulse(monOf(who), 'duel-buff', 900);
               syncStatus();
-              await step(say(e.stolen ? `${n} flipped the charge and took the power-up!` : `${n}'s next attack is powered up!`));
+              note(e.stolen ? `${n} flipped the charge and took the power-up!` : `${n}'s next attack is powered up!`);
             } else if (e.effect === 'guard') {
               disp[who].guard = true;
               audio.play('shield');
               pulse(monOf(who), 'duel-shield', 900);
               syncStatus();
-              await step(say(e.counter > 0
+              note(e.counter > 0
                 ? `${n} braced! Next hit halved, half sent back.`
-                : `${n} braced for impact! The next hit will be halved.`));
+                : `${n} braced for impact! The next hit will be halved.`);
             } else if (e.effect === 'dazzle') {
               disp[e.target].dazed = true;
               audio.play('shutter');
               pulse(monOf(e.target), 'is-flash', 520);
               syncStatus();
-              await step(say(`${nameOf(e.target)} is dazzled. The next swing could go wide.`));
+              note(`${nameOf(e.target)} is dazzled. The next swing could go wide.`);
             } else if (e.effect === 'veil') {
               disp[who].veil = true;
               audio.play('shield');
               monOf(who).classList.add('is-veiled');
               syncStatus();
-              await step(say(VEIL_TEXT.on(n)));
+              await keyLine(VEIL_TEXT.on(n));
             } else if (e.effect === 'cleanse') {
               Object.assign(disp[who], { dazed: false, delayed: false, jetlag: false });
               syncStatus();
               audio.play('buff');
               pulse(monOf(who), 'duel-buff', 900);
-              await step(say(e.had ? `${n} shook off every delay and daze!` : `${n} is calm and clear-headed.`));
+              note(e.had ? `${n} shook off every delay and daze!` : `${n} is calm and clear-headed.`);
+            } else if (e.effect === 'breath') {
+              audio.play('shield');
+              pulse(monOf(who), 'duel-shield', 900);
+              note(`${n} catches their breath and reads the next swing.`);
             }
             break;
           }
@@ -966,43 +1698,80 @@ export function createDuel(root, audio, cutscene = null) {
             pulse(monOf(who), 'duel-hit-heal', 800);
             pulse(ui[who].box, 'duel-hit-heal', 800);
             await step(drainHp(who, e.hp, e.source === 'passive' ? 500 : 700));
-            if (e.source === 'passive') {
-              await step(say(`${o.passive?.name || 'Your traveler style'} restored ${e.amount} HP!`, { auto: reducedMotion() ? 700 : 1200 }));
-            } else if (e.source === 'drain') {
-              await step(say(`${n} drained ${e.amount} HP!`));
-            } else if (e.source === 'regen') {
-              await step(say(`${n} recovered ${e.amount} HP.`, { auto: auto() }));
-            } else {
-              await step(say(e.amount > 0 ? `${n} restored ${e.amount} HP!` : `${n}'s HP is already full!`));
-            }
+            if (e.source === 'passive') note(`${o.passive?.name || 'Your traveler style'} restored ${e.amount} HP!`);
+            else if (e.source === 'drain') note(`${n} drained ${e.amount} HP!`);
+            else if (e.source === 'regen') note(`${n} recovered ${e.amount} HP.`);
+            else note(e.amount > 0 ? `${n} restored ${e.amount} HP!` : `${n}'s HP is already full!`);
             break;
           }
           case 'clock': {
-            // A countdown on a visible clock: foe turns until its move fires
-            const c = ui.clock;
-            if (!c) break;
-            c.hidden = !(e.left > 0);
+            // A countdown: the intent bubble shows it as a CHARGE with the turns left
+            kit.clock = e.left > 0 ? { left: e.left, move: e.move, label: e.label } : null;
+            const curIt = kitFoe(b, E)?.intent;
+            showIntent(curIt && curIt.weight === 'CHARGE' ? { ...curIt, turns: curIt.turns ?? e.left } : curIt);
             if (e.left > 0) {
-              c.querySelector('.duel-clock-n').textContent = String(e.left).padStart(2, '0');
-              c.querySelector('.duel-clock-l').textContent = e.label || e.move;
-              c.classList.toggle('is-last', e.left === 1);
-              pulse(c, 'is-tick', 500);
-              if (live) live.textContent = `${e.label || e.move}: ${e.left} turn${e.left === 1 ? '' : 's'} left.`;
+              pulse(ui.clock, 'is-tick', 500);
+              announce(`${e.label || e.move}: ${e.left} turn${e.left === 1 ? '' : 's'} left.`);
             }
+            break;
+          }
+          case 'intent': {
+            // the foe commits its next action at the end of the round: the bubble slides in
+            const it = normIntent(e.intent && typeof e.intent === 'object' ? e.intent : e, b);
+            if (it) showIntent(it);
+            break;
+          }
+          case 'momentum':
+            if (who !== 'foe') {
+              const v = isNum(e.value) ? e.value : (ui.mo.value || 0) + num(e.delta);
+              paintMo(v);
+            }
+            break;
+          case 'composure':
+            if (isNum(e.value)) paintComp(e.value, isNum(e.max) ? e.max : ui.fk.max);
+            break;
+          case 'reveal': {
+            const ty = UP(e.type);
+            if (revealWeak(ty)) {
+              audio.play('select');
+              note(`Weak spot found: ${ty}.`);
+            }
+            break;
+          }
+          case 'link': {
+            linkPop();
+            audio.play('select');
+            const bw = bonusWords(e.bonus);
+            const line = `LINK!${bw ? ` ${bw[0].toUpperCase()}${bw.slice(1)}.` : ''}`;
+            if (cur && cur.who !== 'foe') cur.link = line;
+            else note(line);
+            break;
+          }
+          case 'cooldown':
+            paintCardCd(techId(e.tech), num(e.left));
+            break;
+          case 'break': {
+            // the big one: shatter → freeze → stagger → FLUSTERED, then the move's own lines
+            await flushNotes();
+            const plan = ui.intent && !ui.intent.box.hidden ? ui.intent.name.textContent : '';
+            await breakFx(step, b.foe.name);
+            disp.foe.flustered = true;
+            syncStatus();
+            await keyLine(`${b.foe.name} loses composure. FLUSTERED!${plan ? ` ${plan} falls apart.` : ''}`);
             break;
           }
           case 'queued':
             await flush();
-            await step(say(`${n} is DELAYED — ${e.move.label} is queued for next turn!`));
+            note(`${n} is DELAYED — ${e.move.label} is queued for next turn!`);
             break;
           case 'rest':
             await flush();
             pulse(monOf(who), 'is-wobble', 700);
-            await step(say(`${n} is catching their breath.`));
+            note(who === 'foe' && disp.foe.flustered ? `${n} is too flustered to act.` : `${n} is catching their breath.`);
             break;
           case 'line':
             await flush();
-            await step(say(String(e.text)));
+            await keyLine(String(e.text));
             break;
           case 'snap': {
             // Chapter 7: the 2026 ACHILLES SNAP, beat for beat (lunge, crit,
@@ -1010,6 +1779,7 @@ export function createDuel(root, audio, cutscene = null) {
             // summer)... then the bar stops where the tendon holds
             audio.duelEvent?.('snap'); // the score cuts in 35 ms and stays out through the drain
             await flush();
+            await flushNotes();
             cur = null;
             const snap = side(async () => {
               pulse(ui.foeMon, 'is-lunge', 320);
@@ -1030,14 +1800,16 @@ export function createDuel(root, audio, cutscene = null) {
           case 'trait':
             await flush();
             if (e.trait === 'scar_tissue') {
+              await flushNotes();
               audio.play('shield');
               audio.duelEvent?.('scar'); // after the shield: 33 · Still Standing
               pulse(ui.meMon, 'duel-shield', 900);
-              await step(say(e.line || BOOT.scar));
+              await keyLine(e.line || BOOT.scar);
             }
             break;
           case 'phase': {
             await flush();
+            await flushNotes();
             audio.play('buff');
             audio.duelEvent?.('phase');
             pulse(ui.foeMon, 'duel-buff', 900);
@@ -1057,10 +1829,10 @@ export function createDuel(root, audio, cutscene = null) {
               const banner = ui.banner;
               later(() => { banner.hidden = true; }, reducedMotion() ? 1200 : 1800);
             }
-            if (e.line) await step(say(e.line));
+            if (e.line) await keyLine(e.line);
             // a beat's last stand can cost the foe (then.foeHp): the bar falls to it
             if (e.beat && Number.isFinite(e.hp)) await step(drainHp('foe', e.hp, 700));
-            if (!e.beat) await step(say(`${e.name} is now ${e.type} type!`, { auto: auto() }));
+            if (!e.beat) note(`${e.name} is now ${e.type} type!`);
             break;
           }
           default:
@@ -1068,39 +1840,68 @@ export function createDuel(root, audio, cutscene = null) {
         }
       }
       await flush();
+      await flushNotes();
     }
 
-    let lastPick = 0;
+    // The slots this turn: techniques (the 7th is the snack), CATCH BREATH, LUCID
+    const breath = breathIndex(E);
+    const breathDesc = E.CATCH_BREATH?.desc || BREATH_DESC;
+    let av = [];
+    const spent = (i) => !av[i]?.usable;
+    function slotsNow() {
+      av = E.availableMoves(b);
+      const slots = av.map((a, i) => ({ kind: 'move', index: i, move: a.move || b.player.moves[i], a, s: kitSlot(b, a, i), usable: !spent(i) }));
+      if (slots.length > 6 && !slots.some((x) => x.s.snack)) slots[slots.length - 1].s.snack = true;
+      if (breath !== null) slots.push({ kind: 'breath', usable: true, desc: breathDesc });
+      if (E.lucidReady(b)) slots.push({ kind: 'lucid', usable: true });
+      return slots;
+    }
+    const kitView = () => renderKit(slotsNow(), { foeName: b.foe.name, mo: kitMomentum(b, E), moves: b.player.moves });
+
+    let lastPick = '';
     try {
+      // the panel and the HUD extras are drawn before the first line (no jump at the first pick)
+      kitView();
+      reconcile(false);
       await intro(step);
       const opening = Array.isArray(F.introLines) && F.introLines.length ? F.introLines : F.intro ? [F.intro] : [];
       await sayAll(opening.map(String));
-      await step(say(F.title ? `${F.name} (${F.title}) challenges you!` : `${F.name} challenges you!`));
-      await play(startEvents(b));
+      await keyLine(F.title ? `${F.name} (${F.title}) challenges you!` : `${F.name} challenges you!`);
+      await play(E.startEvents(b));
 
-      const spent = (i) => !availableMoves(b)[i]?.usable;
-      while (!battleOver(b)) {
+      while (!E.battleOver(b)) {
         // RECHARGE / a DELAYED move landing: no pick this turn
-        if (playerLocked(b)) { await play(resolveTurn(b, -1)); continue; }
-        const av = availableMoves(b);
-        // Escape's cautious move falls back to the first usable one once it's spent / taped
-        const cautious = spent(o.cautious) ? Math.max(0, av.findIndex((a) => a.usable)) : o.cautious;
-        const canLucid = lucidReady(b);
+        if (E.playerLocked(b)) { await play(E.resolveTurn(b, -1)); reconcile(true); continue; }
+        reconcile(true);
+        const view = kitView();
+        const it = kitFoe(b, E)?.intent;
         const queued = b.player.moves[b.player.queued];
         const prompt = queued ? TURN_TEXT.queued(queued.label) : `${P}'s move.`;
-        const i = await step(pick(o.moves, prompt, cautious, lastPick, b.player.pp, av, b.foe.name, canLucid));
-        if (canLucid && i === o.moves.length) {
-          const m = lucidPeek(b);
+        const mo = kitMomentum(b, E);
+        ui.moves.dataset.mo = mo ? String(mo.value) : '';
+        const start = Math.max(0, view.slots.findIndex((x) => (x.kind === 'move' ? x.move.id : x.kind) === lastPick));
+        const k = await step(pickKit(view, prompt, kitCautious(view.slots), start,
+          `${prompt}${mo ? ` Momentum ${mo.value} of ${mo.max}.` : ''}${it ? ` ${b.foe.name} intends ${it.label}, ${WEIGHT_WORD[it.weight]}.` : ''}`));
+        const slot = view.slots[k];
+        if (slot.kind === 'lucid') {
+          const m = E.lucidPeek(b);
           audio.play('buff');
-          if (m) await step(say(BOOT.lucid(b.foe.name, m.label)));
+          reconcile(true);
+          if (m) await keyLine(BOOT.lucid(b.foe.name, m.label));
           continue;
         }
-        lastPick = i;
-        const events = resolveTurn(b, i);
+        lastPick = slot.kind === 'move' ? slot.move.id : slot.kind;
+        const i = slot.kind === 'breath' ? breath : slot.index;
+        const events = E.resolveTurn(b, i);
         const refused = events.find((e) => e.kind === 'blocked');
         if (refused?.reason === 'seated') { // the walking boot (Chapter 6): not a turn either
           audio.play('bump');
           await step(say(BOOT.seated, { auto: auto() }));
+          continue;
+        }
+        if (REFUSED_LINE[refused?.reason]) { // v2: short of momentum / still cooling down
+          audio.play('bump');
+          await step(say(REFUSED_LINE[refused.reason], { auto: auto() }));
           continue;
         }
         if (refused) { // a refused pick is not a turn: nothing was spent
@@ -1111,9 +1912,10 @@ export function createDuel(root, audio, cutscene = null) {
         await play(events);
       }
 
-      audio.duelOutcome?.(battleOver(b) === 'won' ? 'won' : 'lost'); // once, before the out-of-steam line, muted or not
-      if (battleOver(b) === 'won') {
+      audio.duelOutcome?.(E.battleOver(b) === 'won' ? 'won' : 'lost'); // once, before the out-of-steam line, muted or not
+      if (E.battleOver(b) === 'won') {
         ui.foeMon.classList.add('is-faint');
+        paintIntent(null, b.foe.name);
         if (!F.quietWin) await step(say(`${b.foe.name} is out of steam!`, { auto: reducedMotion() ? 700 : 1200 }));
         // quietWin (Chapter 7's Fate): no fanfare, the scene after says what matters
         if (!F.quietWin) {
@@ -1128,7 +1930,7 @@ export function createDuel(root, audio, cutscene = null) {
         root.classList.add('is-blackout');
         await step(say(F.defeatLine || `${P} has to sit this one out.`));
       }
-      await close(step, battleResult(b));
+      await close(step, E.battleResult(b));
     } catch (e) {
       if (e !== CANCEL) {
         if (t === token) finish();
@@ -1263,13 +2065,17 @@ export function createDuel(root, audio, cutscene = null) {
     playerName = 'YOUSSEF', level = 1, hp = 100, maxHp = 100, moves = [], passive = null,
     foe = {}, playerCanvas = null, foeCanvas = null,
     rng = Math.random, memory = {}, year = '2026', scale = true, blockTypes = [], traits = [],
+    engine = null,
   } = {}) {
+    // engine: a battle.js-shaped module (tests / the fake-battle driver); the real one by default
+    const E = engine && typeof engine.createBattle === 'function' && typeof engine.resolveTurn === 'function' ? engine : BX;
     const max = Math.max(1, Math.round(num(maxHp, 100)));
     const lv = Math.max(1, Math.floor(Number(level)) || 1);
-    const spec = scale && foe?.scale ? scaleFoe(foe, lv) : (foe || {});
-    const list = (Array.isArray(moves) && moves.length ? moves : DEFAULT_BATTLE_MOVES).filter(Boolean).slice(0, 4);
+    const spec = scale && foe?.scale ? E.scaleFoe(foe, lv) : (foe || {});
+    // 6 technique slots + the snack (the engine decides how many it keeps)
+    const list = (Array.isArray(moves) && moves.length ? moves : DEFAULT_BATTLE_MOVES).filter(Boolean).slice(0, MAX_SLOTS);
     const startHp = Math.max(1, Math.min(max, Math.round(num(hp, max))));
-    const b = createBattle({
+    const b = E.createBattle({
       player: { name: playerName, level: lv, hp: startHp, maxHp: max, moves: list.length ? list : DEFAULT_BATTLE_MOVES, passive, blockTypes, traits },
       foe: spec, rng, memory, year,
     });
@@ -1325,9 +2131,10 @@ export function createDuel(root, audio, cutscene = null) {
       me: { max, hp: startHp },
       passive: o.passive,
       foePx: RIVAL_PX,
+      kit: true,
     }, () => ({
-      ...battleResult(b), outcome: 'lost', remainingHp: Math.max(0, Math.round(b.player.hp)), interrupted: true,
-    }), (t) => battleScript(t, o, b));
+      ...E.battleResult(b), outcome: 'lost', remainingHp: Math.max(0, Math.round(b.player.hp)), interrupted: true,
+    }), (t) => battleScript(t, o, b, E));
   }
 
   // Tapping the dim backdrop doesn't steal focus or select text
@@ -1350,7 +2157,17 @@ export function createDuel(root, audio, cutscene = null) {
         else ui?.screen.focus({ preventScroll: true });
         return true;
       }
-      if (b && b.kind === 'pick') {
+      if (b && b.kind === 'pick' && b.kit) {
+        // the kit's grid changes shape with the screen: move by geometry
+        const d = KEY_LEFT.includes(c) ? [-1, 0] : KEY_RIGHT.includes(c) ? [1, 0] : KEY_UP.includes(c) ? [0, -1] : KEY_DOWN.includes(c) ? [0, 1] : null;
+        if (d) {
+          e.preventDefault();
+          const rects = b.btns.map((n) => { const r = n.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; });
+          const j = navTarget(rects, b.active, d[0], d[1]);
+          if (j >= 0) moveCursor(j);
+          return true;
+        }
+      } else if (b && b.kind === 'pick') {
         const n = b.btns.length;
         const row = b.active >> 1, col = b.active & 1;
         // a fifth button (LUCID) sits on its own row under the 2×2 grid
