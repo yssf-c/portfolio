@@ -6,6 +6,11 @@
 import { el, clear } from './dom.js';
 
 const CHAR_MS = 24;
+// The box steps out in 140 ms (css .dialogue.is-closing). A line that follows
+// within CLOSE_GRACE_MS (the next speaker of the same scene) reuses the box
+// instead, so a conversation never flickers between speakers.
+const CLOSE_GRACE_MS = 40;
+const CLOSE_MS = 140;
 
 export function createDialogue(root, audio) {
   const name = el('div', { class: 'dlg-name' });
@@ -30,6 +35,23 @@ export function createDialogue(root, audio) {
   let choices = null;
   let choice = 0;
   let openedAt = 0;
+  let closeTimer = 0;
+  let hideTimer = 0;
+
+  /** The box leaves on screen a beat after the last line resolves (no hard cut). */
+  function closeBox() {
+    clearTimeout(closeTimer); clearTimeout(hideTimer);
+    closeTimer = setTimeout(() => {
+      if (resolve) return; // a new line took the box
+      root.classList.remove('is-open');
+      root.classList.add('is-closing');
+      hideTimer = setTimeout(() => {
+        if (resolve) return;
+        root.hidden = true;
+        root.classList.remove('is-closing');
+      }, CLOSE_MS);
+    }, CLOSE_GRACE_MS);
+  }
 
   function typeTick() {
     shown = Math.min(full.length, shown + 1);
@@ -80,8 +102,7 @@ export function createDialogue(root, audio) {
 
   function finish(value) {
     clearTimeout(timer);
-    root.hidden = true;
-    root.classList.remove('is-open');
+    closeBox();
     audio.dialog?.(false); // the score comes back up 350 ms after the box closes
     live.textContent = '';
     const r = resolve;
@@ -110,6 +131,10 @@ export function createDialogue(root, audio) {
     choice = 0;
     name.textContent = speaker || '';
     name.hidden = !speaker;
+    clearTimeout(closeTimer); clearTimeout(hideTimer);
+    const reused = !root.hidden; // still on screen (closing): no second entrance
+    root.classList.remove('is-closing');
+    root.classList.toggle('is-reused', reused);
     root.hidden = false;
     root.classList.add('is-open');
     audio.dialog?.(true); // the score dips −5 dB under the box

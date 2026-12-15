@@ -18,6 +18,8 @@
 }
 .fridge[hidden], .minigame[hidden] { display: none; }
 .fridge.is-open, .minigame.is-open { opacity: 1; }
+/* the fridge door swings shut in 140 ms rather than vanishing (js/ui/fridge.js close) */
+.fridge.is-closing { opacity: 0; transition-duration: 0.14s; pointer-events: none; }
 .minigame { z-index: 74; background: rgba(6, 8, 18, 0.62); }
 
 .fr-backdrop { position: absolute; inset: 0; background: rgba(6, 8, 18, 0.55); }

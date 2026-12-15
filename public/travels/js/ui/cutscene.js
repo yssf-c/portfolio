@@ -19,6 +19,15 @@ import {
 
 const FPS_MS = 55; // ~18 FPS authentic GBA/DS pixel animation cadence
 const SKIP_GUARD_MS = 280;
+const IRIS_CLOSE = 0.2;  // s: the iris closes and opens at the same speed
+const IRIS_HOLD = 0.08;  // s: fully black while the map changes
+function safePoint(fn) {
+  try {
+    const p = typeof fn === 'function' ? fn() : fn;
+    if (p && Number.isFinite(p.x) && Number.isFinite(p.y)) return { x: p.x, y: p.y };
+  } catch { /* the middle */ }
+  return { x: 0.5, y: 0.5 };
+}
 
 const SCENES = {
   arena_tipoff: {
@@ -180,6 +189,8 @@ export function createCutscene(root, audio) {
 
   return {
     get open() { return !!active; },
+    /** The doorway iris is running (the HUD stays put under it: the iris covers it). */
+    get wiping() { return active?.mode === 'wipe'; },
     play(id, opts = {}) {
       const spec = SCENES[id];
       if (!spec) return Promise.resolve();
@@ -195,26 +206,37 @@ export function createCutscene(root, audio) {
         opts,
       });
     },
-    wipe(midFn) {
-      if (!root) {
+    /**
+     * The doorway iris: closes in IRIS_CLOSE s (on `from()`, Youssef's spot on
+     * screen as { x, y } fractions), holds black for IRIS_HOLD s while midFn()
+     * swaps the map, then opens in the same IRIS_CLOSE s on `to()` (his new
+     * spot) — matched in and out, and never a peek-hole while the map changes.
+     * reduced motion: `fallback(midFn)` (a short fade) when given, else a cut.
+     */
+    wipe(midFn, { from = null, to = null, fallback = null } = {}) {
+      if (!root || reducedMotion()) {
+        if (fallback) return Promise.resolve(fallback(midFn));
         try { midFn?.(); } catch { /* ignore */ }
         return Promise.resolve();
       }
-      if (reducedMotion()) {
-        try { midFn?.(); } catch { /* ignore */ }
-        return Promise.resolve();
-      }
+      let at = safePoint(from);
+      let mid = false;
       return runCanvasSequence({
-        dur: 0.42,
-        draw: (ctx, t, dur) => {
-          const half = dur / 2;
-          const progress = t <= half ? t / half : 1 - (t - half) / half;
-          drawIrisWipeFrame(ctx, Math.max(0, Math.min(1, progress)));
+        dur: IRIS_CLOSE * 2 + IRIS_HOLD,
+        draw: (ctx, t) => {
+          let progress;
+          if (t < IRIS_CLOSE) progress = t / IRIS_CLOSE;
+          else if (t < IRIS_CLOSE + IRIS_HOLD || !mid) progress = 1; // never open before the swap
+          else {
+            if (mid && to) { at = safePoint(to); to = null; }
+            progress = 1 - (t - IRIS_CLOSE - IRIS_HOLD) / IRIS_CLOSE;
+          }
+          drawIrisWipeFrame(ctx, Math.max(0, Math.min(1, progress)), at.x, at.y);
         },
         mode: 'wipe',
         allowSkip: false,
-        onMid: midFn,
-        midAt: 0.21,
+        onMid: () => { mid = true; midFn?.(); },
+        midAt: IRIS_CLOSE,
       });
     },
     confirm() { active?.skip?.(); },

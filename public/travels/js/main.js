@@ -42,7 +42,9 @@ import { FRIDGE_TEXT } from '../data/story/systems.js';
 import { HOUSE_TEXT, REST_TEXT, LOSS_TEXT, GATE_TEXT, FLY_TEXT, TRAVELLER_TEXT, ITEM_TEXT, STAMP_TEXT, TOWN_TEXT, LEGACY_TEXT, WARP_TEXT, STORY_RUNTIME_TEXT } from '../data/story/world.js';
 import { $ } from './ui/dom.js';
 import { initTheme, toggleTheme, getTheme, onThemeChange } from './ui/theme.js';
-import { initToast, showToast, setToastQuiet } from './ui/toast.js';
+import { initToast, showToast, setToastQuiet, setToastHeld } from './ui/toast.js';
+import { createVeil } from './ui/veil.js';
+import { createTransitions } from './ui/transitions.js';
 import { createDialogue } from './ui/dialogue.js';
 import { createStickerModal } from './ui/stickerModal.js';
 import { createMenu } from './ui/menu.js';
@@ -182,7 +184,10 @@ const stickerModal = createStickerModal($('#sticker-modal'), audio);
 const fly = createFly($('#fly'), makePlane(), audio);
 const encounter = createEncounter($('#encounter'), audio);
 const camera = createCamera($('#camera-fx'), audio);
-const creditsUi = createCredits({ audio, reducedMotion: () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches });
+const reducedMotion = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+const creditsUi = createCredits({ audio, reducedMotion });
+// The one flat black layer every in-world transition passes through (js/ui/veil.js)
+const veil = createVeil($('#veil'), { reducedMotion });
 const cutscene = createCutscene($('#cutscene'), audio);
 const duel = createDuel($('#duel'), audio, cutscene);
 const minigame = createMinigameFrame($('#minigame'), audio);
@@ -203,10 +208,27 @@ const terrain = renderTerrain(world);
 const minimap = createMinimap($('#minimap'), world, terrain);
 if (startMap !== world) minimap.setWorld?.(startMap);
 
+// A staged beat owns the keys while it plays: 'arrive' (an establishing
+// shot over a town seen for the first time) or 'beat' (a chapter card).
+let beatMode = null;
+let beatSkip = null;
+const SKIP_KEYS = new Set(['Space', 'Enter', 'NumpadEnter', 'KeyZ', 'KeyE', 'Escape', 'KeyX']);
+const beatLayer = {
+  confirm() { beatSkip?.(); },
+  back() { beatSkip?.(); },
+  onKey(e) {
+    if (e.code === 'Tab') return false;
+    e.preventDefault();
+    if (!e.repeat && (SKIP_KEYS.has(e.code) || e.code.startsWith('Arrow') || /^Key[WASD]$/.test(e.code))) beatSkip?.();
+    return true;
+  },
+};
+
 // Overlay priority: the topmost layer owns the keyboard
 function mode() {
   if (fly.busy) return 'fly';
-  if (cutscene.open) return 'cutscene';
+  if (beatMode) return beatMode; // an establishing shot ('arrive') or a chapter card ('beat'): any input skips
+  if (cutscene.open) return cutscene.wiping ? 'wipe' : 'cutscene';
   if (creditsUi.open) return 'credits'; // the end credits / the final card own every key
   if (minigame.open) return 'minigame';
   if (duel.open) return 'duel';
@@ -221,7 +243,7 @@ function mode() {
 }
 function topLayer() {
   switch (mode()) {
-    case 'cutscene': return cutscene;
+    case 'cutscene': case 'wipe': return cutscene;
     case 'minigame': return minigame;
     case 'duel': return duel;
     case 'camera': return camera;
@@ -230,6 +252,7 @@ function topLayer() {
     case 'dialog': return dialogue;
     case 'fridge': return fridge;
     case 'menu': return menu;
+    case 'arrive': case 'beat': return beatLayer;
     default: return null;
   }
 }
@@ -453,7 +476,12 @@ state.onChange(updateQuestTracker);
 updateQuestTracker();
 
 let bannerTimer = 0;
-function showBanner(zone, isNew, ms = 2600) {
+let pendingBanner = null; // a zone banner that lands while the frame is covered waits for the reveal
+/** The frame is covered (a flight, a fade, the iris): a zone banner would play unseen. */
+const bannerBlocked = () => fly.busy || veil.covered || cutscene.open;
+function showBanner(zone, isNew, ms = 2600, { force = false } = {}) {
+  if (!force && bannerBlocked()) { pendingBanner = [zone, isNew, ms]; return; }
+  pendingBanner = null;
   const b = $('#zone-banner');
   b.querySelector('.zb-name').textContent = zone.name;
   b.querySelector('.zb-sub').textContent = isNew ? `${zone.sub} · NEW!` : (zone.sub || '');
@@ -464,18 +492,120 @@ function showBanner(zone, isNew, ms = 2600) {
   clearTimeout(bannerTimer);
   bannerTimer = setTimeout(() => b.classList.remove('is-on'), ms);
 }
+/** The reveal: a held zone banner plays now. */
+function flushBanner() {
+  if (!pendingBanner) return;
+  const [z, n, ms] = pendingBanner;
+  showBanner(z, n, ms, { force: true });
+}
+function hideBanner() {
+  clearTimeout(bannerTimer);
+  pendingBanner = null;
+  $('#zone-banner')?.classList.remove('is-on');
+}
+
+// ── Chapter beats: letterbox in → the card → letterbox out ──
+// A chapter's last step plays a short "complete" card, and the next chapter's
+// title follows in the same letterbox when its opening scene asks for it at
+// once (ui.banner) or never asks (CARD_AT_HANDOFF). While a beat plays, the
+// story runtime's scene calls wait for it (gated below), so a new chapter's
+// first line never lands on top of the card. Any input skips a card.
+const CARD_AT_HANDOFF = new Set(['ch6', 'epilogue']); // their opening scenes have no title call of their own
+const card = $('#chapter-card');
+let storyLetterbox = false, beatLetterbox = false;
+function paintLetterbox() { $('#stage')?.classList.toggle('has-letterbox', storyLetterbox || beatLetterbox); }
+let titleShown = null;   // the chapter whose title card has played this session
+let chapterBeat = null;  // { done: Promise, completed, next, wantTitle }
+const until = (fn, max = 8000) => new Promise((r) => {
+  const t0 = performance.now();
+  const check = () => { if (fn() || performance.now() - t0 > max) r(); else setTimeout(check, 90); };
+  check();
+});
+/** A skippable hold: resolves after ms, or at once on any input. */
+function beatHold(ms) {
+  return new Promise((r) => {
+    const t = setTimeout(done, reducedMotion() ? Math.min(ms, 1400) : ms);
+    function done() { clearTimeout(t); if (beatSkip === done) beatSkip = null; r(); }
+    beatSkip = done;
+  });
+}
+async function showCard(name, sub, ms, kind = '') {
+  if (!card) return;
+  card.querySelector('.cc-name').textContent = name;
+  card.querySelector('.cc-sub').textContent = sub || '';
+  card.className = `chapter-card ${kind}`;
+  card.hidden = false;
+  void card.offsetWidth;
+  card.classList.add('is-on');
+  await beatHold(ms);
+  card.classList.remove('is-on');
+  await wait(reducedMotion() ? 0 : 260);
+  card.hidden = true;
+}
+/** Wait for the frame to be free, then hold the scene in a letterbox for `fn`. */
+async function letterboxed(fn) {
+  await until(() => !dialogue.open && !fly.busy && !cutscene.open && !stickerModal.open && !camera.open && !duel.open);
+  hideBanner();
+  const was = beatMode;
+  beatMode = 'beat';
+  beatLetterbox = true; paintLetterbox();
+  await wait(reducedMotion() ? 0 : 480);
+  try { await fn(); } finally {
+    beatLetterbox = false; paintLetterbox();
+    await wait(reducedMotion() ? 0 : 420);
+    beatSkip = null;
+    beatMode = was === 'beat' ? null : was;
+  }
+}
+const titleOf = (id) => story.banner(id);
+async function playTitle(id) {
+  const ban = titleOf(id);
+  if (!ban || titleShown === id) return;
+  titleShown = id;
+  await showCard(ban.name, ban.sub || '', 2500, 'is-title');
+}
+/** The chapter's title card on its own (ui.banner from a scene, e.g. after the flight in). */
+async function titleBeat(id) {
+  if (titleShown === id || !titleOf(id)) return;
+  if (chapterBeat) await chapterBeat.done;
+  if (titleShown === id) return;
+  await letterboxed(() => playTitle(id));
+}
+/** A main-line chapter's last step just landed: the complete card (+ the next title). */
+function startChapterBeat(completed, next) {
+  const b = { completed, next, wantTitle: CARD_AT_HANDOFF.has(next), done: null };
+  b.done = (async () => {
+    try {
+      await letterboxed(async () => {
+        const ban = titleOf(completed);
+        if (ban) await showCard(ban.name, 'COMPLETE', 1900, 'is-complete');
+        // the next chapter's title in the same letterbox (asked for at once, or never asked)
+        if (b.wantTitle && next) { await wait(reducedMotion() ? 0 : 200); await playTitle(next); }
+      });
+    } finally { if (chapterBeat === b) chapterBeat = null; }
+  })();
+  chapterBeat = b;
+  return b;
+}
+/** Scene calls wait for a chapter beat in progress. */
+const afterBeat = () => (chapterBeat ? chapterBeat.done : null);
 
 /** Chapter title card (data/story/chapters.js `banner: { name, sub }`). */
 function showChapterBanner(id) {
-  const ban = story.banner(id);
-  if (!ban) return;
-  // no flourish: the chapter's own tune starts its A clean
-  showBanner({ name: ban.name, sub: ban.sub || '', chapter: true }, false, 3600);
+  // a title asked for while the last chapter's card is up joins that letterbox
+  if (chapterBeat && chapterBeat.next === id) { chapterBeat.wantTitle = true; return chapterBeat.done; }
+  return titleBeat(id);
 }
 story.onEvent((type, p) => {
   if (type === 'flag' || type === 'step' || type === 'chapter') spotRev++;
-  // the postgame has no title card: its one notice comes a beat after the final card
-  if (type === 'chapter' && p.next && p.next !== 'postgame') showChapterBanner(p.next);
+  // the main chapter's last step: stage the hand-off before the next chapter's opening scene speaks
+  if (type === 'step' && p.chapter === story.currentId && !chapterBeat && engineReady) {
+    const steps = story.steps(p.chapter);
+    const k = story.mainLine.indexOf(p.chapter);
+    const next = k >= 0 ? story.mainLine[k + 1] || null : null;
+    // (the postgame has no cards: the end credits were the ending)
+    if (next && next !== 'postgame' && steps.length && steps.every((st) => story.isStepDone(st.id, p.chapter))) startChapterBeat(p.chapter, next);
+  }
   // a new chapter never opens its first fight on the last chapter's leftover HP
   if (type === 'chapter' && p.next) state.restoreAll();
   if (type === 'chapter' || type === 'step') { if (engineReady) engine.refreshWalker(); updateQuestTracker(); }
@@ -596,7 +726,7 @@ const menu = createMenu({
     state.reset();
     // story mode: a fresh save starts with the Prologue, which only a fresh boot runs
     if (!story.legacy) { state.save({ force: true }); audio.play('back'); setTimeout(() => location.reload(), 300); return; }
-    engine.setMap(world, world.spawn.x, world.spawn.y, 'down');
+    fx.dip(() => moveTo(world, world.spawn.x, world.spawn.y, 'down'), { out: 260, hold: 120, in: 520 });
     renderer.setFound?.(new Set());
     audio.play('back');
     showToast('↺', 'Progress reset. A fresh adventure begins in Ottawa!', 2400);
@@ -657,9 +787,125 @@ function flyTo(fp) {
     showToast('✈', why === FLY_TEXT.locked ? FLY_TEXT.notVisited(fp.name) : why, 2600);
     return Promise.resolve(false);
   }
-  return engine.withPause(() => fly.run(`FLYING TO ${fp.name.toUpperCase()}…`, () => engine.setMap(world, fp.x, fp.y, 'down')))
+  return engine.withPause(() => travel(`FLYING TO ${fp.name.toUpperCase()}…`, () => moveTo(world, fp.x, fp.y, 'down'), { town: fp.town || fp.id }))
     .then(() => state.save());
 }
+
+
+// ── Transitions: doors, trips, arrivals, battles (js/ui/transitions.js · js/ui/veil.js) ──
+// Every map change and teleport in this file goes through one of these
+// (scripts/travels-transitions.test.mjs checks): the iris for doorways and
+// scene cuts, the travel theater for trips, black for losses and wakes.
+let fx = null; // createTransitions(), once the engine exists
+
+/** Move Youssef (any map) with nothing on screen to show it: only ever called under a cover. */
+function moveTo(map, x, y, dir) {
+  if (map && map !== engine.world) engine.setMap(map, x, y, dir);
+  else engine.teleport(x, y, dir);
+  engine.player.frame = 0; // standing, already facing the way he'll walk
+  engine.refreshActors();
+}
+/** Youssef's spot on screen as fractions (the iris closes and opens on him). */
+function playerOnScreen() {
+  const v = renderer.view?.();
+  if (!v || !v.w || !v.h) return null;
+  return { x: (engine.player.px + TILE / 2 - v.x) / v.w, y: (engine.player.py + TILE / 2 - v.y) / v.h };
+}
+/** The doorway iris around a move (doors, story scene cuts); reduced motion: a short fade. */
+function doorway(map, x, y, dir, { sound = null } = {}) {
+  if (sound) audio.play(sound);
+  return cutscene.wipe(() => moveTo(map, x, y, dir), {
+    from: playerOnScreen,
+    to: playerOnScreen,
+    fallback: (mid) => fx.dip(mid, { out: 140, hold: 40, in: 200 }),
+  }).then(() => flushBanner());
+}
+
+const DIR_STEP = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+/**
+ * Where an establishing shot opens, from (px, py): the town's tallest named
+ * building (the CN Tower, Notre-Dame, the lighthouse), else what its photo
+ * spot looks at, else its magnet — the first at least 5 tiles off — else a
+ * crane shot from 9 tiles above him.
+ */
+function landmarkOf(townId, px, py) {
+  const t = world.towns?.find((r) => r.id === townId);
+  if (!t) return null;
+  const inT = (x, y) => x >= t.x0 && x <= t.x1 && y >= t.y0 && y <= t.y1;
+  const named = world.buildings.filter((b) => b.name && inT(b.x, b.y))
+    .sort((a, b) => (b.h * 3 + b.w) - (a.h * 3 + a.w))
+    .map((b) => ({ x: b.x + (b.w - 1) / 2, y: b.y + (b.h - 1) / 2 }));
+  const views = world.photoSpots.filter((sp) => inT(sp.x, sp.y)).map((sp) => {
+    const d = DIR_STEP[sp.dir] || DIR_STEP.up;
+    return { x: sp.x + d[0] * 2, y: sp.y + d[1] * 2 };
+  });
+  const magnets = world.stickers.filter((sp) => inT(sp.x, sp.y)).map((sp) => ({ x: sp.x, y: sp.y }));
+  const far = [...named, ...views, ...magnets].find((c) => Math.abs(c.x - px) + Math.abs(c.y - py) >= 5);
+  return far || { x: px, y: py - 9 };
+}
+/** First frame of an establishing shot, set under the travel theater. false = no shot (not a town on the overworld). */
+function holdEstablishing(townId) {
+  if (engine.world !== world) return false;
+  const p = engine.player;
+  const lm = landmarkOf(townId, p.x, p.y);
+  if (!lm) return false;
+  let dx = lm.x - p.x, dy = lm.y - p.y;
+  const d = Math.abs(dx) + Math.abs(dy);
+  if (d > 30) { const k = 30 / d; dx *= k; dy *= k; } // a long way off: start part-way, the glide stays a glide
+  fx.hold(p.x + dx, p.y + dy);
+  return true;
+}
+/** The glide down to Youssef (~1.1 s after the reveal); any input lands it. */
+async function establish() {
+  beatMode = 'arrive';
+  beatSkip = () => fx.skip();
+  try { await fx.glideHome({ hold: 140, ms: 1000 }); } finally {
+    beatSkip = null;
+    if (beatMode === 'arrive') beatMode = null;
+  }
+}
+/**
+ * A trip (plane, boat, car, train): the travel theater, the move under it,
+ * and on the first landing in a town an establishing shot — the camera
+ * opens on the landmark with the zone banner and glides down to Youssef.
+ */
+async function travel(label, place, { sound = 'fly', vehicle = 'plane', town = null } = {}) {
+  const first = !!town && !state.hasVisitedTown?.(town);
+  let shot = false;
+  await fly.run(label, () => {
+    place();
+    if (engine.player) engine.player.frame = 0;
+    if (first) shot = holdEstablishing(town);
+  }, { sound, vehicle, onReveal: () => { if (shot) beatMode = 'arrive'; flushBanner(); } });
+  if (shot) await establish();
+  else flushBanner();
+}
+
+/**
+ * A story photo (ui.photo): Youssef walks the last few tiles to the spot and
+ * turns to the view; from further off (or no path) a short dip to black.
+ */
+async function stepToSpot(spot) {
+  const p = engine.player;
+  const d = Math.abs(p.x - spot.x) + Math.abs(p.y - spot.y);
+  const here = (engine.world || world).photoSpots?.includes(spot);
+  if (d === 0) { engine.face('player', spot.dir); return; }
+  if (here && d <= 5 && !reducedMotion()) {
+    const ok = await engine.guideTo(spot.x, spot.y);
+    if (ok && p.x === spot.x && p.y === spot.y) {
+      await wait(90);
+      engine.face('player', spot.dir);
+      await wait(160);
+      return;
+    }
+  }
+  await fx.dip(() => { moveTo(engine.world, spot.x, spot.y, spot.dir); }, { out: 160, hold: 60, in: 240 });
+}
+
+/** Into a battle: the shutter closes under the VS card / the duel as it opens. */
+function battleIn() { veil.shut(reducedMotion() ? 120 : 260); }
+/** Out of a battle: the duel fades onto the closed shutter, which parts onto the world. */
+function battleOut() { return veil.covered ? veil.open(reducedMotion() ? 160 : 380) : Promise.resolve(); }
 
 // ── 6. Shared feedback helpers ──
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -1086,6 +1332,7 @@ async function achillesDuel(sticker) {
   await wait(350);
   await dialogue.say(fateOnTheJourney(loadout), 'RIVAL FATE');
   // duel.run() plays the battleStart cue itself with its shutter wipe
+  battleIn();
   await duel.run({
     playerName: config.character.name,
     level: state.level,
@@ -1094,15 +1341,18 @@ async function achillesDuel(sticker) {
     rivalCanvas: [makeRivalSprite(0), makeRivalSprite(1)], // two-frame idle
     moves: loadout.moves,
   });
+  // the shutter stays shut: the clinic is behind it when it lifts
+  await fx.fade(400);
   state.setInjuryStage('boot'); // HP 15, stamina ≤ 40, pins The Comeback
   const spot = world.clinicSpawn;
-  engine.teleport(spot.x, spot.y, spot.dir); // facing DR. SAMI
+  moveTo(world, spot.x, spot.y, spot.dir); // facing DR. SAMI
   audio.setRegion(musicRegionAt(engine.player.x, engine.player.y));
   updateHud();
   updateQuestTracker();
   menu.refresh();
   state.save({ force: true });
-  await wait(300);
+  await wait(500);
+  await fx.unfade(1100);
   const sami = world.npcs.find((n) => n.id === 'physio');
   await dialogue.say(sami?.bootLines?.length ? sami.bootLines : [
     'Surgery went cleanly, Youssef — full Achilles tendon repair and a walking boot.',
@@ -1285,6 +1535,7 @@ async function fightFoe(id, spec, foeCanvas) {
   Object.assign(lo, battlePack(lo));
   const easier = state.hasFlag(easierFlag(id));
   const foe = easier ? easierFoe(scaleFoe(spec, state.level)) : spec;
+  battleIn();
   const res = await duel.battle({
     playerName: config.character.name,
     level: state.level,
@@ -1301,6 +1552,7 @@ async function fightFoe(id, spec, foeCanvas) {
     playerCanvas: makePlayerDuelCanvas(),
     foeCanvas,
   });
+  await battleOut();
   if (!res || res.interrupted) return res;
   state.rememberBattle(id, { opener: res.opener, openerLabel: res.openerLabel || res.opener, typeUsage: res.typeUsage });
   if (res.outcome === 'won') { state.clearLosses(id); story.dispatch('battleWon', id); story.poll(); }
@@ -1314,9 +1566,13 @@ async function fightFoe(id, spec, foeCanvas) {
 async function battleLost(id, name, line, speaker) {
   const losses = state.recordLoss(id);
   await dialogue.say(line || `${name} won this round!`, speaker);
+  // the screen drains to black, a beat, and Youssef wakes at the rest stop
   const r = respawnPoint();
-  engine.setMap(mapOf(r.map) || world, r.x, r.y, r.dir);
+  await fx.fade(reducedMotion() ? 200 : 900);
+  moveTo(mapOf(r.map) || world, r.x, r.y, r.dir);
   state.restoreAll();
+  await wait(reducedMotion() ? 120 : 650);
+  await fx.unfade(reducedMotion() ? 260 : 1100);
   audio.play('heal');
   const p = playerTop();
   particles.hearts(p.x, p.y);
@@ -1834,7 +2090,8 @@ function createRuntime() {
       const m = String(line).match(SPEAKER_RE);
       return dialogue.ask([m ? m[2] : line], choices, m && m[1] !== 'NARRATOR' ? m[1] : undefined);
     },
-    async banner(id) { showChapterBanner(id); await wait(900); },
+    /** The chapter's title card: letterbox in, the card, letterbox out (skippable). */
+    async banner(id) { await showChapterBanner(id); },
     toast(icon, text) { showToast(icon, text, 2400, 'good'); },
     /** Curiosity: write a clue in NOTES. The first time only: a pencil
      *  sound, a NOTED toast with the card title, a lead toast when it
@@ -1953,12 +2210,9 @@ function createRuntime() {
       if (r) state.setRespawn({ map: 'world', x: r.x, y: r.y + 1, dir: 'up', town });
     },
 
+    /** A scene cut: the iris closes on Youssef, opens on him at (x, y). */
     async goto(mapId, x, y, dir = 'down') {
-      const m = mapOf(mapId) || world;
-      await cutscene.wipe(() => {
-        engine.setMap(m, x, y, dir);
-        engine.refreshActors();
-      });
+      await doorway(mapOf(mapId) || world, x, y, dir);
     },
     cutscene: (id, opts) => cutscene.play(id, opts),
     async guideToHouse() {
@@ -1972,21 +2226,16 @@ function createRuntime() {
         engine.face('player', 'up');
         engine.showEmote('!', 0.45);
         await wait(320);
-        audio.play('land');
       }
-      await cutscene.wipe(() => {
-        engine.setMap(mapOf('house') || world, 2, 3, 'down');
-        engine.refreshActors();
-      });
+      await doorway(mapOf('house') || world, 2, 3, 'down', { sound: 'land' });
     },
     async flight(townId, at = null) {
       const fp = world.flyPointById(townId);
       const label = STORY_RUNTIME_TEXT.flight((fp?.name || townId).toUpperCase());
-      await fly.run(label, () => {
-        if (at?.map && at.map !== 'world') engine.setMap(mapOf(at.map), at.x, at.y, at.dir || 'down');
-        else engine.setMap(world, at?.x ?? fp.x, at?.y ?? fp.y, at?.dir || 'down');
-        engine.refreshActors();
-      });
+      await travel(label, () => {
+        if (at?.map && at.map !== 'world') moveTo(mapOf(at.map), at.x, at.y, at.dir || 'down');
+        else moveTo(world, at?.x ?? fp.x, at?.y ?? fp.y, at?.dir || 'down');
+      }, { town: fp && !(at?.map && at.map !== 'world') ? townId : null });
       if (fp) state.visitTown?.(townId);
       state.save();
     },
@@ -2020,7 +2269,7 @@ function createRuntime() {
     async photo(spotId, { calm = false } = {}) {
       const spot = (engine.world || world).photoSpots.find((p) => p.id === spotId) || world.photoSpots.find((p) => p.id === spotId);
       if (!spot) return;
-      engine.teleport(spot.x, spot.y, spot.dir);
+      await stepToSpot(spot);
       const was = storyQuiet;
       if (calm) { storyQuiet = true; setToastQuiet(true); }
       try { await snapPhoto(spot); } finally { if (calm) { storyQuiet = was; setToastQuiet(was); } }
@@ -2028,7 +2277,9 @@ function createRuntime() {
     refresh() { engine.refreshActors(); updateQuestTracker(); applyArea(true); },
     /** A road trip between towns: the car transition, then land at (x, y). */
     async drive(label, mapId, x, y, dir = 'down', { vehicle = 'car', town = null } = {}) {
-      await fly.run(label, () => { engine.setMap(mapOf(mapId) || world, x, y, dir); engine.refreshActors(); }, { sound: vehicle === 'train' ? 'horn' : 'fly', vehicle });
+      const m = mapOf(mapId) || world;
+      const where = town || (m === world ? world.townAt(x, y)?.id : null) || null;
+      await travel(label, () => moveTo(m, x, y, dir), { sound: vehicle === 'train' ? 'horn' : 'fly', vehicle, town: where });
       if (town) state.visitTown?.(town);
       state.save();
     },
@@ -2052,9 +2303,20 @@ function createRuntime() {
       world, travellers: state.data.defeatedTravellers || [], photos: state.data.photos || [],
       sightings: state.data.sightings || {}, wildlife: config.wildlife || [],
     }),
-    camera: (x, y, opts) => engine.setFocus(x == null ? null : { px: x * TILE, py: y * TILE, slow: !!opts?.slow }),
+    /** The camera to tile (x, y) — a quick move, or the slow dolly ({ slow }); null = back to Youssef. → Promise (arrived) */
+    camera: (x, y, opts) => fx.camera(x, y, opts),
+    /** Glide the camera to tile (x, y) over ms (ease 'inOut' | 'out' | 'in' | 'linear'). → Promise (arrived) */
+    pan: (x, y, opts) => fx.pan(x, y, opts),
+    /** Glide the camera back to Youssef. → Promise */
+    panBack: (opts) => fx.panBack(opts),
+    /** A short stepped shake of the frame (strength in pixels). */
+    shake: (strength = 2, ms = 280) => fx.shake(strength, ms),
+    /** The frame to flat black over ms. → Promise (black) */
+    fade: (ms = 420) => fx.fade(ms),
+    /** Back from black over ms. → Promise (clear) */
+    unfade: (ms = 520) => fx.unfade(ms),
     /** Slide cinema letterbox bars in/out around the live canvas for directed story scenes. */
-    letterbox(on) { $('#stage')?.classList.toggle('has-letterbox', !!on); },
+    letterbox(on) { storyLetterbox = !!on; paintLetterbox(); },
     /** Live in-world Arena choreography (tip-off plays, blackout freeze, game-point ball, Fate aura). */
     arenaShow(spec) { dreamDecor.set({ arenaShow: spec || null }); },
     /** Glide Youssef & Tower Ace smoothly into Section 112 seats (or back into the aisle when seats is null). */
@@ -2099,20 +2361,13 @@ function createRuntime() {
     },
     /** The dream scenery layer (js/ui/dreamdecor.js): { fridge, ball, reset }. */
     decor(o) { dreamDecor.set(o || {}); },
-    /** Put Youssef on (x, y) of the current map without a fade (the town line). */
-    place(x, y, dir) { engine.teleport(x, y, dir || engine.player.dir); },
+    /** Put Youssef on (x, y) of the current map through a short dip to black (the town line). → Promise */
+    place(x, y, dir) { return fx.place(x, y, dir); },
     /** Sleep / waking: a short fade through black. */
     async wake() {
-      const black = document.createElement('div');
-      black.className = 'blackout';
-      black.setAttribute('aria-hidden', 'true');
-      document.body.append(black);
-      void black.offsetWidth;
-      black.classList.add('is-on');
-      await wait(650);
-      black.classList.add('is-lifting');
-      black.classList.remove('is-on');
-      setTimeout(() => black.remove(), 1600);
+      await fx.fade(600);
+      await wait(120);
+      await fx.unfade(1400);
     },
     /** Tick a step of the owner's Comeback quest (rehab_rest · rehab_physio · rebook_2027). */
     comeback(step) { advanceQuest('the_comeback', step, { quiet: true }); menu.refresh(); },
@@ -2132,10 +2387,14 @@ function createRuntime() {
     ice: (spec, text) => setPieces.ice(spec, text),
     /** The camera holds a scene without Youssef: he and the HUD step out of frame. */
     cinema(on) {
-      cinemaOn = !!on;
-      engine.setPlayerHidden?.(!!on);
-      document.body.classList.toggle('is-cinema', !!on);
-      if (on) { dialogue.close?.(); }
+      on = !!on;
+      if (on === cinemaOn) return Promise.resolve();
+      cinemaOn = on; // the keys are the scene's at once; the picture changes under a short dip
+      return fx.dip(() => {
+        engine.setPlayerHidden?.(on);
+        document.body.classList.toggle('is-cinema', on);
+        fx.settle(); // the camera is already where the scene put it when the frame comes back
+      }, { out: 220, hold: 60, in: 380 });
     },
     /** The end credits over the player's own postcards, in the order taken. */
     async credits() {
@@ -2163,6 +2422,7 @@ function createRuntime() {
     async fate({ opening = '' } = {}) {
       if (state.injuryStage !== 'none') return null;
       let opener = null;
+      battleIn();
       await duel.run({
         playerName: config.character.name,
         level: state.level,
@@ -2173,36 +2433,38 @@ function createRuntime() {
         onOpener: (m) => { opener = m; },
       });
       if (opener) state.rememberBattle('rival_fate', { opener: opener.id, openerLabel: opener.label });
-      // the blackout: the court goes to black; the clinic is behind it when it lifts
-      const black = document.createElement('div');
-      black.className = 'blackout';
-      black.setAttribute('aria-hidden', 'true');
-      document.body.append(black);
-      void black.offsetWidth;
-      black.classList.add('is-on');
-      await new Promise((r) => setTimeout(r, 700));
+      // the blackout: the shutter stays shut and the court goes to black; the clinic is behind it when it lifts
+      await fx.fade(700);
       state.setInjuryStage('boot'); // HP 15, stamina ≤ 40, pins The Comeback
       renderer.setVisibility(null);
       renderer.setBoard(null);
       renderer.setCrowd(0);
       engine.setFollower(null);
       const spot = world.clinicSpawn;
-      engine.setMap(world, spot.x, spot.y, spot.dir); // facing DR. SAMI
-      engine.refreshActors();
+      moveTo(world, spot.x, spot.y, spot.dir); // facing DR. SAMI
       updateHud();
       updateQuestTracker();
       menu.refresh();
       state.save({ force: true });
-      await new Promise((r) => setTimeout(r, 1300));
-      black.classList.add('is-lifting');
-      black.classList.remove('is-on');
-      setTimeout(() => black.remove(), 1600);
+      await wait(1300);
+      await fx.unfade(1400);
       return { opener };
     },
   };
+  // A chapter's complete / title card holds the next scene's first beats: these
+  // wait for it (camera, music, mood and toasts set up underneath it at once).
+  for (const k of GATED) {
+    const f = ui[k];
+    if (typeof f !== 'function') continue;
+    ui[k] = (...a) => { const b = afterBeat(); return b ? b.then(() => f(...a)) : f(...a); };
+  }
   return ui;
 }
+const GATED = ['say', 'ask', 'wait', 'walk', 'emote', 'goto', 'guideToHouse', 'flight', 'drive', 'cutscene', 'fight', 'minigame',
+  'magnet', 'stamp', 'photo', 'sight', 'card', 'screen', 'fridge', 'run', 'beam', 'bridges', 'shoot', 'ice', 'place', 'wake',
+  'pan', 'panBack', 'fade', 'unfade', 'credits', 'finalCard', 'fate', 'seatArena'];
 
+let lastZoneSeen = null;
 const hooks = {
   async collect(sticker) {
     if (sticker.status === 'planned' && !state.has(sticker.id)) {
@@ -2270,10 +2532,7 @@ const hooks = {
     const to = ref.doorTo || ref.to;
     const target = to && mapOf(to.map);
     if (!target) return;
-    audio.play('land');
-    await cutscene.wipe(() => {
-      engine.setMap(target, to.x, to.y, to.dir || 'down');
-    });
+    await doorway(target, to.x, to.y, to.dir || 'down', { sound: 'land' });
     if (target.interior) showToast('🏠', target.id === 'house' ? HOUSE_TEXT.enter : target.name, 1400);
     await wait(120);
     story.poll();
@@ -2310,7 +2569,8 @@ const hooks = {
     const field = !!setPieces?.active;
     document.body.classList.toggle('field-camera', setPieces?.active?.kind === 'shoot' || !!setPieces?.active?.spec?.flash);
     document.body.classList.toggle('field-focus', field || engineDreaming() || storyQuiet || cinemaOn);
-    document.body.classList.toggle('overlay-focus', field || layer !== 'play' || storyQuiet || engineDreaming());
+    const panel = layer === 'menu' || layer === 'fridge'; // toasts still show over the START menu and the fridge
+    document.body.classList.toggle('overlay-focus', field || (layer !== 'play' && !panel) || storyQuiet || engineDreaming());
     // Visibility pulses (the noon gun): a boom, and the story hears it
     const v = renderer.visibility;
     if (v?.pulses?.length) {
@@ -2502,7 +2762,7 @@ const hooks = {
       await dialogue.say(captain ? 'No rush. The pier walks east across the ocean too — mind the gulls!' : 'The ferry bobs gently at the pier.', captain?.name);
       return;
     }
-    await fly.run(`SAILING TO ${f.dest}…`, () => engine.teleport(f.to.x, f.to.y, f.to.dir), { sound: 'horn', vehicle: 'boat' });
+    await travel(`SAILING TO ${f.dest}…`, () => moveTo(world, f.to.x, f.to.y, f.to.dir), { sound: 'horn', vehicle: 'boat', town: world.townAt(f.to.x, f.to.y)?.id || null });
     state.save();
   },
 
@@ -2517,7 +2777,10 @@ const hooks = {
     // a dream (Chapter 6) is never a place visited: no discovery, no travel milestones
     const dreamt = !!w.dream || engineDreaming();
     const isNew = dreamt ? false : state.discover(zone.name);
-    showBanner(zone, isNew);
+    // a teleport re-checks the zone: a cut inside the zone he was already in doesn't re-announce it
+    const repeat = zone.name === lastZoneSeen;
+    lastZoneSeen = zone.name;
+    if (!repeat || isNew) showBanner(zone, isNew);
     audio.setRegion(musicRegionAt(engine.player.x, engine.player.y));
     if (isNew && booted) {
       const r = state.addXp(XP_REWARD.zone);
@@ -2633,12 +2896,21 @@ function syncMode() {
 // already stops while the tab is hidden. The minimap redraws at ~10 fps.
 let mmLast = -Infinity;
 const mmExtras = { travellersBeaten: (id) => state.hasDefeatedTraveller(id) };
+/** Toasts wait while a scene owns the frame (the menu and the fridge still show them). */
+function toastHoldNow() {
+  const m = mode();
+  if (m !== 'play' && m !== 'menu' && m !== 'fridge') return true;
+  return storyLetterbox || beatLetterbox || cinemaOn || veil.on || !!setPieces?.active || engineDreaming();
+}
 function onFrame(now) {
   syncMode();
+  fx.tick(); // a camera glide steps once per rendered frame (no loop of its own)
+  setToastHeld(toastHoldNow()); // only a change does anything
   minigame.tick(now); // minigames animate on this one loop (no rAF of their own)
   updateStaminaBar(); // cheap: writes the DOM only when the % changes
   if (now - mmLast < 100) return;
   mmLast = now;
+  if (pendingBanner && !bannerBlocked()) flushBanner(); // a zone banner held under a cover
   minimap.draw(engine.player, state.collectedSet, now / 1000, state.defeatedDuelistsSet, mmExtras);
   paintCampaignDir(); // cheap: recomputed only when Youssef's tile changes
 }
@@ -2659,7 +2931,20 @@ setPieces = createSetPieces({
   toast: (icon, text) => showToast(icon, text, 1600, 'good'),
   flash: () => camera.flash?.(),
   held: () => input.actionHeld,
-  reducedMotion: () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
+  reducedMotion,
+  sweep: (fn) => veil.sweep(fn), // a retry / a skip: a short black sweep back to the start
+});
+/** A stepped shake of the canvas when the engine has no shake of its own (Web Animations, no loop). */
+function shakeCanvas(strength, ms) {
+  const k = Math.max(1, Math.round(strength));
+  canvas.animate?.([
+    { transform: 'translate(0, 0)' }, { transform: `translate(${k}px, ${-k}px)` }, { transform: `translate(${-k}px, ${k}px)` },
+    { transform: `translate(${k}px, 0)` }, { transform: `translate(${-k}px, ${-k}px)` }, { transform: 'translate(0, 0)' },
+  ], { duration: ms, easing: 'steps(1, end)' });
+}
+fx = createTransitions({
+  engine, renderer, veil, tile: TILE, wait, reducedMotion, shakeFallback: shakeCanvas,
+  afterPlace: () => { engine.refreshActors(); applyArea(true); },
 });
 story.setRuntime(createRuntime());
 engineReady = true;
@@ -2764,6 +3049,7 @@ if (params.has('debug') || warpId) {
   Object.defineProperty(window, '__travels', {
     value: {
       world, maps, state, story, engine, renderer, menu, encounter, camera, duel, fridge, minigame, dialogue, fly, mode, takePhoto, advanceQuest, setPieces,
+      veil, fx, cutscene,
       music: audio.music,
       buildLoadout: () => buildLoadout({ state, config }),
       carryOn: () => resolveCarryOn({ state, config }),

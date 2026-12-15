@@ -1695,7 +1695,8 @@ describe("achilles arc: state machine", () => {
     const DUEL_SRC = readFileSync(join(ROOT, "js", "ui", "duel.js"), "utf8");
     assert.equal([...DUEL_SRC.matchAll(/audio\.play\('battleStart'\)/g)].length, 1);
     assert.match(duelFn, /state\.setInjuryStage\('boot'\)/);
-    assert.match(duelFn, /engine\.teleport\(spot\.x, spot\.y, spot\.dir\)/);
+    // the clinic is behind the black when it lifts (moveTo: the transition-safe move, js/main.js)
+    assert.match(duelFn, /await fx\.fade\([^)]*\);[\s\S]*moveTo\(world, spot\.x, spot\.y, spot\.dir\)[\s\S]*await fx\.unfade\(/);
   });
 
   test("'none' again (debug / new game) re-targets a tracked comeback", () => {
@@ -3221,7 +3222,8 @@ describe("Wave 4B: battle balance & move copy", () => {
     assert.match(enc, /await battleLost\(d\.id, name, spec\.defeatLine, speaker\);/);
     assert.match(lost, /const losses = state\.recordLoss\(id\);/);
     assert.match(lost, /const r = respawnPoint\(\);/);
-    assert.match(lost, /engine\.setMap\(mapOf\(r\.map\) \|\| world, r\.x, r\.y, r\.dir\);\s*state\.restoreAll\(\);/);
+    // the screen drains to black, the move happens on black, a soft fade back in
+    assert.match(lost, /await fx\.fade\(.*\);\s*moveTo\(mapOf\(r\.map\) \|\| world, r\.x, r\.y, r\.dir\);\s*state\.restoreAll\(\);[\s\S]*await fx\.unfade\(/);
     assert.match(lost, /if \(losses >= 3 && !state\.hasFlag\(easierFlag\(id\)\)\)/);
     assert.match(MAIN, /const foe = easier \? easierFoe\(scaleFoe\(spec, state\.level\)\) : spec;/);
     assert.doesNotMatch(enc, /state\.healHp\(60 - state\.hp\)/);

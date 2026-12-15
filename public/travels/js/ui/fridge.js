@@ -311,6 +311,8 @@ export function createFridge(root, { home = () => false, config, stickers = [], 
     statusMsg = '';
     lastFocus = document.activeElement;
     isOpen = true;
+    clearTimeout(closeTimer);
+    root.classList.remove('is-closing');
     root.hidden = false;
     void root.offsetWidth;
     root.classList.add('is-open');
@@ -321,11 +323,15 @@ export function createFridge(root, { home = () => false, config, stickers = [], 
     return new Promise((res) => { resolveShow = res; });
   }
 
+  // the door swings shut in 140 ms (css .fridge.is-closing) instead of vanishing
+  let closeTimer = 0;
   function close() {
     if (!isOpen) return;
     isOpen = false;
     root.classList.remove('is-open');
-    root.hidden = true;
+    root.classList.add('is-closing');
+    clearTimeout(closeTimer);
+    closeTimer = setTimeout(() => { if (!isOpen) { root.hidden = true; root.classList.remove('is-closing'); } }, 140);
     audio.play?.('back');
     if (lastFocus?.focus && lastFocus.isConnected) lastFocus.focus({ preventScroll: true });
     const r = resolveShow; resolveShow = null;

@@ -1443,8 +1443,14 @@ body[data-mode]:not([data-mode="play"]) .quest-tracker { opacity: 0; pointer-eve
 .duel-arena.court .duel-plat, .duel-arena.summit .duel-plat {
   background: radial-gradient(ellipse,#39294088 0 42%,transparent 43%);
 }
-body.overlay-focus .toast, body:not([data-mode="play"]) .toast { visibility: hidden; }
+/* toasts wait (js/ui/toast.js setToastHeld) under scenes; the START menu and the fridge still show them */
+body.overlay-focus .toast, body:not([data-mode="play"]):not([data-mode="menu"]):not([data-mode="fridge"]) .toast { visibility: hidden; }
+/* an arrival: the zone banner plays over the travel theater's fade-out and the establishing shot */
+body[data-mode="fly"] #zone-banner, body[data-mode="arrive"] #zone-banner { visibility: visible; }
 body.field-focus .hud, body:not([data-mode="play"]) .hud { visibility: hidden; }
+/* the doorway iris covers the HUD as it closes and uncovers it as it opens: no pop out / back in
+   (after the rule above: same specificity, so order decides) */
+body[data-mode="wipe"]:not(.field-focus) .hud { visibility: visible; }
 body.field-camera[data-mode="play"] #btn-camera { visibility: visible; }
 
 @media (max-width: 700px) {
@@ -1573,4 +1579,66 @@ body.field-camera[data-mode="play"] #btn-camera { visibility: visible; }
 .stage.has-letterbox .hud { opacity: 0; pointer-events: none; transition: opacity 0.3s ease; }
 @media (max-width: 600px) {
   .letterbox { height: 28px; }
+}
+
+/* ═══ TRANSITIONS — js/ui/veil.js · js/ui/transitions.js · main.js beats ═══
+   Flat black only: one fill, two shutter bars, one sweep panel. The veil sits
+   over the canvas, HUD and letterbox and under the dialogue (a line can be read
+   on black), the cutscene theater (65) and the duel (78). */
+.veil { position: fixed; inset: 0; z-index: 64; pointer-events: none; overflow: hidden; }
+.veil.is-on { pointer-events: auto; } /* no tap falls through to the map mid-transition */
+.veil-fill { position: absolute; inset: 0; background: #000; opacity: 0; }
+.veil-fill.is-on { opacity: 1; }
+.veil-bar { position: absolute; left: 0; right: 0; height: 50.5%; background: #000; }
+.veil-bar.is-top { top: 0; transform: translateY(-101%); }
+.veil-bar.is-bot { bottom: 0; transform: translateY(101%); }
+.veil-bar.is-on { transform: translateY(0); }
+.veil-sweep { position: absolute; inset: 0; background: #000; transform: translateX(-101%); visibility: hidden; }
+.veil-sweep.is-left { transform: translateX(-101%); visibility: visible; }
+.veil-sweep.is-cover { transform: translateX(0); visibility: visible; }
+.veil-sweep.is-right { transform: translateX(101%); visibility: visible; }
+
+/* Chapter cards: in the letterbox frame, a flat plate with the letterbox's own rule lines */
+.chapter-card {
+  /* the upper third: Youssef (the frame's centre) stays in shot under the title */
+  position: absolute; left: 50%; top: 31%; z-index: 49;
+  transform: translate(-50%, calc(-50% + 6px));
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
+  width: max-content; max-width: calc(100vw - 32px);
+  padding: 16px 28px 14px;
+  background: #080a12; color: #f4ecd8; text-align: center;
+  border-top: 2px solid rgba(242, 194, 62, 0.45);
+  border-bottom: 2px solid rgba(242, 194, 62, 0.45);
+  opacity: 0; pointer-events: none;
+  transition: opacity 0.26s linear, transform 0.26s steps(3, end);
+}
+.chapter-card[hidden] { display: none; }
+.chapter-card.is-on { opacity: 1; transform: translate(-50%, -50%); }
+.cc-name { font-size: 14px; line-height: 1.6; }
+.cc-sub { font-family: 'Roboto Mono', monospace; font-size: 11px; letter-spacing: 0.22em; color: #e8c86a; }
+.chapter-card.is-complete .cc-name { font-size: 11px; color: #cfc6b4; }
+.chapter-card.is-complete .cc-sub { letter-spacing: 0.42em; }
+@media (max-width: 600px) {
+  .chapter-card { padding: 12px 16px 10px; gap: 8px; }
+  .cc-name { font-size: 11px; }
+  .chapter-card.is-complete .cc-name { font-size: 9px; }
+  .cc-sub { font-size: 9px; }
+}
+
+/* Exits: the dialogue box steps out in 140 ms (a following line reuses it instead) */
+.dialogue.is-closing { pointer-events: none; }
+.dialogue.is-closing .dlg-box, .dialogue.is-closing .dlg-choices { animation: dlgOut 0.14s ease-in forwards; }
+.dialogue.is-reused .dlg-box { animation: none; }
+@keyframes dlgOut { to { transform: translateY(8px); opacity: 0; } }
+/* the START menu fades out with its panel settling, in 140 ms */
+.menu.is-closing { opacity: 0; transition: opacity 0.14s linear; pointer-events: none; }
+.menu.is-closing .menu-panel { animation: menuOut 0.14s ease-in forwards; }
+@keyframes menuOut { to { transform: translateY(8px) scale(0.985); opacity: 0; } }
+@keyframes fadeOutOnly { to { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .chapter-card { transition: opacity 0.2s linear; transform: translate(-50%, -50%); }
+  .dialogue.is-closing .dlg-box, .dialogue.is-closing .dlg-choices,
+  .menu.is-closing .menu-panel { animation: fadeOutOnly 0.12s linear forwards; }
+  .veil-bar, .veil-sweep { display: none; }
 }
