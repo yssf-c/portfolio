@@ -23,10 +23,10 @@
 //   c5-finalcall · c5-standby · c5-eleven · c5-gamepoint · c5-clinic   Chapter 5
 //   ch-ch6 (the clinic in the boot, end of Phase 4a) · c6-w0b · c6-w2 · c6-w4 ·
 //   c6-w6 · c6-w7 · c6-w8 · c6-w10 · c6-w13 · c6-w14 · c6-physio1 · c6-physio2 ·
-//   c6-physio3 · c6-dream1 … c6-dream5 · c6-test · c6-rebook     Chapter 6
+//   c6-physio3 · c6-dream1 … c6-dream5 · c6-home · c6-test · c6-rebook     Chapter 6
 //   ch-ch7 (Summer 2027 booked, end of Phase 4b) · c7-paris · c7-steps · c7-gm ·
 //   c7-milan · c7-roof · c7-ace · c7-como · c7-deck · c7-cinque · c7-mirage ·
-//   c7-alps · c7-ice1 · c7-ice2 · c7-fate · c7-lucerne · c7-larache · c7-rabat   Chapter 7
+//   c7-alps · c7-ice1 · c7-ice2 · c7-summit · c7-fate · c7-lucerne · c7-larache · c7-rabat   Chapter 7
 //   ch-epilogue · ep-bench · ep-credits · ep-home · ep-knock · ep-driveway   the Epilogue
 //   ch-postgame (free roam after the final card)
 // (+ the automatic ch-<chapterId> warps from js/game/warps.js)
@@ -431,6 +431,8 @@ for (const [id, dream, day, flags, map, at, learned] of DREAM_WARPS) {
   registerWarp(id, { label: `Chapter 6: the ${dream} dream (inside it)`,
     build: (ctx) => c6Save(ctx, day, { map, ...at, learned, flags: { ...flags, 'c6:eve': true, 'c6:dreaming': dream } }) });
 }
+// the end of the Week 0 walk: on the doorstep, the door ahead (the arrival home, then the night)
+registerWarp('c6-home', { label: 'Chapter 6: the doorstep at the end of the slow walk home (Week 0)', build: (ctx) => c6Save(ctx, 'w0', { map: 'world', x: 133, y: 71, dir: 'up' }) });
 registerWarp('c6-test', { label: 'Chapter 6: Dr. Sami\'s return-to-travel test (Week 14, at the clinic)', build: (ctx) => c6Save(ctx, 'w14', CLINIC) });
 registerWarp('c6-rebook', { label: 'Chapter 6: the rebooking (Week 14, cleared, at the terminal)',
   build: (ctx) => c6Save(ctx, 'w14', { map: 'world', x: 146, y: 78, dir: 'up', flags: { 'c6:w14': true, 'c6:sami': true }, learned: ['scar_tissue'] }) });
@@ -508,6 +510,8 @@ const W7 = [
   ['c7-larache', 'Chapter 7: Larache, the road south (the sandstorm is gone)', 'c7:larache', { x: 253, y: 184, dir: 'down' }],
   ['c7-rabat', 'Chapter 7: Rabat, the Storyteller and the Hassan Tower', 'c7:rabat_in', { x: 256, y: 198, dir: 'up' }],
 ];
+// one step below the summit: the silent plateau, Fate not yet seen
+W7.push(['c7-summit', 'Chapter 7: one step below the summit (the silent plateau, before Fate is seen)', 'c7:ice2', { map: 'jungfrau', x: 8, y: 4, dir: 'up' }]);
 for (const [id, label, last, at] of W7) {
   const { flags = {}, ...pos } = at;
   registerWarp(id, { label, build: (ctx) => c7Save(ctx, last, { ...pos, flags }) });

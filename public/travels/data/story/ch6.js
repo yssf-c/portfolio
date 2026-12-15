@@ -64,7 +64,7 @@ export const CH6_TEXT = {
     'DR. SAMI: Then physio here: heel raises, balance, slow drops. Week fourteen, a hop test.',
     'DR. SAMI: Pass that, and the terminal can rebook you for SUMMER 2027.',
   ],
-  walkHome: ['Fourteen steps home. No music. Just the boot, thudding, one side at a time.'],
+  walkHome: ['Fourteen steps home. In the boot, call it twenty. No music. Just the boot, thudding, one side at a time.'],
   // the owner's lines (main.js homeRecovery), verbatim
   homeRest: [
     'Home. Foot up on two pillows, ice pack going warm. You cancel the 2026 flights one by one.',
@@ -84,7 +84,7 @@ export const CH6_TEXT = {
   night: ['Boot off by the bed. The plastic shell still holds the shape of your shin.'],
 
   // ── Week 2 ──
-  w2wake: ['Pillows. Ice pack. Orange leaves going past the window sideways. A knock at the door.'],
+  w2wake: ['Pillows. Ice pack. Orange leaves going past the window sideways.', 'A knock at the door.'],
   acePorch: ['Tower Ace is on the porch, holding a Paris boarding pass. Not torn.'],
   ace: ['TOWER ACE: I got as far as the gate. It\'s not a race if you\'re not in it.'],
   aceBoard: ['TOWER ACE: Clear the table. I\'m sitting too, so you can\'t blame the boot. Grab the chess set.'],

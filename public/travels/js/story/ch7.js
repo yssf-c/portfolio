@@ -49,6 +49,7 @@ import {
   JUNGFRAU_START, JUNGFRAU_GUIDE, JUNGFRAU_FATE, JUNGFRAU_SUMMIT, ICE_ROOMS, iceRoom, iceGrid, buildJungfrau,
 } from '../game/maps/continental.js';
 import { play, at } from './kit.js';
+import { hold, look, back, framed, toward, dirTo, night } from './direct.js';
 import { sandstormTrigger } from './ch4.js';
 import { fateNoticed, clocksRun } from './curio/europe.js';
 
@@ -77,6 +78,8 @@ export const CH7_SPOTS = {
   storm: { x0: 240, y0: 187, x1: 383, y1: 188 },
   storyteller: { x: 260, y: 194 },
   magnet: { x: 261, y: 197, dir: 'down' },
+  tower: { x: 261.5, y: 193 },                        // the top of the unfinished minaret
+  duomoTop: { x: 364.5, y: 79 },                      // the Duomo's roof line, from the piazza
 };
 const P = CH7_SPOTS;
 const SACRE_REST = { map: 'sacrecoeur', x: SACRE_START.x, y: SACRE_START.y, dir: 'up', town: 'paris' };
@@ -119,29 +122,64 @@ const sacreArea = (k) => {
 };
 
 // ── Ottawa: the platform ──
+// Week 14 to summer is the chapter's first cut: the frame goes to black on
+// the counter and comes up at the terminal gate in July (the card on the
+// summer light). Then the platform is played in one held shot of the trio;
+// Carry-On waddles out of the line to hand Item 47 over in person.
 async function startScene(ui, c) {
   if (f(c, 'c7:start')) return;
   c.setFlag('c7:start');
   const pos = c.state.data?.pos || {};
-  if (c.state.map !== 'world' || Math.abs((pos.x ?? 0) - P.terminal.x) + Math.abs((pos.y ?? 0) - P.terminal.y) > 4) {
-    await ui.goto('world', P.terminal.x, P.terminal.y, P.terminal.dir);
-  }
-  ui.refresh?.();
+  const there = c.state.map === 'world' && pos.x === P.terminal.x && pos.y === P.terminal.y;
+  if (!there) {
+    await night(ui, async () => {
+      await ui.goto('world', P.terminal.x, P.terminal.y, P.terminal.dir);
+      ui.refresh?.();
+    }, { out: 800, dark: 500, in: 1300 });
+  } else ui.refresh?.();
   await ui.card(T.card);
   await platformScene(ui, c);
 }
 
 async function platformScene(ui, c) {
   if (f(c, 'c7:platform')) { await ui.say(T.platformAgain); return; }
-  ui.face?.('player', 'right');
-  await ui.say(T.platform.slice(0, 3));
-  await ui.say(T.platform.slice(3, 4));
-  c.setFlag('lens_cap_returned');
-  c.setFlag('lens_cap_missing', false);
-  await ui.say(T.platform.slice(4));
+  await framed(ui, async () => {
+    toward(ui, c, P.dee.x, P.dee.y);
+    await look(ui, P.lay.x, P.lay.y, 900);
+    await hold(ui, 450);
+    await ui.say(T.platform.slice(0, 1));
+    await ui.say(T.platform.slice(1, 2));
+    await hold(ui, 300);
+    // the goose steps out of the line and comes over, very formal
+    const p = c.state.data?.pos || P.terminal;
+    const steps = gooseRoute(P.goose, p);
+    const walk = ui.walk?.('c7_goose', steps, { ms: 300 });
+    await ui.say(T.platform.slice(2, 3));
+    await walk;
+    toward(ui, c, p.x + 1, p.y);
+    await hold(ui, 400);
+    await ui.say(T.platform.slice(3, 4));
+    c.setFlag('lens_cap_returned');
+    c.setFlag('lens_cap_missing', false);
+    await ui.emote?.('!');
+    await hold(ui, 300);
+    await ui.say(T.platform.slice(4));
+    await hold(ui, 500);
+  }, { home: 600 });
   c.setFlag('c7:platform');
   await ui.flight('paris');
   await parisScene(ui, c);
+}
+/** Carry-On's waddle from her place in the line to the tile beside Youssef (visual steps, no path needed). */
+function gooseRoute(from, to) {
+  const out = [];
+  let x = from.x, y = from.y;
+  const tx = to.x + 1, ty = to.y;
+  if (y < ty) { out.push('down'); y++; }
+  while (x > tx && out.length < 8) { out.push('left'); x--; }
+  while (y < ty && out.length < 9) { out.push('down'); y++; }
+  while (y > ty && out.length < 9) { out.push('up'); y--; }
+  return out;
 }
 
 async function parisScene(ui, c) {
@@ -149,18 +187,37 @@ async function parisScene(ui, c) {
   c.setFlag('c7:paris');
   ui.respawn('paris');
   await ui.banner('ch7');
-  await ui.say(T.parisArrive);
+  await hold(ui, 500);
+  await ui.say(T.parisArrive.slice(0, 1));
+  await hold(ui, 400);
+  await ui.say(T.parisArrive.slice(1));
   ui.items([['croissant', Math.max(1, (c.state.bagCount?.('croissant') || 0))]]);
 }
 
 // ── Sacré-Cœur ──
-async function stepsIn(ui) {
+// The first time at the foot of the steps the camera tilts up all five
+// flights to the café at the top (where he is already waiting), and back.
+async function stepsIn(ui, c) {
   await ui.goto('sacrecoeur', SACRE_START.x, SACRE_START.y, SACRE_START.dir);
+  if (f(c, 'c7:steps_seen')) return;
+  c.setFlag('c7:steps_seen');
+  await framed(ui, async () => {
+    await hold(ui, 400);
+    await look(ui, SACRE_START.x, SACRE_TOP.y, 2600);
+    await hold(ui, 1000);
+  }, { home: 1700 });
 }
 async function topScene(ui, c) {
   if (f(c, 'c7:top')) return;
   c.setFlag('c7:top');
-  await ui.say(T.gmHello);
+  await framed(ui, async () => {
+    toward(ui, c, SACRE_GM.x, SACRE_GM.y);
+    await look(ui, SACRE_GM.x, SACRE_GM.y + 0.5, 800);
+    await hold(ui, 600);
+    await ui.say(T.gmHello.slice(0, 1));
+    await hold(ui, 400);
+    await ui.say(T.gmHello.slice(1));
+  });
 }
 async function benchScene(ui, c, id) {
   ui.heal?.({ quiet: true });
@@ -179,10 +236,13 @@ async function travellerScene(ui, c, land) {
 async function gmScene(ui, c) {
   if (f(c, 'c7:gm')) { await ui.say(T.gmAfter); return; }
   if (!f(c, 'c7:top')) { c.setFlag('c7:top'); await ui.say(T.gmHello); }
+  toward(ui, c, SACRE_GM.x, SACRE_GM.y);
   if (await ui.ask(T.gmAsk, T.gmChoices) !== 0) { await ui.say(T.gmLater); return; }
   ui.respawn(SACRE_REST);
   ui.heal?.({ quiet: true });
+  await hold(ui, 300);
   if (await ui.fight('grand_maitre', { town: 'paris' }) !== 'won') return;
+  await hold(ui, 600); // the board, the city going gold below
   await ui.magnet('paris_sacre_coeur');
   ui.items([['croissant', Math.max(3, (c.state.bagCount?.('croissant') || 0))]]);
   c.setFlag('c7:gm');
@@ -207,10 +267,18 @@ async function trainScene(ui, c, id) {
 }
 
 // ── Milan ──
+// Off the night train: the camera climbs the Duomo's front to the roof line,
+// where someone small is waving.
 async function milanScene(ui, c) {
   c.setFlag('c7:milan');
   ui.respawn('milan');
-  await ui.say(T.duomoIn);
+  await framed(ui, async () => {
+    await hold(ui, 300);
+    await look(ui, P.duomoTop.x, P.duomoTop.y, 1500);
+    await hold(ui, 400);
+    await ui.say(T.duomoIn);
+    await hold(ui, 500);
+  }, { home: 1200 });
 }
 async function roofScene(ui, c) {
   if (c.state.map !== 'duomo') await ui.goto('duomo', DUOMO_START.x, DUOMO_START.y, DUOMO_START.dir);
@@ -228,23 +296,43 @@ export function aceToday(state) {
 }
 async function aceScene(ui, c) {
   if (f(c, 'c7:ace')) { await ui.say(T.aceAfter); return; }
-  if (!f(c, 'c7:ace_hi')) { c.setFlag('c7:ace_hi'); await ui.say(T.aceHello); }
+  ui.face?.('c7_ace', dirTo(DUOMO_ACE, c.state.data?.pos || DUOMO_ACE));
+  if (!f(c, 'c7:ace_hi')) {
+    c.setFlag('c7:ace_hi');
+    await framed(ui, async () => {
+      await look(ui, DUOMO_ACE.x, DUOMO_ACE.y + 0.5, 600);
+      await ui.say(T.aceHello.slice(0, 1));
+      await hold(ui, 900); // the joke lands; then the true thing
+      await ui.say(T.aceHello.slice(1));
+      await hold(ui, 400);
+    }, { home: 500 });
+  }
   if (await ui.ask(T.aceAsk, T.aceChoices) !== 0) { await ui.say(T.aceLater); return; }
   ui.respawn(DUOMO_REST);
   ui.heal?.({ quiet: true });
   if (await ui.fight('ace_spire', { town: 'milan', spec: aceToday(c.state) }) !== 'won') return;
+  await hold(ui, 500);
   await ui.magnet('milan_duomo');
   c.setFlag('c7:ace');
   ui.respawn('milan');
   await ui.say(T.aceAfter);
+  await hold(ui, 400);
   await ui.goto('world', P.duomoDoor.x, P.duomoDoor.y, 'down');
 }
 
 // ── Lake Como ──
+// Lake Como from the pier: the camera drifts out over the water to the first
+// villa (where the ferry goes) and comes slowly back.
 async function comoScene(ui, c) {
   c.setFlag('c7:como_in');
   c.setFlag('c7:ferry', 0);
   ui.respawn({ map: 'como', ...COMO_STOPS[0].land, town: 'lake_como' });
+  await framed(ui, async () => {
+    await hold(ui, 400);
+    const v = COMO_STOPS[1].villa;
+    await look(ui, (v.x + COMO_STOPS[0].land.x) / 2, v.y + 3, 2000);
+    await hold(ui, 900);
+  }, { home: 1600 });
 }
 async function captainScene(ui, c) {
   const i = ferryAt(c);
@@ -275,9 +363,17 @@ async function deckScene(ui, c) {
 }
 
 // ── The Cinque Terre ──
+// The Cinque Terre: the camera runs the coast from the first village to the
+// fifth (the whole day ahead, every swim), then back to the station.
 async function speziaScene(ui, c) {
   c.setFlag('c7:spezia');
   ui.respawn({ map: 'cinque', ...CINQUE_START, town: 'la_spezia' });
+  await framed(ui, async () => {
+    await hold(ui, 400);
+    const last = CINQUE_VILLAGES[CINQUE_VILLAGES.length - 1].keeper;
+    await look(ui, last.x, CINQUE_START.y - 2, 3000);
+    await hold(ui, 700);
+  }, { home: 2200 });
 }
 async function judgeScene(ui, c) {
   await ui.say(f(c, 'c7:judge') ? T.barJudgeAgain : T.barJudge);
@@ -320,44 +416,87 @@ async function iceScene(ui, c, i) {
   const r = await ui.ice(spec, T.ice);
   if (r?.won) c.setFlag(flag);
 }
+// The summit: silence first, then the camera finds Fate standing in the snow
+// before a word is written.
 async function summitScene(ui, c) {
   if (f(c, 'c7:summit')) return;
   c.setFlag('c7:summit');
   ui.respawn(SUMMIT_REST);
-  await ui.say(T.summit);
+  ui.music?.('SILENT'); // only the wind
+  try {
+    await framed(ui, async () => {
+      await hold(ui, 500);
+      ui.sound?.('gust');
+      await look(ui, JUNGFRAU_FATE.x, JUNGFRAU_FATE.y + 0.5, 1900);
+      await hold(ui, 1100);
+      await ui.say(T.summit);
+      await hold(ui, 500);
+    }, { home: 1500 });
+  } finally { ui.music?.(null); }
 }
 /** RIVAL FATE as fought today (three losses: the easier attempt keeps every beat). */
 export function fateToday() {
   return fateSpec(STORY_FOES.fate_2027); // the easier attempt is main.js's (easierFoe keeps the beat)
 }
+// The rematch. In: a step forward, the wind, the shutter (the duel itself —
+// ACHILLES SNAP replayed and survived — is the battle's, js/ui/duel.js).
+// Out: the two of them a step apart in one frame, the question, a long beat,
+// the hood, and Fate walks back into the snow while the line is read.
 async function fateScene(ui, c) {
   if (f(c, 'c7:fate')) return;
   if (!f(c, 'c7:summit')) { c.setFlag('c7:summit'); await ui.say(T.summit); }
+  toward(ui, c, JUNGFRAU_FATE.x, JUNGFRAU_FATE.y);
   if (await ui.ask(T.fateAsk, T.fateChoices) !== 0) { await ui.say(T.fateLater); return; }
   ui.respawn(SUMMIT_REST);
   ui.heal?.({ quiet: true });
+  // the camera stays on Youssef (a loss wakes him at the rest stop with the frame on him)
+  ui.letterbox?.(true);
+  try {
+    await hold(ui, 700);
+    ui.sound?.('gust');
+    await hold(ui, 600);
+  } finally { ui.letterbox?.(false); }
   await fateNoticed(ui, c); // the curiosity layer: only if the summit clock was wound
-  if (await ui.fight('fate_2027', { town: 'interlaken', calm: true, spec: fateToday() }) !== 'won') {
-    return;
-  }
+  if (await ui.fight('fate_2027', { town: 'interlaken', calm: true, spec: fateToday() }) !== 'won') return;
   // the protected exchange: nothing else on screen
   ui.quiet?.(true);
+  ui.music?.('SILENT');
+  ui.letterbox?.(true);
   try {
     // a step apart on the snow, so both of them are in frame for the exchange
-    ui.place?.(JUNGFRAU_FATE.x, JUNGFRAU_FATE.y + 2, 'up');
-    await ui.wait?.(500);
+    const p = c.state.data?.pos || {};
+    const F = JUNGFRAU_FATE;
+    const here = c.state.map === 'jungfrau';
+    if (here && p.x === F.x && p.y === F.y + 1 && ui.seatArena) {
+      // toe to toe after the duel: Youssef takes one step back on the snow and faces Fate
+      await ui.seatArena([{ x: F.x, y: F.y + 2 }, { x: F.x, y: F.y + 2 }]);
+    } else if (!(here && p.x === F.x && p.y === F.y + 2)) await ui.place?.(F.x, F.y + 2, 'up');
+    ui.face?.('player', 'up');
+    await look(ui, F.x, F.y + 1, 500);
+    await hold(ui, 1100);
     await ui.ask(T.yearLate, T.yearChoices); // either answer: the same reply
+    await hold(ui, 700);
     await ui.say(T.rightOnTime);
+    await hold(ui, 1100);
+    await ui.say(T.hood.slice(0, 1));
+    await hold(ui, 300);
     c.setFlag('c7:hood');
-    ui.refresh?.();
-    await ui.say(T.hood);
-    await ui.wait?.(400);
-    await ui.walk?.('c7_fate_hood', ['up'], { hide: true });
-    await ui.say(T.gone);
+    ui.refresh?.(); // the hood comes down
+    await hold(ui, 1300);
+    await ui.say(T.hood.slice(1));
+    await hold(ui, 900);
+    const walk = ui.walk?.('c7_fate_hood', ['up', 'up'], { ms: 760, hide: true });
+    await ui.say(T.gone.slice(0, 1));
+    await walk;
+    await hold(ui, 1000); // the empty snow
+    await ui.say(T.gone.slice(1));
     c.setFlag('c7:fate');
   } finally {
+    ui.letterbox?.(false);
     ui.quiet?.(false);
   }
+  await back(ui, 900);
+  ui.music?.(null);
   await clocksRun(ui, c); // the curiosity layer: only if the summit clock was wound
   await ui.magnet('jungfraujoch', { calm: true });
   ui.refresh?.();
@@ -390,32 +529,56 @@ async function steamerScene(ui, c) {
   await ui.say(T.steamer);
   if (await ui.ask(T.steamerAsk, T.steamerChoices) !== 0) return;
   await ui.drive(T.ride.steamer, 'world', P.lucerne.x, P.lucerne.y, 'down', { vehicle: 'boat' });
+  await hold(ui, 500); // the far shore, one breath, then the airport
   await ui.flight('larache', { map: 'world', ...P.larache });
   c.setFlag('c7:larache');
   ui.respawn('larache');
   ui.refresh?.(); // the sky over Rabat clears
+  await hold(ui, 600);
   await ui.say(T.larache);
 }
 
 // ── Rabat ──
+// South of Larache: the road opens; the camera runs ahead down the coast
+// where the sandstorm stood, to the clear sky.
 async function stormScene(ui, c) {
   if (f(c, 'c7:storm')) return;
   c.setFlag('c7:storm');
-  await ui.say(T.storm);
+  const p = c.state.data?.pos || P.storyteller;
+  await framed(ui, async () => {
+    await look(ui, p.x, p.y + 5, 1500);
+    await hold(ui, 500);
+    await ui.say(T.storm);
+  }, { home: 1100 });
 }
 async function storytellerScene(ui, c) {
   if (f(c, 'c7:story')) { await ui.say(T.storytellerAgain); return; }
-  await ui.say(T.storyteller);
+  toward(ui, c, P.storyteller.x, P.storyteller.y);
+  await hold(ui, 500);
+  await ui.say(T.storyteller.slice(0, 1));
+  await hold(ui, 700);
+  await ui.say(T.storyteller.slice(1));
   c.setFlag('c7:story');
 }
+// The last magnet: the camera tilts up the unfinished tower in the late sun
+// and comes back down to the magnet on the pavement.
 async function magnetScene(ui, c) {
   if (f(c, 'c7:rabat')) return;
-  await ui.say(T.magnet);
+  if (!c.state.has?.('rabat')) {
+    await framed(ui, async () => {
+      await look(ui, P.tower.x, P.tower.y, 1700);
+      await hold(ui, 900);
+      await look(ui, P.magnet.x, P.magnet.y, 1200);
+      await hold(ui, 300);
+      await ui.say(T.magnet);
+    }, { home: 700 });
+  } else await ui.say(T.magnet);
   await ui.magnet('hassan_tower');
   ui.refresh?.(); // the magnet leaves the pavement
   await ui.say(T.magnetDone);
   ui.quiet?.(true); // from the last shot on, nothing pops up: the Epilogue's bench follows (it lifts the quiet at the very end)
   ui.music?.('SILENT'); // music: fade to zero at the framing; the shutter alone hands over to the bench
+  await hold(ui, 700);
   await ui.photo('photo_rabat', { calm: true });
   c.setFlag('c7:rabat'); // the last step: the Epilogue takes over (the bench)
 }
@@ -545,7 +708,7 @@ export default {
     sandstormTrigger('c7_sandstorm', (c) => inCh7(c) && !f(c, 'c7:larache')),
     { id: 'c7_storm_gone', map: 'world', ...P.storm, when: (c) => inCh7(c) && f(c, 'c7:larache') && !f(c, 'c7:storm'), run: (c) => play(c, (ui) => stormScene(ui, c)) },
     // Paris: the path north of the plaza climbs to Montmartre
-    { id: 'c7_montmartre', map: 'world', ...P.parisSteps, when: (c) => inCh7(c) && f(c, 'c7:paris') && !f(c, 'c7:gm'), run: (c) => play(c, stepsIn) },
+    { id: 'c7_montmartre', map: 'world', ...P.parisSteps, when: (c) => inCh7(c) && f(c, 'c7:paris') && !f(c, 'c7:gm'), run: (c) => play(c, (ui) => stepsIn(ui, c)) },
     // the top of the steps
     { id: 'c7_top', map: 'sacrecoeur', x0: 1, y0: 4, x1: 13, y1: 6, when: (c) => inCh7(c) && !f(c, 'c7:top'), run: (c) => play(c, (ui) => topScene(ui, c)) },
     // the three villa postcards

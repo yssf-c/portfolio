@@ -46,6 +46,7 @@ import {
 import { DREAMS, NEWYORK_DREAM, isDreamMap } from '../game/dreams.js';
 import { MAGNET_MOVES, QUEST_MOVES } from '../../data/magnets.js';
 import { play, at } from './kit.js';
+import { hold, look, back, framed, toward, night } from './direct.js';
 import { sandstormTrigger } from './ch4.js';
 
 const inCh6 = (c) => c.story.currentId === 'ch6';
@@ -68,12 +69,17 @@ export const CH6_SPOTS = {
   homeIn: { x: 5, y: 6, dir: 'up' },         // just inside the door
   fridge: { x: 10, y: 3 },                   // in front of the fridge
   table: { x: 2, y: 6 },                     // in front of the kitchen table
-  aceDoor: { x: 6, y: 6 },                   // Tower Ace on the doormat
+  aceDoor: { x: 6, y: 6 },                   // just inside the door
+  acePorch: { x: 6, y: 7 },                  // Tower Ace on the doormat, in the doorway
+  aceOut: { x: 6, y: 8 },                    // outside the door, at the knock
   aceTable: { x: 3, y: 5 },                  // Ace at the table
   lab: { x: 134, y: 75 },                    // beside the Lab Mate
   jogger: { x: 138, y: 77 },                 // on the way to the clinic, Week 6
   photo: { x: 139, y: 67 },                  // Parliament Hill
   agent: { x: 144, y: 77 },                  // the terminal doors
+  counter: { x: 144.55, y: 77.3 },           // the pass, slid across between them (hand height)
+  terminal: { x: 147, y: 75 },               // the terminal's face (the departures board)
+  board: { x: 147, y: 75 },
   hoop: { x0: 131, y0: 72, x1: 134, y1: 72 }, // the driveway in front of the hoop
 };
 const P = CH6_SPOTS;
@@ -106,38 +112,66 @@ const scene = (c, fn) => play(c, async (ui) => { applyMood(ui, c); try { await f
 const learned = (id) => (QUEST_MOVES[id] || MAGNET_MOVES[id])?.label || id.replace(/_/g, ' ').toUpperCase();
 
 // ── Days ──
-async function startDay(ui, c, n, { card = true, line = null } = {}) {
+// A day ends the way a film cuts time: lights out, the frame to black, the
+// night passes in the dark (the move, the season, the music land under it),
+// and the next morning fades up slowly at the bedside — never an iris on the
+// spot Youssef is already standing on.
+function setDay(c, n) {
   c.setFlag('c6:day', n);
+  c.setFlag('c6:eve', !!dayAt(n).night);
+}
+/** The night passes: dawn of day n at the bedside (a line can play on the black). */
+async function toDay(ui, c, n, { line = null, out = 900, dark = 600, inn = 1500 } = {}) {
+  ui.music?.('SILENT'); // the room goes quiet with the lamp
+  await night(ui, async () => {
+    setDay(c, n);
+    await ui.goto('house', P.bedside.x, P.bedside.y, P.bedside.dir);
+    ui.heal?.({ quiet: true });
+    ui.refresh?.(); // the morning light (and the season outside) land in the dark
+    applyMood(ui, c);
+    if (line) await ui.say(line);
+  }, { out, dark, in: inn });
+}
+/** The morning: the week's card, then whatever the day opens with. */
+async function dawn(ui, c, n, { card = true } = {}) {
   const d = dayAt(n);
-  c.setFlag('c6:eve', !!d.night);
-  await ui.goto('house', P.bedside.x, P.bedside.y, P.bedside.dir);
-  ui.heal?.({ quiet: true });
-  applyMood(ui, c);
-  if (line) await ui.say(line);
   if (card) await ui.card(CARDS[d.id]);
-  if (d.id === 'w2') await ui.say(T.w2wake);
-  if (d.id === 'w13') await ui.say(T.w13);
+  if (d.id === 'w2') await knockScene(ui, c);
+  if (d.id === 'w13') { await hold(ui, 500); await ui.say(T.w13); }
 }
 
-/** The day's errand is done: cut to the evening at home. */
+/** The day's errand is done: the light goes, and it is evening at home. */
 async function evening(ui, c) {
-  c.setFlag('c6:eve', true);
+  await hold(ui, 400);
   await ui.say(T.evening);
-  if (c.state.map !== 'house') await ui.goto('house', P.homeIn.x, P.homeIn.y, 'up');
-  applyMood(ui, c);
+  await night(ui, async () => {
+    c.setFlag('c6:eve', true);
+    if (c.state.map !== 'house') await ui.goto('house', P.homeIn.x, P.homeIn.y, 'up');
+    ui.refresh?.(); // the lamp on, the dark outside the window
+    applyMood(ui, c);
+  }, { out: 700, dark: 350, in: 1000 });
+  ui.sound?.('tick'); // the lamp's switch
 }
 
 async function bedScene(ui, c) {
   if (!eve(c)) { await ui.say(T.bedEarly); return; }
   if (dayN(c) === 0 && !f(c, 'c6:fridge0')) { await ui.say(T.bedEarly); return; }
-  if (dreamDue(c)) { await ui.say(T.bedFridge); return; }
+  if (dreamDue(c)) {
+    // the fridge hums across the dark room: the camera finds it first
+    await framed(ui, async () => { await look(ui, P.fridge.x, P.fridge.y, 900); await hold(ui, 350); await ui.say(T.bedFridge); });
+    return;
+  }
+  toward(ui, c, P.bedside.x, P.bedside.y - 1);
   await ui.say(T.sleep);
-  await ui.wake?.();
   const n = nextDay(dayN(c), flagFn(c));
-  await startDay(ui, c, n, { line: dayAt(n).id === 'w0b' ? T.sixDays : null });
+  await toDay(ui, c, n, { line: dayAt(n).id === 'w0b' ? T.sixDays : null });
+  await dawn(ui, c, n);
 }
 
 // ── Week 0 ──
+// The clinic: Dr. Sami's plan in three lines, the camera showing the way the
+// plan goes (the terminal), then the way home; the WEEK 0 card; and the walk
+// itself is the player's — every step at the boot's pace, no music.
 async function startScene(ui, c, resumed = false) {
   if (f(c, 'c6:start')) return;
   const pos = c.state.data?.pos || {};
@@ -150,26 +184,63 @@ async function startScene(ui, c, resumed = false) {
   applyMood(ui, c);
   // a save from the end of Phase 4a already stood here: it never saw the chapter's banner
   if (resumed) await ui.banner('ch6');
-  await ui.say(T.plan);
+  await framed(ui, async () => {
+    ui.face?.('player', 'right'); // Dr. Sami, at his door
+    await hold(ui, 700);
+    await ui.say(T.plan.slice(0, 1));
+    await hold(ui, 300);
+    await ui.say(T.plan.slice(1, 2));
+    // "the terminal can rebook you": the camera finds it, a long way off on one leg
+    await look(ui, P.terminal.x, P.terminal.y, 1300);
+    await hold(ui, 250);
+    await ui.say(T.plan.slice(2));
+    // and home: the house at the far end of the street
+    await look(ui, P.houseDoor.x, P.houseDoor.y - 1, 1700);
+    await hold(ui, 900);
+  }, { home: 1500 });
   await ui.card(CARDS.w0);
+  ui.face?.('player', 'left');
+  await hold(ui, 400);
   await ui.say(T.walkHome);
 }
 
+// Through the door at last: a beat on the threshold, the flights cancelled one
+// by one, the phone; then the afternoon goes by in the dark and it is evening,
+// Youssef by the bed, foot up.
 async function homeScene(ui, c) {
   if (f(c, 'c6:home')) return;
-  await ui.say(T.homeRest);
+  await hold(ui, 700);
+  await ui.say(T.homeRest.slice(0, 1));
+  await hold(ui, 500);
+  await ui.say(T.homeRest.slice(1, 2));
+  await hold(ui, 1100); // the quiet after "You are."
+  ui.sound?.('blip');
+  await hold(ui, 260);
+  ui.sound?.('blip');
+  await ui.emote?.('...');
+  await ui.say(T.homeRest.slice(2));
   ui.heal?.();
   ui.comeback?.('rehab_rest');
   c.setFlag('c6:home');
-  c.setFlag('c6:eve', true);
-  applyMood(ui, c);
+  await night(ui, async () => {
+    c.setFlag('c6:eve', true);
+    await ui.goto('house', P.bedside.x, P.bedside.y, P.bedside.dir);
+    ui.refresh?.();
+    applyMood(ui, c);
+  }, { out: 1000, dark: 700, in: 1300 });
 }
 
 async function fridgeScene(ui, c) {
   const due = eve(c) ? dreamDue(c) : null;
   if (due) { await dreamScene(ui, c, due); return; }
   if (dayN(c) === 0 && f(c, 'c6:home') && !f(c, 'c6:fridge0')) {
-    await ui.say(T.fridge);
+    // sixteen magnets, seven outlines: a held look before the line
+    await framed(ui, async () => {
+      await look(ui, P.fridge.x, P.fridge.y - 0.5, 700);
+      await hold(ui, 900);
+      await ui.say(T.fridge);
+      await hold(ui, 500);
+    });
     c.setFlag('c6:fridge0');
     return;
   }
@@ -177,21 +248,66 @@ async function fridgeScene(ui, c) {
   await ui.fridge?.();
 }
 
+// Six days later: the board flips, and the camera holds on PARIS (DEPARTED)
+// long enough to read it twice.
 async function boardScene(ui, c) {
   if (!is(c, 'w0b') || f(c, 'c6:board')) { await ui.say(T.terminalIdle); return; }
-  await ui.say(T.board);
+  await framed(ui, async () => {
+    ui.face?.('player', 'up');
+    await look(ui, P.board.x, P.board.y, 900);
+    for (let i = 0; i < 4; i++) { ui.sound?.('tick'); await hold(ui, 140 + i * 60); }
+    await hold(ui, 500);
+    await ui.say(T.board);
+    await hold(ui, 1200); // nobody says anything
+  });
   c.setFlag('c6:board');
   await evening(ui, c);
 }
 
 // ── Week 2 ──
+// The knock: two raps, the camera to the door, and Ace steps in off the
+// porch onto the mat (he walks in; he never pops in). Control comes back:
+// the player crosses the room to him.
+async function knockScene(ui, c) {
+  if (f(c, 'c6:ace') || f(c, 'c6:ace_in')) return;
+  await ui.say(T.w2wake.slice(0, 1));
+  await hold(ui, 600);
+  ui.sound?.('bump');
+  await hold(ui, 260);
+  ui.sound?.('bump');
+  await hold(ui, 300);
+  await framed(ui, async () => {
+    toward(ui, c, P.acePorch.x, P.acePorch.y);
+    await ui.say(T.w2wake.slice(1));
+    await look(ui, P.acePorch.x, P.acePorch.y - 1, 800);
+    c.setFlag('c6:knock'); // Ace, outside the door
+    ui.refresh?.();
+    await hold(ui, 250);
+    await ui.walk?.('c6_ace', ['up'], { ms: 420 });
+    c.setFlag('c6:ace_in'); // on the mat, in the doorway
+    ui.refresh?.();
+    await hold(ui, 500);
+  }, { home: 800 });
+}
+
 async function aceScene(ui, c) {
   if (!f(c, 'c6:ace')) {
     await ui.say(T.acePorch);
+    await hold(ui, 350);
     await ui.say(T.ace);
+    await hold(ui, 600);
     await ui.say(T.aceBoard);
-    c.setFlag('c6:ace');
-    ui.refresh?.();
+    // he crosses to the kitchen table and sits; the camera goes with him
+    await framed(ui, async () => {
+      const walk = ui.walk?.('c6_ace', ['up', 'left', 'left', 'left', 'up'], { ms: 330 });
+      await look(ui, P.aceTable.x + 0.5, P.aceTable.y, 1300);
+      await walk;
+      c.setFlag('c6:ace');
+      ui.refresh?.();
+      ui.face?.('c6_ace_table', 'left');
+      await hold(ui, 450);
+    }, { home: 700 });
+    toward(ui, c, P.aceTable.x, P.aceTable.y);
     return;
   }
   await chessScene(ui, c);
@@ -200,12 +316,27 @@ async function aceScene(ui, c) {
 async function chessScene(ui, c) {
   if (f(c, 'c6:chess')) { await ui.say(T.tableIdle); return; }
   if (!f(c, 'c6:ace')) { await ui.say(T.tableIdle); return; }
-  if (!f(c, 'c6:chess_set')) { await ui.say(T.chessSet); c.setFlag('c6:chess_set'); }
+  if (!f(c, 'c6:chess_set')) {
+    toward(ui, c, P.table.x, P.table.y - 1);
+    await hold(ui, 300);
+    await ui.say(T.chessSet);
+    c.setFlag('c6:chess_set');
+  }
   if (await ui.ask(T.chessAsk, T.chessChoices) !== 0) { await ui.say(T.chessLater); return; }
   ui.respawn(HOME_REST);
+  ui.face?.('c6_ace_table', 'left');
+  await hold(ui, 250);
   if (await ui.fight('ace_chess') !== 'won') return;
   c.setFlag('c6:chess');
-  await ui.say(T.aceLeaves);
+  // he gets up, leaves the pass on the table, and lets himself out
+  await framed(ui, async () => {
+    await hold(ui, 600);
+    const walk = ui.walk?.('c6_ace_table', ['right', 'right', 'down', 'right', 'down'], { ms: 360, hide: true });
+    await ui.say(T.aceLeaves);
+    await walk;
+    ui.sound?.('bump');
+    await hold(ui, 700);
+  });
   await evening(ui, c);
 }
 
@@ -233,6 +364,13 @@ const PHYSIO = [
 ];
 const physioToday = (c) => PHYSIO.find((p) => p.day.includes(today(c).id) && !f(c, p.flag)) || null;
 
+/** Dr. Sami at the clinic door: Youssef turns to him, a beat, the line. */
+async function samiBeat(ui, c, lines) {
+  toward(ui, c, P.sami.x, P.sami.y);
+  await hold(ui, 350);
+  await ui.say(lines);
+}
+
 async function clinicScene(ui, c) {
   if (is(c, 'w14')) { await testScene(ui, c); return; }
   const p = physioToday(c);
@@ -240,13 +378,19 @@ async function clinicScene(ui, c) {
     await ui.say(booted(c) ? T.clinicIdle : f(c, 'c6:sami') ? T.cleared : T.grudge);
     return;
   }
-  if (today(c).id === 'w7' && !f(c, 'c6:setback')) { await ui.say(T.setback); c.setFlag('c6:setback'); }
-  await ui.say(T[today(c).id === 'w7' && T[`${p.intro}Late`] ? `${p.intro}Late` : p.intro]);
-  if (await ui.ask(T.physioAsk, T.physioChoices) !== 0) { await ui.say(T.physioLater); return; }
+  // the lead-in: the bars, Sami framed with Youssef, the week's one line
+  const go = await framed(ui, async () => {
+    await look(ui, (P.clinic.x + P.sami.x) / 2, P.clinic.y - 0.5, 600);
+    if (today(c).id === 'w7' && !f(c, 'c6:setback')) { await samiBeat(ui, c, T.setback); c.setFlag('c6:setback'); await hold(ui, 500); }
+    await samiBeat(ui, c, T[today(c).id === 'w7' && T[`${p.intro}Late`] ? `${p.intro}Late` : p.intro]);
+    return await ui.ask(T.physioAsk, T.physioChoices) === 0;
+  }, { home: 400 });
+  if (!go) { await ui.say(T.physioLater); return; }
   ui.music?.('15:physio'); // music: no beat under physio, quiet strings until control returns
   let r;
   try { r = await ui.minigame(p.game); } finally { ui.music?.(null); }
   if (!r?.won) { await ui.say(T.physioLater); return; }
+  await hold(ui, 400);
   await ui.say(T[p.pass]);
   c.setFlag('c6:cap', p.cap);
   if (p.move) { ui.learn(p.move); await ui.say(T.learned(learned(p.move))); }
@@ -256,11 +400,24 @@ async function clinicScene(ui, c) {
   await evening(ui, c);
 }
 
+// Week 10: the strap, a beat, the boot is off (the sprite changes in frame),
+// then the camera lifts to Parliament Hill where the snow is sliding off.
 async function bootOffScene(ui, c) {
-  ui.bootOff?.();
-  c.setFlag('c6:boot_off');
-  applyMood(ui, c);
-  await ui.say(T.bootOff);
+  await framed(ui, async () => {
+    await hold(ui, 600);
+    ui.sound?.('swipe'); // the velcro
+    await hold(ui, 300);
+    ui.bootOff?.();
+    c.setFlag('c6:boot_off');
+    applyMood(ui, c);
+    await hold(ui, 700);
+    await ui.say(T.bootOff.slice(0, 1));
+    await ui.emote?.('!');
+    await look(ui, P.photo.x, P.photo.y - 3, 1800);
+    await hold(ui, 500);
+    await ui.say(T.bootOff.slice(1));
+    await hold(ui, 400);
+  }, { home: 1400 });
 }
 
 async function jogScene(ui, c) {
@@ -286,64 +443,130 @@ async function photoScene(ui, c) {
 // ── Week 14 ──
 async function testScene(ui, c) {
   if (f(c, 'c6:sami')) { await ui.say(T.cleared); return; }
-  if (!f(c, 'c6:w14')) { await ui.say(T.w14); c.setFlag('c6:w14'); }
-  if (await ui.ask(T.testAsk, T.testChoices) !== 0) { await ui.say(T.physioLater); return; }
+  const go = await framed(ui, async () => {
+    await look(ui, (P.clinic.x + P.sami.x) / 2, P.clinic.y - 0.5, 600);
+    if (!f(c, 'c6:w14')) { await samiBeat(ui, c, T.w14); c.setFlag('c6:w14'); await hold(ui, 400); }
+    return await ui.ask(T.testAsk, T.testChoices) === 0;
+  }, { home: 400 });
+  if (!go) { await ui.say(T.physioLater); return; }
   ui.respawn(HOME_REST);
   if (await ui.fight('dr_sami') !== 'won') return;
+  await hold(ui, 500);
   await ui.say(T.testWon.slice(1));
   ui.learn('scar_tissue');
   await ui.say(T.learned('SCAR TISSUE'));
   c.setFlag('c6:sami');
 }
 
+// The counter: the agent in plain blue; the question; then the music starts
+// as she reaches under the counter, and the yellowed pass lies between them.
 async function rebookScene(ui, c) {
   if (f(c, 'c6:rebook')) return;
   if (!f(c, 'c6:sami')) { await ui.say(T.terminalIdle); return; }
-  if (!f(c, 'c6:agent')) { await ui.say(T.agentUniform); c.setFlag('c6:agent'); }
-  await ui.say(T.agent);
-  if (await ui.ask(T.rebookAsk, T.rebookChoices) !== 0) { await ui.say(T.rebookLater); return; }
-  ui.music?.('16'); // music: 16 · Window Seat, from the yellowed pass
-  await ui.say(T.yellowed);
-  c.setFlag('trip:2027'); // the trip becomes 2027 here, and only here
-  ui.comeback?.('rebook_2027');
-  await ui.say(T.reissued);
-  c.setFlag('c6:rebook'); // the last step: Chapter 7's stand-in takes over
+  ui.letterbox?.(true);
+  try {
+    toward(ui, c, P.agent.x, P.agent.y);
+    ui.face?.('c6_agent', 'right');
+    await look(ui, P.agent.x + 0.5, P.agent.y, 600);
+    if (!f(c, 'c6:agent')) { await hold(ui, 400); await ui.say(T.agentUniform); c.setFlag('c6:agent'); }
+    await ui.say(T.agent);
+    if (await ui.ask(T.rebookAsk, T.rebookChoices) !== 0) { await ui.say(T.rebookLater); return; }
+    ui.music?.('16'); // music: 16 · Window Seat, from the yellowed pass
+    await hold(ui, 900);
+    ui.decor?.({ pass: P.counter });
+    ui.sound?.('swipe');
+    await hold(ui, 600);
+    await ui.say(T.yellowed);
+    await hold(ui, 900);
+    c.setFlag('trip:2027'); // the trip becomes 2027 here, and only here
+    ui.comeback?.('rebook_2027');
+    await ui.say(T.reissued);
+    await hold(ui, 700);
+    ui.decor?.({ pass: null });
+  } finally {
+    ui.decor?.({ pass: null });
+    await back(ui, 600);
+    ui.letterbox?.(false);
+  }
+  if (f(c, 'trip:2027')) c.setFlag('c6:rebook'); // the last step: Chapter 7's stand-in takes over
 }
 
 // ── The dreams ──
+// In: the fridge glows in the dark room; Youssef reaches for the magnet; the
+// frame fades slowly to black and the dream fades up out of it (no iris: a
+// dream is not a doorway). Out: the dream is cut off at once (music in 60 ms,
+// the frame to black fast), a held dark, and the bedroom comes up slowly.
 async function dreamScene(ui, c, id) {
   const d = DREAMS[id];
   if (!d) return;
+  const fresh = c.state.map === 'house';
+  if (fresh) {
+    // the bars stay on into the black: the HUD never blinks back between the fridge and the dream
+    ui.letterbox?.(true);
+    ui.face?.('player', 'up');
+    await look(ui, P.fridge.x, P.fridge.y - 0.5, 800);
+    await hold(ui, 900);
+    ui.sound?.('blip'); // a fingertip on the magnet
+    await hold(ui, 300);
+  }
   c.setFlag('c6:dreaming', id);
   c.setFlag('c6:ball', false);
-  ui.decor?.({ reset: true });
-  ui.dream?.(id); // before the move: the arrival's zone banner must already know it's a dream
-  await ui.goto(d.map, d.start.x, d.start.y, d.start.dir);
-  applyMood(ui, c);
-  ui.atmosphere(d.preset);
+  try {
+    await night(ui, async () => {
+      ui.letterbox?.(false);
+      await back(ui, 0);
+      ui.decor?.({ reset: true });
+      ui.dream?.(id); // before the move: the arrival's zone banner must already know it's a dream
+      await ui.goto(d.map, d.start.x, d.start.y, d.start.dir);
+      applyMood(ui, c);
+      ui.atmosphere(d.preset);
+    }, fresh ? { out: 1300, dark: 500, in: 1700 } : { out: 200, dark: 200, in: 900 });
+  } finally { ui.letterbox?.(false); }
+  await hold(ui, 700);
   await ui.say(T.dreams[id].arrive);
   if (d.kind === 'run') await ui.run(d.spec, DR[id]);
   else if (d.kind === 'bridges') await ui.bridges(d.spec, DR[id]);
   else return; // a walking dream ends at its own trigger (New York: walking up to Fate)
+  await hold(ui, 500);
   await wakeScene(ui, c, id);
 }
 
-async function wakeScene(ui, c, id) {
+/** Dream 5: Youssef walks the last tiles up to Fate; they face each other; nobody speaks. */
+async function fateNearScene(ui, c) {
+  ui.letterbox?.(true);
+  try {
+    ui.face?.('player', 'left');
+    await look(ui, NEWYORK_DREAM.fate.x + 1, NEWYORK_DREAM.fate.y, 900);
+    await hold(ui, 1400); // the two of them, the basket light, nothing
+  } finally {
+    ui.letterbox?.(false);
+  }
+  await wakeScene(ui, c, 'newyork', { jolt: true });
+}
+
+async function wakeScene(ui, c, id, { jolt = false } = {}) {
   ui.music?.('SILENT'); // music: every dream path cut in 60 ms at wake onset; 15 only at the bedside
+  if (jolt) ui.shake?.(1, 200);
   c.setFlag('c6:dreams', withDream(mask(c), id));
-  c.setFlag('c6:dreaming', false);
-  ui.dream?.(null);
-  ui.atmosphere(null);
-  try { await ui.wake?.(); } finally { ui.music?.(null); }
   const n = nextDay(dayN(c), flagFn(c));
-  await startDay(ui, c, n, { card: false });
+  await night(ui, async () => {
+    c.setFlag('c6:dreaming', false);
+    ui.dream?.(null);
+    ui.atmosphere(null);
+    ui.decor?.({ reset: true });
+    setDay(c, n);
+    await ui.goto('house', P.bedside.x, P.bedside.y, P.bedside.dir);
+    ui.heal?.({ quiet: true });
+    ui.refresh?.();
+    applyMood(ui, c);
+  }, { out: jolt ? 120 : 320, dark: jolt ? 1200 : 800, in: 1800 });
+  await hold(ui, 500);
   await ui.say(T.dreams[id].wake);
   if (id === 'newyork' && allDreams(mask(c)) && !c.state.learnedMoveIds?.includes?.('lucid')) {
     ui.learn('lucid');
     await ui.say(T.learned('LUCID'));
   }
-  await ui.card(CARDS[dayAt(n).id]);
-  if (dayAt(n).id === 'w2') await ui.say(T.w2wake);
+  await dawn(ui, c, n);
 }
 
 async function ballScene(ui, c) {
@@ -398,7 +621,7 @@ export default {
       case 'w0': return { text: L.home, target: door };
       case 'w0b': return out(L.board, at(147, 77));
       case 'w2':
-        if (!f(c, 'c6:ace')) return { text: L.door, target: home ? at(P.aceDoor.x, P.aceDoor.y - 1, 'house') : door };
+        if (!f(c, 'c6:ace')) return { text: L.door, target: home ? at(P.acePorch.x, P.acePorch.y - 1, 'house') : door };
         return { text: L.table, target: home ? at(P.table.x, P.table.y, 'house') : door };
       case 'w4': return out(L.lab, at(P.lab.x, P.lab.y));
       case 'w6': case 'w7': case 'w8': return out(L.clinic, at(P.clinic.x, P.clinic.y));
@@ -409,7 +632,9 @@ export default {
   },
 
   actors: [
-    { id: 'c6_ace', map: 'house', ...P.aceDoor, dir: 'up', look: 'duelist_ace', name: 'TOWER ACE', when: (c) => is(c, 'w2') && !f(c, 'c6:ace') },
+    // Week 2: Ace outside the door at the knock, then on the mat in the doorway
+    { id: 'c6_ace', map: 'house', ...P.aceOut, dir: 'up', look: 'duelist_ace', name: 'TOWER ACE', when: (c) => is(c, 'w2') && !f(c, 'c6:ace') && f(c, 'c6:knock') && !f(c, 'c6:ace_in') },
+    { id: 'c6_ace', map: 'house', ...P.acePorch, dir: 'up', look: 'duelist_ace', name: 'TOWER ACE', when: (c) => is(c, 'w2') && !f(c, 'c6:ace') && f(c, 'c6:ace_in') },
     { id: 'c6_ace_table', map: 'house', ...P.aceTable, dir: 'left', look: 'duelist_ace', name: 'TOWER ACE', when: (c) => is(c, 'w2') && f(c, 'c6:ace') && !f(c, 'c6:chess') },
     { id: 'c6_jogger', map: 'world', ...P.jogger, dir: 'left', look: 'jogger', name: 'JOGGER', when: (c) => is(c, 'w6') && !c.flag('c6:jog') && !f(c, 'c6:physio1') && !eve(c) },
     { id: 'c6_agent', map: 'world', ...P.agent, dir: 'right', look: 'gate_agent', name: 'GATE AGENT', when: (c) => inCh6(c) && f(c, 'c6:sami') && !f(c, 'c6:rebook') },
@@ -441,7 +666,7 @@ export default {
     { id: 'c6_ball', map: 'arena', x0: NEWYORK_DREAM.ball.x, y0: NEWYORK_DREAM.ball.y, x1: NEWYORK_DREAM.ball.x, y1: NEWYORK_DREAM.ball.y,
       when: (c) => dreaming(c) === 'newyork' && !f(c, 'c6:ball'), run: (c) => scene(c, ballScene) },
     { id: 'c6_fate_near', map: 'arena', ...NEWYORK_DREAM.near,
-      when: (c) => dreaming(c) === 'newyork' && f(c, 'c6:ball'), run: (c) => scene(c, (ui) => wakeScene(ui, c, 'newyork')) },
+      when: (c) => dreaming(c) === 'newyork' && f(c, 'c6:ball'), run: (c) => scene(c, fateNearScene) },
   ],
 
   // Chapter 5's last beat hands straight over (the clinic, the boot)
@@ -454,6 +679,7 @@ export default {
     if (!f(c, 'c6:start')) return scene(c, (ui) => startScene(ui, c, true));
     const d = dreaming(c);
     if (d) return scene(c, (ui) => dreamScene(ui, c, d));
+    if (is(c, 'w2') && !f(c, 'c6:ace') && !f(c, 'c6:ace_in') && c.state.map === 'house') return scene(c, knockScene);
     if (isDreamMap(c.state.map)) return scene(c, (ui) => ui.goto('house', P.bedside.x, P.bedside.y, P.bedside.dir));
     if (is(c, 'w0') && f(c, 'c6:home') === false && c.state.map === 'house') return scene(c, homeScene);
     return scene(c, async () => {});
@@ -465,7 +691,7 @@ export default {
       if (a.id === 'c6_ace' || a.id === 'c6_ace_table') return scene(c, aceScene);
       if (a.id === 'c6_jogger') return scene(c, jogScene);
       if (a.id === 'c6_agent') return scene(c, rebookScene);
-      if (a.id === 'c6_fate') return f(c, 'c6:ball') ? scene(c, (ui) => wakeScene(ui, c, 'newyork')) : scene(c, async () => {});
+      if (a.id === 'c6_fate') return f(c, 'c6:ball') ? scene(c, fateNearScene) : scene(c, async () => {});
       return false;
     },
     prop(c, ref) {
