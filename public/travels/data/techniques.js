@@ -64,7 +64,7 @@ const T = [
 
   // ── Quests and the camera ──
   {
-    id: 'shutter_burst', name: 'SHUTTER BURST', type: 'GEAR', cost: 1, cooldown: 1, power: 8, hits: 3, effect: 'dazzle', chance: 0.3,
+    id: 'shutter_burst', name: 'SHUTTER BURST', type: 'GEAR', cost: 2, cooldown: 1, power: 8, hits: 3, effect: 'dazzle', chance: 0.3, // Duels v2: cost 1 → 2 (packed in every duel and the top pick Prologue–Ch7; 24 dmg/MO beat everything)
     ranks: [null, { power: 9 }, { power: 9, reveal: 1 }],
     source: { kind: 'quest', ref: 'photo:1', hint: 'Snap your first photo spot.', need: { photos: 1 } },
     desc: 'Three quick frames. A breaker. May dazzle.', line: 'Ten frames a second. Click-click-click.',
