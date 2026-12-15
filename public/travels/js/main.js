@@ -479,6 +479,7 @@ state.onChange(updateQuestTracker);
 updateQuestTracker();
 
 let bannerTimer = 0;
+let bannerUp = false; // the zone banner / a week card is on screen (it lives in the HUD)
 let pendingBanner = null; // a zone banner that lands while the frame is covered waits for the reveal
 /** The frame is covered (a flight, a fade, the iris): a zone banner would play unseen. */
 const bannerBlocked = () => fly.busy || veil.covered || cutscene.open;
@@ -492,8 +493,9 @@ function showBanner(zone, isNew, ms = 2600, { force = false } = {}) {
   b.classList.remove('is-on');
   void b.offsetWidth;
   b.classList.add('is-on');
+  bannerUp = true;
   clearTimeout(bannerTimer);
-  bannerTimer = setTimeout(() => b.classList.remove('is-on'), ms);
+  bannerTimer = setTimeout(() => { b.classList.remove('is-on'); bannerUp = false; }, ms);
 }
 /** The reveal: a held zone banner plays now. */
 function flushBanner() {
@@ -504,6 +506,7 @@ function flushBanner() {
 function hideBanner() {
   clearTimeout(bannerTimer);
   pendingBanner = null;
+  bannerUp = false;
   $('#zone-banner')?.classList.remove('is-on');
 }
 
@@ -932,6 +935,9 @@ function cozy(sound = 'eat') {
 
 // ── 7. Side quests ──
 let storyQuiet = false; // Chapter 5's last act: no toasts, no level-up fanfare
+let quietHud = false;    // a quiet stretch that keeps the HUD up (the Epilogue after the credits)
+let heldMs = 0, hudOut = false; // tick(): how long a scene has held the frame; the HUD was out last frame
+const HUD_HOLD_MS = 180;
 
 /**
  * Story mode: a side-quest or mastery toast never lands on top of a scene, a
@@ -2022,10 +2028,19 @@ async function storyTrigger(map, x, y) {
 // scoped to a rect: walking out of it lifts the override (hooks.arrived)
 let atmoScope = null;
 let atmoPreset = null; // the music reads the story's night (the bonfire)
+// A story area may lay a partial atmosphere ({ rain: 0 }: under the Cox Bay
+// rock) over whatever the story has set, without replacing it
+let areaPartial = null;
+const partialAtmo = (o) => !!o && typeof o === 'object' && !o.preset;
+function drawAtmosphere() {
+  const p = atmoPreset;
+  const o = areaPartial ? (typeof p === 'string' ? { preset: p, ...areaPartial } : { ...(p || {}), ...areaPartial }) : p;
+  renderer.setAtmosphere?.(o || null);
+}
 function setAtmosphere(preset, scope = null) {
   atmoScope = preset ? scope : null;
-  renderer.setAtmosphere?.(preset || null);
   atmoPreset = preset || null;
+  drawAtmosphere();
   if (engineReady) audio.setRegion(musicRegionAt(engine.player.x, engine.player.y));
 }
 
@@ -2033,6 +2048,7 @@ function setAtmosphere(preset, scope = null) {
 // while a beat needs it (Halifax fog). Re-applied every step, map change,
 // story beat and at boot, so a reload mid-fog is still foggy.
 let areaKey = null, areaAtmo = false, areaVis = false;
+const AREA_FADE_MS = 520;
 function applyArea(force = false) {
   if (!engineReady || setPieces?.active?.kind === 'beam') return;
   const p = engine.player;
@@ -2040,10 +2056,15 @@ function applyArea(force = false) {
   const key = a ? a.id : null;
   if (key === areaKey && !force) return;
   areaKey = key;
-  if (a && a.atmosphere !== undefined) { setAtmosphere(a.atmosphere || null); areaAtmo = true; }
+  if (a && partialAtmo(a.atmosphere)) { areaPartial = a.atmosphere; drawAtmosphere(); areaAtmo = 'partial'; }
+  else if (a && a.atmosphere !== undefined) { if (areaPartial) areaPartial = null; setAtmosphere(a.atmosphere || null); areaAtmo = true; }
+  else if (areaAtmo === 'partial') { areaPartial = null; drawAtmosphere(); areaAtmo = false; }
   else if (areaAtmo) { setAtmosphere(null); areaAtmo = false; }
-  if (a && a.visibility) { renderer.setVisibility(a.visibility); areaVis = true; }
-  else if (areaVis) { renderer.setVisibility(null); areaVis = false; }
+  // walking in or out eases the veil (a cave going dark around you); a story
+  // beat, a reload or a map change re-applies it on the spot
+  const fade = force ? 0 : AREA_FADE_MS;
+  if (a && a.visibility) { renderer.setVisibility(a.visibility, { fade }); areaVis = true; }
+  else if (areaVis) { renderer.setVisibility(null, { fade }); areaVis = false; }
 }
 
 const MINIGAMES = { hoop: hoopGame };
@@ -2403,8 +2424,11 @@ function createRuntime() {
       engine.setPace(0); engine.setStepSound(null);
       updatePillFace(); updateHud(); menu.refresh();
     },
-    /** No toasts, banners or level-up fanfare while on. */
-    quiet(on) { storyQuiet = !!on; setToastQuiet(storyQuiet); },
+    /**
+     * No toasts or level-up fanfare while on. The HUD steps out too, unless
+     * `hud` keeps it (and the week cards that live in it) on screen.
+     */
+    quiet(on, { hud = false } = {}) { storyQuiet = !!on; quietHud = storyQuiet && !!hud; setToastQuiet(storyQuiet); },
 
     // ── Chapter 7 / the Epilogue ──
     /** A field of sliding ice (js/ui/setpiece.js ice()). */
@@ -2601,7 +2625,17 @@ const hooks = {
     const layer = mode();
     const field = !!setPieces?.active;
     bodyFlag('field-camera', setPieces?.active?.kind === 'shoot' || !!setPieces?.active?.spec?.flash);
-    bodyFlag('field-focus', field || engineDreaming() || storyQuiet || cinemaOn);
+    // A scene holds the frame between its lines (the engine paused, nothing
+    // open): the HUD stays out rather than popping back for a walk, a hold or
+    // an unfade and out again at the next line. Hidden already → it stays
+    // hidden at once; from a visible HUD it waits a beat (a door's own pause
+    // never blinks it). A week card on screen keeps it (the card is in it).
+    const held = !story.legacy && layer === 'play' && engine.paused && !bannerUp;
+    heldMs = held ? heldMs + dt * 1000 : 0;
+    const focus = field || engineDreaming() || (storyQuiet && !quietHud) || cinemaOn
+      || (held && (hudOut || heldMs > HUD_HOLD_MS));
+    bodyFlag('field-focus', focus);
+    hudOut = focus || (layer !== 'play' && layer !== 'wipe'); // (the iris keeps the HUD up: game.css)
     const panel = layer === 'menu' || layer === 'fridge'; // toasts still show over the START menu and the fridge
     bodyFlag('overlay-focus', field || (layer !== 'play' && !panel) || storyQuiet || engineDreaming());
     // Visibility pulses (the noon gun): a boom, and the story hears it

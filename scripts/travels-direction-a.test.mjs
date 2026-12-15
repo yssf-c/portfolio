@@ -9,7 +9,7 @@ import test, { describe } from "node:test";
 import assert from "node:assert/strict";
 import { directed, route, toward, youAt } from "../public/travels/js/story/stagecraft.js";
 import prologue from "../public/travels/js/story/prologue.js";
-import ch1, { CH1_SPOTS, fireWalks } from "../public/travels/js/story/ch1.js";
+import ch1, { CH1_SPOTS, fireWalks, FIRE_FACE } from "../public/travels/js/story/ch1.js";
 import int1, { INT1_SPOTS } from "../public/travels/js/story/int1.js";
 import toronto, { RING_ACE } from "../public/travels/js/story/side_toronto.js";
 import { PROLOGUE_TEXT } from "../public/travels/data/story/prologue.js";
@@ -283,16 +283,53 @@ describe("Chapter 1", () => {
     assert.ok(back.log.includes("goto") && !back.f["c1:warden"]);
   });
 
-  test("the bonfire: night falls, the Locals and the Warden walk up to their seats, nobody through the fire or Youssef", async () => {
+  test("the bonfire: everyone in a ring round the fire, facing it", () => {
+    const seats = Object.entries(P.fire);
+    const key = (t) => `${t.x},${t.y}`;
+    assert.equal(new Set(seats.map(([, t]) => key(t))).size, seats.length, "one seat each");
+    for (const [id, t] of seats) {
+      const d = Math.hypot(t.x - P.flames.x, t.y - P.flames.y);
+      assert.ok(d >= 1 && d <= 2, `${id} sits by the fire (${d})`);
+      // facing the fire: the step it faces brings it no further from the flames
+      const [dx, dy] = MOVES[FIRE_FACE[id]];
+      assert.ok(Math.hypot(t.x + dx - P.flames.x, t.y + dy - P.flames.y) < d, `${id} faces the fire`);
+    }
+    // all round it, not lined up: seats on both sides and above and below the flames
+    assert.ok(seats.some(([, t]) => t.x < P.flames.x) && seats.some(([, t]) => t.x > P.flames.x));
+    assert.ok(seats.some(([, t]) => t.y < P.flames.y) && seats.some(([, t]) => t.y > P.flames.y));
+    const cols = {};
+    for (const [, t] of seats) cols[t.x] = (cols[t.x] || 0) + 1;
+    assert.ok(Math.max(...Object.values(cols)) <= 2, "never three in one column");
+    // Youssef's seat is the camera spot, so the photo needs no walk
+    assert.deepEqual(P.fire.you, { x: 7, y: 85 });
+    // the actors at the fire face it too
+    for (const [id, seat] of [["crew_fire", "crew"], ["warden_fire", "warden"], ["local1_fire", "l1"], ["local2_fire", "l2"], ["local3_fire", "l3"]]) {
+      const a = ch1.actors.find((x) => x.id === id);
+      assert.deepEqual({ x: a.x, y: a.y }, P.fire[seat], id);
+      assert.equal(a.dir, FIRE_FACE[seat], `${id} faces the fire`);
+    }
+  });
+
+  test("the bonfire: night falls, Youssef takes his seat, the Locals and the Warden walk up to theirs, nobody through the fire, a prop or Youssef", async () => {
+    const MOVES2 = MOVES;
+    const blocked = [P.flames, { x: 10, y: 84 }, { x: 6, y: 87 }, { x: 7, y: 81 }];
+    const check = (me) => {
+      for (const w of fireWalks(me)) {
+        let p = { ...w.from };
+        for (const d of w.steps) {
+          p = { x: p.x + MOVES2[d][0], y: p.y + MOVES2[d][1] };
+          for (const b of blocked) assert.ok(!(p.x === b.x && p.y === b.y), `${w.id} walks through ${b.x},${b.y}`);
+          assert.ok(!(p.x === me.x && p.y === me.y), `${w.id} walks through Youssef at ${me.x},${me.y}`);
+        }
+        assert.deepEqual(p, w.to, `${w.id} reaches its seat`);
+      }
+    };
+    check(P.fire.you);
+    // and from wherever he stands if the runtime cannot walk him (no ui.guide)
     for (let x = 5; x <= 10; x++) {
       for (const y of [83, 84]) {
-        const me = { x, y };
-        if ([P.flames, P.fire.crew, P.fire.warden].some((t) => t.x === x && t.y === y)) continue;
-        for (const w of fireWalks(me)) {
-          let p = { ...w.from };
-          for (const d of w.steps) { p = { x: p.x + MOVES[d][0], y: p.y + MOVES[d][1] }; assert.ok(!(p.x === P.flames.x && p.y === P.flames.y), `${w.id} walks through the fire`); }
-          assert.deepEqual(p, w.to, `${w.id} reaches its seat`);
-        }
+        if (Object.values(P.fire).some((t) => t.x === x && t.y === y) || [P.flames, { x: 10, y: 84 }].some((t) => t.x === x && t.y === y)) continue;
+        check({ x, y });
       }
     }
     const me = { x: 6, y: 83 };
@@ -300,7 +337,10 @@ describe("Chapter 1", () => {
       starts: { local1: P.locals.l1, local2: P.locals.l2, local3: P.locals.l3, warden_beach: P.wardenBeach } });
     await ch1.triggers.find((t) => t.id === "c1_bonfire").run(r.c);
     clean(r, "bonfire");
-    for (const id of ["local1", "local2", "local3", "warden_beach"]) never(r.walked[id], me, id);
+    const guide = r.log.indexOf("guide");
+    assert.ok(guide > -1 && guide < r.log.findIndex((l) => l.startsWith("walk:")), "Youssef sits down before the others walk up");
+    for (const id of ["local1", "local2", "local3", "warden_beach"]) never(r.walked[id], P.fire.you, id);
+    for (const [id, seat] of [["local1", "l1"], ["local2", "l2"], ["local3", "l3"], ["warden_beach", "warden"]]) assert.deepEqual(r.at[id], P.fire[seat], `${id} seated`);
     assert.ok(r.f["c1:fire_locals"] && r.f["c1:bonfire"] && r.f["c1:home"]);
     inOrder(r.said, [...T.bonfire, ...T.locals, ...T.wardenFire, ...T.camera, T.homeAsk, ...T.flyHome], "bonfire");
     assert.ok(r.log.indexOf("atmosphere") < r.log.indexOf("pan:8,84.5"), "night first, then the camera on the fire");
