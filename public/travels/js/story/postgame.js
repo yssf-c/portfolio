@@ -30,6 +30,7 @@ import { POSTGAME_STORY_TEXT as T, GREAT_SIGHT_PAGES } from '../../data/story/po
 import { POSTGAME_TEXT as TP, EPILOGUE_TEXT as TE } from '../../data/story/epilogue.js';
 import { sightFlag, rematchFlag } from '../game/journal.js';
 import { play } from './kit.js';
+import { aceCountDue, homeHides } from './curio/home.js';
 
 const inPg = (c) => c.story.currentId === 'postgame';
 const f = (c, k) => !!c.flag(k);
@@ -158,7 +159,7 @@ export default {
   ],
 
   // the world duelists stand down: their Keepers wait as story actors above
-  hides: (c) => (inPg(c) ? ['gale_captain', 'gorge_guardian', 'atlas_mirage', 'canal_racer'] : []),
+  hides: (c) => (inPg(c) ? ['gale_captain', 'gorge_guardian', 'atlas_mirage', 'canal_racer', ...homeHides(c)] : []),
 
   triggers: [
     // the summit rows connect to the ice fields through one gap: roped off
@@ -197,7 +198,7 @@ export default {
 
   hooks: {
     actor(c, a) {
-      if (a.id === 'ep_ace') return play(c, (ui) => ui.say(TE.aceAfter));
+      if (a.id === 'ep_ace' && !aceCountDue(c)) return play(c, (ui) => ui.say(TE.aceAfter)); // the count (curio/home.js) answers once
       const k = PG_KEEPERS.find((x) => a.id === `pg_${x.keeper}`);
       if (k) return play(c, (ui) => rematchScene(ui, c, k));
       if (a.id === 'pg_standby') return play(c, (ui) => standbyScene(ui, c));

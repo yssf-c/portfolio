@@ -33,6 +33,7 @@ async function terminalScene(ui, c) {
     await ui.emote('!');
     await ui.say(T.terminal.slice(5, 6));
     c.setFlag('lens_cap_taken');
+    ui.note?.('g_cap'); // NOTES: Carry-On's Pockets begins here
     await Promise.all([
       ui.walk('dee', ['down', 'down', 'down', 'down'], { hide: true }),
       ui.walk('lay', ['down', 'down', 'down', 'down'], { hide: true }),

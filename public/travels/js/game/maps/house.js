@@ -10,6 +10,7 @@
 import { G, O } from '../tiles.js';
 import { finalizeWorld } from '../world/finalize.js';
 import { HOUSE_TEXT } from '../../../data/story/world.js';
+import { CURIO_HOME_TEXT as CH } from '../../../data/story/curio_home.js';
 
 export const HOUSE_W = 12;
 export const HOUSE_H = 9;
@@ -40,6 +41,8 @@ export function buildHouse({ exit }) {
     { id: 'couch', x: 8, y: 5, kind: 'couch', action: 'text', name: HOUSE_TEXT.couch, text: HOUSE_TEXT.couchText },
     { id: 'counter', x: 9, y: 2, kind: 'counter', action: 'text', name: HOUSE_TEXT.counter, text: HOUSE_TEXT.counterText },
     { id: 'table', x: 2, y: 5, kind: 'table', action: 'text', name: HOUSE_TEXT.table, text: HOUSE_TEXT.tableText },
+    // drawn by the curiosity layer (the alarm clock: js/story/curio/home.js)
+    { id: 'nightstand', x: 3, y: 2, kind: 'nightstand', action: 'text', name: CH.nightstand, text: CH.alarmEarly[0] },
   ];
   const doors = [
     { x: 5, y: 7, to: { map: 'world', ...exit } },
