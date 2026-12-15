@@ -56,7 +56,7 @@ export const MYSTERIES = [
     title: 'The False Light',
     opens: 'ch2',
     teaser: 'The Wreckers\' lantern blinks the same way every time.',
-    solved: 'Long, short, short, long. The Wreckers did not invent the false light. They inherited it from an older crew on the Pacific, and the first thing that crew ever kept is still in a cave at Tofino.',
+    solved: 'Long, short, short, long. The Wreckers did not invent the false light. They inherited it from an older crew on the Pacific, and the first thing that crew ever kept is still in a sea cave under Cox Bay.',
   },
   {
     id: 'clocks',
@@ -92,7 +92,7 @@ export const CLUES = [
   },
   {
     id: 'r96_case', mystery: 'route96',
-    title: 'A leather case', place: 'Tofino, the tide cave',
+    title: 'A leather case', place: 'Tofino, the sea cave at Cox Bay',
     rumor: 'A case tagged A. ATLAS was lost on the road in 1996. Wreckers keep what travellers lose.',
     text: 'Tagged A. ATLAS, RABAT. Inside, a folded map of Europe: Lisbon to Tangier inked in, and a second line in pencil. Paris, Milan, Como, the coast, the Alps, Lucerne. Two initials on the flap: A and S.',
     leads: ['r96_barcelona', 'r96_lucerne'],
@@ -198,15 +198,15 @@ export const CLUES = [
   },
   {
     id: 'l_ledger', mystery: 'lantern',
-    title: 'Old Lantern\'s ledger', place: 'Hopewell, the Wreckers\' hoard',
+    title: 'Old Lantern\'s ledger', place: 'Hopewell, the tide cave hoard',
     rumor: 'A crew that steals for a living keeps books. Somewhere in the hoard is the ledger.',
-    text: 'First page of the ledger, older ink than the rest: LEARNED THE LIGHT FROM THE WEST COAST CREW. THEIR FIRST HAUL STILL SITS IN THE CAVE AT TOFINO, BEHIND THE LAMP. SAME SIGNAL OPENS IT.',
+    text: 'First page of the ledger, older ink than the rest: LEARNED THE LIGHT FROM THE WEST COAST CREW. THEIR FIRST HAUL STILL SITS IN THE CAVE AT TOFINO, IN THE SEA CAVE UNDER COX BAY, BEHIND THE LAMP. SAME SIGNAL OPENS IT.',
     leads: ['l_lamp'],
   },
   {
     id: 'l_lamp', mystery: 'lantern',
-    title: 'The lamp in the cave', place: 'Tofino, the tide cave',
-    rumor: 'There is an old lamp at the back of the tide cave at Tofino. It has four shutters.',
+    title: 'The lamp in the cave', place: 'Tofino, the sea cave at Cox Bay',
+    rumor: 'Under the cliffs at Cox Bay there is a sea cave with an old lamp in it. It has one shutter lever.',
     text: 'Long, short, short, long. The lamp answered, and the rock behind it was never rock. Behind it: the West Coast crew\'s first haul. One suitcase, from 1996.',
     leads: ['r96_case'],
   },
