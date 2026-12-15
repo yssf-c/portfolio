@@ -28,8 +28,12 @@ export const CH1_SPOTS = {
   sandbar: { player: { x: 4, y: 80 }, warden: { x: 3, y: 80 } },
   beach: { x: 6, y: 80 },
   bonfire: { x0: 5, y0: 83, x1: 10, y1: 87 },
-  // a ring around the fire at (8,85): nobody stands directly on top of or behind the flames
-  fire: { crew: { x: 9, y: 85 }, warden: { x: 9, y: 84 }, l1: { x: 7, y: 86 }, l2: { x: 9, y: 86 }, l3: { x: 8, y: 87 } },
+  // a ring around the fire at (8,85), everyone facing it: Youssef west on
+  // the camera spot (photo_tofino, 7,85), a Local and the Warden on the two
+  // upper corners, the crew east, a Local on the lower corner and one in
+  // front. Nobody on top of the flames or directly behind them (the surfer
+  // stands at 8,82, watching)
+  fire: { crew: { x: 10, y: 85 }, warden: { x: 9, y: 84 }, l1: { x: 8, y: 87 }, l2: { x: 7, y: 84 }, l3: { x: 9, y: 86 }, you: { x: 7, y: 85 } },
   flames: { x: 8, y: 85 },
   // the Tide Warden, back on the beach after the duel (she walks up to the fire with the Locals)
   wardenBeach: { x: 6, y: 80 },
@@ -240,7 +244,9 @@ async function warden(ui, c) {
     const L = P.locals;
     const wade = route(P.sandbar.warden, [{ x: 3, y: 79 }, { x: 6, y: 79 }, P.wardenBeach], [me, L.l1, L.l2, L.l3])
       || route(P.sandbar.warden, [P.wardenBeach]) || [];
-    const crew = route(P.crewCox, [{ x: 10, y: P.fire.crew.y }, P.fire.crew], [me, P.flames]) || [];
+    // round the beach umbrella at (10,84), in to the fire from the east
+    const crew = route(P.crewCox, [{ x: 11, y: P.crewCox.y }, { x: 11, y: P.fire.crew.y }, P.fire.crew], [me, P.flames])
+      || route(P.crewCox, [P.fire.crew], [P.flames]) || [];
     await Promise.all([ui.walk('warden', wade, { ms: PACE.stroll }), ui.walk('crew_cox', crew, { ms: PACE.jog })]);
     ui.refresh?.();
     await ui.wait(300);
@@ -255,22 +261,52 @@ async function warden(ui, c) {
 }
 
 /** Who walks up to the fire, from where (the Locals off the beach, the Warden off the bar). */
+/** Which way each seat faces: into the fire. */
+export const FIRE_FACE = { crew: 'left', warden: 'down', l1: 'up', l2: 'down', l3: 'up', you: 'right' };
 const FIRE_WALK = [
-  { id: 'local1', from: P.locals.l1, to: P.fire.l1, face: 'right' },
-  { id: 'local2', from: P.locals.l2, to: P.fire.l2, face: 'left' },
-  { id: 'local3', from: P.locals.l3, to: P.fire.l3, face: 'up' },
-  { id: 'warden_beach', from: P.wardenBeach, to: P.fire.warden, face: 'left' },
+  { id: 'local1', from: P.locals.l1, to: P.fire.l1, face: FIRE_FACE.l1 },
+  { id: 'local2', from: P.locals.l2, to: P.fire.l2, face: FIRE_FACE.l2 },
+  { id: 'local3', from: P.locals.l3, to: P.fire.l3, face: FIRE_FACE.l3 },
+  { id: 'warden_beach', from: P.wardenBeach, to: P.fire.warden, face: FIRE_FACE.warden },
 ];
 
-/** Their steps to the fire: round the flames, round Youssef and round each other's seats. */
+// The open sand round the fire (world tiles), and what stands on it: the
+// beach umbrella, the driftwood pile, a surfboard stuck in the sand
+const FIRE_SAND = { x0: 6, y0: 78, x1: 11, y1: 87 };
+const FIRE_PROPS = [{ x: 10, y: 84 }, { x: 6, y: 87 }, { x: 7, y: 81 }];
+const STEP = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+
+/** The shortest walk on that sand from one tile to another, round `avoid`; null if none. */
+function sandPath(from, to, avoid) {
+  const B = FIRE_SAND, w = B.x1 - B.x0 + 1;
+  const k = (x, y) => (y - B.y0) * w + (x - B.x0);
+  const bad = (x, y) => x < B.x0 || x > B.x1 || y < B.y0 || y > B.y1 || avoid.some((a) => a && a.x === x && a.y === y);
+  const prev = new Map([[k(from.x, from.y), null]]);
+  const q = [[from.x, from.y]];
+  while (q.length) {
+    const [x, y] = q.shift();
+    if (x === to.x && y === to.y) {
+      const out = [];
+      for (let e = prev.get(k(x, y)); e; e = prev.get(k(e.x, e.y))) out.unshift(e.d);
+      return out;
+    }
+    for (const [d, [dx, dy]] of Object.entries(STEP)) {
+      const nx = x + dx, ny = y + dy;
+      if (bad(nx, ny) || prev.has(k(nx, ny))) continue;
+      prev.set(k(nx, ny), { x, y, d });
+      q.push([nx, ny]);
+    }
+  }
+  return null;
+}
+
+/** Their steps to the fire: round the flames, round Youssef, the props and each other's seats. */
 export function fireWalks(me) {
   const seats = FIRE_WALK.map((w) => w.to);
   return FIRE_WALK.map((w) => {
-    const avoid = [me, P.flames, P.fire.crew, ...seats.filter((t) => t !== w.to)];
-    // straight in if nothing is in the way, else down a lane of open sand and in to the seat
-    const lanes = w.to.x <= P.flames.x ? [6, 10, 5, 11] : [10, 6, 11, 5];
-    let steps = route(w.from, [w.to], avoid);
-    for (const x of lanes) steps ||= route(w.from, [{ x, y: w.from.y }, { x, y: w.to.y }, w.to], avoid);
+    const avoid = [me, P.flames, P.fire.crew, P.fire.you, ...FIRE_PROPS, ...seats.filter((t) => t !== w.to)];
+    // straight in if nothing is in the way, else the shortest way round on the sand
+    const steps = route(w.from, [w.to], avoid) || sandPath(w.from, w.to, avoid);
     return { ...w, steps: steps || route(w.from, [w.to], [P.flames]) || [] };
   });
 }
@@ -283,9 +319,15 @@ async function bonfire(ui, c) {
     await ui.wait(900);
     await ui.say(T.bonfire.slice(0, 1));
     await look;
-    const me = youAt(c);
+    // Youssef takes his place in the ring, west of the flames (the camera spot)
+    let me = youAt(c);
+    if (ui.guide && !(me && me.x === P.fire.you.x && me.y === P.fire.you.y)) {
+      await ui.guide?.(P.fire.you.x, P.fire.you.y, { dir: FIRE_FACE.you });
+      me = { ...P.fire.you };
+    }
     if (me) ui.face('crew_fire', toward(P.fire.crew, me));
     await ui.say(T.bonfire.slice(1));
+    ui.face('crew_fire', FIRE_FACE.crew);
     await ui.wait(500);
     // the Locals walk up out of the dark (the Warden with them) while the line plays
     const walks = fireWalks(me);
@@ -363,11 +405,11 @@ export default {
     // the Warden back on the beach after the duel, until she sits down at the fire
     { id: 'warden_beach', map: 'world', ...P.wardenBeach, dir: 'down', look: 'duelist_tide', name: 'TIDE WARDEN', when: (c) => inCh1(c) && !!c.flag('c1:warden') && !atFire(c) },
     // The bonfire
-    { id: 'crew_fire', map: 'world', ...P.fire.crew, dir: 'left', look: 'crew', name: 'CREW', when: (c) => !!c.flag('c1:warden') },
-    { id: 'warden_fire', map: 'world', ...P.fire.warden, dir: 'left', look: 'duelist_tide', name: 'TIDE WARDEN', when: atFire },
-    { id: 'local1_fire', map: 'world', ...P.fire.l1, dir: 'right', look: 'local1', name: 'LOCAL 1', when: atFire },
-    { id: 'local2_fire', map: 'world', ...P.fire.l2, dir: 'left', look: 'local2', name: 'LOCAL 2', when: atFire },
-    { id: 'local3_fire', map: 'world', ...P.fire.l3, dir: 'up', look: 'local3', name: 'LOCAL 3', when: atFire },
+    { id: 'crew_fire', map: 'world', ...P.fire.crew, dir: FIRE_FACE.crew, look: 'crew', name: 'CREW', when: (c) => !!c.flag('c1:warden') },
+    { id: 'warden_fire', map: 'world', ...P.fire.warden, dir: FIRE_FACE.warden, look: 'duelist_tide', name: 'TIDE WARDEN', when: atFire },
+    { id: 'local1_fire', map: 'world', ...P.fire.l1, dir: FIRE_FACE.l1, look: 'local1', name: 'LOCAL 1', when: atFire },
+    { id: 'local2_fire', map: 'world', ...P.fire.l2, dir: FIRE_FACE.l2, look: 'local2', name: 'LOCAL 2', when: atFire },
+    { id: 'local3_fire', map: 'world', ...P.fire.l3, dir: FIRE_FACE.l3, look: 'local3', name: 'LOCAL 3', when: atFire },
   ],
 
   triggers: [
