@@ -12,6 +12,7 @@
 
 import { PROLOGUE_TEXT as T, PROLOGUE_STEPS as S } from '../../data/story/prologue.js';
 import { play, at, count } from './kit.js';
+import { directed, route, toward, youAt, PACE } from './stagecraft.js';
 
 const ITEMS = [
   { id: 'runners', prop: 'shelf', x: 4, y: 3, text: T.runners },
@@ -25,27 +26,95 @@ const items = (c) => count(c, itemFlags);
 const ACE = { x: 141, y: 71 };
 const TERMINAL = { x: 147, y: 77 };
 export const PROLOGUE_SPOTS = { ACE, TERMINAL, atlas: { x: 138, y: 71 }, lab: { x: 135, y: 76 }, parliament: { x: 139, y: 67 } };
+// The plaza as a set: where the camera looks and where people go
+const SET = {
+  peaceTower: { x: 139, y: 64 },          // Parliament Hill, over the viewfinder
+  prof: { x: 138, y: 70 },                // Prof. Atlas's post on the plaza
+  labMate: { x: 135, y: 75 },             // waving outside the Graph Lab
+  board: { x: 145, y: 74 },               // the departures board by the terminal
+  door: { x: 147, y: 76 },                // Gate 4: the terminal door
+  dee: { x: 144, y: 77 }, lay: { x: 145, y: 77 }, goose: { x: 146, y: 78 },
+};
+
+/** Dee, Lay and the goose leave for Gate 4 (or round Youssef if he blocks the door). */
+function exits(me) {
+  const avoid = [me];
+  const door = (from, via) => route(from, [...via, { x: SET.door.x, y: SET.door.y + 1 }, SET.door], avoid);
+  // round him to the south: its own column first, then any open one
+  const south = (from, x) => [from.x, x, 149, 143].map((col) => route(from, [{ x: col, y: from.y }, { x: col, y: 83 }], avoid)).find(Boolean)
+    || route(from, [{ x, y: 83 }]);
+  return {
+    dee: door(SET.dee, []) || south(SET.dee, 145),
+    lay: door(SET.lay, []) || south(SET.lay, 146),
+  };
+}
+
+/** The goose comes round to stand beside Youssef's bag: its steps there and the tile it ends on. */
+function gooseToBag(me) {
+  const g = SET.goose;
+  if (!me || Math.abs(me.x - g.x) + Math.abs(me.y - g.y) <= 1) return { steps: [], at: g };
+  const side = me.x === g.x ? { x: me.x, y: me.y + Math.sign(g.y - me.y) } : { x: me.x + Math.sign(g.x - me.x), y: me.y };
+  const steps = route(g, [side], [me, SET.dee, SET.lay]) || [];
+  return { steps, at: steps.length ? side : g };
+}
 
 async function terminalScene(ui, c) {
   if (!c.flag('p:goose')) {
-    await ui.say(T.terminal.slice(0, 5));
-    await ui.walk('goose', ['left', 'left']);
-    await ui.emote('!');
-    await ui.say(T.terminal.slice(5, 6));
-    c.setFlag('lens_cap_taken');
-    ui.note?.('g_cap'); // NOTES: Carry-On's Pockets begins here
-    await Promise.all([
-      ui.walk('dee', ['down', 'down', 'down', 'down'], { hide: true }),
-      ui.walk('lay', ['down', 'down', 'down', 'down'], { hide: true }),
-      ui.walk('goose', ['down', 'down', 'down', 'down', 'down'], { hide: true }),
-    ]);
-    await ui.say(T.terminal.slice(6));
-    c.setFlag('p:goose');
+    await directed(ui, async (cam) => {
+      const me = youAt(c) || TERMINAL;
+      // establish: the board, the two vests under it, the goose reading along
+      const look = cam.to(SET.board.x, SET.board.y + 1.5, 1100);
+      await ui.say(T.terminal.slice(0, 2));
+      await look;
+      await cam.home(700);
+      ui.face('dee', 'right');
+      await ui.say(T.terminal.slice(2, 3));
+      ui.face('lay', 'left');
+      ui.sound?.('blip');
+      await ui.say(T.terminal.slice(3, 4));
+      // the goose turns round: it has seen the bag
+      ui.face('goose', toward(SET.goose, me));
+      await ui.wait(300);
+      await ui.say(T.terminal.slice(4, 5));
+      const g = gooseToBag(me);
+      await ui.walk('goose', g.steps, { ms: PACE.waddle });
+      ui.face('goose', toward(g.at, me));
+      await ui.wait(250);
+      ui.sound?.('tick');
+      await ui.emote('!');
+      await ui.say(T.terminal.slice(5, 6));
+      c.setFlag('lens_cap_taken');
+      ui.note?.('g_cap'); // NOTES: Carry-On's Pockets begins here
+      // they stroll off to Gate 4, the goose last and in no hurry
+      const out = exits(me);
+      ui.face('dee', 'down'); ui.face('lay', 'down');
+      const goose = route(g.at, [{ x: SET.door.x, y: SET.door.y + 1 }, SET.door], [me]) || route(g.at, [{ x: g.at.x, y: 83 }]);
+      await Promise.all([
+        ui.walk('dee', out.dee, { ms: PACE.stroll, hide: true }),
+        ui.walk('lay', out.lay, { ms: PACE.stroll, hide: true }),
+        ui.wait(500).then(() => ui.walk('goose', goose, { ms: PACE.waddle, hide: true })),
+      ]);
+      // then the board: a beat of quiet, one line flips
+      ui.music?.('SILENT');
+      await cam.to(SET.board.x, SET.board.y + 1, 900);
+      await ui.wait(350);
+      ui.sound?.('bump');
+      await ui.say(T.terminal.slice(6));
+      ui.music?.(null);
+      await cam.home(800);
+      c.setFlag('p:goose');
+    });
   }
   const k = await ui.ask(T.boardAsk, T.boardChoices);
   if (k !== 0) { await ui.say(T.boardWait); return; }
   await ui.flight('vancouver');
   c.setFlag('p:board'); // last step: the chapter ends, Chapter 1's onStart takes over
+}
+
+/** Tower Ace walks off the plaza, round Youssef, out of frame. */
+function aceExit(me) {
+  const col = me && me.x > ACE.x ? ACE.x - 1 : ACE.x + 1;
+  return route(ACE, [{ x: col, y: ACE.y }, { x: col, y: 77 }], [me]) || route(ACE, [{ x: ACE.x, y: 77 }]);
 }
 
 export default {
@@ -86,14 +155,28 @@ export default {
       run: (c) => play(c, (ui) => terminalScene(ui, c)) },
     { id: 'p_parliament', map: 'world', x0: 136, y0: 67, x1: 142, y1: 68, once: true,
       when: (c) => !c.state.snappedPhotosSet?.has('photo_ottawa'),
-      run: (c) => play(c, (ui) => ui.say(T.parliament)) },
+      run: (c) => play(c, (ui) => directed(ui, async (cam) => {
+        // the Hill first, then the line, then back down to the viewfinder
+        await cam.to(SET.peaceTower.x, SET.peaceTower.y, 1000);
+        await ui.wait(250);
+        await ui.say(T.parliament);
+        await cam.home(800);
+      })) },
   ],
 
   onStart: (c) => play(c, async (ui) => {
     await ui.banner('prologue');
     if (ui.guideToHouse) await ui.guideToHouse();
     else await ui.goto('house', 2, 3, 'down');
-    await ui.say(T.wake);
+    // inside: a breath, then a look round the room at what's still out
+    await directed(ui, async () => {
+      await ui.wait(450);
+      await ui.say(T.wake);
+      ui.face('player', 'right'); // runners on the shelf, the camera on the desk
+      await ui.wait(380);
+      ui.face('player', 'down'); // the chess set on the table
+      await ui.wait(300);
+    });
   }),
 
   hooks: {
@@ -145,13 +228,25 @@ export default {
       if (npc.id === 'prof') {
         return play(c, async (ui) => {
           if (!c.flag('p:atlas')) {
-            await ui.say(T.atlas);
-            const k = await ui.ask(T.styleAsk, T.styleChoices);
-            const style = ['water', 'road', 'table'][k] || 'water';
-            c.setFlag('travel_style', style);
-            await ui.say(T.style[style]);
-            ui.toast('🧭', T.stylePassive(ui.passiveName?.() || style));
-            await ui.say(T.atlasLab);
+            await directed(ui, async (cam) => {
+              await ui.say(T.atlas.slice(0, 2));
+              // the yellowed corner: a beat of quiet before anyone notices it
+              await ui.wait(450);
+              await ui.say(T.atlas.slice(2, 3));
+              await ui.wait(250);
+              await ui.say(T.atlas.slice(3));
+              const k = await ui.ask(T.styleAsk, T.styleChoices);
+              const style = ['water', 'road', 'table'][k] || 'water';
+              c.setFlag('travel_style', style);
+              await ui.say(T.style[style]);
+              ui.toast('🧭', T.stylePassive(ui.passiveName?.() || style));
+              // "your lab mate has been waving": the camera finds him
+              const look = cam.to(SET.labMate.x, SET.labMate.y, 1100);
+              await ui.say(T.atlasLab);
+              await look;
+              await ui.wait(300);
+              await cam.home(900);
+            });
             c.setFlag('p:atlas');
             return;
           }
@@ -166,10 +261,22 @@ export default {
             await ui.say(T.lab);
             await ui.minigame('whiteboard');
             c.setFlag('p:whiteboard'); // the chart is taught even if skipped
+            await ui.wait(300); // off the whiteboard, a breath, then the proof runs live
           }
           // the battle itself says the intro / victory lines (data/story/foes.js)
           const r = await ui.fight('lab_mate', { town: 'ottawa' });
-          if (r === 'won') c.setFlag('p:lab');
+          if (r !== 'won') return;
+          c.setFlag('p:lab');
+          // "someone is waiting on the plaza": the camera goes and finds him
+          await directed(ui, async (cam) => {
+            await ui.wait(350);
+            await cam.to(ACE.x, ACE.y + 0.5, 1300);
+            ui.face('ace', 'left');
+            await ui.wait(500);
+            ui.face('ace', 'down');
+            await ui.wait(450);
+            await cam.home(1000);
+          });
         });
       }
       return false;
@@ -179,13 +286,31 @@ export default {
       if (a.id === 'ace') {
         return play(c, async (ui) => {
           if (!c.flag('p:lab')) { await ui.say(T.aceWait); return; }
-          await ui.say(T.ace);
-          const r = await ui.fight('ace_warmup', { soft: true }); // win or lose, the story goes on
-          c.setFlag('ace:prologue', r === 'won' ? 'won' : 'lost');
-          await ui.say(T.aceHeal);
-          ui.heal();
-          await ui.say(T.aceAfter);
-          await ui.walk('ace', ['down', 'down', 'down', 'down', 'down'], { hide: true });
+          await directed(ui, async (cam) => {
+            const me = youAt(c);
+            if (me) ui.face('ace', toward(ACE, me));
+            await ui.say(T.ace.slice(0, 1));
+            ui.face('ace', 'right'); // a look at the terminal he means to beat you to
+            await ui.wait(400);
+            if (me) ui.face('ace', toward(ACE, me));
+            await ui.say(T.ace.slice(1));
+            await ui.wait(300);
+            cam.bars(false); // into the duel
+            const r = await ui.fight('ace_warmup', { soft: true }); // win or lose, the story goes on
+            c.setFlag('ace:prologue', r === 'won' ? 'won' : 'lost');
+            cam.bars(true);
+            await ui.wait(400);
+            // Atlas calls them over: the camera turns to him, the tea does the rest
+            const look = cam.to(SET.prof.x + 1, SET.prof.y + 0.5, 900);
+            await ui.say(T.aceHeal);
+            await look;
+            ui.heal();
+            await ui.wait(500);
+            await cam.home(800);
+            await ui.say(T.aceAfter);
+            await ui.walk('ace', aceExit(youAt(c) || me), { ms: PACE.stroll, hide: true });
+            await ui.wait(200);
+          });
           c.setFlag('p:ace');
         });
       }

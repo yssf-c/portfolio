@@ -4,9 +4,9 @@
 // state a player would really hold there: the flags of every beat before
 // it, the stamps / magnets / abilities those beats gave.
 //
-//   p-lab · p-ace · p-terminal                       Prologue
+//   p-atlas · p-lab · p-ace · p-terminal             Prologue
 //   c1-judge · c1-grove · c1-locals · c1-warden · c1-bonfire   Chapter 1
-//   i-tape                                           Delayed
+//   i-market · i-tape                                Delayed
 //   cn-ring                                          The EdgeWalk dare
 //   ch-ch2 (the driveway, end of Phase 2) · c2-bagels · c2-quebec · c2-detour ·
 //   c2-hill · c2-tide · c2-fog · c2-gale             Chapter 2
@@ -77,6 +77,8 @@ function storySave({ world, maps }, { chapter, flags, x, y, dir = 'down', map = 
 const P = (last) => upTo(PROLOGUE_FLAGS, last);
 const C = (last) => [...PROLOGUE_FLAGS, ...upTo(CH1_FLAGS, last)];
 
+registerWarp('p-atlas', { label: 'Prologue: Prof. Atlas on the plaza (passport, Travel Style)',
+  build: (ctx) => storySave(ctx, { chapter: 'prologue', flags: P('p:parliament'), x: 138, y: 71, dir: 'up' }) });
 registerWarp('p-lab', { label: 'Prologue: the Graph Lab (whiteboard + practice bout)',
   build: (ctx) => storySave(ctx, { chapter: 'prologue', flags: P('p:atlas'), x: 136, y: 75, dir: 'left' }) });
 registerWarp('p-ace', { label: 'Prologue: Tower Ace on the plaza',
@@ -100,6 +102,8 @@ registerWarp('c1-bonfire', { label: 'Chapter 1: the Cox Bay bonfire (memory)',
   build: (ctx) => storySave(ctx, { chapter: 'ch1', flags: C('c1:warden'), x: 7, y: 82, dir: 'down', visited: ['vancouver', 'nanaimo', 'victoria', 'tofino'],
     extra: { collected: ['vancouver', 'nanaimo', 'tofino'], stamps: ['bar_judge', 'tide_warden'], defeatedDuelists: ['tide_warden'] } }) });
 
+registerWarp('i-market', { label: 'Delayed: ByWard Market, the staycation flyers',
+  build: (ctx) => storySave(ctx, { chapter: 'int1', flags: [...PROLOGUE_FLAGS, ...CH1_FLAGS, 'i:fridge'], x: 145, y: 83, dir: 'up', visited: VISITED.int1 }) });
 registerWarp('i-tape', { label: 'Delayed: the terminal, red tape and Lt. Final Call',
   build: (ctx) => storySave(ctx, { chapter: 'int1', flags: [...PROLOGUE_FLAGS, ...CH1_FLAGS, 'i:fridge', 'i:market'], x: 146, y: 79, dir: 'up', visited: VISITED.int1 }) });
 
