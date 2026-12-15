@@ -200,7 +200,7 @@ function createDriver({ modules = {}, frontier = null, save = null, seed = 7 } =
       const notes = state.foeNotesOf(notesKey(spec));
       const known = notes.length ? { ...spec, revealed: notes } : spec;
       const foe = easier ? easierFoe(scaleFoe(known, state.level)) : scaleFoe(known, state.level);
-      const r = simulateBattle({ player: { name: "YOUSSEF", level: state.level, hp: state.hp, maxHp: state.maxHp, moves, passive: lo.passive, blockTypes: ex.blockTypes, traits: ex.traits }, foe, rng, memory: state.battleMemory(spec.memoryOf || id) || {} });
+      const r = simulateBattle({ player: { name: "YOUSSEF", level: state.level, hp: state.hp, maxHp: state.maxHp, moves, passive: lo.passive, blockTypes: ex.blockTypes, traits: ex.traits }, foe, rng, memory: state.battleMemory(spec.memoryOf || id) || {}, year: state.tripYear }); // main.js passes the trip year
       const res = { outcome: r.outcome === "won" ? "won" : "lost", events: r.events };
       // …and afterwards every technique's uses (ranks) and what was revealed are banked, won or lost
       const out = battleResult(r.battle);

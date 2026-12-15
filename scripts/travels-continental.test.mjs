@@ -51,12 +51,14 @@ function stateFrom(warp, style = null) {
 /** N seeded fights from a warp's real carry-on. */
 function sims(warp, spec, { style = null, easier = false, N = 120, memory = null } = {}) {
   const st = stateFrom(warp, style);
-  const lo = resolveCarryOn({ state: st, config });
+  // as main.js fightFoe(): auto mode packs for this foe, and the duel runs in the
+  // save's trip year (FATE resists everything only in 2026; Fate '27 is fought in 2027)
+  const lo = resolveCarryOn({ state: st, config, foe: spec });
   const ex = battleExtras({ injuryStage: st.injuryStage, learnedMoveIds: st.learnedMoveIds });
   const out = [];
   for (let seed = 1; seed <= N; seed++) {
     const foe = easier ? easierFoe(scaleFoe(spec, st.level)) : scaleFoe(spec, st.level);
-    const r = simulateBattle({ player: { name: "Y", level: st.level, hp: st.maxHp, maxHp: st.maxHp, moves: lo.moves, passive: lo.passive, blockTypes: ex.blockTypes, traits: ex.traits }, foe, rng: seededRng(seed), memory: memory ?? (st.battleMemory(spec.memoryOf || spec.id) || {}) });
+    const r = simulateBattle({ player: { name: "Y", level: st.level, hp: st.maxHp, maxHp: st.maxHp, moves: lo.moves, passive: lo.passive, blockTypes: ex.blockTypes, traits: ex.traits }, foe, rng: seededRng(seed), memory: memory ?? (st.battleMemory(spec.memoryOf || spec.id) || {}), year: st.tripYear });
     out.push(r);
   }
   return out;
@@ -245,7 +247,12 @@ describe("RIVAL FATE, Summer '27 (fate.js)", () => {
       const w = rate(sims("c7-fate", spec, { style }));
       const e = rate(sims("c7-fate", spec, { style, easier: true }));
       const a = rate(sims("c7-ace", ace, { style }));
-      assert.ok(w >= 0.3 && w <= 0.95, `${style}: Fate ${w}`);
+      // the ceiling is "no easier than Ace", not a fixed 0.95: that number came
+      // from simulating 2026 rules (FATE resisting every type). Fought in 2027,
+      // Fate resists nothing, and the table style's SOUL signature hits its
+      // SOUL weakness in both phases, so table clears it about as often as it
+      // clears Tower Ace (~0.98).
+      assert.ok(w >= 0.3 && w <= Math.max(0.95, a + 0.05), `${style}: Fate ${w}`);
       assert.ok(w <= a + 0.05, `${style}: Fate (${w}) is at least as hard as Ace (${a})`);
       assert.ok(e >= 0.9 && e >= w, `${style}: the easier attempt ${e}`);
     }

@@ -743,7 +743,8 @@ function movePower(b, me, m, link) {
   return power;
 }
 
-const levelMul = (lv) => 0.9 + Math.min(40, Math.max(1, lv)) * 0.015;
+/** Damage scales with the attacker's level (×0.915 at Lv 1 … ×1.5 at Lv 40). */
+export const levelMul = (lv) => 0.9 + Math.min(40, Math.max(1, lv)) * 0.015;
 
 /**
  * Rough average damage of `move` by `who` right now (AI + sim policy).
@@ -1604,7 +1605,13 @@ function sensible(b) {
   // 2. heal before the next hit could put him down (or when low)
   // (a quiet round, when the foe heals / guards / is broken, is the time to do it)
   const healAmt = (m) => (m.healFull ? 999 : m.heal + (m.regen ? m.regen.hp * 2 : 0));
-  const bestHeal = () => heals.sort((x, y) => healAmt(y.move) - healAmt(x.move))[0].index;
+  // the smallest heal that refills most of what's missing (a slot heal before
+  // the snack: the snack's PP is the scarce one); else the biggest there is
+  const bestHeal = () => {
+    const gap = (p.max - p.hp) * 0.7;
+    const enough = heals.filter((a) => healAmt(a.move) >= gap).sort((x, y) => (x.move.snack ? 1 : 0) - (y.move.snack ? 1 : 0) || healAmt(x.move) - healAmt(y.move));
+    return (enough[0] || heals.sort((x, y) => healAmt(y.move) - healAmt(x.move))[0]).index;
+  };
   if (heals.length && p.hp < p.max * 0.75 && (p.hp <= threat + 4 || p.hp < p.max * 0.38 || (threat === 0 && p.hp < p.max * 0.5))) return bestHeal();
   const it = foeIntent(b);
   // 2b. read the clock past a DELAY: a pick made while DELAYED lands a round
@@ -1658,7 +1665,10 @@ function sensible(b) {
     if (m.mark && !p.mark) s += raw * 0.4;
     if (m.repeatLast) { const k = repeatTarget(b); s = k >= 0 ? expectedDamage(b, 'player', p.moves[k]) + raw * 0.1 : -1; }
     if (m.resetCooldowns) s = p.cool.filter((c) => c > 0).length >= 2 ? raw * 0.8 : -1;
-    if (isHealMove(m) && !atk(a)) s = p.hp < p.max * 0.5 ? (m.healFull ? p.max - p.hp : m.heal + (m.regen ? m.regen.hp * 2 : 0)) * 0.8 : -1;
+    // a heal is worth the HP it actually puts back; a renewable slot heal
+    // (cooldown, no PP) tops up in a quiet round, the snack waits for need
+    if (isHealMove(m) && !atk(a)) s = m.snack || m.healFull ? (p.hp < p.max * 0.5 ? (m.healFull ? p.max - p.hp : healAmt(m)) * 0.8 : -1)
+      : p.hp < p.max * 0.65 ? Math.min(healAmt(m), p.max - p.hp) * 1.15 : -1;
     if (hasGuard(m) && !p.guard) {
       const saved = threat * (1 - GUARD_MUL) * (p.hp - threat < p.max * 0.5 ? 1.3 : 1);
       s = atk(a) ? s + saved : threat > 0 ? saved : -1;
@@ -1671,6 +1681,18 @@ function sensible(b) {
   // 5. nothing worth the turn and momentum low: bank it
   const pricey = p.moves.some((m, k) => m.cost > p.mo && p.cool[k] === 0 && isAttack(m));
   if (pricey && p.mo <= 3 && bestS < raw * 0.45 && f.hp > raw * 2) return BREATH_INDEX;
+  // 5b. …or bank it for the big one: a technique this turn's pick would leave
+  // out of reach next turn, which CATCH BREATH puts in reach, worth more than
+  // this turn's pick (the breath round's softer hits count too)
+  if (best && f.hp > raw * 1.5 && !f.flustered) {
+    const after = p.mo - best.cost + MO_TURN, banked = p.mo + MO_TURN + BREATH_MO;
+    let gain = 0;
+    for (const a of availableMoves(b)) {
+      if (a.reason !== 'mo' || !atk(a) || a.cost <= after || a.cost > banked) continue;
+      gain = Math.max(gain, dmg(a) + breakValue(b, a).pips * pipValue - dmg(best));
+    }
+    if (gain > 0 && gain + threat * (1 - BREATH_MUL) > bestS) return BREATH_INDEX;
+  }
   return best ? best.index : av[0].index;
 }
 const beatFloorBlocks = (b) => !!b.beat && !b.beat.fired;

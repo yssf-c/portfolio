@@ -11,8 +11,11 @@
 //                      (no snacks, no CATCH BREATH)
 //  learnedSnacks()   → the snacks he can put in the snack slot
 //  autoPack()        → the smart pack: ≥3 types, one 0-cost,
-//                      one heal, one multi-hit breaker; for a
+//                      one heal (none of the small ones when the
+//                      snack covers healing and the foe doesn't
+//                      hit hard), one multi-hit breaker; for a
 //                      known duel, one cheap attack the foe fears
+//  hitsHard()        → does a foe hit hard enough for two heals?
 //  foeFears()        → the types a foe fears: its type's counter
 //                      on the chart + the weaknesses in his notes
 //  resolveCarryOn()  → { auto, moves[6 + snack], slots, snack,
@@ -26,7 +29,7 @@
 // ═══════════════════════════════════════════════
 
 import { buildLoadout } from './combat.js';
-import { rankOf, atRank, BEATS_CHART, canonicalType, notesKey } from './battle.js';
+import { rankOf, atRank, BEATS_CHART, canonicalType, notesKey, levelMul } from './battle.js';
 import { TECH, TECHNIQUES } from '../../data/techniques.js';
 import { solvedFlag } from './curiosity.js';
 
@@ -192,6 +195,17 @@ const avgPower = (m) => (m.fixed || (Array.isArray(m.powerRange) ? (m.powerRange
 const effList = (m) => [...arr(m.effects), m.effect].filter(Boolean);
 const isHeal = (m) => (Number(m.heal) || 0) > 0 || !!m.healFull || !!m.regen;
 const isAttack = (m) => avgPower(m) > 0;
+/** HP a heal gives back over the duel (a regen counted in full; a full heal is "a lot"). */
+const healTotal = (m) => (m.healFull ? 999 : (Number(m.heal) || 0) + (m.regen ? (Number(m.regen.hp) || 0) * (Number(m.regen.turns) || 0) : 0));
+// a slot heal no bigger than this × the snack's heal only repeats the snack
+const SMALL_HEAL = 1.2;
+// a foe whose biggest blow (power × hits at its level; a countdown strike
+// ×1.15, as the duel reads a CHARGE) takes at least this much of Youssef's
+// 100 HP in one go, and more than the snack heals back, is worth a second
+// heal beside the snack (below that, the slot is worth more as an attack:
+// measured on Fate '27, a SLOW FERRY in place of an attack cost a sensible
+// player a third of the wins)
+export const TWO_HEALS_AT = 40;
 
 /** How much a technique is worth in a typical duel (higher is better): damage, then utility, less its cost. */
 export function techValue(raw) {
@@ -239,10 +253,17 @@ export function techValue(raw) {
  * @param {string[]} known technique ids (non-snacks are used)
  * @param {{signature?:string|null, rankOfId?:(id:string)=>number}} opts
  */
-export function autoPack(known, { signature = null, rankOfId = null, fears = [] } = {}) {
+export function autoPack(known, { signature = null, rankOfId = null, fears = [], snackHeal = 0, hardHitter = false } = {}) {
   // each technique at the rank it has reached (Rank II A7III FLASH is free, …)
-  const pool = arr(known).map((id) => TECH[id]).filter((t) => t && !t.snack && !t.builtin)
+  const all = arr(known).map((id) => TECH[id]).filter((t) => t && !t.snack && !t.builtin)
     .map((t) => ({ ...atRank(t, rankOfId ? rankOfId(t.id) : 1), id: t.id }));
+  // the snack already heals: a small slot heal (SECOND WIND, MINT STEAM…)
+  // only repeats it, and the snack is the bigger heal so it goes first; the
+  // slot is worth an attack instead, unless the foe hits hard enough to need
+  // two heals. (Kept as a last resort when nothing else fills the slots.)
+  const small = (t) => snackHeal > 0 && !hardHitter && isHeal(t) && !isAttack(t) && healTotal(t) <= snackHeal * SMALL_HEAL;
+  const spare = all.filter(small);
+  const pool = all.filter((t) => !small(t));
   const val = new Map(pool.map((t) => [t.id, techValue(t)]));
   const best = (list) => list.slice().sort((a, b) => (val.get(b.id) - val.get(a.id)) || (a.id < b.id ? -1 : 1))[0] || null;
   const picked = [];
@@ -270,8 +291,8 @@ export function autoPack(known, { signature = null, rankOfId = null, fears = [] 
   const freeTypes = new Set(picked.filter(zeroAtk).map((t) => t.type));
   const atkTypes = new Set(picked.filter(isAttack).map((t) => t.type));
   if (freeTypes.size === 1) take(best(free().filter((t) => zeroAtk(t) && !atkTypes.has(t.type))));
-  // 3 · one heal, 4 · one multi-hit breaker
-  if (!picked.some(isHeal)) take(best(free().filter(isHeal)));
+  // 3 · one heal (the snack is that heal unless the foe hits hard), 4 · one multi-hit breaker
+  if (!picked.some(isHeal) && !(snackHeal > 0 && !hardHitter)) take(best(free().filter(isHeal)));
   if (!picked.some(multi)) take(pick(free().filter(multi)));
   // 5 · a scout (reveal) when cheap, 6 · a guard for the HEAVY intents
   //     (one that also hits, if he has one)
@@ -289,6 +310,7 @@ export function autoPack(known, { signature = null, rankOfId = null, fears = [] 
     const fresh = ok.filter((t) => isAttack(t) && !types.has(t.type));
     take(types.size < 4 && fresh.length ? best(fresh) : best(ok));
   }
+  while (picked.length < CARRY_SLOTS && spare.some((t) => !picked.includes(t))) take(best(spare.filter((t) => !picked.includes(t))));
   // 7 · packing for a known duel: one cheap attack (cost ≤ 3) of a type the
   //     foe fears, if he knows one. Out goes the weakest attack whose type
   //     another packed attack already covers (never the signature, never
@@ -322,6 +344,20 @@ export function foeFears(foe, notes = []) {
   const out = Object.keys(BEATS_CHART).filter((a) => BEATS_CHART[a] === type);
   for (const t of [...arr(notes), ...arr(foe.revealed)].map(canonicalType)) if (FEARABLE.includes(t) && !out.includes(t)) out.push(t);
   return out;
+}
+
+/**
+ * Does `foe` hit hard enough that a slot heal earns its place beside the
+ * snack? Its biggest blow (power × hits × its level's multiplier, phases
+ * included; a countdown strike ×1.15) reaches `at` (TWO_HEALS_AT, or the
+ * snack's heal when that is bigger). No foe (menus): no.
+ */
+export function hitsHard(foe, at = TWO_HEALS_AT) {
+  if (!foe || typeof foe !== 'object') return false;
+  const clock = foe.countdown?.move || null;
+  const lv = levelMul(Number(foe.level) || 1);
+  const moves = [...arr(foe.moves), ...arr(foe.phases).flatMap((p) => arr(p?.moves))];
+  return moves.some((m) => m && avgPower(m) * Math.max(1, Number(m.hits) || 1) * lv * (m.id === clock ? 1.15 : 1) >= at);
 }
 
 /** The auto snack: the biggest heal (atay > paella > …), deterministic. */
@@ -364,7 +400,12 @@ function resolveCarryOnRaw({ state, config, foe = null } = {}) {
   const signature = lo.synergy?.move?.id || lo.moves.find((m) => m?.arc && TECH[m.id])?.id || null;
   // at fight time (main.js passes the foe) auto mode packs for that duel
   const notes = foe && fn(state?.foeNotesOf) ? state.foeNotesOf(notesKey(foe)) : [];
-  const auto = autoPack(known, { signature, rankOfId, fears: foeFears(foe, notes) });
+  // the snack the duel will carry (chosen, else the auto one), as fed through Second Stomach
+  const snacks = known.filter((id) => TECH[id]?.snack);
+  const snackId = choice.snack && snacks.includes(choice.snack) ? choice.snack : autoSnack(snacks);
+  const stomach = fn(state?.hasAbility) && state.hasAbility('second_stomach') ? SECOND_STOMACH_BATTLE : 1;
+  const snackHeal = snackId ? Math.round((TECH[snackId].heal || 0) * stomach) : 0;
+  const auto = autoPack(known, { signature, rankOfId, fears: foeFears(foe, notes), snackHeal, hardHitter: hitsHard(foe, Math.max(TWO_HEALS_AT, snackHeal + 1)) });
 
   let ids;
   if (choice.auto) ids = auto;
@@ -395,8 +436,6 @@ function resolveCarryOnRaw({ state, config, foe = null } = {}) {
   }
   const techs = ids.map((id, i) => ({ ...techMove(state, id, legacy.get(id) || null), slot: i + 1 }));
 
-  const snacks = known.filter((id) => TECH[id]?.snack);
-  const snackId = choice.snack && snacks.includes(choice.snack) ? choice.snack : autoSnack(snacks);
   const snack = snackId ? { ...techMove(state, snackId), slot: SNACK_SLOT } : null;
   const moves = snack ? [...techs, snack] : techs;
   return { auto: choice.auto, moves, slots: techs, snack, passive: lo.passive, synergy: lo.synergy };

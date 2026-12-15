@@ -64,7 +64,7 @@ const T = [
 
   // ── Quests and the camera ──
   {
-    id: 'shutter_burst', name: 'SHUTTER BURST', type: 'GEAR', cost: 2, cooldown: 1, power: 8, hits: 3, effect: 'dazzle', chance: 0.3, // Duels v2: cost 1 → 2 (packed in every duel and the top pick Prologue–Ch7; 24 dmg/MO beat everything)
+    id: 'shutter_burst', name: 'SHUTTER BURST', type: 'GEAR', cost: 3, cooldown: 1, power: 8, hits: 3, effect: 'dazzle', chance: 0.3, // Duels v2: cost 1 → 2 (packed in every duel and the top pick Prologue–Ch7; 24 dmg/MO beat everything); 2 → 3 (Ch1–2 momentum: at 2 it, A7III and the free hits never spent more than the +2 a turn, so the bar sat full)
     ranks: [null, { power: 9 }, { power: 9, reveal: 1 }],
     source: { kind: 'quest', ref: 'photo:1', hint: 'Snap your first photo spot.', need: { photos: 1 } },
     desc: 'Three quick frames. A breaker. May dazzle.', line: 'Ten frames a second. Click-click-click.',
@@ -97,8 +97,8 @@ const T = [
 
   // ── Arc rewards (also the Tofino, Moncton and Málaga magnets) ──
   {
-    id: 'cox_bay_swell', name: 'COX BAY SWELL', type: 'WAVE', cost: 3, cooldown: 0, power: 30, effect: 'dazzle', chance: 0.6,
-    ranks: [null, { cost: 2 }, { cost: 2, link: { after: 'WAVE', bonus: { power: 0.3 } } }],
+    id: 'cox_bay_swell', name: 'COX BAY SWELL', type: 'WAVE', cost: 4, cooldown: 0, power: 36, effect: 'dazzle', chance: 0.6, // Ch2's momentum sink: 3/30 → 4/36 (two turns' income: bank for it)
+    ranks: [null, { cost: 3 }, { cost: 3, link: { after: 'WAVE', bonus: { power: 0.3 } } }],
     source: { kind: 'arc', ref: 'pacific', hint: 'The Tide Warden guards it in Tofino.', need: { any: [{ arc: 'pacific' }, { magnet: 'tofino' }] } },
     desc: 'Heavy surf. Often dazzles.', line: 'A wall of freezing Cox Bay whitewater crashes down.',
   },
@@ -344,9 +344,9 @@ const T = [
 
   // ── Keepers (each stamp teaches one) ──
   {
-    id: 'clean_finish', name: 'CLEAN FINISH', type: 'SOUL', cost: 2, cooldown: 0, power: 24,
+    id: 'clean_finish', name: 'CLEAN FINISH', type: 'SOUL', cost: 4, cooldown: 0, power: 34, // Ch1's momentum sink: 2/24 → 4/34 (the Bar Judge's finisher, worth saving for)
     link: { after: 'heal', bonus: { power: 0.5 } },
-    ranks: [null, { power: 27 }, { power: 27, cleanse: true }],
+    ranks: [null, { power: 38 }, { power: 38, cleanse: true }],
     source: { kind: 'keeper', ref: 'bar_judge', hint: 'The Keeper in Nanaimo judges it.', need: { stamp: 'bar_judge' } },
     desc: 'Scored on the finish. +50% right after a heal.', line: 'Clean layers, clean cut, clean finish.',
   },

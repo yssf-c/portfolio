@@ -185,7 +185,7 @@ export const STORY_FOES = {
   // protected intro / victory lines; the chapter fights this tuned copy.
   gale_captain_ch2: {
     ...GALE_CAPTAIN,
-    id: 'gale_captain', level: 14, maxHp: 168, sprite: 'gale_captain',
+    id: 'gale_captain', level: 14, maxHp: 192, sprite: 'gale_captain', // 168 → 192: Ch2's momentum sink (COX BAY SWELL 4/36) made her a five-turn walkover for an average player
     barks: [{ turn: 2, text: 'GALE CAPTAIN: Hold your hat! Noon gun\'s loaded!' }],
     moves: GALE_CAPTAIN.moves.map((m) => ({ ...m, power: Math.round((m.power || 0) * 1.15) })), // Duels v2: 1.5 → 1.15 (she now picks her shots)
   },
@@ -420,8 +420,8 @@ export const STORY_FOES = {
     rematchLine: 'DR. SAMI: Again. Warm up first.', // new
     moves: [
       { id: 'resistance_band', label: 'RESISTANCE BAND', type: 'GRIT', power: 18, line: 'DR. SAMI: Resistance band. Push through cleanly.' }, // Duels v2: 16 → 18
-      { id: 'hop_test', label: 'SINGLE-LEG HOP TEST', type: 'SPEED', power: 24, line: 'DR. SAMI: Single-leg hop test. Land soft, knees bent.' }, // Duels v2: 22 → 24
-      { id: 'one_more_set', label: 'ONE MORE SET', type: 'GRIT', power: 9, ramp: 6, line: 'DR. SAMI: One more set.' },
+      { id: 'hop_test', label: 'SINGLE-LEG HOP TEST', type: 'SPEED', power: 25, line: 'DR. SAMI: Single-leg hop test. Land soft, knees bent.' }, // Duels v2: 22 → 24 → 25 (the auto pack stopped wasting a slot on SECOND WIND: the test went soft)
+      { id: 'one_more_set', label: 'ONE MORE SET', type: 'GRIT', power: 9, ramp: 7, line: 'DR. SAMI: One more set.' }, // ramp 6 → 7: a long test wears you down (the warp save no longer walks it at 120/120; a sensible water+ save still clears 85%)
       { id: 'clipboard', label: 'CLIPBOARD', type: 'GRIT', power: 0, effect: 'guard', line: 'DR. SAMI writes something down. You can\'t see what.' }, // new
     ],
   },
@@ -576,8 +576,8 @@ export const STORY_FOES = {
     favour: { ids: ['patience', 'slow_ferry', 'unfinished_minaret'], mul: 1.5 },
     moves: [
       { id: 'sand_fall', label: 'SAND FALL', type: 'FATE', power: 18, line: 'Sand pours down out of a clear sky.' }, // new; Duels v2: 16 → 18
-      { id: 'wrong_turn', label: 'WRONG TURN', type: 'FATE', power: 13, effect: 'dazzle', chance: 0.3, line: 'Every path on the plateau looks the same for a moment.' }, // new
-      { id: 'hourglass', label: 'HOURGLASS', type: 'FATE', power: 32, line: 'The last grain drops. Time lands all at once.' }, // new; Duels v2: 28 → 32
+      { id: 'wrong_turn', label: 'WRONG TURN', type: 'FATE', power: 20, effect: 'dazzle', chance: 0.9, line: 'Every path on the plateau looks the same for a moment.' }, // new; 13 → 20, dazzle 0.3 → 0.9 (2027 rules: the read before the HOURGLASS — guard with an attack while dazzled and the guard may never go up)
+      { id: 'hourglass', label: 'HOURGLASS', type: 'FATE', power: 26, line: 'The last grain drops. Time lands all at once.' }, // new; Duels v2: 28 → 32; 2027 rules: 32 → 26 (at 32 two unguarded strikes ended an average player's fight before the snap: 10–19% wins)
     ],
     beat: {
       at: 0.5,
@@ -586,7 +586,7 @@ export const STORY_FOES = {
       held: 'SCAR TISSUE. The tendon pulls tight, and holds. You don\'t step back.',
       then: {
         line: 'RIVAL FATE: Still standing. Then finish it.', // new
-        countdown: null, favour: null, weakTo: ['GRIT', 'SOUL'], foeHp: 0.3, // the snap cost the hourglass too
+        countdown: null, favour: null, weakTo: ['GRIT', 'SOUL'], foeHp: 0.45, // the snap cost the hourglass too; 0.3 → 0.45 (2027 rules: the last stand is a real stand)
         weak: ['GRIT', 'SOUL'], composure: 6, // Duels v2: what lands now also rattles it
         moves: [
           { id: 'sand_fall', label: 'SAND FALL', type: 'FATE', power: 14, line: 'Sand pours down out of a clear sky.' }, // new; Duels v2: 12 → 14
