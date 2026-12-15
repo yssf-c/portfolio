@@ -54,7 +54,7 @@ export const REST_TEXT = {
   cancel: 'NOT NOW',
   rested: (name) => `Rested at ${name}. Full HP and fresh legs.`,
   respawnSet: 'Rest stop marked.',
-  carryOn: 'PACK CARRY-ON',
+  carryOn: 'PACK THE KIT',
   bed: 'Your own bed. No hotel on earth has ever beaten it.',
 };
 

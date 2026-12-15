@@ -183,6 +183,9 @@ export function createGameState({
       techUses: {},           // technique id → career uses (Rank II at 8, III at 20)
       knownTech: [],          // techniques taught outright (on top of data/techniques.js sources)
       foeNotes: {},           // foe id → weakness types revealed in battle
+      techSeen: [],           // techniques already announced (NEW TECHNIQUE card), in learning order
+      kitViewed: 0,           // techSeen entries the Kit binder has shown (the rest wear NEW)
+      foeLog: {},             // foe notes key → { met, won } (the Kit's foe pages)
       respawn: null,          // { map, x, y, dir, town } — last rest stop
       visitedTowns: [],       // towns walked into (Fly targets)
       defeatedTravellers: [],
@@ -418,6 +421,16 @@ export function createGameState({
         if (!ID_RE.test(k) || !Array.isArray(v)) continue;
         const types = [...new Set(v.filter((t) => typeof t === 'string' && /^[A-Z]{2,8}$/.test(t)))].slice(0, 9);
         if (types.length) out.foeNotes[k] = types;
+      }
+    }
+    out.techSeen = idList(raw.techSeen, 128);
+    out.kitViewed = Number.isFinite(raw.kitViewed) ? Math.max(0, Math.min(out.techSeen.length, Math.floor(raw.kitViewed))) : 0;
+    out.foeLog = {};
+    if (raw.foeLog && typeof raw.foeLog === 'object') {
+      for (const [k, v] of Object.entries(raw.foeLog).slice(0, 160)) {
+        if (!ID_RE.test(k) || !v || typeof v !== 'object') continue;
+        const n = (x) => (Number.isFinite(x) && x > 0 ? Math.min(999, Math.floor(x)) : 0);
+        if (n(v.met) || n(v.won)) out.foeLog[k] = { met: n(v.met), won: n(v.won) };
       }
     }
     out.typeUsage = {};
@@ -1195,6 +1208,32 @@ export function createGameState({
     learnTech(id) {
       if (typeof id !== 'string' || !ID_RE.test(id) || data.knownTech.includes(id) || data.knownTech.length >= 128) return false;
       data.knownTech.push(id); persist(); emit(); return true;
+    },
+    // ── The Kit: announced techniques, the binder's NEW marks, foe pages ──
+    get techSeen() { return data.techSeen; },
+    /** Mark techniques as announced (the NEW TECHNIQUE card). Returns how many were new. */
+    seeTech(ids) {
+      let n = 0;
+      for (const id of Array.isArray(ids) ? ids : [ids]) {
+        if (typeof id !== 'string' || !ID_RE.test(id) || data.techSeen.includes(id) || data.techSeen.length >= 128) continue;
+        data.techSeen.push(id); n++;
+      }
+      if (n) persist();
+      return n;
+    },
+    get kitViewed() { return data.kitViewed; },
+    /** The binder has shown everything announced so far. */
+    viewKit() { if (data.kitViewed !== data.techSeen.length) { data.kitViewed = data.techSeen.length; persist(); } },
+    get foeLog() { return data.foeLog; },
+    /** A duel with the foe filed under `key` ended (won or not). */
+    logFoe(key, won = false) {
+      if (typeof key !== 'string' || !ID_RE.test(key)) return;
+      const e = data.foeLog[key] || (Object.keys(data.foeLog).length < 160 ? { met: 0, won: 0 } : null);
+      if (!e) return;
+      e.met = Math.min(999, e.met + 1);
+      if (won) e.won = Math.min(999, e.won + 1);
+      data.foeLog[key] = e;
+      dirty = true;
     },
     /** Weakness types revealed for a foe (a copy; [] if none). */
     foeNotesOf(id) { return [...(data.foeNotes[id] || [])]; },

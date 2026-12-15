@@ -31,6 +31,8 @@ import { findSpotter, approachPath, opposite, DIRS as SIGHT_DIRS } from './game/
 import { buildWarpSave, warpById, warpIds, registerWarp } from './game/warps.js';
 import { scaleFoe, easierFoe, notesKey } from './game/battle.js';
 import { TECH } from '../data/techniques.js';
+import { withLesson, LESSON_FLAG, createKitWatch, newTechText } from './game/kit.js';
+import { KIT_TEXT } from '../data/story/kit.js';
 import { resolveCarryOn } from './game/carryon.js';
 import { createMinigameFrame } from './minigames/frame.js';
 import * as hoopGame from './minigames/hoop.js';
@@ -701,6 +703,9 @@ const journal = {
   mastery: regionProgress,
   stamps: () => stampList(state),
   carryOn: () => resolveCarryOn({ state, config }),
+  // the Kit, look-only from the START menu (repacking is for rest stops and the fridge)
+  openKit: () => fridge.show('carryon', { editable: false, view: 'binder' }).then(() => menu.refresh()),
+  kitNew: () => Math.max(0, (state.techSeen?.length || 0) - (state.kitViewed || 0)),
   synergy: () => {
     const s = resolveCarryOn({ state, config }).synergy;
     return s ? { style: s.style, move: s.move?.name || s.move?.label || '' } : null;
@@ -1538,7 +1543,9 @@ async function fightFoe(id, spec, foeCanvas) {
   Object.assign(lo, battlePack(lo));
   const easier = state.hasFlag(easierFlag(id));
   const notes = state.foeNotesOf?.(notesKey(spec)) || [];
-  const known = notes.length ? { ...spec, revealed: notes } : spec;
+  // the first duel teaches momentum, intent and the BREAK in three lines, once per save
+  const lesson = withLesson(spec, { taught: state.hasFlag(LESSON_FLAG) });
+  const known = notes.length ? { ...lesson, revealed: notes } : lesson;
   const foe = easier ? easierFoe(scaleFoe(known, state.level)) : known;
   battleIn();
   const res = await duel.battle({
@@ -1559,6 +1566,8 @@ async function fightFoe(id, spec, foeCanvas) {
   });
   await battleOut();
   if (!res || res.interrupted) return res;
+  if (lesson !== spec) state.setFlag(LESSON_FLAG);
+  state.logFoe?.(notesKey(spec), res.outcome === 'won'); // the Kit's foe pages
   state.rememberBattle(id, { opener: res.opener, openerLabel: res.openerLabel || res.opener, typeUsage: res.typeUsage });
   // career uses rank techniques up; found weaknesses are remembered per foe
   const ups = state.addTechUses?.(res.uses) || [];
@@ -2944,6 +2953,16 @@ const dreamDecor = createDreamDecor({ crossing: () => setPieces?.active?.kind ==
 curioDecor = createCurioDecor({ story });
 renderer.setDecor(composeDecor(dreamDecor, curioDecor));
 story.onEvent(() => curioDecor?.invalidate());
+// Duels v2: a technique learned anywhere (a magnet, a stamp, a region's
+// travellers, a quest, a solved mystery…) gets one NEW TECHNIQUE card,
+// after the scene that taught it; the Kit marks it NEW until opened
+const kitWatch = createKitWatch({
+  state, config, held: () => toastHoldNow(),
+  announce: (ids) => showToast(KIT_TEXT.newIcon, newTechText(ids), 3400, 'good'),
+});
+state.onChange(() => kitWatch.poke());
+story.onEvent(() => kitWatch.poke());
+kitWatch.poke();
 const engine = createEngine({
   world: startMap, state, renderer, particles, input, audio, hooks, blocked: () => mode() !== 'play', onFrame, walkerFor,
   story: { actors: (mapId) => story.actors(mapId), hidden: () => story.hidden(), stickers: () => story.legacy },
