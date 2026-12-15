@@ -502,7 +502,12 @@ function createDriver({ modules = {}, frontier = null, save = null, seed = 7 } =
     },
     steal(ids) { const t = state.steal(ids); log.push(`steal:${t.length}`); return t; },
     restore(ids) { const t = state.restoreStolen(ids); log.push(`restore:${t.length}`); return t; },
-    visibility() {}, sound() {}, camera() {},
+    visibility() {}, sound() {},
+    // the camera and the cuts (js/ui/transitions.js): logged, instant here
+    async camera(x) { if (x == null) log.push("camera:back"); },
+    async pan(x, y) { log.push(`pan:${x},${y}`); }, async panBack() { log.push("pan:back"); },
+    shake() {}, async fade() { log.push("fade"); }, async unfade() { log.push("unfade"); },
+    letterbox() {},
     // Chapter 5: the Arena's mood (logged so the tests can read it) and RIVAL FATE
     follower(look) { d.follower = look || null; }, crowd(n) { d.crowd = n; }, board(b) { d.board = b || null; },
     music(k) { d.music = k || null; }, quiet(on) { d.quiet = !!on; },

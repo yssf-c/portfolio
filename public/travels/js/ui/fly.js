@@ -26,7 +26,13 @@ export function createFly(root, planeCanvas, audio, { car = null } = {}) {
 
   return {
     get busy() { return busy; },
-    async run(label, mid, { sound = 'fly', vehicle = 'plane' } = {}) {
+    /**
+     * The theater: the scene fades in over the world (0.38 s), plays, mid()
+     * moves Youssef, then the scene fades out over the new place (0.5 s).
+     * onReveal() runs the moment the new place starts to show (main.js: the
+     * zone banner, an establishing shot's first frame is already set by mid).
+     */
+    async run(label, mid, { sound = 'fly', vehicle = 'plane', onReveal = null } = {}) {
       if (busy) return;
       busy = true;
       clear(root);
@@ -77,6 +83,7 @@ export function createFly(root, planeCanvas, audio, { car = null } = {}) {
       await wait(fast ? 160 : 1150);
       try { await mid(); } catch { /* keep going */ }
       root.classList.add('is-in');
+      try { onReveal?.(); } catch { /* the landing goes on */ }
       audio.play('land');
       audio.transit?.(false); // the arrival: the destination's A, tune first, backing rising 500 ms
       await wait(fast ? 160 : 580);

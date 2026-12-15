@@ -29,6 +29,26 @@
 //   atmosphere(preset | null, scope?)     weather / time override (scope: rect)
 //   screen(lines)              Lt. Final Call on the big departures screen
 //   fridge() · photo(spotId) · respawn(townOrRest) · refresh()
+//
+// Transitions (js/ui/transitions.js — never a hard cut; all awaitable):
+//   camera(x, y, { slow?, ms? }) → Promise   the camera to tile (x, y); null = back
+//                              to Youssef (resolves when it arrives; old callers ignore it)
+//   pan(x, y, { ms = 900, ease = 'inOut' }) → Promise   glide to tile (x, y)
+//                              (ease 'inOut' | 'out' | 'in' | 'linear')
+//   panBack({ ms = 700 }) → Promise          glide back to Youssef
+//   shake(strength = 2, ms = 280)            a short stepped shake of the frame
+//   fade(ms = 420) / unfade(ms = 520) → Promise   flat black and back (no gradients)
+//   place(x, y, dir) → Promise   on the current map, through a short dip to black
+//   goto(map, x, y, dir)       the iris closes on Youssef, opens on him there
+//   flight / drive             the travel theater; a first landing in a town gets
+//                              an establishing shot (landmark → zone banner → glide down)
+//   banner(chapterId)          letterbox in → the title card → letterbox out (skippable)
+//   cinema(on) → Promise       Youssef and the HUD leave / return under a short dip
+//   letterbox(on)              the bars (toasts wait until they are gone)
+//   wait(ms)                   as ever
+// While a chapter's complete / title card plays, say · ask · wait · walk · goto ·
+// flight · drive · fight · photo … wait for it (main.js GATED), so a new chapter's
+// first line never lands on the card.
 // ═══════════════════════════════════════════════
 
 export function play(ctx, fn) {

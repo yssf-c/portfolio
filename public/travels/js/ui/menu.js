@@ -1632,10 +1632,17 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
         section('SAVE DATA', resetWrap))));
   }
 
+  // Open / close: the panel fades in, and steps out in 140 ms (css .menu.is-closing)
+  // rather than vanishing; a re-open during the exit takes the menu straight back.
+  let isOpen = false;
+  let closeTimer = 0;
   function open(which = tab) {
     lastFocus = document.activeElement;
+    clearTimeout(closeTimer);
+    root.classList.remove('is-closing');
+    isOpen = true;
     root.hidden = false;
-    requestAnimationFrame(() => root.classList.add('is-open'));
+    requestAnimationFrame(() => { if (isOpen) root.classList.add('is-open'); });
     audio.play('select');
     lastPick = { id: null, at: 0 };
     select(which, { entering: true });
@@ -1644,9 +1651,12 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
   }
 
   function close(sound = true) {
-    if (root.hidden) return;
+    if (!isOpen) return;
+    isOpen = false;
     root.classList.remove('is-open');
-    root.hidden = true;
+    root.classList.add('is-closing');
+    clearTimeout(closeTimer);
+    closeTimer = setTimeout(() => { if (!isOpen) { root.hidden = true; root.classList.remove('is-closing'); } }, 140);
     mapObserver?.disconnect();
     mapObserver = null;
     tooltip.hidden = true;
@@ -1668,7 +1678,7 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
   }
 
   return {
-    get open() { return !root.hidden; },
+    get open() { return isOpen; },
     get tab() { return tab; },
     show: open,
     close,

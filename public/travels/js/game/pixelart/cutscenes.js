@@ -714,17 +714,23 @@ export function drawTravelSceneFrame(ctx, t, vehicle = 'plane') {
 // 5. STEPPED PIXEL IRIS WIPE (for smooth doorway/room transitions!)
 //    progress: 0 = fully open, 1 = fully closed black
 // ═══════════════════════════════════════════════
-export function drawIrisWipeFrame(ctx, progress) {
+/**
+ * The doorway iris: progress 0 = fully open, 1 = closed. (fx, fy) is the
+ * centre as a fraction of the frame (Youssef's spot on screen; default the
+ * middle), so the circle closes on him and opens on him again.
+ */
+export function drawIrisWipeFrame(ctx, progress, fx = 0.5, fy = 0.5) {
   const W = CUT_W, H = CUT_H;
   ctx.clearRect(0, 0, W, H);
   ctx.fillStyle = '#0c101c';
   ctx.fillRect(0, 0, W, H);
   const openFrac = Math.max(0, 1 - progress);
   if (openFrac <= 0.02) return;
-  const maxR = Math.hypot(W / 2, H / 2) + 4;
-  // Quantize radius to 6px steps for crisp retro Pokémon iris steps!
+  const cx = Math.round(Math.max(0, Math.min(1, fx)) * W) & ~1;
+  const cy = Math.round(Math.max(0, Math.min(1, fy)) * H) & ~1;
+  const maxR = Math.hypot(Math.max(cx, W - cx), Math.max(cy, H - cy)) + 4;
+  // Quantize radius to 4px steps for crisp retro iris steps
   const r = Math.round((openFrac * maxR) / 4) * 4;
-  const cx = W >> 1, cy = H >> 1;
   const r2 = r * r;
   ctx.globalCompositeOperation = 'destination-out';
   for (let y = 0; y < H; y += 2) {

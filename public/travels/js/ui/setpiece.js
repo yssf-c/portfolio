@@ -69,8 +69,20 @@ import { HINT_AFTER, SKIP_AFTER } from '../minigames/frame.js';
 
 const TURN = 1.7; // beam rad / s while a direction is held
 
-export function createSetPieces({ engine, renderer, say, ask, audio, toast, el, flash, held = () => false, reducedMotion = () => false }) {
+export function createSetPieces({ engine, renderer, say, ask, audio, toast, el, flash, held = () => false, reducedMotion = () => false, sweep = null }) {
   let active = null;
+  /**
+   * Back to a start (a retry, a skip): a short black sweep crosses the frame
+   * and Youssef is there when it clears (main.js passes veil.sweep). Already
+   * on the tile: no sweep, just the turn.
+   */
+  // → null when nothing had to move (the caller carries on in the same tick), else a Promise
+  function relocate(p, dir, after = null) {
+    const go = () => { engine.teleport(p.x, p.y, dir); engine.refreshWalker(); after?.(); };
+    const me = engine.player;
+    if (!sweep || !me || (me.x === p.x && me.y === p.y)) { go(); return null; }
+    return sweep(go);
+  }
   const sightSolid = (x, y) => sightSolidOf(engine.world)(x, y);
   const title = el?.querySelector('.sp-title');
   const bar = el?.querySelector('.sp-meter i');
@@ -142,13 +154,11 @@ export function createSetPieces({ engine, renderer, say, ask, audio, toast, el, 
     else if (spec.gusts) engine.setControl({ walk: true, press: () => {} }); // A is "clip in", read as held
     const info0 = () => (r.sc ? T.info(r.sc.room, spec.rooms.length, scSeconds(r.sc))
       : T.info ? T.info(r.hits.size, (spec.checkpoints || []).length) : '');
-    const restart = (p = spec.start) => {
-      engine.teleport(p.x, p.y, p.dir || 'up');
-      engine.refreshWalker();
+    const restart = (p = spec.start) => relocate(p, p.dir || 'up', () => {
       a.firedAt = null; a.flashAt = null;
       darkVis();
-    };
-    restart(r.sc ? resumePoint(r) : spec.start);
+    });
+    { const mv = restart(r.sc ? resumePoint(r) : spec.start); if (mv) await mv; }
     hud(true, T.title, info0());
     if (el) el.classList.toggle('is-shotclock', !!r.sc);
     meter(spec.gusts || spec.flash ? 0 : 1);
@@ -164,10 +174,10 @@ export function createSetPieces({ engine, renderer, say, ask, audio, toast, el, 
         if (next === 'skip') { out = { won: true, skipped: true, fails: r.fails }; break; }
         if (spec.resume === 'checkpoint' && (ev.reason === 'blown' || ev.reason === 'fell')) {
           runResume(r);
-          restart(resumePoint(r));
+          { const mv = restart(resumePoint(r)); if (mv) await mv; }
         } else {
           runReset(r);
-          restart(r.sc ? resumePoint(r) : spec.start);
+          { const mv = restart(r.sc ? resumePoint(r) : spec.start); if (mv) await mv; }
         }
         hud(true, T.title, info0());
       }
@@ -280,7 +290,7 @@ export function createSetPieces({ engine, renderer, say, ask, audio, toast, el, 
     const b = { kind: 'bridges', st, spec, T, fails: 0, resolve: null };
     active = b;
     const total = spec.graph.bridges.length;
-    const restart = () => { const p = spec.start; engine.teleport(p.x, p.y, p.dir || 'up'); engine.refreshWalker(); };
+    const restart = () => relocate(spec.start, spec.start.dir || 'up');
     renderer.setSetPieceOverlay({
       ground(ctx, v, t) {
         spec.graph.bridges.forEach((br, i) => {
@@ -312,7 +322,7 @@ export function createSetPieces({ engine, renderer, say, ask, audio, toast, el, 
         });
       },
     });
-    restart();
+    { const mv = restart(); if (mv) await mv; }
     hud(true, T.title, T.info(0, total));
     meter(0);
     let out = { won: true, fails: 0 };
@@ -324,7 +334,7 @@ export function createSetPieces({ engine, renderer, say, ask, audio, toast, el, 
         const next = await afterFail(b.fails, T, T.stuck);
         if (next === 'skip') { out = { won: true, skipped: true, fails: b.fails }; break; }
         crossReset(st);
-        restart();
+        { const mv = restart(); if (mv) await mv; }
         hud(true, T.title, T.info(0, total));
         meter(0);
       }
@@ -343,8 +353,8 @@ export function createSetPieces({ engine, renderer, say, ask, audio, toast, el, 
     const a = { kind: 'ice', spec, T, fails: 0, resolve: null, moved: false, dead };
     active = a;
     const e0 = spec.entry;
-    const restart = () => { engine.teleport(e0.x, e0.y, e0.dir || 'up'); engine.refreshWalker(); a.moved = false; };
-    if (engine.player.x !== e0.x || engine.player.y !== e0.y) restart();
+    const restart = () => relocate(e0, e0.dir || 'up', () => { a.moved = false; });
+    if (engine.player.x !== e0.x || engine.player.y !== e0.y) { const mv = restart(); if (mv) await mv; }
     const info0 = T.info ? T.info(spec.index + 1, spec.total || 1) : '';
     hud(true, T.title, info0);
     meter(0);
@@ -360,12 +370,11 @@ export function createSetPieces({ engine, renderer, say, ask, audio, toast, el, 
         const next = await afterFail(a.fails, TT, ev.reason === 'stuck' ? T.stuck : T.back);
         if (next === 'skip') {
           const x = spec.exit;
-          engine.teleport(x.x, x.y, x.dir || 'up');
-          engine.refreshWalker();
+          { const mv = relocate(x, x.dir || 'up'); if (mv) await mv; }
           out = { won: true, skipped: true, fails: a.fails };
           break;
         }
-        restart();
+        { const mv = restart(); if (mv) await mv; }
         hud(true, T.title, info0);
       }
     } finally {
@@ -462,13 +471,17 @@ export function createSetPieces({ engine, renderer, say, ask, audio, toast, el, 
     const begin = () => {
       s.t = 0; s.light = spec.lightFrom || 0; s.golden = false;
       s.aim = { ...(spec.aim || { x: 0, y: 0 }) };
-      if (spec.start) { engine.teleport(spec.start.x, spec.start.y, spec.start.dir || 'down'); engine.refreshWalker(); }
-      if (spec.mode === 'aim') focusAim();
-      engine.setControl(control);
-      hud(true, T.title, info());
-      meter(1);
+      const rest = () => {
+        if (spec.mode === 'aim') focusAim();
+        engine.setControl(control);
+        hud(true, T.title, info());
+        meter(1);
+      };
+      const mv = spec.start ? relocate(spec.start, spec.start.dir || 'down') : null;
+      if (!mv) { rest(); return null; }
+      return mv.then(rest);
     };
-    begin();
+    { const mv = begin(); if (mv) await mv; }
     let out = { won: true, fails: 0 };
     try {
       for (;;) {
@@ -491,7 +504,7 @@ export function createSetPieces({ engine, renderer, say, ask, audio, toast, el, 
         s.fails++;
         const next = await afterFail(s.fails, T, T.timeout);
         if (next === 'skip') { out = { won: true, skipped: true, fails: s.fails }; break; }
-        begin();
+        { const mv = begin(); if (mv) await mv; }
       }
     } finally {
       active = null;

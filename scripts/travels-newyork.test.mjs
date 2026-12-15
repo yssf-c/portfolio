@@ -398,7 +398,8 @@ describe("Chapter 5 foes: Director Standby is the hardest fight so far, and fall
     assert.match(main, /if \(!calm\) \{ particles\.confetti\(p\.x, p\.y\); levelUp\(r\); \}/);
     assert.match(main, /resumeStory\(\); setTimeout\(\(\) => showToast\('📍', config\.site\.welcomeMessage/);
     const fate = main.slice(main.indexOf("async fate("), main.indexOf("const hooks = {"));
-    assert.ok(fate.indexOf("blackout") < fate.indexOf("setInjuryStage('boot')") && fate.indexOf("setInjuryStage('boot')") < fate.indexOf("is-lifting"));
+    // the court goes to black (the veil), the injury and the move happen on black, then it lifts
+    assert.ok(fate.indexOf("fx.fade(") > 0 && fate.indexOf("fx.fade(") < fate.indexOf("setInjuryStage('boot')") && fate.indexOf("setInjuryStage('boot')") < fate.indexOf("fx.unfade("));
     assert.equal((fate.match(/setInjuryStage\(/g) || []).length, 1);
   });
   test("the protected lines are the foes' own", () => {
