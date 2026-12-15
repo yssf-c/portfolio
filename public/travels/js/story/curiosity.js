@@ -48,6 +48,7 @@ export const CURIOSITY = {
   actors: merge('actors'),
   decals: merge('decals'),
   hooks: mergedHooks(),
+  hides: (c) => PARTS.flatMap((p) => p.hides?.(c) || []),
   clues: merge('clues'),
 };
 

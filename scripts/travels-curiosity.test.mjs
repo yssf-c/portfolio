@@ -101,4 +101,9 @@ describe('Curiosity: the layer', () => {
     const { story } = makeStory();
     assert.ok(story.spotAt('world', -5, -5) === null);
   });
+
+  test('every clue in NOTES can be found somewhere in the world', () => {
+    const placed = new Set(CURIOSITY.clues);
+    for (const c of CLUES) assert.ok(placed.has(c.id), `${c.id} is never placed by a curio part`);
+  });
 });
