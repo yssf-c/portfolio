@@ -13,7 +13,7 @@ export const CH7_TEXT = {
     'LAY: Your bag cleared the sizer. Really! We checked it twice. Out of habit.',
     'CARRY-ON: *waddles forward, very formal*',
     'The goose sets something tiny in your palm. Item 47: your spare lens cap, polished.',
-    'DEE: He kept it all winter. Have a good trip, sir. Genuinely.',
+    'DEE: She kept it all winter. Have a good trip, sir. Genuinely.',
   ],
   platformAgain: ['LAY: Paris! Go! We\'ll mind the carousel. Somebody has to.'],
 

@@ -128,7 +128,7 @@ export const CLUES = [
     id: 'r96_rabat', mystery: 'route96',
     title: 'Three hundred and sixty-five', place: 'Rabat, the Hassan Tower',
     rumor: 'Someone waited at the Hassan Tower every sunset for a year. Waiting leaves marks.',
-    text: 'The rose on the bench at the foot of the tower. Beside it, rows of small strokes in groups of five. Three hundred and sixty-five of them.',
+    text: 'The rose on the paving by the bench that faces the tower. Beside it, rows of small strokes in groups of five. Three hundred and sixty-five of them.',
   },
 
   // ── Carry-On's Pockets ───────────────────────────────────────
