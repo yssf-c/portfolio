@@ -282,6 +282,20 @@ const SOUNDS = {
     tone(NOTE(31), t + 0.08, 0.55, { type: 'triangle', vol: 0.12, slide: 0.7 });
     noise(t + 0.12, 0.5, { vol: 0.06, freq: 180, q: 0.7, type: 'lowpass' });
   },
+  // BREAK: composure shatters — a bright crack, glassy splinters falling,
+  // then (after the freeze-frame) one low thud as the guard drops
+  break: () => {
+    const t = ctx.currentTime;
+    noise(t, 0.03, { vol: 0.15, freq: 6400, q: 2 });
+    tone(NOTE(96), t, 0.05, { type: 'square', vol: 0.05, slide: 0.6 });
+    for (const [i, n] of [88, 84, 79, 76].entries()) {
+      const d = 0.03 + i * 0.045;
+      tone(NOTE(n), t + d, 0.12, { type: 'triangle', vol: 0.05 - i * 0.008 });
+      noise(t + d, 0.03, { vol: 0.05, freq: 4800 - i * 700, q: 3 });
+    }
+    tone(NOTE(36), t + 0.14, 0.4, { type: 'triangle', vol: 0.13, slide: 0.6 });
+    noise(t + 0.14, 0.3, { vol: 0.1, freq: 260, q: 0.6, type: 'lowpass', sweep: 0.3 });
+  },
   // Blackout: a poignant four-note descent that settles into a low hum
   faint: () => {
     melody(
@@ -337,7 +351,7 @@ const DUCK = {
   battleStart: 0.4, faint: 2.2, heal: 1.4, victory: 2.2,
 };
 // Gameplay sounds that must read: −6 dB under them (25 ms in, 200 ms out)
-const SFX_DUCK = { gust: 0.8, whistle: 0.7, shutter: 0.12, hit: 0.15, critHit: 0.6, horn: 0.6, boom: 1.0, tick: 0.025 };
+const SFX_DUCK = { gust: 0.8, whistle: 0.7, shutter: 0.12, hit: 0.15, critHit: 0.6, break: 0.6, horn: 0.6, boom: 1.0, tick: 0.025 };
 // Score one-shots that replace pitched effects (36 item · 37 stamp): one reward lane, stamp 3 > item 2 > the rest 1
 const JINGLE = { itemGet: ['36', 2], stamp: ['37', 3] };
 // The other melodic rewards share that lane (priority, seconds held)
