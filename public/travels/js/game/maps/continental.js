@@ -347,6 +347,8 @@ export function buildJungfrau({ exit }) {
   }
   return finalizeWorld(base({
     id: 'jungfrau', name: T.jungfrau, interior: true, sky: true, gradeable: true, slide: true, outside: G.MOUNTAIN, region: 'alps', town: 'interlaken',
+    // the summit is row 0: open sky above it, so on a phone the rail and the clock clear the HUD
+    headroom: 4, voidColor: '#c9dbea',
     w: c.w, h: c.h, ground: c.ground, objects: c.objects,
     buildings: [{ x: 2, y: 25, w: 3, h: 2, style: 'chalet', variant: 1, name: T.station, info: T.stationInfo }],
     signs: [{ x: 9, y: 25, title: T.jungfrau, text: CH7_TEXT.jungfrauSign }],

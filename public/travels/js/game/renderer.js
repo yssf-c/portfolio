@@ -321,7 +321,8 @@ export function createRenderer(canvas, initialWorld) {
   function camTarget(px, py) {
     const tx = px + 8 - cam.vw / 2, ty = py + 8 - cam.vh / 2;
     camTgt.x = W <= cam.vw ? (W - cam.vw) / 2 : Math.max(0, Math.min(W - cam.vw, tx));
-    camTgt.y = H <= cam.vh ? (H - cam.vh) / 2 : Math.max(0, Math.min(H - cam.vh, ty));
+    // a map's `headroom` (tiles of open sky above row 0) lets the top rows clear the HUD
+    camTgt.y = H <= cam.vh ? (H - cam.vh) / 2 : Math.max(-(world.headroom || 0) * TILE, Math.min(H - cam.vh, ty));
     return camTgt;
   }
   let lastTx = NaN, lastTy = NaN; // the follow target last frame (to ride along with a walk)
@@ -447,7 +448,7 @@ export function createRenderer(canvas, initialWorld) {
     baseX = offX(); baseY = offY();
     const ox = baseX + shakeX, oy = baseY + shakeY;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = world.interior ? '#1c1410' : '#2f74cc';
+    ctx.fillStyle = world.voidColor || (world.interior ? '#1c1410' : '#2f74cc');
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.setTransform(cam.zoom, 0, 0, cam.zoom, -ox * cam.zoom, -oy * cam.zoom);
     ctx.imageSmoothingEnabled = false;
