@@ -1631,6 +1631,8 @@ export function createRenderer(canvas, initialWorld) {
     /** The atmosphere currently drawn (resolved descriptor; read-only). */
     get atmosphere() { return atmo; },
     get world() { return world; },
+    /** The current map's lit windows (world px, read-only; js/game/ambience/life.js). */
+    get windows() { return windows; },
     invalidate,
     /** Picked-up item ids (a Set the renderer only reads). */
     setFound(set) { found = set || EMPTY_SET; },

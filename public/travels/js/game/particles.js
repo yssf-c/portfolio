@@ -12,6 +12,7 @@ const SNOW_COLORS = ['#ffffff', '#ffffff', '#dff4ff', '#bfe6fa'];
 const PETAL_COLORS = ['#f7a8c8', '#f48cb4', '#ffd0e0', '#f6d36a'];
 const MIST_COLORS = ['rgba(240,252,255,0.85)', 'rgba(200,240,250,0.75)'];
 const SAND_COLORS = ['#f0d08a', '#e6bc6a', '#f8e2a8'];
+const SMOKE_COLORS = ['rgba(214,214,220,0.7)', 'rgba(190,192,200,0.65)', 'rgba(232,232,236,0.6)'];
 const HEART_COLORS = ['#f05a8c', '#ff7aa8', '#e8406c'];
 const DROP_COLORS = ['#ffffff', '#bfe8fa', '#6ac4ec', '#3a96d8'];
 const CONFETTI_COLORS = ['#f05a5a', '#f2c23e', '#5ad06a', '#4cb4f0', '#c07af0', '#ff9a3c', '#ffffff'];
@@ -166,6 +167,15 @@ export function createParticles() {
       add({
         type: 'mist', x: x + (Math.random() - 0.5) * 4, y, vx: drift * (14 + Math.random() * 10), vy: -6 - Math.random() * 6, drag: 0.4,
         life: 1.6 + Math.random() * 0.8, color: pick(['rgba(255,255,255,0.75)', 'rgba(236,248,240,0.7)', 'rgba(220,240,228,0.6)']), size: 2,
+      });
+    },
+
+    // Chimney smoke (js/game/ambience/life.js): slow grey puffs leaning with the wind
+    smoke(x, y, drift = 0.25) {
+      add({
+        type: 'mist', x: x + (Math.random() - 0.5) * 2, y, vx: drift * (6 + Math.random() * 6), vy: -5 - Math.random() * 4, drag: 0.15,
+        life: 2.4 + Math.random() * 1.2, color: SMOKE_COLORS[(Math.random() * SMOKE_COLORS.length) | 0], size: 2,
+        sway: 2, swayF: 1.5 + Math.random(), phase: Math.random() * 6.28,
       });
     },
 

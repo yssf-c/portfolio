@@ -72,6 +72,7 @@ import { CURIOSITY } from './story/curiosity.js';
 import { createNotes } from './game/curiosity.js';
 import { NOTES_TEXT } from '../data/story/curiosity.js';
 import { createCurioDecor, composeDecor } from './ui/curiodecor.js';
+import { createAmbience } from './game/ambience/index.js';
 
 // ── 1. Theme first (no flash) ──
 initTheme(config.site.defaultTheme);
@@ -2942,10 +2943,16 @@ function onFrame(now) {
 let booted = false;
 const dreamDecor = createDreamDecor({ crossing: () => setPieces?.active?.kind === 'bridges' ? setPieces.active.st : null });
 curioDecor = createCurioDecor({ story });
-renderer.setDecor(composeDecor(dreamDecor, curioDecor));
+// Ambience (js/game/ambience/): the bed under the score, footsteps by ground,
+// birds / gulls / ripples / smoke / night windows, the linger spots
+const ambience = createAmbience({
+  audio, particles, renderer, reducedMotion, engine: () => engine,
+  free: () => mode() === 'play' && !toastHoldNow(), held: () => !!input.anyHeld?.(),
+});
+renderer.setDecor(composeDecor(dreamDecor, curioDecor, ambience.decor));
 story.onEvent(() => curioDecor?.invalidate());
 const engine = createEngine({
-  world: startMap, state, renderer, particles, input, audio, hooks, blocked: () => mode() !== 'play', onFrame, walkerFor,
+  world: startMap, state, renderer, particles, input, audio, hooks, blocked: () => mode() !== 'play', onFrame: (now, t) => { onFrame(now, t); ambience.frame(now); }, walkerFor,
   story: { actors: (mapId) => story.actors(mapId), hidden: () => story.hidden(), stickers: () => story.legacy },
 });
 setPieces = createSetPieces({

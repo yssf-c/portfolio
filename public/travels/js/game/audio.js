@@ -22,6 +22,7 @@ let ctx = null;
 let master = null;
 let musicOut = null;
 let tuneBus = null; // pitched reward effects: a silence cuts them with the score
+let ambOut = null;  // the ambience bed (js/game/ambience/soundscape.js): under everything, muted with the master
 let noiseBuf = null;
 let muted = false;
 const lastPlayed = new Map();
@@ -44,6 +45,8 @@ function ensure() {
     musicOut.connect(master);
     tuneBus = ctx.createGain();
     tuneBus.connect(master);
+    ambOut = ctx.createGain();
+    ambOut.connect(master);
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 0.5, ctx.sampleRate);
     const d = noiseBuf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -149,6 +152,50 @@ function cutTunes(fade = 0.04) {
   tuneBus.connect(master);
 }
 
+// ── footsteps by surface (js/game/ambience/beds.js surfaceFor) ──
+let stepSurface = null; // () → 'grass' | 'stone' | … (set by the ambience)
+let lastStep = 0, stepFoot = 0;
+const STEP_GAP = 0.085; // seconds: never a machine-gun, even on a run
+function footstep(surface) {
+  const t = ctx.currentTime;
+  if (t - lastStep < STEP_GAP) return;
+  lastStep = t;
+  stepFoot ^= 1;
+  const v = (stepFoot ? 1 : 0.82) * (0.85 + Math.random() * 0.3); // left / right foot, never twice the same
+  const f = 0.92 + Math.random() * 0.16;
+  switch (surface) {
+    case 'grass': noise(t, 0.05, { vol: 0.03 * v, freq: 2600 * f, q: 0.6, sweep: 0.7 }); break;
+    case 'stone':
+      noise(t, 0.022, { vol: 0.042 * v, freq: 1700 * f, q: 1.4 });
+      noise(t + 0.018, 0.016, { vol: 0.014 * v, freq: 3400 * f, q: 1.6 });
+      break;
+    case 'wood':
+      tone(170 * f, t, 0.055, { type: 'sine', vol: 0.05 * v, slide: 0.75 });
+      noise(t, 0.02, { vol: 0.02 * v, freq: 1200 * f, q: 1 });
+      break;
+    case 'sand': noise(t, 0.07, { vol: 0.03 * v, freq: 1500 * f, q: 0.5, type: 'lowpass', sweep: 0.6 }); break;
+    case 'snow':
+      noise(t, 0.07, { vol: 0.034 * v, freq: 1500 * f, q: 2, sweep: 0.7 });
+      noise(t + 0.03, 0.04, { vol: 0.016 * v, freq: 2600 * f, q: 3 });
+      break;
+    case 'ice':
+      noise(t, 0.025, { vol: 0.02 * v, freq: 4200 * f, q: 1.2 });
+      tone(2400 * f, t, 0.03, { type: 'sine', vol: 0.006 * v });
+      break;
+    case 'metal':
+      noise(t, 0.03, { vol: 0.03 * v, freq: 3000 * f, q: 2.5 });
+      tone(520 * f, t, 0.035, { type: 'triangle', vol: 0.016 * v, slide: 0.9 });
+      break;
+    case 'soft': noise(t, 0.035, { vol: 0.03 * v, freq: 520 * f, q: 0.7, type: 'lowpass' }); break;
+    case 'splash':
+      noise(t, 0.12, { vol: 0.05 * v, freq: 1800 * f, q: 0.6, sweep: 0.5 });
+      tone(600 * f, t + 0.03, 0.05, { type: 'sine', vol: 0.012 * v, slide: 1.6 });
+      break;
+    case 'paddle': noise(t, 0.22, { vol: 0.035 * v, freq: 900 * f, q: 0.6, type: 'lowpass', sweep: 0.6 }); break;
+    default: noise(t, 0.03, { vol: 0.035 * v, freq: 900 * f, q: 0.8 }); // the plain tick ('dirt', or no surface)
+  }
+}
+
 const SOUNDS = {
   // a stamp's fallback when the score can't play 37 · Fresh Ink
   stamp: () => melody([[74], [81], [86, 3]], { type: 'triangle', step: 0.1, vol: 0.07, bass: [[50, 5]] }),
@@ -160,7 +207,10 @@ const SOUNDS = {
   bell: () => { const t = ctx.currentTime; for (const d of [0, 0.11]) { tone(2637, t + d, 0.32, { type: 'sine', vol: 0.045 }); tone(3951, t + d, 0.18, { type: 'sine', vol: 0.02 }); } },
   // a scored duel's entrance: a short noise swipe under the shutter
   swipe: () => noise(ctx.currentTime, 0.28, { vol: 0.07, freq: 600, q: 0.6, sweep: 6 }),
-  step: () => noise(ctx.currentTime, 0.03, { vol: 0.035, freq: 900, q: 0.8 }),
+  // a footstep on whatever Youssef stands on (setStepSurface); the plain tick without one
+  step: () => footstep(stepSurface ? stepSurface() : null),
+  // wings: a few soft beats as birds lift off together
+  flutter: () => { const t = ctx.currentTime; for (let i = 0; i < 4; i++) noise(t + i * 0.055 + Math.random() * 0.02, 0.05, { vol: 0.03 - i * 0.005, freq: 1300 + Math.random() * 500, q: 0.7 }); },
   bump: () => tone(110, ctx.currentTime, 0.08, { type: 'square', vol: 0.06, slide: 0.7 }),
   // Chapter 6: the walking boot's slow thud, and a footstep that lands heavier
   thud: () => { const t = ctx.currentTime; tone(70, t, 0.12, { type: 'sine', vol: 0.09, slide: 0.6 }); noise(t, 0.05, { vol: 0.03, freq: 300, q: 0.7 }); },
@@ -407,6 +457,11 @@ let auditionCue = null;
 try { auditionCue = HAS_WINDOW ? new URLSearchParams(window.location?.search || '').get('cue') : null; } catch { auditionCue = null; }
 
 let dialogTimer = 0;
+let dialogOpen = false;
+let transitOn = false;
+
+// one reused { ctx, out } for the ambience (no object per call)
+const AMB_LINK = { get ctx() { return ctx; }, get out() { return ambOut; } };
 
 export const audio = {
   unlock() {
@@ -449,7 +504,7 @@ export const audio = {
   /** Duel text on screen (true) or a decision / the close (false): −3 dB narration. */
   narration(on) { music.narration(!!on); },
   /** A plane, train or boat leaves (true) / lands (false): 350 ms down, the destination's A at the arrival. */
-  transit(on) { ensure(); music.transit(!!on); },
+  transit(on) { ensure(); transitOn = !!on; music.transit(!!on); },
   /** A night sight's line (aurora · orca · sahara) sings its local tune on glass; null restores. */
   sight(id) { music.sight(id); },
   /** A one-time section jump on the running cue (03's DELAYED board). */
@@ -460,10 +515,33 @@ export const audio = {
   duelEnd() { music.duelEnd(); },
   /** Dialogue box open / closed: the score dips −5 dB (100 ms in, back 350 ms after close). */
   dialog(open) {
+    dialogOpen = !!open;
     clearTimeout(dialogTimer);
     if (open) music.duck('dialog', -5, { attack: 0.1 });
     else dialogTimer = setTimeout(() => music.unduck('dialog', { release: 0.35 }), 350);
   },
+  // ── ambience (js/game/ambience/*) ──
+  /** The bed's way out: { ctx, out } once the context runs (never creates one before a gesture), else null. */
+  ambient() { return ctx && ambOut && ctx.state === 'running' ? AMB_LINK : null; },
+  /** What the score is doing, for the bed's level: 'off' | 'duel' | 'transit' | 'directed' | 'quiet' | 'score'. */
+  get mood() {
+    if (muted || !ctx || ctx.state !== 'running' || isHidden()) return 'off';
+    if (music.inDuel) return 'duel';
+    if (transitOn) return 'transit';
+    if (music.held?.silent) return 'directed';
+    if (!musicEnabled || music.silent) return 'quiet';
+    return 'score';
+  },
+  /** A dialogue box is open (the bed dips with the score). */
+  get dialogOpen() { return dialogOpen; },
+  /** Linger: the score thins to the bed (−12 dB over 2.5 s), and comes back over 1.2 s. */
+  linger(on) {
+    if (!ctx) return;
+    if (on) music.duck('linger', -12, { attack: 2.5 });
+    else music.unduck('linger', { release: 1.2 });
+  },
+  /** Footsteps follow the ground: fn() → a surface id (js/game/ambience/beds.js), or null for the plain tick. */
+  setStepSurface(fn) { stepSurface = typeof fn === 'function' ? fn : null; },
   play(name, minGapMs = 0) {
     if (muted || !SOUNDS[name] && !JINGLE[name]) return;
     if (!ensure() || ctx.state !== 'running') return;
