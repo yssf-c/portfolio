@@ -1017,7 +1017,8 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
     async release(fn) {
       const k = paused;
       paused = 0;
-      input.clear();
+      // a direction already held (ready for the "GO") walks once the grace passes
+      if (input.suspend) input.suspend(); else input.clear();
       try { return await fn(); } finally { paused += k; }
     },
     /** The camera holds a scene without Youssef (the Epilogue's bench): he isn't drawn. */

@@ -256,6 +256,20 @@ describe("feel: held directions survive a pause", () => {
     assert.match(ENGINE_SRC, /if \(stepResumed\) return false;\s*const e = entityAt\(nx, ny\);\s*if \(e && e\.type === 'building' && e\.ref\.door/);
   });
 
+  test("a direction pressed while busy (a GO banner) waits, then walks: runs start on a held key", () => {
+    const h = createHeld(() => 0);
+    h.pressPaused("up");
+    assert.equal(h.current(), null, "no walking while the game is busy");
+    assert.equal(h.waiting, true);
+    h.resume();
+    assert.equal(h.current().dir, "up");
+    const src = read("js", "game", "input.js");
+    assert.match(src, /if \(d && !e\.repeat\) held\.pressPaused\(d\);/);
+    assert.match(src, /if \(mode\(\) === 'play'\) press\(dir\); else held\.pressPaused\(dir\);/);
+    // a set piece lifting the scene's pause keeps the held key (it used to drop it)
+    assert.match(ENGINE_SRC, /async release\(fn\) \{[\s\S]{0,200}input\.suspend\(\)/);
+  });
+
   test("keyboard auto-repeat of a key the game never saw go down is ignored", () => {
     const src = read("js", "game", "input.js");
     assert.match(src, /if \(!e\.repeat \|\| held\.has\(dir\)\) press\(dir\);/);

@@ -46,6 +46,10 @@ export function createHeld(now = () => performance.now()) {
     press(dir) {
       if (find(dir) < 0) held.push({ dir, order: ++order, at: now(), phase: LIVE });
     },
+    /** Pressed while the game was busy (a banner, a dialogue): it waits for resume(). */
+    pressPaused(dir) {
+      if (find(dir) < 0) held.push({ dir, order: ++order, at: now(), phase: PAUSED });
+    },
     release(dir) { const i = find(dir); if (i >= 0) held.splice(i, 1); },
     has: (dir) => find(dir) >= 0,
     phase(dir) { const i = find(dir); return i < 0 ? -1 : held[i].phase; },
@@ -105,7 +109,14 @@ export function createInput({ canvas, mode, on }) {
     on.gesture?.();
     if (isModifiedKey(e) || isTypingTarget(e.target)) return;
     if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') { shift = true; return; }
-    if (mode() !== 'play') return;
+    if (mode() !== 'play') {
+      // a direction that goes down while the game is busy (a "GO" banner, the
+      // last line of a dialogue) is remembered: still held when play resumes,
+      // it walks — so a run can be started by holding the key ready
+      const d = KEY_DIR[e.code];
+      if (d && !e.repeat) held.pressPaused(d);
+      return;
+    }
     const dir = KEY_DIR[e.code];
     if (dir) {
       e.preventDefault();
@@ -157,7 +168,7 @@ export function createInput({ canvas, mode, on }) {
         on.gesture?.();
         btn.setPointerCapture?.(e.pointerId);
         btn.classList.add('is-down');
-        if (mode() === 'play') press(dir);
+        if (mode() === 'play') press(dir); else held.pressPaused(dir);
       };
       const up = () => { btn.classList.remove('is-down'); release(dir); };
       btn.addEventListener('pointerdown', down);
