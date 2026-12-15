@@ -8,6 +8,7 @@
 // ═══════════════════════════════════════════════
 
 import { G, O } from '../../tiles.js';
+import { CURIO_HOME_TEXT as CH } from '../../../../data/story/curio_home.js';
 
 export const region = {
   id: 'ontario',
@@ -50,6 +51,11 @@ export const region = {
         obj(69, 48, O.FLOWERPOT);
         // Driveway hoop beside the house (the hoop minigame)
         obj(61, 41, O.HOOP);
+        // The Rideau Canal's last lock: down from the river beside the Hill to
+        // the plaza, which it runs in under. A stone ledge sits in the shadow
+        // there (Carry-On's nest: js/story/curio/home.js)
+        for (let y = 32; y <= 36; y++) { h.water(73, y); h.water(74, y); }
+        h.setG(74, 36, G.WALL);
       },
       signs: [
         { x: 61, y: 44, title: 'OTTAWA', text: 'OTTAWA — HOME.\nParliament Hill ▲ · Graph Lab ◀ · Ortho Clinic ▼' },
@@ -95,7 +101,11 @@ export const region = {
       zone: ['OTTAWA', 'HOME TOWN · CANADA', 62, 32, 78, 53, 'CANADA'],
       // Ottawa's rest stop is the bed inside Youssef's house (interior map)
       rest: { map: 'house', x: 2, y: 2, dir: 'down', name: "YOUSSEF'S HOUSE" },
-      props: [{ id: 'hoop', x: 61, y: 41, kind: 'hoop', action: 'hoop', name: 'DRIVEWAY HOOP' }],
+      props: [
+        { id: 'hoop', x: 61, y: 41, kind: 'hoop', action: 'hoop', name: 'DRIVEWAY HOOP' },
+        // the clinic's waiting room, through its left window (js/story/curio/home.js)
+        { id: 'clinic_window', x: 70, y: 50, kind: 'window', action: 'text', name: CH.clinicWindow, text: CH.clinicEarly[0] },
+      ],
     },
     {
       id: 'toronto', rect: [48, 54, 66, 76], T: [57, 72],

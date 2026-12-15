@@ -185,7 +185,7 @@ export const CLUES = [
     id: 'g_nest', mystery: 'goose',
     title: 'The nest', place: 'Ottawa, under the canal bridge',
     rumor: 'Canada geese go back to the water they were born on. A goose from Ottawa would go back to the canal.',
-    text: 'Under the bridge on the Rideau Canal: a nest of lanyard and sticks. A ferry token, a bagel gone hard as wood, a bicycle bell, a blue key. In the middle, your lens cap.',
+    text: 'Under the bridge on the Rideau Canal: a nest of lanyard and sticks. A ferry token, a bagel gone hard as wood, a bicycle bell, a blue key. In the middle, a hollow worn exactly the size of your lens cap.',
   },
 
   // ── The False Light ──────────────────────────────────────────
