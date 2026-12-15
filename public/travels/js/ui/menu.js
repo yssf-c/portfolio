@@ -19,6 +19,7 @@ import { DEX_STOLEN_TEXT } from '../../data/story/systems.js';
 import { JOURNAL_TEXT as JT, GREAT_SIGHT_PAGES, REGION_NAMES, POSTGAME_STORY_TEXT, ACHIEVEMENT_ICONS } from '../../data/story/postgame.js';
 import { withGameAchievements } from '../game/journal.js';
 import { NOTES_TEXT as NT } from '../../data/story/curiosity.js';
+import { KIT_TEXT as KT } from '../../data/story/kit.js';
 
 const TABS = [
   { id: 'dex', label: 'FRIDGE', short: 'FRIDGE', icon: '★' },
@@ -1168,6 +1169,13 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
     }
     const head = box.querySelector('.loadout-head h4');
     if (head) head.textContent = JT.movesHead;
+    // the Kit (binder, pack, foe pages) opens over the menu, look-only
+    if (journal?.openKit) {
+      const fresh = journal.kitNew?.() || 0;
+      box.append(el('div', { class: 'kit-open-row' },
+        el('button', { type: 'button', class: 'btn', text: KT.openKit, onclick: () => { audio.play('select'); journal.openKit(); } }),
+        fresh ? el('span', { class: 'small gold', text: KT.menuNew.replace('{n}', String(fresh)) }) : null));
+    }
     return box;
   }
 
