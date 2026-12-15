@@ -1591,6 +1591,8 @@ body.field-camera[data-mode="play"] #btn-camera { visibility: visible; }
    on black), the cutscene theater (65) and the duel (78). */
 .veil { position: fixed; inset: 0; z-index: 64; pointer-events: none; overflow: hidden; }
 .veil.is-on { pointer-events: auto; } /* no tap falls through to the map mid-transition */
+/* the phone's controls stay above a fade: a thumb can rest on the d-pad, ready for a run's GO */
+body:has(.veil.is-on) .touch { z-index: 65; }
 .veil-fill { position: absolute; inset: 0; background: #000; opacity: 0; }
 .veil-fill.is-on { opacity: 1; }
 .veil-bar { position: absolute; left: 0; right: 0; height: 50.5%; background: #000; }
