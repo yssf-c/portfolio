@@ -5,6 +5,19 @@
 
 import { G, O } from '../../tiles.js';
 
+// Cox Bay: the rocks just south of the bonfire ("down the beach, by the
+// rocks"), and the small sea cave in them. Nothing in the main story
+// uses it; the curiosity layer's lamp and the rock that opens live in
+// js/story/curio/canada.js (world tiles).
+export const COX_CAVE = {
+  rock: { x0: 2, y0: 88, x1: 5, y1: 92 },
+  floor: [[3, 90], [4, 90], [3, 91], [4, 91], [4, 92]],
+  mouth: { x: 4, y: 92 },
+  lamp: { x: 3, y: 89 },   // an old lamp on a shelf of rock (faced from 3,90)
+  door: { x: 4, y: 89 },   // the back wall that was never rock (faced from 4,90)
+  apron: [[3, 93], [4, 93], [5, 93]],
+};
+
 export const region = {
   id: 'pacific',
   name: 'PACIFIC COAST',
@@ -131,6 +144,14 @@ export const region = {
       rest: { x: 12, y: 62, kind: 'bench', name: 'INNER HARBOUR BENCH' },
     },
   ],
+  // the Cox Bay rocks and their sea cave (COX_CAVE)
+  extras(c) {
+    const { setG, setO } = c;
+    const r = COX_CAVE.rock;
+    for (let y = r.y0; y <= r.y1; y++) for (let x = r.x0; x <= r.x1; x++) { setG(x, y, y === r.y1 ? G.CLIFF : G.MOUNTAIN); setO(x, y, O.NONE); }
+    for (const [x, y] of COX_CAVE.floor) setG(x, y, G.CAVE);
+    for (const [x, y] of COX_CAVE.apron) { setG(x, y, G.SAND); setO(x, y, O.NONE); }
+  },
   routes: [
     { id: 'route_2', num: 2, name: 'ISLAND HIGHWAY', from: 'nanaimo', to: 'victoria', points: [[31, 48], [30, 80], [31, 119]],
       signs: [{ x: 32, y: 78, title: 'ISLAND HWY', text: 'ISLAND HIGHWAY — ▲ NANAIMO · VICTORIA ▼\nTofino & Cox Bay ◀' }] },
