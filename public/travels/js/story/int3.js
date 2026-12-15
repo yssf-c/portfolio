@@ -59,7 +59,7 @@ async function fridgeScene(ui, c) {
     c.setFlag('synergy_key', forged.key); // music: the forged key lands on 12's B
     ui.refresh();
     await ui.wait(700);
-    ui.sound?.('confirm');
+    ui.sound?.('select');
     await ui.emote('!');
     await ui.say([T.why.forged(forged.style, forged.move.label)]);
     ui.toast('✦', `${forged.style}: ${forged.move.label}`);
