@@ -1557,3 +1557,20 @@ body.field-camera[data-mode="play"] #btn-camera { visibility: visible; }
   .cutscene-caption { padding: 8px 10px; font-size: 8px; }
   .cutscene-skip { font-size: 6px; padding: 3px 5px; }
 }
+
+/* Cinematic letterbox bars for directed in-world story scenes */
+.letterbox {
+  position: absolute; left: 0; right: 0; height: 42px;
+  background: #080a12;
+  z-index: 48;
+  pointer-events: none;
+  transition: transform 0.45s cubic-bezier(0.22, 0.8, 0.26, 1);
+}
+.letterbox-top { top: 0; border-bottom: 2px solid rgba(242, 194, 62, 0.45); transform: translateY(-100%); }
+.letterbox-bot { bottom: 0; border-top: 2px solid rgba(242, 194, 62, 0.45); transform: translateY(100%); }
+.stage.has-letterbox .letterbox-top,
+.stage.has-letterbox .letterbox-bot { transform: translateY(0); }
+.stage.has-letterbox .hud { opacity: 0; pointer-events: none; transition: opacity 0.3s ease; }
+@media (max-width: 600px) {
+  .letterbox { height: 28px; }
+}

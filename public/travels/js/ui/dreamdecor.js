@@ -50,9 +50,295 @@ function starSky(g, v, rows, t) {
 }
 
 export function createDreamDecor({ crossing = () => null } = {}) {
-  let opts = { fridge: false, ball: false };
+  let opts = { fridge: false, ball: false, arenaShow: null };
+  const lerp = (a, b, u) => a + (b - a) * Math.max(0, Math.min(1, u));
+
+  function drawCourtBall(g, x, y, z = 0) {
+    const bx = Math.round(x), by = Math.round(y), bz = Math.max(0, Math.round(z));
+    // Ground shadow
+    const sw = bz > 14 ? 4 : 6;
+    rect(g, 'rgba(0,0,0,0.38)', bx - (sw >> 1), by - 1, sw, 2);
+    // 6x6 crisp pixel basketball with dark outline & seams
+    const oy = by - 5 - bz;
+    rect(g, '#18100c', bx - 3, oy - 1, 6, 8);
+    rect(g, '#18100c', bx - 4, oy, 8, 6);
+    rect(g, '#e87822', bx - 3, oy, 6, 6);
+    rect(g, '#ffb44c', bx - 2, oy + 1, 2, 2);
+    rect(g, '#5a2410', bx, oy, 1, 6);
+    rect(g, '#5a2410', bx - 3, oy + 3, 6, 1);
+  }
+
+  function drawHooper(g, x, y, jersey, trim, skin, step = 0, jump = 0, armsUp = false) {
+    const px = Math.round(x), py = Math.round(y), j = Math.max(0, Math.round(jump));
+    // Hardwood shadow
+    rect(g, 'rgba(0,0,0,0.34)', px - 4, py + 1, 8, 3);
+    const ty = py - j;
+    // Crisp dark silhouette
+    rect(g, '#121522', px - 4, ty - 14, 8, 15);
+    // Head + hair
+    rect(g, skin, px - 3, ty - 13, 6, 5);
+    rect(g, '#1a1822', px - 3, ty - 14, 6, 2);
+    rect(g, '#121522', px - 2, ty - 11, 1, 1);
+    rect(g, '#121522', px + 1, ty - 11, 1, 1);
+    // Jersey + trim stripe
+    rect(g, jersey, px - 3, ty - 8, 6, 5);
+    rect(g, trim, px - 2, ty - 6, 4, 1);
+    // Arms (raised on jump shots / tips / cheers)
+    if (armsUp) {
+      rect(g, skin, px - 5, ty - 13, 2, 5);
+      rect(g, skin, px + 3, ty - 13, 2, 5);
+    } else {
+      rect(g, skin, px - 5, ty - 8, 2, 4);
+      rect(g, skin, px + 3, ty - 8, 2, 4);
+    }
+    // Shorts + animated legs & white sneakers
+    rect(g, jersey, px - 3, ty - 3, 6, 2);
+    const lOff = step === 1 ? -1 : step === -1 ? 1 : 0;
+    const rOff = -lOff;
+    rect(g, skin, px - 3, ty - 1 + lOff, 2, 2);
+    rect(g, skin, px + 1, ty - 1 + rOff, 2, 2);
+    rect(g, '#f4f6fa', px - 3, ty + 1 + lOff, 2, 1);
+    rect(g, '#f4f6fa', px + 1, ty + 1 + rOff, 2, 1);
+  }
+
+  function drawSwish(g, x, y, u) {
+    if (u < 0 || u > 0.65) return;
+    const rx = Math.round(x), ry = Math.round(y);
+    const sway = Math.round(Math.sin(u * 26) * 2);
+    rect(g, '#ffffff', rx - 3 + sway, ry + 1, 6, 2);
+    rect(g, '#ffe48a', rx - 5, ry - 4, 2, 2);
+    rect(g, '#ffe48a', rx + 4, ry - 3, 2, 2);
+    rect(g, '#ffffff', rx, ry - 6, 2, 2);
+  }
+
+  function drawArenaLive(g, t, show) {
+    if (!show) return;
+    if (show.t0 == null) show.t0 = t;
+    const RED = '#d8323e', RED_T = '#ffe48a';
+    const BLU = '#2660c4', BLU_T = '#f4f6fa';
+    const RIM_R = { x: 452, y: 196 };
+
+    if (show.mode === 'gamepoint_dribble') {
+      const bx = 16 * TILE + 17, by = 15 * TILE + 12;
+      if (show.phase === 'still') {
+        drawCourtBall(g, bx + 2, by + 2, 0);
+      } else if (show.phase === 'rise') {
+        const e = Math.min(1, Math.max(0, t - (show.phaseT0 ?? t)) / 0.55);
+        drawCourtBall(g, bx - 4 * e, by - 2 * e, Math.round(12 * e));
+      } else {
+        const bounce = Math.abs(Math.sin((t - show.t0) * 6.5)) * 10;
+        drawCourtBall(g, bx, by, bounce);
+      }
+      return;
+    }
+
+    if (show.mode === 'fate_aura') {
+      const fx = 16 * TILE + 8, fy = 12 * TILE + 13;
+      const pulse = Math.round(Math.sin(t * 4) * 2);
+      rect(g, 'rgba(42,20,76,0.65)', fx - 14 - pulse, fy - 4, 28 + pulse * 2, 8);
+      rect(g, 'rgba(242,194,62,0.45)', fx - 10, fy - 2, 20, 4);
+      for (let i = 0; i < 4; i++) {
+        const sx = fx - 10 + ((i * 7 + Math.floor(t * 9)) % 20);
+        const sy = fy - 4 - ((Math.floor(t * 22) + i * 9) % 24);
+        rect(g, i % 2 ? '#ffe48a' : '#e83044', sx, sy, 2, 2);
+      }
+      return;
+    }
+
+    // Live 5v5 basketball on the real Arena hardwood ('tipoff' / 'freeze')
+    const frozen = show.mode === 'freeze';
+    const rawE = frozen ? (show.freezeE ?? 4.8) : Math.max(0, t - show.t0);
+    if (!frozen) show.freezeE = rawE;
+    const step = frozen ? 0 : (Math.floor(rawE * 10) % 2 ? 1 : -1);
+
+    // After Play 1 (0..3.4s) + Play 2 (3.4..6.8s), smoothly loop Play 2 & Play 3 (3.4..10.2s)
+    const e = rawE < 6.8 ? rawE : 3.4 + ((rawE - 3.4) % 6.8);
+    let players = [];
+    let ball = { x: 264, y: 200, z: 0 };
+    let swishAge = -1;
+
+    if (e < 3.4) {
+      // PLAY 1: Tip-Off at centre circle -> Fast break -> Wing jump shot -> SWISH!
+      if (e < 1.05) {
+        const u = e / 1.05;
+        const j = Math.round(Math.sin(u * Math.PI) * 12);
+        players = [
+          [254, 200, RED, RED_T, '#c88c5c', 0, j, u > 0.2],
+          [274, 200, BLU, BLU_T, '#8c5a38', 0, j, u > 0.2],
+          [214, 174, RED, RED_T, '#e8b890', 0, 0, false],
+          [226, 226, RED, RED_T, '#d89c6c', 0, 0, false],
+          [298, 172, RED, RED_T, '#a86e46', 0, 0, false],
+          [310, 224, BLU, BLU_T, '#f0c8a0', 0, 0, false],
+          [238, 162, BLU, BLU_T, '#b87c52', 0, 0, false],
+          [294, 238, BLU, BLU_T, '#d49a6a', 0, 0, false],
+          [264, 184, '#e8ecf2', '#1c2030', '#e0b088', 0, 0, u < 0.45], // Referee!
+        ];
+        ball = {
+          x: u < 0.65 ? 264 : lerp(264, 298, (u - 0.65) / 0.35),
+          y: u < 0.65 ? 200 : lerp(200, 176, (u - 0.65) / 0.35),
+          z: Math.round(Math.sin(Math.min(1, u / 0.85) * Math.PI) * 28),
+        };
+      } else if (e < 2.25) {
+        const u = (e - 1.05) / 1.2;
+        const pgX = lerp(298, 368, u), pgY = lerp(176, 212, u);
+        const wingX = lerp(254, 396, u), wingY = lerp(200, 168, u);
+        players = [
+          [pgX, pgY, RED, RED_T, '#a86e46', step, 0, false],
+          [wingX, wingY, RED, RED_T, '#c88c5c', -step, 0, false],
+          [lerp(226, 336, u), lerp(226, 242, u), RED, RED_T, '#d89c6c', step, 0, false],
+          [lerp(214, 296, u), lerp(174, 186, u), RED, RED_T, '#e8b890', -step, 0, false],
+          [lerp(274, 384, u), lerp(200, 206, u), BLU, BLU_T, '#8c5a38', -step, 0, false],
+          [lerp(310, 408, u), lerp(224, 178, u), BLU, BLU_T, '#f0c8a0', step, 0, false],
+          [lerp(294, 356, u), lerp(238, 236, u), BLU, BLU_T, '#d49a6a', -step, 0, false],
+          [lerp(238, 324, u), lerp(162, 180, u), BLU, BLU_T, '#b87c52', step, 0, false],
+        ];
+        if (u < 0.78) {
+          ball = { x: pgX + 7, y: pgY + 1, z: Math.abs(Math.sin(e * 13)) * 10 };
+        } else {
+          const pu = (u - 0.78) / 0.22;
+          ball = { x: lerp(pgX + 7, wingX, pu), y: lerp(pgY, wingY, pu), z: 6 + Math.sin(pu * Math.PI) * 8 };
+        }
+      } else {
+        const u = (e - 2.25) / 1.15;
+        const shotJ = u < 0.45 ? Math.round(Math.sin((u / 0.45) * Math.PI) * 11) : 0;
+        const defJ = u > 0.08 && u < 0.48 ? Math.round(Math.sin(((u - 0.08) / 0.4) * Math.PI) * 9) : 0;
+        const cheer = u > 0.62;
+        players = [
+          [368, 212, RED, RED_T, '#a86e46', 0, 0, cheer],
+          [396, 168, RED, RED_T, '#c88c5c', 0, shotJ, u < 0.48 || cheer],
+          [346, 242, RED, RED_T, '#d89c6c', 0, 0, cheer],
+          [304, 186, RED, RED_T, '#e8b890', 0, 0, false],
+          [388, 206, BLU, BLU_T, '#8c5a38', 0, 0, false],
+          [410, 176, BLU, BLU_T, '#f0c8a0', 0, defJ, defJ > 2],
+          [360, 236, BLU, BLU_T, '#d49a6a', 0, 0, false],
+          [328, 180, BLU, BLU_T, '#b87c52', 0, 0, false],
+        ];
+        if (u < 0.62) {
+          const su = u / 0.62;
+          ball = { x: lerp(396, RIM_R.x, su), y: lerp(168, RIM_R.y, su), z: 10 + Math.sin(su * Math.PI) * 28 };
+        } else {
+          const du = (u - 0.62) / 0.38;
+          swishAge = du * 0.6;
+          ball = { x: RIM_R.x - 4 * du, y: RIM_R.y + 8 * du, z: Math.max(0, 10 * (1 - du)) };
+        }
+      }
+    } else if (e < 6.8) {
+      // PLAY 2: Blue brings it up -> Midcourt steal by Red -> Corner step-back THREE -> SWISH!
+      const p = e - 3.4;
+      if (p < 1.35) {
+        const u = p / 1.35;
+        const bpgX = lerp(418, 276, u), bpgY = lerp(206, 212, u);
+        const stealX = lerp(334, 284, u), stealY = lerp(188, 206, u);
+        players = [
+          [bpgX, bpgY, BLU, BLU_T, '#f0c8a0', -step, 0, false],
+          [lerp(390, 234, u), lerp(172, 166, u), BLU, BLU_T, '#8c5a38', step, 0, false],
+          [lerp(372, 248, u), lerp(240, 244, u), BLU, BLU_T, '#d49a6a', -step, 0, false],
+          [lerp(350, 294, u), lerp(196, 184, u), BLU, BLU_T, '#b87c52', step, 0, false],
+          [stealX, stealY, RED, RED_T, '#a86e46', step, 0, u > 0.85],
+          [lerp(368, 378, u), lerp(236, 248, u), RED, RED_T, '#d89c6c', -step, 0, false],
+          [lerp(322, 344, u), lerp(164, 174, u), RED, RED_T, '#c88c5c', step, 0, false],
+          [lerp(280, 312, u), lerp(204, 198, u), RED, RED_T, '#e8b890', -step, 0, false],
+        ];
+        ball = { x: bpgX - 6, y: bpgY + 2, z: Math.abs(Math.sin(p * 13)) * 9 };
+      } else if (p < 2.15) {
+        const u = (p - 1.35) / 0.8;
+        players = [
+          [lerp(276, 326, u), 212, BLU, BLU_T, '#f0c8a0', step, 0, false],
+          [lerp(234, 290, u), 172, BLU, BLU_T, '#8c5a38', -step, 0, false],
+          [lerp(248, 356, u), 244, BLU, BLU_T, '#d49a6a', step, 0, false],
+          [lerp(294, 344, u), 188, BLU, BLU_T, '#b87c52', -step, 0, false],
+          [lerp(284, 336, u), 206, RED, RED_T, '#a86e46', step, 0, false],
+          [382, 248, RED, RED_T, '#d89c6c', 0, 0, u > 0.7],
+          [lerp(344, 392, u), 174, RED, RED_T, '#c88c5c', step, 0, false],
+          [lerp(312, 356, u), 198, RED, RED_T, '#e8b890', -step, 0, false],
+        ];
+        ball = { x: lerp(284, 382, u), y: lerp(206, 248, u), z: 6 + Math.sin(u * Math.PI) * 14 };
+      } else {
+        const u = (p - 2.15) / 1.25;
+        const shotJ = u < 0.42 ? Math.round(Math.sin((u / 0.42) * Math.PI) * 10) : 0;
+        const cheer = u > 0.6;
+        players = [
+          [332, 212, BLU, BLU_T, '#f0c8a0', 0, 0, false],
+          [304, 176, BLU, BLU_T, '#8c5a38', 0, 0, false],
+          [370, 240, BLU, BLU_T, '#d49a6a', 0, shotJ > 2 ? 7 : 0, shotJ > 2],
+          [356, 192, BLU, BLU_T, '#b87c52', 0, 0, false],
+          [342, 206, RED, RED_T, '#a86e46', 0, 0, cheer],
+          [382, 248, RED, RED_T, '#d89c6c', 0, shotJ, u < 0.45 || cheer],
+          [398, 174, RED, RED_T, '#c88c5c', 0, 0, cheer],
+          [360, 198, RED, RED_T, '#e8b890', 0, 0, false],
+        ];
+        if (u < 0.6) {
+          const su = u / 0.6;
+          ball = { x: lerp(382, RIM_R.x, su), y: lerp(248, RIM_R.y, su), z: 10 + Math.sin(su * Math.PI) * 32 };
+        } else {
+          const du = (u - 0.6) / 0.4;
+          swishAge = du * 0.6;
+          ball = { x: RIM_R.x - 5 * du, y: RIM_R.y + 10 * du, z: Math.max(0, 10 * (1 - du)) };
+        }
+      }
+    } else {
+      // PLAY 3: Pick-and-roll drive down the lane -> Lob layup -> SWISH!
+      const p = e - 6.8;
+      const u = Math.min(1, p / 2.2);
+      const drvX = lerp(248, 412, u), drvY = lerp(196, 196, u);
+      const layJ = p > 1.7 && p < 2.45 ? Math.round(Math.sin(((p - 1.7) / 0.75) * Math.PI) * 12) : 0;
+      const cheer = p > 2.45;
+      players = [
+        [drvX, drvY, RED, RED_T, '#c88c5c', p < 2.2 ? step : 0, layJ, layJ > 2 || cheer],
+        [lerp(292, 376, u), 166, RED, RED_T, '#a86e46', p < 2.2 ? -step : 0, 0, cheer],
+        [lerp(286, 366, u), 236, RED, RED_T, '#d89c6c', p < 2.2 ? step : 0, 0, cheer],
+        [lerp(222, 308, u), 204, RED, RED_T, '#e8b890', p < 2.2 ? -step : 0, 0, false],
+        [lerp(312, 420, u), 204, BLU, BLU_T, '#8c5a38', p < 2.2 ? -step : 0, layJ > 3 ? 8 : 0, layJ > 3],
+        [lerp(340, 386, u), 174, BLU, BLU_T, '#f0c8a0', p < 2.2 ? step : 0, 0, false],
+        [lerp(328, 372, u), 232, BLU, BLU_T, '#d49a6a', p < 2.2 ? -step : 0, 0, false],
+        [lerp(274, 332, u), 192, BLU, BLU_T, '#b87c52', p < 2.2 ? step : 0, 0, false],
+      ];
+      if (p < 1.9) {
+        ball = { x: drvX + 6, y: drvY + 1, z: Math.abs(Math.sin(p * 13)) * 9 };
+      } else if (p < 2.45) {
+        const su = (p - 1.9) / 0.55;
+        ball = { x: lerp(drvX + 6, RIM_R.x, su), y: lerp(drvY, RIM_R.y, su), z: 12 + Math.sin(su * Math.PI) * 20 };
+      } else {
+        const du = Math.min(1, (p - 2.45) / 0.95);
+        swishAge = du * 0.6;
+        ball = { x: RIM_R.x - 6 * du, y: RIM_R.y + 8 * du, z: Math.max(0, 10 * (1 - du)) };
+      }
+    }
+
+    // Freeze twist: everyone freezes in place, arms down, ball drops dead onto the court!
+    if (frozen) {
+      if (show.freezeStart == null) show.freezeStart = t;
+      const ft = Math.max(0, t - show.freezeStart);
+      const dropZ = ft < 0.45 ? Math.abs(Math.cos(ft * 7)) * Math.max(0, 1 - ft / 0.45) * 10 : 0;
+      ball = { x: ball.x + Math.min(8, ft * 12), y: ball.y + 4, z: dropZ };
+      players = players.map(([x, y, j, tr, sk]) => [x, y, j, tr, sk, 0, 0, false]);
+      swishAge = -1;
+    }
+
+    // Y-sort players so foreground hoopers overlap cleanly!
+    players.sort((a, b) => a[1] - b[1]);
+    for (const pl of players) drawHooper(g, pl[0], pl[1], pl[2], pl[3], pl[4], pl[5], pl[6], pl[7]);
+    drawCourtBall(g, ball.x, ball.y, ball.z);
+    if (swishAge >= 0) drawSwish(g, RIM_R.x, RIM_R.y, swishAge);
+
+    // Popping pixel camera flashes in the cheering stands during live play!
+    if (!frozen && Math.floor(t * 7) % 3 === 0) {
+      const fIdx = Math.floor(t * 7);
+      const fx = (6 + ((fIdx * 11) % 22)) * TILE + 6;
+      const fy = (fIdx % 2 ? 4 : 20) * TILE + 4;
+      rect(g, '#ffffff', fx, fy, 4, 4);
+      rect(g, '#ffe48a', fx - 2, fy + 1, 8, 2);
+      rect(g, '#ffe48a', fx + 1, fy - 2, 2, 8);
+    }
+  }
+
   const decor = {
-    set(o = {}) { opts = { ...opts, ...o }; },
+    set(o = {}) {
+      if (o.arenaShow && opts.arenaShow && o.arenaShow.mode === 'freeze') {
+        o = { ...o, arenaShow: { ...o.arenaShow, t0: opts.arenaShow.t0, freezeE: opts.arenaShow.freezeE ?? 4.8 } };
+      }
+      opts = { ...opts, ...o };
+    },
 
     ground(g, v, t) {
       if (v.map === 'house' && opts.fridge) {
@@ -85,6 +371,7 @@ export function createDreamDecor({ crossing = () => null } = {}) {
         rect(g, '#6a3a1a', b.x * TILE + 7, b.y * TILE + 4 - bob, 1, 8);
         rect(g, '#6a3a1a', b.x * TILE + 4, b.y * TILE + 7 - bob, 8, 1);
       }
+      if (v.map === 'arena' && opts.arenaShow) drawArenaLive(g, t, opts.arenaShow);
     },
 
     figures(t, map) {

@@ -13,7 +13,7 @@
 
 import { el, clear } from './dom.js';
 import {
-  CUT_W, CUT_H, drawArenaTipoffFrame, drawArenaFateFrame,
+  CUT_W, CUT_H, drawArenaTipoffFrame, drawArenaLockdownFrame, drawArenaFateFrame,
   drawVsBannerFrame, drawIrisWipeFrame,
 } from '../game/pixelart/cutscenes.js';
 
@@ -37,19 +37,30 @@ const SCENES = {
       [4.42, 'bump'],
     ],
   },
-  arena_fate: {
-    dur: 3.8,
-    draw: drawArenaFateFrame,
+  arena_lockdown: {
+    dur: 3.2,
+    draw: drawArenaLockdownFrame,
     captions: [
-      [0.0, '10 – 10 · GAME POINT'],
-      [1.45, 'THE LIGHTS GO OUT · THE HOURGLASS TURNS'],
-      [2.05, 'RIVAL FATE APPEARS AT HALF COURT'],
+      [0.0, 'SIGNAL OVERRIDE · JUMBOTRON HIJACKED'],
+      [0.85, 'GROUND STOP · DIRECTOR STANDBY'],
+      [1.75, 'ALL ARENA EXITS SEALING'],
     ],
     cues: [
-      [0.45, 'bump'],
-      [0.90, 'bump'],
-      [1.35, 'bump'],
-      [1.98, 'critHit'],
+      [0.05, 'bump'],
+      [0.80, 'select'],
+      [2.15, 'bump'],
+    ],
+  },
+  arena_fate: {
+    dur: 3.4,
+    draw: drawArenaFateFrame,
+    captions: [
+      [0.0, 'ON THE SCOREBOARD · A GOLDEN HOURGLASS TURNS'],
+      [1.30, 'RIVAL FATE APPEARS AT HALF COURT'],
+    ],
+    cues: [
+      [0.30, 'select'],
+      [1.26, 'critHit'],
     ],
   },
 };

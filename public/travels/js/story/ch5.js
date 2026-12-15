@@ -34,8 +34,8 @@ import { CH5_TEXT as T, CH5_STEPS as S, CH5_LABELS as L } from '../../data/story
 import { CH2_TEXT } from '../../data/story/ch2.js';
 import { NY_SPOTS as NY } from '../game/world/regions/newyork.js';
 import {
-  CONCOURSE_ENTRY, CONCOURSE_BOWL, CONCOURSE_STAFF, USHERS_AT, ARENA_ENTRY, SEAT_AISLE, OWNERS_BOX, CENTRE,
-  COURT_IN, LIGHT_BANKS, TUNNEL_ENTRY, TUNNEL_ROOMS, TUNNEL_TOP, CATWALK_ENTRY, CATWALK_MID, FINAL_CALL_AT, BOOTH_IN,
+  CONCOURSE_ENTRY, CONCOURSE_BOWL, CONCOURSE_STAFF, USHERS_AT, ARENA_ENTRY, SECTION_112, SEAT_AISLE, OWNERS_BOX, CENTRE,
+  COURT_IN, LIGHT_BANKS, SCOREBOARD_AT, TUNNEL_ENTRY, TUNNEL_ROOMS, TUNNEL_TOP, CATWALK_ENTRY, CATWALK_MID, FINAL_CALL_AT, BOOTH_IN,
 } from '../game/maps/arena.js';
 import { play, at } from './kit.js';
 import { sandstormTrigger } from './ch4.js';
@@ -184,43 +184,88 @@ async function doorsScene(ui, c) {
 async function tipoffScene(ui, c, resumed = false) {
   if (f(c, 'c5:lockdown')) return;
   if (resumed) await go(ui, c, 'arena', SEAT_AISLE);
-  else ui.face?.('player', SEAT_AISLE.dir);
-  if (!f(c, 'c5:tipoff')) {
-    c.setFlag('c5:tipoff');
-    applyMood(ui, c); // the crowd on its feet, the clock running
-    await ui.cutscene?.('arena_tipoff');
-    await ui.say(T.tipoff);
-    ui.sound('horn');
-    await ui.say(T.tipoffBand);
-    await ui.say(T.possession);
-    await ui.say(T.possession2);
+  try {
+    ui.letterbox?.(true);
+    // 1. Sit down in Section 112 with Tower Ace before tip-off begins!
+    if (ui.seatArena) await ui.seatArena(SECTION_112, SEAT_AISLE);
+    else ui.face?.('player', SEAT_AISLE.dir);
+
+    if (!f(c, 'c5:tipoff')) {
+      c.setFlag('c5:tipoff');
+      applyMood(ui, c); // the crowd on its feet, the clock running
+      // Hold a brief beat in Section 112 so we see Youssef & Ace settled in their seats
+      ui.board({ mode: 'clock', text: '12:00', me: 0, ace: 0 });
+      await ui.wait(550);
+      // Start live 5v5 basketball on the real hardwood court & dolly UP from seats to centre court!
+      ui.arenaShow?.({ mode: 'tipoff' });
+      ui.camera(CENTRE.x, CENTRE.y, { slow: true });
+      await ui.wait(1150); // Steadicam pan arrives right on the jump ball!
+      ui.sound('horn');
+      // Track the fast-break RIGHT so the actual right hoop & swish play out right in frame!
+      ui.camera(22, CENTRE.y, { slow: true });
+      await ui.wait(2150);
+      ui.board({ mode: 'clock', text: '11:48', me: 2, ace: 0 });
+      await ui.say(T.tipoff);
+      ui.sound('horn');
+      await ui.say(T.tipoffBand);
+      // Pan back across midcourt for Play 2 (steal -> outlet -> corner three into the right hoop!)
+      ui.camera(19, CENTRE.y, { slow: true });
+      ui.board({ mode: 'clock', text: '07:12', me: 24, ace: 20 });
+      await ui.wait(800);
+      ui.camera(22, CENTRE.y, { slow: true });
+      await ui.wait(700);
+      await ui.say(T.possession);
+      await ui.say(T.possession2);
+    }
+
+    // 2. Mid-play blackout: players freeze mid-stride on the hardwood, lights dim, screens cut to black!
+    c.setFlag('c5:quarter');
+    ui.arenaShow?.({ mode: 'freeze' });
+    ui.board({ mode: 'dark' });
+    ui.crowd(1);
+    ui.music('SILENT');
+    ui.visibility(courtLights(2));
+    await ui.wait(700);
+    await ui.say(T.firstQuarter);
+
+    // 3. Camera glides tight onto the centre-hung Jumbotron -> seamless static glitch & Lockdown broadcast!
+    ui.camera(SCOREBOARD_AT.x, SCOREBOARD_AT.y - 0.5, { slow: true });
+    await ui.wait(650);
+    ui.sound('select');
+    ui.board({ mode: 'standby' });
+    await ui.wait(350);
+    await ui.cutscene?.('arena_lockdown');
+    await ui.screen(T.standbyScreen, 'standby');
+    ui.board({ mode: 'ground' });
+    await ui.say(T.groundStop);
+    await ui.say(T.boards);
+
+    // 4. Camera smoothly glides UP to the Owner's Box to catch the Collector leaving!
+    ui.visibility(null);
+    ui.refresh(); // the linen suit appears
+    ui.camera(OWNERS_BOX.x, OWNERS_BOX.y + 2, { slow: true });
+    await ui.wait(900);
+    await ui.say(T.collectorSpot);
+    await ui.say(T.collector);
+    await ui.walk('c5_collector', ['left', 'left', 'left'], { hide: true });
+    await ui.say(T.collectorGone);
+
+    // 5. Glide smoothly back DOWN to Section 112 -> step back into aisle -> return control!
+    ui.board({ mode: 'standby' });
+    ui.arenaShow?.(null);
+    ui.camera(null);
+    await ui.wait(850);
+    if (ui.seatArena) await ui.seatArena(null, SEAT_AISLE);
+    ui.letterbox?.(false);
+    await ui.say(T.aceGo2);
+    c.setFlag('c5:lockdown'); // Ace follows from here; the street doors are chained
+    ui.respawn(STAND_REST);
+  } finally {
+    ui.arenaShow?.(null);
+    ui.visibility(null);
+    ui.camera(null);
+    ui.letterbox?.(false);
   }
-  // every screen cuts to black; a soft chime; her face
-  c.setFlag('c5:quarter');
-  ui.board({ mode: 'dark' });
-  ui.crowd(1);
-  ui.music('SILENT');
-  await ui.wait(500);
-  await ui.say(T.firstQuarter);
-  ui.sound('select');
-  ui.board({ mode: 'standby' });
-  await ui.screen(T.standbyScreen, 'standby');
-  ui.board({ mode: 'ground' });
-  await ui.say(T.groundStop);
-  await ui.say(T.boards);
-  // the owner's box
-  ui.refresh(); // the linen suit appears
-  ui.camera(OWNERS_BOX.x, OWNERS_BOX.y + 2);
-  await ui.wait(350);
-  await ui.say(T.collectorSpot);
-  await ui.say(T.collector);
-  await ui.walk('c5_collector', ['left', 'left', 'left'], { hide: true });
-  await ui.say(T.collectorGone);
-  ui.camera(null);
-  ui.board({ mode: 'standby' });
-  await ui.say(T.aceGo2);
-  c.setFlag('c5:lockdown'); // Ace follows from here; the street doors are chained
-  ui.respawn(STAND_REST);
 }
 
 // ── The concourse: the ushers ──
@@ -360,21 +405,56 @@ async function gamePointScene(ui, c) {
   ui.visibility(null);
   await ui.goto('arena', P.shot.x, P.shot.y, P.shot.dir);
   applyMood(ui, c);
-  await ui.say(T.gamePoint.slice(0, 1));
-  ui.visibility(courtLights(LIGHT_BANKS.length));
-  await ui.say(T.gamePoint.slice(1, 2));
-  for (let on = LIGHT_BANKS.length - 1; on >= 0; on--) {
-    ui.sound('bump');
-    ui.visibility(courtLights(on));
+  try {
+    ui.letterbox?.(true);
+    // 1. Frame Youssef, the empty midnight court, and the 00:00 scoreboard
+    ui.camera(CENTRE.x, CENTRE.y + 1.5, { slow: true });
+    ui.arenaShow?.({ mode: 'gamepoint_dribble', phase: 'dribble' });
+    await ui.wait(950); // watch the basketball bounce twice on the quiet court!
+    ui.arenaShow?.({ mode: 'gamepoint_dribble', phase: 'rise' });
+    await ui.say(T.gamePoint.slice(0, 1));
+
+    // 2. Lights cut out one bank at a time — camera shifts reactively toward each dying bank!
+    ui.arenaShow?.({ mode: 'gamepoint_dribble', phase: 'still' });
+    ui.visibility(courtLights(LIGHT_BANKS.length));
+    await ui.say(T.gamePoint.slice(1, 2));
+    const bankFocus = [
+      { x: 13.5, y: 11 },
+      { x: 18.5, y: 11 },
+      { x: 18.5, y: 14 },
+      { x: 16, y: 12.5 },
+    ];
+    for (let on = LIGHT_BANKS.length - 1; on >= 0; on--) {
+      const bf = bankFocus[LIGHT_BANKS.length - 1 - on];
+      if (bf) ui.camera(bf.x, bf.y, { slow: true });
+      await ui.wait(280);
+      ui.sound('bump');
+      ui.visibility(courtLights(on));
+      await ui.wait(520);
+    }
+
+    // 3. Slow camera tilt UP onto the dark overhead scoreboard -> golden hourglass turns!
+    ui.camera(SCOREBOARD_AT.x, SCOREBOARD_AT.y - 0.5, { slow: true });
+    await ui.wait(750);
+    ui.board({ mode: 'hourglass' });
+    ui.sound('select');
+    await ui.wait(550);
+    // Place Rival Fate's actual world sprite at half court BEFORE dissolving back from the close-up!
+    c.setFlag('c5:gamepoint');
+    ui.refresh();
+    await ui.cutscene?.('arena_fate');
+
+    // 4. Seamless dissolve back to the live dark court: Youssef & Rival Fate stand face-to-face!
+    ui.arenaShow?.({ mode: 'fate_aura' });
+    ui.camera(CENTRE.x, CENTRE.y + 1.5, { slow: true });
     await ui.wait(650);
+    await ui.say(T.gamePoint.slice(2, 3));
+    await ui.say(T.gamePoint.slice(3));
+  } finally {
+    ui.letterbox?.(false);
+    ui.camera(null);
+    ui.arenaShow?.(null);
   }
-  ui.board({ mode: 'hourglass' });
-  await ui.cutscene?.('arena_fate');
-  await ui.say(T.gamePoint.slice(2, 3));
-  c.setFlag('c5:gamepoint'); // RIVAL FATE stands at half court (and the court stays dark on a reload)
-  ui.refresh();
-  await ui.wait(500);
-  await ui.say(T.gamePoint.slice(3));
   await fateScene(ui, c);
 }
 

@@ -2006,7 +2006,23 @@ function createRuntime() {
       world, travellers: state.data.defeatedTravellers || [], photos: state.data.photos || [],
       sightings: state.data.sightings || {}, wildlife: config.wildlife || [],
     }),
-    camera: (x, y) => engine.setFocus(x == null ? null : { px: x * TILE, py: y * TILE }),
+    camera: (x, y, opts) => engine.setFocus(x == null ? null : { px: x * TILE, py: y * TILE, slow: !!opts?.slow }),
+    /** Slide cinema letterbox bars in/out around the live canvas for directed story scenes. */
+    letterbox(on) { $('#stage')?.classList.toggle('has-letterbox', !!on); },
+    /** Live in-world Arena choreography (tip-off plays, blackout freeze, game-point ball, Fate aura). */
+    arenaShow(spec) { dreamDecor.set({ arenaShow: spec || null }); },
+    /** Glide Youssef & Tower Ace smoothly into Section 112 seats (or back into the aisle when seats is null). */
+    async seatArena(seats, aisle) {
+      if (seats && seats.length >= 2) {
+        const [ySeat, aSeat] = seats;
+        await engine.glideSteps([aSeat, ySeat], { follow: true });
+        engine.face('player', 'up');
+        engine.face('follower', 'up');
+      } else if (aisle) {
+        await engine.glideSteps([{ x: aisle.x - 1, y: aisle.y }, aisle], { follow: true });
+        engine.face('player', 'down');
+      }
+    },
 
     // ── Chapter 5 ──
     /** A partner walking one tile behind Youssef (a character look id), or null. */

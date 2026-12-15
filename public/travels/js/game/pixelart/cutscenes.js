@@ -311,40 +311,44 @@ export function drawArenaTipoffFrame(ctx, t, dur = 5.2) {
   void dur;
 }
 
+/** Focused Jumbotron hijack + slamming shutters close-up (follows live in-world court freeze). */
+export function drawArenaLockdownFrame(ctx, t, dur = 3.2) {
+  const mapped = 2.86 + Math.min(1, Math.max(0, t / dur)) * 2.32;
+  drawArenaTipoffFrame(ctx, mapped, 5.2);
+}
+
 // ═══════════════════════════════════════════════
-// 2. GAME POINT — RIVAL FATE ARRIVAL SEQUENCE (3.8s)
-//    Lights cut out -> Jumbotron Hourglass turns -> Lightning & Rival Fate!
+// 2. GAME POINT — HOURGLASS & RIVAL FATE ARRIVAL (3.4s)
+//    Follows the in-world lights-out & camera pan up to the scoreboard:
+//    Golden hourglass turns & pours -> Lightning -> Rival Fate materializes!
 // ═══════════════════════════════════════════════
-export function drawArenaFateFrame(ctx, t, dur = 3.8) {
+export function drawArenaFateFrame(ctx, t, dur = 3.4) {
   const p = painter(ctx);
   const W = CUT_W, H = CUT_H;
   const f = Math.floor(t * 16);
 
-  // Dark empty arena & dim hardwood court
-  p.R(0, 0, W, 76, '#090b16');
-  p.R(0, 76, W, H - 76, t < 1.3 ? '#6a4e32' : '#32261c');
-  for (let y = 78; y < H; y += 6) p.R(0, y, W, 1, '#241a14');
-  p.R(119, 76, 2, H - 76, t < 1.3 ? '#b0aca4' : '#4a4648');
-  ring(p, 120, 114, 16, t < 1.3 ? '#b0aca4' : '#4a4648');
+  // Pitch-dark empty arena & dim hardwood court (lights already clicked off in-world!)
+  p.R(0, 0, W, 76, '#080a14');
+  p.R(0, 76, W, H - 76, '#2e2218');
+  for (let y = 78; y < H; y += 6) p.R(0, y, W, 1, '#201610');
+  p.R(119, 76, 2, H - 76, '#4a4648');
+  ring(p, 120, 114, 16, '#4a4648');
 
-  // Overhead spotlights shutting off one by one (0..1.4s)
-  const banks = [44, 120, 196];
-  for (let i = 0; i < banks.length; i++) {
-    const offAt = 0.45 + i * 0.45;
-    const on = t < offAt;
-    p.R(banks[i] - 8, 8, 16, 4, '#242838');
-    p.R(banks[i] - 6, 10, 12, 2, on ? '#fff6c8' : '#141620');
-    if (on) dither(p, banks[i] - 18, 14, 36, 70, 'rgba(255,244,200,0.09)', 1);
+  // Dead overhead light banks (already dark)
+  for (const bx of [44, 120, 196]) {
+    p.R(bx - 8, 8, 16, 4, '#242838');
+    p.R(bx - 6, 10, 12, 2, '#10121c');
   }
 
-  // Overhead Jumbotron: 10-10 -> turning GOLDEN HOURGLASS!
+  // Overhead Jumbotron: dark flicker -> glowing GOLDEN HOURGLASS pouring sand!
   p.R(84, 14, 72, 34, '#141624');
   p.R(86, 16, 68, 30, '#080910');
-  if (t < 1.45) {
-    drawPixText(p, '10 - 10', 96, 22, '#ff5a48', 2);
-    drawPixText(p, 'GAME POINT', 98, 37, '#ffe48a', 1);
+  if (t < 0.28) {
+    // Brief warm glow ignition matching the in-world scoreboard flip
+    dither(p, 88, 18, 64, 26, 'rgba(242,194,62,0.22)', 1);
   } else {
-    // Glowing golden pixel hourglass pouring sand!
+    // Soft golden glow behind the pouring pixel hourglass
+    dither(p, 98, 17, 44, 28, 'rgba(242,194,62,0.14)', 1);
     const cx = 120, cy = 20;
     p.R(cx - 10, cy, 20, 2, '#d8dce6');
     p.R(cx - 10, cy + 20, 20, 2, '#d8dce6');
@@ -352,12 +356,18 @@ export function drawArenaFateFrame(ctx, t, dur = 3.8) {
     pxLine(p, cx + 8, cy + 2, cx, cy + 11, '#a8b0c4');
     pxLine(p, cx - 8, cy + 19, cx, cy + 11, '#a8b0c4');
     pxLine(p, cx + 8, cy + 19, cx, cy + 11, '#a8b0c4');
-    const sand = Math.min(1, (t - 1.45) / 1.8);
+    const sand = Math.min(1, (t - 0.28) / 2.2);
     const topRows = Math.max(1, Math.round((1 - sand) * 6));
     const botRows = Math.max(1, Math.round(sand * 6));
     for (let r = 0; r < topRows; r++) p.R(cx - r - 1, cy + 9 - r, (r + 1) * 2, 1, '#f2c23e');
     for (let r = 0; r < botRows; r++) p.R(cx - (6 - r), cy + 19 - r, (6 - r) * 2 + 1, 1, '#f2c23e');
     p.R(cx, cy + 10, 1, 9, (f % 2) ? '#fff6c8' : '#f2c23e');
+    // Drifting golden dust motes descending from the scoreboard toward half court
+    for (let m = 0; m < 4; m++) {
+      const mx = 108 + ((m * 11 + f * 3) % 24);
+      const my = 48 + ((f * 2 + m * 14) % 44);
+      p.P(mx, my, (f + m) % 2 ? '#ffe48a' : '#f2c23e');
+    }
   }
 
   // Youssef on left side of court facing half court (with crisp dark pixel outline)
@@ -374,14 +384,14 @@ export function drawArenaFateFrame(ctx, t, dur = 3.8) {
   p.P(yx, yy - 20, '#f2c23e');
   drawBall(p, yx + 10, yy - 3);
 
-  // Rival Fate materializes at half court with golden lightning! (t >= 1.95s)
-  if (t >= 1.95) {
-    const u = Math.min(1, (t - 1.95) / 0.7);
+  // Rival Fate materializes at half court with golden lightning! (t >= 1.25s)
+  if (t >= 1.25) {
+    const u = Math.min(1, (t - 1.25) / 0.72);
     const fx = 158, fy = 124;
     // Violet aura pool
     disc(p, fx, fy + 2, Math.round(20 * u), Math.round(5 * u), '#281844');
     // Crackling pixel lightning bolts
-    if (t < 2.95 || (f % 3 === 0)) {
+    if (t < 2.45 || (f % 3 === 0)) {
       const shift = (f % 2) ? 3 : -3;
       pxLine(p, fx - 22, 48, fx - 14 + shift, 74, '#f2c23e');
       pxLine(p, fx - 14 + shift, 74, fx - 20, 98, '#fff6c8');
@@ -409,7 +419,7 @@ export function drawArenaFateFrame(ctx, t, dur = 3.8) {
       p.R(fx + 8, fy - 25 + whip, 9, 2, '#c8283c'); p.R(fx + 15, fy - 26 + whip, 5, 2, '#f2c23e');
     }
     // Flash frame on materialization
-    if (t >= 1.95 && t < 2.08) {
+    if (t >= 1.25 && t < 1.38) {
       p.R(0, 0, W, H, 'rgba(255,248,220,0.45)');
     }
   }

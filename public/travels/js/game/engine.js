@@ -506,10 +506,15 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
         player.py = (guided.fy + (next.y - guided.fy) * k) * TILE;
         player.frame = k < 0.5 ? (guided.parity ? 1 : 2) : 0;
         if (k >= 1) {
+          const prevX = guided.fx, prevY = guided.fy;
           player.x = next.x; player.y = next.y;
           player.px = next.x * TILE; player.py = next.y * TILE;
           guided.fx = next.x; guided.fy = next.y;
           guided.t = 0; guided.parity = !guided.parity;
+          if (guided.follow && follower) {
+            followStep(follower, prevX, prevY, guided.ms);
+            syncFollower();
+          }
           guided.steps.shift();
           if (!guided.steps.length) {
             const done = guided.done;
@@ -627,7 +632,7 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
 
     // Timed set pieces (tide races, fog walks) advance only while the game is free
     hooks.tick?.(dt, busy());
-    renderer.follow(focus ? focus.px : player.px, focus ? focus.py : player.py, dt);
+    renderer.follow(focus ? focus.px : player.px, focus ? focus.py : player.py, dt, false, !!focus?.slow);
     // Idle frames build the next ground chunk ahead of the camera
     if (!player.moving) renderer.prewarm?.(player.px, player.py);
   }
@@ -713,19 +718,30 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
       });
     },
     /** Cutscene: guide Youssef step-by-step via A* even while story/pause is active. */
-    guideTo(tx, ty, { ms = WALK_MS * 1.1 } = {}) {
+    guideTo(tx, ty, { ms = WALK_MS * 1.1, follow = false } = {}) {
       if (!world.inBounds(tx, ty)) return Promise.resolve(false);
       const startX = player.moving ? player.toX : player.x;
       const startY = player.moving ? player.toY : player.y;
       const steps = findPath(walk, startX, startY, tx, ty, { maxNodes: CLICK_MAX_NODES });
       if (!steps || !steps.length) return Promise.resolve(false);
       return new Promise((resolve) => {
-        guided = { steps: [...steps], fx: startX, fy: startY, t: 0, ms, parity: false, done: () => resolve(true) };
+        guided = { steps: [...steps], fx: startX, fy: startY, t: 0, ms, parity: false, follow, done: () => resolve(true) };
       });
     },
-    /** Turn a story actor (or Youssef with id 'player') to face a direction. */
+    /** Cutscene: glide Youssef along explicit tile coordinates (e.g. stepping into Arena seats). */
+    glideSteps(steps, { ms = WALK_MS * 1.15, follow = true } = {}) {
+      if (!steps || !steps.length) return Promise.resolve(false);
+      const startX = player.moving ? player.toX : player.x;
+      const startY = player.moving ? player.toY : player.y;
+      player.moving = false;
+      return new Promise((resolve) => {
+        guided = { steps: steps.map((s) => ({ x: s.x, y: s.y })), fx: startX, fy: startY, t: 0, ms, parity: false, follow, done: () => resolve(true) };
+      });
+    },
+    /** Turn a story actor (or Youssef with id 'player', or follower with id 'follower') to face a direction. */
     face(id, dir) {
       if (id === 'player') { player.dir = dir; return; }
+      if (id === 'follower') { if (follower) { follower.dir = dir; syncFollower(); } return; }
       const a = actors.find((x) => x.id === id);
       if (a) a.dir = dir;
     },

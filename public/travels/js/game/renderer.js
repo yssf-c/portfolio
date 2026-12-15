@@ -257,13 +257,14 @@ export function createRenderer(canvas, initialWorld) {
     ctx.imageSmoothingEnabled = false;
   }
 
-  function follow(px, py, dt, snap = false) {
+  function follow(px, py, dt, snap = false, slow = false) {
     let tx = px + 8 - cam.vw / 2;
     let ty = py + 8 - cam.vh / 2;
     tx = W <= cam.vw ? (W - cam.vw) / 2 : Math.max(0, Math.min(W - cam.vw, tx));
     ty = H <= cam.vh ? (H - cam.vh) / 2 : Math.max(0, Math.min(H - cam.vh, ty));
     if (snap) { cam.x = tx; cam.y = ty; return; }
-    const k = 1 - Math.pow(0.0001, dt); // frame-rate independent smoothing
+    const rate = slow ? 0.045 : 0.0001; // slow: silky Steadicam dolly pan for cutscenes
+    const k = 1 - Math.pow(rate, dt); // frame-rate independent smoothing
     cam.x += (tx - cam.x) * k;
     cam.y += (ty - cam.y) * k;
     if (Math.abs(tx - cam.x) < 0.05) cam.x = tx;
