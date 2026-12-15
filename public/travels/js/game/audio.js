@@ -152,11 +152,13 @@ function cutTunes(fade = 0.04) {
 const SOUNDS = {
   // a stamp's fallback when the score can't play 37 · Fresh Ink
   stamp: () => melody([[74], [81], [86, 3]], { type: 'triangle', step: 0.1, vol: 0.07, bass: [[50, 5]] }),
-  // a scored duel's entrance: a short noise swipe under the shutter
   // NOTES: a pencil scratch and two soft notes (a clue written down)
   note: () => { const t = ctx.currentTime; noise(t, 0.09, { vol: 0.03, freq: 2400, q: 1.4, sweep: 0.6 }); tone(880, t + 0.08, 0.14, { type: 'triangle', vol: 0.04 }); tone(1175, t + 0.2, 0.22, { type: 'triangle', vol: 0.035 }); },
   // a thread comes together: a rising four-note figure
   solve: () => melody([[69], [73], [76], [81, 3]], { type: 'triangle', step: 0.11, vol: 0.06, bass: [[45, 5]] }),
+  // a bicycle bell, rung once with a beak (Amsterdam): two bright strikes
+  bell: () => { const t = ctx.currentTime; for (const d of [0, 0.11]) { tone(2637, t + d, 0.32, { type: 'sine', vol: 0.045 }); tone(3951, t + d, 0.18, { type: 'sine', vol: 0.02 }); } },
+  // a scored duel's entrance: a short noise swipe under the shutter
   swipe: () => noise(ctx.currentTime, 0.28, { vol: 0.07, freq: 600, q: 0.6, sweep: 6 }),
   step: () => noise(ctx.currentTime, 0.03, { vol: 0.035, freq: 900, q: 0.8 }),
   bump: () => tone(110, ctx.currentTime, 0.08, { type: 'square', vol: 0.06, slide: 0.7 }),

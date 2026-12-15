@@ -88,7 +88,7 @@ async function bellScene(ui, c) {
   faceEachOther(ui, c, 'eu_goose_ams', g.x, g.y);
   await ui.say(L.bell);
   await ui.wait?.(350);
-  ui.sound?.('cursor'); // once
+  ui.sound?.('bell'); // once
   await ui.wait?.(650);
   await note(c, 'g_bell'); // the bell leaves the cobbles: she has it
   await ui.say(L.bellGone);

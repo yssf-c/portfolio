@@ -4,6 +4,7 @@
 // the renderer's single setDecor slot.
 //
 //   createCurioDecor({ story }) → decor   (call .invalidate() after story beats)
+//   a decal row with layer: 'air' draws above buildings and people
 //   composeDecor(...layers)    → decor    (ground/air/top/figures of each)
 // ═══════════════════════════════════════════════
 
@@ -21,17 +22,23 @@ export function createCurioDecor({ story }) {
     }
     return list;
   };
+  // decals draw on the ground by default; `layer: 'air'` draws above
+  // buildings, props and people (still under the night light), for marks
+  // on walls, railings and posts
+  const pass = (g, v, t, air) => {
+    const ds = current(v.map);
+    for (let i = 0; i < ds.length; i++) {
+      const d = ds[i];
+      if ((d.layer === 'air') !== air) continue;
+      if (d.x < v.x0 - 1 || d.x > v.x1 + 1 || d.y < v.y0 - 1 || d.y > v.y1 + 1) continue;
+      const draw = DECAL_ART[d.kind];
+      if (draw) draw(g, d.x * TILE, d.y * TILE, t, d);
+    }
+  };
   return {
     invalidate() { rev++; },
-    ground(g, v, t) {
-      const ds = current(v.map);
-      for (let i = 0; i < ds.length; i++) {
-        const d = ds[i];
-        if (d.x < v.x0 - 1 || d.x > v.x1 + 1 || d.y < v.y0 - 1 || d.y > v.y1 + 1) continue;
-        const draw = DECAL_ART[d.kind];
-        if (draw) draw(g, d.x * TILE, d.y * TILE, t, d);
-      }
-    },
+    ground(g, v, t) { pass(g, v, t, false); },
+    air(g, v, t) { pass(g, v, t, true); },
   };
 }
 

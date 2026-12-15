@@ -18,7 +18,7 @@ const p = (g, c, x, y, w = 1, h = 1) => { g.fillStyle = c; g.fillRect(x, y, w, h
 const a = (g, c, px, py, ax, ay, aw = 1, ah = 1) => p(g, c, px + ax / 2, py + ay / 2, aw / 2, ah / 2);
 
 // ── strokes ──────────────────────────────────────
-const SCRATCH = '#86503e';   // cut into terracotta, a shade under the stone
+const SCRATCH = '#9c5d47';   // cut into terracotta, a shade under the stone
 const SCRATCH_HI = '#b98268'; // the worn lip of the cut
 const GROUP_W = 8, ROW_H = 6; // art px per group of five, per row
 
