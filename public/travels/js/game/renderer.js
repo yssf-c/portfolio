@@ -42,6 +42,14 @@ const CLOUDS = [
   { x: 0.86, y: 0.66, s: 0.9, v: 5.4 },
 ];
 const CLOUD_ALPHA = 0.085;
+// Night lighting colours (alpha goes through globalAlpha: no per-frame rgba strings)
+const NIGHT_RGB = 'rgb(12,16,56)';
+const WINDOW_RGB = 'rgb(255,190,90)';
+const LAMP_RGB = 'rgb(255,200,110)';
+const EMBER_RGB = 'rgb(255,120,40)';
+const FLAME_RGB = 'rgb(255,200,90)';
+const BEAM_RGB = 'rgb(255,240,170)';
+const CAPSULE_RGB = { planned: 'rgb(76,210,228)', visited: 'rgb(242,194,62)' };
 // Atmosphere
 const RAIN_MAX = 280;        // preallocated rain pool (scaled by density + view size)
 const RAIN_REF_AREA = 400 * 230; // world px² of a desktop view at full density
@@ -86,36 +94,50 @@ export function createRenderer(canvas, initialWorld) {
   let crowd = 0;               // the Arena crowd on the seats: 0 empty · 1 seated · 2 on its feet        // set piece drawing: { ground(ctx, view, t), figures(t), top(ctx, view, t) }
   let vis = null;              // set piece: visibility spec (fog / dark + lights)
   const [tmp16, tctx16] = makeCanvas(TILE, TILE);
-  function buildChunk(cx, cy) {
+  // A chunk is built a row of tiles at a time (ground rows, then edge rows),
+  // so prewarm() can spread one over several frames under a time budget;
+  // a chunk the view needs right now is finished on the spot.
+  function newChunk(cx, cy) {
     const tw = Math.min(CHUNK, world.w - cx * CHUNK), th = Math.min(CHUNK, world.h - cy * CHUNK);
     const [c, cctx] = makeCanvas(tw * HI_TILE, th * HI_TILE);
-    cctx.save();
     cctx.translate(-cx * CHUNK * HI_TILE, -cy * CHUNK * HI_TILE);
-    for (let y = cy * CHUNK; y < cy * CHUNK + th; y++) for (let x = cx * CHUNK; x < cx * CHUNK + tw; x++) {
-      const g = world.groundAt(x, y);
-      const seed = (x * 73856093) ^ (y * 19349663);
-      if (!drawGroundHi(cctx, g, x * HI_TILE, y * HI_TILE, seed, 0)) {
-        tctx16.clearRect(0, 0, TILE, TILE);
-        drawGround(tctx16, g, 0, 0, seed, 0);
-        cctx.drawImage(tmp16, 0, 0, TILE, TILE, x * HI_TILE, y * HI_TILE, HI_TILE, HI_TILE);
-      }
-    }
-    for (let y = cy * CHUNK; y < cy * CHUNK + th; y++) for (let x = cx * CHUNK; x < cx * CHUNK + tw; x++) {
-      if (!drawEdgesHi(cctx, world, x, y)) {
-        cctx.save();
-        cctx.scale(HI, HI);
-        drawEdges(cctx, world, x, y);
-        cctx.restore();
-      }
-    }
-    cctx.restore();
-    return c;
+    return { canvas: c, ctx: cctx, cx, cy, tw, th, row: 0, edges: false, ready: false, used: 0 };
   }
-  function chunk(cx, cy) {
+  /** Build one row of a chunk; true once the whole chunk is done. */
+  function buildRow(e) {
+    const cctx = e.ctx;
+    const y = e.cy * CHUNK + e.row, x0 = e.cx * CHUNK, x1 = x0 + e.tw;
+    if (!e.edges) {
+      for (let x = x0; x < x1; x++) {
+        const g = world.groundAt(x, y);
+        const seed = (x * 73856093) ^ (y * 19349663);
+        if (!drawGroundHi(cctx, g, x * HI_TILE, y * HI_TILE, seed, 0)) {
+          tctx16.clearRect(0, 0, TILE, TILE);
+          drawGround(tctx16, g, 0, 0, seed, 0);
+          cctx.drawImage(tmp16, 0, 0, TILE, TILE, x * HI_TILE, y * HI_TILE, HI_TILE, HI_TILE);
+        }
+      }
+    } else {
+      for (let x = x0; x < x1; x++) {
+        if (!drawEdgesHi(cctx, world, x, y)) {
+          cctx.save();
+          cctx.scale(HI, HI);
+          drawEdges(cctx, world, x, y);
+          cctx.restore();
+        }
+      }
+    }
+    if (++e.row >= e.th) {
+      if (e.edges) { e.ready = true; e.ctx = null; return true; }
+      e.edges = true; e.row = 0;
+    }
+    return false;
+  }
+  function chunkEntry(cx, cy) {
     const key = cy * 1024 + cx;
     let e = chunks.get(key);
     if (!e) {
-      e = { canvas: buildChunk(cx, cy), used: 0 };
+      e = newChunk(cx, cy);
       chunks.set(key, e);
       if (chunks.size > MAX_CHUNKS) {
         let oldK = null, oldU = Infinity;
@@ -124,7 +146,33 @@ export function createRenderer(canvas, initialWorld) {
       }
     }
     e.used = ++chunkClock;
+    return e;
+  }
+  function chunk(cx, cy) {
+    const e = chunkEntry(cx, cy);
+    while (!e.ready) buildRow(e);
     return e.canvas;
+  }
+  /** The chunk range the camera shows (written into `chunkView`). */
+  const chunkView = { cx0: 0, cy0: 0, cx1: -1, cy1: -1 };
+  function viewChunks(vx, vy) {
+    const cpx = CHUNK * TILE;
+    chunkView.cx0 = Math.max(0, Math.floor(vx / cpx));
+    chunkView.cy0 = Math.max(0, Math.floor(vy / cpx));
+    chunkView.cx1 = Math.min(Math.ceil(world.w / CHUNK) - 1, Math.floor((vx + cam.vw) / cpx));
+    chunkView.cy1 = Math.min(Math.ceil(world.h / CHUNK) - 1, Math.floor((vy + cam.vh) / cpx));
+    return chunkView;
+  }
+  const chunkExists = (x, y) => x >= 0 && y >= 0 && x * CHUNK < world.w && y * CHUNK < world.h;
+  /** Work a slice of the first unfinished chunk in range; true if there was one. */
+  function warmSome(cx, cy, deadline) {
+    if (!chunkExists(cx, cy)) return false;
+    const e = chunks.get(cy * 1024 + cx);
+    if (e && e.ready) return false;
+    const en = e || chunkEntry(cx, cy);
+    while (!en.ready && performance.now() < deadline) buildRow(en);
+    if (!en.ready && !e) en.used = chunkClock; // keep a half-built chunk warm in the LRU
+    return true;
   }
   /** Drop cached ground (after a tile changes, e.g. a gate opening). */
   function invalidate(x, y) {
@@ -238,7 +286,14 @@ export function createRenderer(canvas, initialWorld) {
   let [light, lctx] = makeCanvas(64, 64);
 
   const cam = { x: 0, y: 0, zoom: 3, vw: 0, vh: 0, dpr: 1 };
-  let night = document.documentElement.getAttribute('data-theme') !== 'day' ? 1 : 0;
+  // Day / night theme: read once and on change, never per frame
+  const readTheme = () => (document.documentElement.getAttribute('data-theme') !== 'day' ? 1 : 0);
+  let themeNight = readTheme();
+  if (typeof MutationObserver === 'function') {
+    new MutationObserver(() => { themeNight = readTheme(); })
+      .observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  }
+  let night = themeNight;
 
   function resize() {
     const dpr = Math.min(window.devicePixelRatio || 1, 3);
@@ -257,18 +312,47 @@ export function createRenderer(canvas, initialWorld) {
     ctx.imageSmoothingEnabled = false;
   }
 
-  function follow(px, py, dt, snap = false, slow = false) {
-    let tx = px + 8 - cam.vw / 2;
-    let ty = py + 8 - cam.vh / 2;
-    tx = W <= cam.vw ? (W - cam.vw) / 2 : Math.max(0, Math.min(W - cam.vw, tx));
-    ty = H <= cam.vh ? (H - cam.vh) / 2 : Math.max(0, Math.min(H - cam.vh, ty));
+  // Where the camera sits to centre world point (px, py) (a tile's top-left),
+  // clamped to the map (one reused object)
+  const camTgt = { x: 0, y: 0 };
+  function camTarget(px, py) {
+    const tx = px + 8 - cam.vw / 2, ty = py + 8 - cam.vh / 2;
+    camTgt.x = W <= cam.vw ? (W - cam.vw) / 2 : Math.max(0, Math.min(W - cam.vw, tx));
+    camTgt.y = H <= cam.vh ? (H - cam.vh) / 2 : Math.max(0, Math.min(H - cam.vh, ty));
+    return camTgt;
+  }
+  let lastTx = NaN, lastTy = NaN; // the follow target last frame (to ride along with a walk)
+  function follow(px, py, dt, snap = false, slow = false, ride = true) {
+    const t = camTarget(px, py);
+    const tx = t.x, ty = t.y;
+    const dx = tx - lastTx, dy = ty - lastTy;
+    lastTx = tx; lastTy = ty;
     if (snap) { cam.x = tx; cam.y = ty; return; }
+    // The camera rides along with the target's own motion (a walk) and eases
+    // off only what is left over (a new focus, a turn back): locked to
+    // Youssef like a handheld camera, never trailing him with a wobble.
+    // A jump (a new focus, a teleport) has no ride: it is eased all the way.
+    // (`ride` false: the caller switched targets this frame — ease the change)
+    if (ride && !slow && Math.abs(dx) < TILE && Math.abs(dy) < TILE) { cam.x += dx; cam.y += dy; }
     const rate = slow ? 0.045 : 0.0001; // slow: silky Steadicam dolly pan for cutscenes
     const k = 1 - Math.pow(rate, dt); // frame-rate independent smoothing
     cam.x += (tx - cam.x) * k;
     cam.y += (ty - cam.y) * k;
     if (Math.abs(tx - cam.x) < 0.05) cam.x = tx;
     if (Math.abs(ty - cam.y) < 0.05) cam.y = ty;
+  }
+  /** Put the camera at (x, y) directly (a directed pan); the follow picks up from here. */
+  function setCam(x, y) { cam.x = x; cam.y = y; lastTx = NaN; lastTy = NaN; }
+
+  // Impact shake: decaying, in whole art pixels, applied to the draw offset only
+  let shakeS = 0, shakeMs = 0, shakeT = 0, shakeX = 0, shakeY = 0;
+  function tickShake(dt) {
+    shakeX = 0; shakeY = 0;
+    if (shakeT >= shakeMs) return;
+    shakeT += dt * 1000;
+    const a = shakeS * Math.max(0, 1 - shakeT / shakeMs);
+    shakeX = Math.round((Math.random() * 2 - 1) * a * HI) / HI;
+    shakeY = Math.round((Math.random() * 2 - 1) * a * HI) / HI;
   }
 
   function screenToTile(clientX, clientY) {
@@ -280,15 +364,54 @@ export function createRenderer(canvas, initialWorld) {
   // Snap the camera to whole art pixels so 32×32 pixel art never swims
   const offX = () => Math.round(cam.x * HI) / HI;
   const offY = () => Math.round(cam.y * HI) / HI;
+  // A moving figure's draw position: snapped to art pixels relative to the
+  // camera, so a figure the camera follows holds perfectly still on screen
+  // and everything moves in the same art-pixel steps as the ground
+  let baseX = 0, baseY = 0;
+  // (rounding half down, the mirror of offX's half up, so a figure standing
+  // on a whole tile lands exactly where the ground puts it, ties included)
+  const figX = (x) => baseX + Math.ceil((x - cam.x) * HI - 0.5) / HI;
+  const figY = (y) => baseY + Math.ceil((y - cam.y) * HI - 0.5) / HI;
 
-  function drawChar(look, dir, frame, px, py, bob = 0) {
+  function drawChar(look, dir, frame, px, py, bob = 0, alpha = 1) {
+    if (alpha <= 0) return;
     const row = DIRS.indexOf(dir);
     const sh = sheet(look);
+    // fading in / out in four even steps (a handheld's blend, not a smear)
+    if (alpha < 1) ctx.globalAlpha = Math.ceil(alpha * 4) / 4;
     // crisp stepped pixel oval shadow
     ctx.fillStyle = 'rgba(16,22,36,0.26)';
     ctx.fillRect(px + 3, py + 13.5, 10, 2);
     ctx.fillRect(px + 4.5, py + 12.5, 7, 4);
     ctx.drawImage(sh.canvas, frame * sh.w, row * sh.h, sh.w, sh.h, px, py - 4 + bob, CHAR_W, CHAR_H);
+    if (alpha < 1) ctx.globalAlpha = 1;
+  }
+
+  // Idle blink: the lids (the face's own highlight colour, sampled once per
+  // look) over the top two rows of each eye, standing frame only
+  const lidColor = new Map();
+  function lidOf(look) {
+    let c = lidColor.get(look);
+    if (c === undefined) {
+      c = null;
+      try {
+        const sh = sheet(look);
+        const d = sh.canvas.getContext('2d').getImageData(15, 13, 1, 1).data; // between the eyes, facing down
+        if (d[3] > 200) c = `rgb(${d[0]},${d[1]},${d[2]})`;
+      } catch { c = null; }
+      lidColor.set(look, c);
+    }
+    return c;
+  }
+  function drawBlink(look, dir, px, py) {
+    if (dir === 'up') return;
+    const c = lidOf(look);
+    if (!c) return;
+    ctx.fillStyle = c;
+    const y = py - 4 + 6; // art row 12 of the sheet (2 art px per world px)
+    if (dir === 'down') { ctx.fillRect(px + 5.5, y, 1, 1); ctx.fillRect(px + 9.5, y, 1, 1); }
+    else if (dir === 'left') ctx.fillRect(px + 5, y, 1, 1);
+    else ctx.fillRect(px + 10, y, 1, 1);
   }
 
   /**
@@ -300,15 +423,24 @@ export function createRenderer(canvas, initialWorld) {
    *   emote: '!' | '?' | 'heart' | 'camera' | 'shiver' | 'music'
    *   prompt.kind: 'npc' | 'duelist' | 'sign' | 'ferry' | 'building' | 'photo'
    */
+  const layerView = { map: null, x0: 0, y0: 0, x1: 0, y1: 0, ox: 0, oy: 0, w: 0, h: 0, tile: TILE };
+  function sortFig(d) {
+    const ty = Math.round(d.y);
+    const row = duelRows[ty];
+    if (!row) return;
+    if (!row.length) duelDirty.push(ty);
+    row.push(d);
+  }
   function render(s) {
     const t = s.t;
     updateAtmosphere(s);
-    const themeNight = document.documentElement.getAttribute('data-theme') !== 'day' ? 1 : 0;
     const targetNight = atmo.night != null ? atmo.night : themeNight;
     night += (targetNight - night) * Math.min(1, s.dt * 3);
     if (Math.abs(targetNight - night) < 0.01) night = targetNight;
 
-    const ox = offX(), oy = offY();
+    tickShake(s.dt || 0);
+    baseX = offX(); baseY = offY();
+    const ox = baseX + shakeX, oy = baseY + shakeY;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = world.interior ? '#1c1410' : '#2f74cc';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -321,9 +453,8 @@ export function createRenderer(canvas, initialWorld) {
 
     // 1. ground: blit the visible part of each cached chunk
     const cpx = CHUNK * TILE;
-    const cx0 = Math.max(0, Math.floor(ox / cpx)), cy0 = Math.max(0, Math.floor(oy / cpx));
-    const cx1 = Math.min(Math.ceil(world.w / CHUNK) - 1, Math.floor((ox + cam.vw) / cpx));
-    const cy1 = Math.min(Math.ceil(world.h / CHUNK) - 1, Math.floor((oy + cam.vh) / cpx));
+    const cv = viewChunks(ox, oy);
+    const cx0 = cv.cx0, cy0 = cv.cy0, cx1 = cv.cx1, cy1 = cv.cy1;
     for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
       const c = chunk(cx, cy);
       const bx = cx * cpx, by = cy * cpx;
@@ -374,9 +505,12 @@ export function createRenderer(canvas, initialWorld) {
 
     // 2b. timed terrain (a set piece's rising tide): covered tiles + a foam front
     if (terrainOverlay) drawTerrainOverlay(x0, y0, x1, y1, t);
-    const spView = spOverlay ? { map: world.id, x0, y0, x1, y1, ox, oy, w: cam.vw, h: cam.vh, tile: TILE } : null;
+    // one view object for set pieces and decor, refilled per frame
+    const lv0 = layerView;
+    lv0.map = world.id; lv0.x0 = x0; lv0.y0 = y0; lv0.x1 = x1; lv0.y1 = y1; lv0.ox = ox; lv0.oy = oy; lv0.w = cam.vw; lv0.h = cam.vh;
+    const spView = spOverlay ? lv0 : null;
     if (spOverlay?.ground) spOverlay.ground(ctx, spView, reducedMotion ? 0 : t);
-    const dView = decor ? { x0, y0, x1, y1, ox, oy, w: cam.vw, h: cam.vh, tile: TILE, map: world.id } : null;
+    const dView = decor ? lv0 : null;
     if (decor?.ground) decor.ground(ctx, dView, reducedMotion ? 0 : t);
 
     // 3. y-sorted world
@@ -412,15 +546,8 @@ export function createRenderer(canvas, initialWorld) {
     // set-piece figures (guards on their rounds) sort in with the people
     const spFigs = spOverlay?.figures ? spOverlay.figures(t) : EMPTY_LIST;
     const dFigs = decor?.figures ? decor.figures(t, world.id) : EMPTY_LIST;
-    const figs = dFigs.length ? [...spFigs, ...dFigs] : spFigs;
-    for (let i = 0; i < figs.length; i++) {
-      const d = figs[i];
-      const ty = Math.round(d.y);
-      const row = duelRows[ty];
-      if (!row) continue;
-      if (!row.length) duelDirty.push(ty);
-      row.push(d);
-    }
+    for (let i = 0; i < spFigs.length; i++) sortFig(spFigs[i]);
+    for (let i = 0; i < dFigs.length; i++) sortFig(dFigs[i]);
     for (let y = y0; y <= Math.min(world.h - 1, y1 + 6); y++) {
       for (let x = x0; x <= x1; x++) {
         const o = world.objectAt(x, y);
@@ -474,14 +601,16 @@ export function createRenderer(canvas, initialWorld) {
         }
       }
       const ns = npcRows[y];
-      if (ns.length) for (const n of ns) drawChar(n.look, n.dir, 0, n.x * TILE, n.y * TILE, n.bob || 0);
+      if (ns.length) for (let i = 0; i < ns.length; i++) { const n = ns[i]; drawChar(n.look, n.dir, 0, n.x * TILE, n.y * TILE, n.bob || 0, n.alpha ?? 1); }
       const ds = duelRows[y];
-      if (ds.length) for (let i = 0; i < ds.length; i++) { const d = ds[i]; drawChar(d.look, d.dir, d.frame || 0, Math.round((d.x + (d.ox || 0)) * TILE), Math.round((d.y + (d.oy || 0)) * TILE)); }
-      if (y === playerRow && !player.hidden) {
+      if (ds.length) for (let i = 0; i < ds.length; i++) { const d = ds[i]; drawChar(d.look, d.dir, d.frame || 0, figX((d.x + (d.ox || 0)) * TILE), figY((d.y + (d.oy || 0)) * TILE), 0, d.alpha ?? 1); }
+      const pAlpha = player.alpha ?? (player.hidden ? 0 : 1);
+      if (y === playerRow && pAlpha > 0) {
+        const ppx = figX(player.px), ppy = figY(player.py);
         // Surf: a board under Youssef on shallow water
         if (player.surfing && world.kayak) {
           // Nerja (Chapter 4): a yellow sea kayak and a double paddle instead of the board
-          const bx = Math.round(player.px), by = Math.round(player.py) + 10;
+          const bx = ppx, by = ppy + 10;
           ctx.fillStyle = '#c89a1a'; ctx.fillRect(bx - 1, by + 3, 18, 4);
           ctx.fillStyle = '#f2c23e'; ctx.fillRect(bx, by + 2, 16, 4);
           ctx.fillStyle = '#3a3a48'; ctx.fillRect(bx + 5, by + 2, 6, 2);
@@ -490,18 +619,21 @@ export function createRenderer(canvas, initialWorld) {
           ctx.fillStyle = '#e8742a'; ctx.fillRect(bx - 4, by + sw, 3, 3); ctx.fillRect(bx + 17, by + 2 - sw, 3, 3);
           ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.fillRect(bx - 2, by + 7, 20, 1);
         } else if (player.surfing) {
-          const bx = Math.round(player.px), by = Math.round(player.py) + 10;
+          const bx = ppx, by = ppy + 10;
           ctx.fillStyle = '#f8f0d8'; ctx.fillRect(bx + 1, by + 2, 14, 4);
           ctx.fillStyle = '#f06848'; ctx.fillRect(bx + 2, by + 3, 12, 1);
           ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.fillRect(bx - 1, by + 6, 18, 1);
         }
         // Walking boot while the Achilles heals (sheet() caches it once)
-        drawChar(s.injured ? 'youssef_boot' : 'youssef', player.dir, player.frame, Math.round(player.px), Math.round(player.py));
+        const pLook = s.injured ? 'youssef_boot' : 'youssef';
+        const pDir = player.face || player.dir; // an idle glance (render only)
+        drawChar(pLook, pDir, player.frame, ppx, ppy, 0, pAlpha);
+        if (player.blink && player.frame === 0 && pAlpha >= 1) drawBlink(pLook, pDir, ppx, ppy);
         // Tall grass hides Youssef's feet
         if (!player.moving && world.groundAt(player.x, player.y) === G.TALL) {
           ctx.drawImage(tallFrames[(tallF + ((player.x + player.y) & 1)) % 2], 0, 9 * HI, 16 * HI, 7 * HI, player.x * TILE, player.y * TILE + 9, 16, 7);
         }
-        if (s.emote) drawEmote(s.emote, player, t);
+        if (s.emote) drawEmote(s.emote, ppx, ppy, t);
       }
     }
 
@@ -694,11 +826,45 @@ export function createRenderer(canvas, initialWorld) {
   // for Youssef's sight, point lights and beams (js/game/visibility.js
   // decides what is lit; this only draws the same spec)
   let veil = null, veilCtx = null;
+  // Cached cut-out gradients centred on the origin (drawn under a translate),
+  // so no gradient is built per frame: veil holes by radius, beams by length
+  const veilHoles = new Map(), beamGrads = new Map();
+  function veilHoleGrad(r) {
+    let g = veilHoles.get(r);
+    if (!g) {
+      g = veilCtx.createRadialGradient(0, 0, r * 0.45, 0, 0, r);
+      g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+      veilHoles.set(r, g);
+    }
+    return g;
+  }
+  function beamGrad(len) {
+    let g = beamGrads.get(len);
+    if (!g) {
+      g = veilCtx.createRadialGradient(0, 0, 0, 0, 0, len);
+      g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(0.8, 'rgba(0,0,0,0.9)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+      beamGrads.set(len, g);
+    }
+    return g;
+  }
+  function veilHole(cx, cy, r) {
+    const ri = Math.max(1, Math.round(r));
+    veilCtx.setTransform(1, 0, 0, 1, cx, cy);
+    veilCtx.fillStyle = veilHoleGrad(ri);
+    veilCtx.fillRect(-ri, -ri, ri * 2, ri * 2);
+    veilCtx.setTransform(1, 0, 0, 1, 0, 0);
+  }
+  // beams this frame (pooled records: no per-frame objects)
+  const beams = [];
+  let beamN = 0;
   function drawVisibility(ox, oy, s) {
     const spec = vis;
     const tMs = (s.t || 0) * 1000;
     const vw = Math.ceil(cam.vw) + 2, vh = Math.ceil(cam.vh) + 2;
-    if (!veil || veil.width !== vw || veil.height !== vh) [veil, veilCtx] = makeCanvas(vw, vh);
+    if (!veil || veil.width !== vw || veil.height !== vh) {
+      [veil, veilCtx] = makeCanvas(vw, vh);
+      veilHoles.clear(); beamGrads.clear(); // gradients belong to their context
+    }
     const v = veilCtx;
     const lx = Math.floor(ox), ly = Math.floor(oy);
     const dark = spec.mode === 'dark';
@@ -709,26 +875,24 @@ export function createRenderer(canvas, initialWorld) {
     v.fillRect(0, 0, vw, vh);
     v.globalAlpha = 1;
     v.globalCompositeOperation = 'destination-out';
-    const hole = (cx, cy, r) => {
-      const g = v.createRadialGradient(cx, cy, r * 0.45, cx, cy, r);
-      g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)');
-      v.fillStyle = g;
-      v.fillRect(cx - r, cy - r, r * 2, r * 2);
-    };
     const sight = (spec.sight || 0) + (s.flash && dark && !spec.fixedSight ? 2 : 0);
-    if (sight > 0) hole(s.player.px + 8 - lx, s.player.py + 8 - ly, sight * TILE + 8);
-    const beams = [];
-    for (const l of spec.lights || []) {
+    if (sight > 0) veilHole(s.player.px + 8 - lx, s.player.py + 8 - ly, sight * TILE + 8);
+    beamN = 0;
+    const lights = spec.lights || EMPTY_LIST;
+    for (let i = 0; i < lights.length; i++) {
+      const l = lights[i];
       const cx = l.x * TILE + 8 - lx, cy = l.y * TILE + 8 - ly;
-      if (l.kind === 'point') hole(cx, cy, (l.r || 1) * TILE + 8);
+      if (l.kind === 'point') veilHole(cx, cy, (l.r || 1) * TILE + 8);
       else if (l.kind === 'beam') {
-        const a = beamAngle(l, tMs), half = (l.spread || 0.3) / 2, len = (l.length || 8) * TILE + 8;
-        beams.push({ cx, cy, a, half, len });
-        const g = v.createRadialGradient(cx, cy, 0, cx, cy, len);
-        g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(0.8, 'rgba(0,0,0,0.9)'); g.addColorStop(1, 'rgba(0,0,0,0)');
-        v.fillStyle = g;
-        v.beginPath(); v.moveTo(cx, cy); v.arc(cx, cy, len, a - half, a + half); v.closePath(); v.fill();
-        hole(cx, cy, TILE * 1.5);
+        const a = beamAngle(l, tMs), half = (l.spread || 0.3) / 2, len = Math.round((l.length || 8) * TILE + 8);
+        const b = beams[beamN] || (beams[beamN] = { cx: 0, cy: 0, a: 0, half: 0, len: 0 });
+        beamN++;
+        b.cx = cx; b.cy = cy; b.a = a; b.half = half; b.len = len;
+        v.setTransform(1, 0, 0, 1, cx, cy);
+        v.fillStyle = beamGrad(len);
+        v.beginPath(); v.moveTo(0, 0); v.arc(0, 0, len, a - half, a + half); v.closePath(); v.fill();
+        v.setTransform(1, 0, 0, 1, 0, 0);
+        veilHole(cx, cy, TILE * 1.5);
       }
     }
     v.globalCompositeOperation = 'source-over';
@@ -736,12 +900,14 @@ export function createRenderer(canvas, initialWorld) {
     // warm glow on top: the beam itself, and the lamps
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    for (const b of beams) {
+    for (let i = 0; i < beamN; i++) {
+      const b = beams[i];
       ctx.globalAlpha = 0.16;
       ctx.fillStyle = '#ffe9a8';
       ctx.beginPath(); ctx.moveTo(b.cx + lx, b.cy + ly); ctx.arc(b.cx + lx, b.cy + ly, b.len, b.a - b.half, b.a + b.half); ctx.closePath(); ctx.fill();
     }
-    for (const l of spec.lights || []) {
+    for (let i = 0; i < lights.length; i++) {
+      const l = lights[i];
       if (l.kind !== 'point' || !l.glow) continue;
       const flick = reducedMotion ? 1 : 0.8 + 0.2 * Math.sin(tMs / 90 + l.x);
       ctx.globalAlpha = 0.35 * flick;
@@ -765,19 +931,22 @@ export function createRenderer(canvas, initialWorld) {
   }
 
   function drawCapsule(st, t) {
-    const color = st.status === 'planned' ? '76,210,228' : '242,194,62';
+    const color = st.status === 'planned' ? CAPSULE_RGB.planned : CAPSULE_RGB.visited;
     const px = st.x * TILE, py = st.y * TILE;
     // beacon ring expanding from the base
     const ph = (t * 0.8 + st.order * 0.13) % 1;
-    ctx.strokeStyle = `rgba(${color},${(1 - ph) * 0.8})`;
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = (1 - ph) * 0.8;
     ctx.lineWidth = 1;
     const rx = 3 + ph * 10, ry = 1.5 + ph * 4;
     ctx.beginPath();
     ctx.ellipse(px + 8, py + 13, rx, ry, 0, 0, Math.PI * 2);
     ctx.stroke();
     // glow + shadow
-    ctx.fillStyle = `rgba(${color},0.25)`;
+    ctx.fillStyle = color;
+    ctx.globalAlpha = 0.25;
     ctx.fillRect(px + 2, py + 12, 12, 3);
+    ctx.globalAlpha = 1;
     const bob = Math.round(Math.sin(t * 3 + st.order) * 1.5) - 3;
     const cap = capsules[st.status === 'planned' ? 'planned' : 'visited'];
     ctx.drawImage(cap, px, py + bob, cap.width / HI, cap.height / HI);
@@ -912,9 +1081,9 @@ export function createRenderer(canvas, initialWorld) {
   }
 
   // Emote bubble over Youssef's head: '!', '?', 'heart', 'camera', 'shiver', 'music'
-  function drawEmote(emote, player, t = 0) {
+  function drawEmote(emote, px, py, t = 0) {
     const shake = emote === 'shiver' ? (Math.floor(t * 18) % 2) : 0;
-    const x = Math.round(player.px) + 4 + shake, y = Math.round(player.py) - 16;
+    const x = px + 4 + shake, y = py - 16;
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(x - 1, y, 10, 10);
     ctx.fillStyle = '#1a1a24';
@@ -1279,79 +1448,113 @@ export function createRenderer(canvas, initialWorld) {
     flash -= dt * 2.2;
   }
 
-  function drawNight(ox, oy, t, s) {
-    const lw = light.width, lh = light.height;
-    const lx = Math.floor(ox), ly = Math.floor(oy);
-    lctx.globalCompositeOperation = 'source-over';
-    lctx.clearRect(0, 0, lw, lh);
-    lctx.fillStyle = `rgba(12,16,56,${lv.depth * night})`;
-    lctx.fillRect(0, 0, lw, lh);
-    lctx.globalCompositeOperation = 'destination-out';
-    const hole = (x, y, r, a = 1) => {
-      const gx = x - lx, gy = y - ly;
-      if (gx < -r || gy < -r || gx > lw + r || gy > lh + r) return;
-      const g = lctx.createRadialGradient(gx, gy, 0, gx, gy, r);
+  // Night light holes: one small pre-painted radial sprite per (radius,
+  // strength), cut out of the dark with destination-out — no gradient is
+  // built per frame. Radii are whole world px (the light buffer's own unit).
+  const holeSprites = new Map();
+  function holeSprite(r, a) {
+    const key = r * 128 + Math.round(a * 100);
+    let c = holeSprites.get(key);
+    if (!c) {
+      const [cv, cc] = makeCanvas(r * 2, r * 2);
+      const g = cc.createRadialGradient(r, r, 0, r, r, r);
       g.addColorStop(0, `rgba(0,0,0,${a})`);
       g.addColorStop(0.55, `rgba(0,0,0,${a * 0.55})`);
       g.addColorStop(1, 'rgba(0,0,0,0)');
-      lctx.fillStyle = g;
-      lctx.fillRect(gx - r, gy - r, r * 2, r * 2);
-    };
-    for (const l of lamps) hole(l.x, l.y + 6, l.r, 0.95);
-    for (const w of windows) hole(w.x + w.w / 2, w.y + w.h / 2, w.lighthouse ? 70 : 16, 0.7);
+      cc.fillStyle = g;
+      cc.fillRect(0, 0, r * 2, r * 2);
+      c = cv;
+      holeSprites.set(key, c);
+    }
+    return c;
+  }
+  let nightLx = 0, nightLy = 0;
+  function nightHole(x, y, r, a = 1) {
+    const gx = x - nightLx, gy = y - nightLy;
+    const lw = light.width, lh = light.height;
+    if (gx < -r || gy < -r || gx > lw + r || gy > lh + r) return;
+    // (drawn at the exact size and spot: a lantern glides, a bonfire breathes)
+    lctx.drawImage(holeSprite(Math.max(1, Math.round(r)), a), gx - r, gy - r, r * 2, r * 2);
+  }
+  // A bonfire's breathing pool: a whole-px radius from a small set of sprites
+  const BONFIRE_A = 0.97;
+
+  function drawNight(ox, oy, t, s) {
+    const lw = light.width, lh = light.height;
+    const lx = Math.floor(ox), ly = Math.floor(oy);
+    nightLx = lx; nightLy = ly;
+    lctx.imageSmoothingEnabled = true; // soft light: holes glide at sub-pixel spots
+    lctx.globalCompositeOperation = 'source-over';
+    lctx.clearRect(0, 0, lw, lh);
+    lctx.globalAlpha = Math.max(0, Math.min(1, lv.depth * night));
+    lctx.fillStyle = NIGHT_RGB;
+    lctx.fillRect(0, 0, lw, lh);
+    lctx.globalAlpha = 1;
+    lctx.globalCompositeOperation = 'destination-out';
+    for (let i = 0; i < lamps.length; i++) { const l = lamps[i]; nightHole(l.x, l.y + 6, l.r, 0.95); }
+    for (let i = 0; i < windows.length; i++) { const w = windows[i]; nightHole(w.x + w.w / 2, w.y + w.h / 2, w.lighthouse ? 70 : 16, 0.7); }
     // player's own lantern glow
-    hole(s.player.px + 8, s.player.py + 6, 40, 0.65);
-    for (const st of world.stickers) if (!s.collected.has(st.id)) hole(st.x * TILE + 8, st.y * TILE + 6, 26, 0.9);
+    nightHole(s.player.px + 8, s.player.py + 6, 40, 0.65);
+    const stickers = world.stickers;
+    for (let i = 0; i < stickers.length; i++) { const st = stickers[i]; if (!s.collected.has(st.id)) nightHole(st.x * TILE + 8, st.y * TILE + 6, 26, 0.9); }
     // bonfires: big warm pools of light that breathe with the flames
     for (let i = 0; i < bonfires.length; i++) {
       const b = bonfires[i];
       const r = 54 + Math.sin(t * 9 + b.seed) * 3 + Math.sin(t * 23 + b.seed * 2) * 2;
-      hole(b.x, b.y, r, 0.97);
+      nightHole(b.x, b.y, r, BONFIRE_A);
     }
     // unsnapped photo spots glow faintly so they can still be found at night
     const snapped = s.snappedPhotos || EMPTY_SET;
     for (let i = 0; i < photoSpots.length; i++) {
       const ps = photoSpots[i];
-      if (!snapped.has(ps.id)) hole(ps.x * TILE + 8, ps.y * TILE + 8, 14, 0.6);
+      if (!snapped.has(ps.id)) nightHole(ps.x * TILE + 8, ps.y * TILE + 8, 14, 0.6);
     }
     // undefeated duel trainers keep a faint glow so they can be spotted at night
     const duelists = s.duelists || EMPTY_LIST;
     const defeated = s.defeatedDuelists || EMPTY_SET;
     for (let i = 0; i < duelists.length; i++) {
       const d = duelists[i];
-      if (!defeated.has(d.id)) hole(d.x * TILE + 8, d.y * TILE + 2, 22, 0.7);
+      if (!defeated.has(d.id)) nightHole(d.x * TILE + 8, d.y * TILE + 2, 22, 0.7);
     }
     lctx.globalCompositeOperation = 'source-over';
     ctx.drawImage(light, lx, ly);
 
-    // warm additive glows
+    // warm additive glows (flat colours at a varying alpha: no per-frame strings)
     ctx.globalCompositeOperation = 'lighter';
     const flick = 0.85 + Math.sin(t * 7) * 0.05;
-    for (const w of windows) {
+    ctx.fillStyle = WINDOW_RGB;
+    ctx.globalAlpha = Math.min(1, 0.55 * night * flick);
+    for (let i = 0; i < windows.length; i++) {
+      const w = windows[i];
       if (w.x > ox + cam.vw || w.x + w.w < ox || w.y > oy + cam.vh || w.y + w.h < oy) continue;
-      ctx.fillStyle = `rgba(255,190,90,${0.55 * night * flick})`;
       ctx.fillRect(w.x, w.y, w.w, w.h);
     }
-    for (const l of lamps) {
+    ctx.fillStyle = LAMP_RGB;
+    ctx.globalAlpha = Math.min(1, 0.14 * night);
+    for (let i = 0; i < lamps.length; i++) {
+      const l = lamps[i];
       if (l.x < ox - 40 || l.x > ox + cam.vw + 40 || l.y < oy - 40 || l.y > oy + cam.vh + 40) continue;
-      ctx.fillStyle = `rgba(255,200,110,${0.14 * night})`;
       ctx.beginPath(); ctx.arc(l.x, l.y + 4, 14, 0, Math.PI * 2); ctx.fill();
     }
     for (let i = 0; i < bonfires.length; i++) {
       const b = bonfires[i];
       if (b.x < ox - 60 || b.x > ox + cam.vw + 60 || b.y < oy - 60 || b.y > oy + cam.vh + 60) continue;
       const f = 0.8 + Math.sin(t * 11 + b.seed) * 0.12 + Math.sin(t * 29 + b.seed * 3) * 0.08;
-      ctx.fillStyle = `rgba(255,120,40,${0.16 * night * f})`;
+      ctx.fillStyle = EMBER_RGB;
+      ctx.globalAlpha = Math.max(0, Math.min(1, 0.16 * night * f));
       ctx.beginPath(); ctx.arc(b.x, b.y, 22 + f * 3, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = `rgba(255,200,90,${0.2 * night * f})`;
+      ctx.fillStyle = FLAME_RGB;
+      ctx.globalAlpha = Math.max(0, Math.min(1, 0.2 * night * f));
       ctx.beginPath(); ctx.arc(b.x, b.y - 2, 9 + f * 2, 0, Math.PI * 2); ctx.fill();
     }
     // lighthouse beam sweep
-    for (const w of windows) {
+    ctx.fillStyle = BEAM_RGB;
+    ctx.globalAlpha = Math.min(1, 0.12 * night);
+    for (let i = 0; i < windows.length; i++) {
+      const w = windows[i];
       if (!w.lighthouse) continue;
       const a = t * 1.2;
       const bx = w.x + w.w / 2, by = w.y + w.h / 2;
-      ctx.fillStyle = `rgba(255,240,170,${0.12 * night})`;
       ctx.beginPath();
       ctx.moveTo(bx, by);
       ctx.lineTo(bx + Math.cos(a - 0.15) * 160, by + Math.sin(a - 0.15) * 70);
@@ -1359,6 +1562,7 @@ export function createRenderer(canvas, initialWorld) {
       ctx.closePath();
       ctx.fill();
     }
+    ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
   }
 
@@ -1367,6 +1571,7 @@ export function createRenderer(canvas, initialWorld) {
    * Center-crops the main canvas to the requested aspect ratio.
    * @returns {string|null} data URL (webp, or png fallback) or null on failure
    */
+  const viewBox = { x: 0, y: 0, w: 0, h: 0 };
   function capturePostcard(width = 240, height = 160) {
     try {
       if (typeof document === 'undefined' || !canvas.width || !canvas.height) return null;
@@ -1429,19 +1634,42 @@ export function createRenderer(canvas, initialWorld) {
     invalidate,
     /** Picked-up item ids (a Set the renderer only reads). */
     setFound(set) { found = set || EMPTY_SET; },
-    /** Build the chunks around a world point ahead of time (idle frames). */
-    prewarm(px, py) {
-      const cx = Math.floor(px / (CHUNK * TILE)), cy = Math.floor(py / (CHUNK * TILE));
-      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-        const x = cx + dx, y = cy + dy;
-        if (x >= 0 && y >= 0 && x * CHUNK < world.w && y * CHUNK < world.h && !chunks.has(y * 1024 + x)) { chunk(x, y); return true; }
+    /**
+     * Build ground ahead of time within `budgetMs` (every frame): first what
+     * the camera shows, then the 3×3 chunks around (px, py), a row of tiles
+     * at a time. True if it worked on something (or ran out of budget).
+     */
+    prewarm(px, py, budgetMs = 4) {
+      const deadline = performance.now() + budgetMs;
+      let did = false;
+      const v = viewChunks(offX(), offY());
+      for (let y = v.cy0; y <= v.cy1; y++) for (let x = v.cx0; x <= v.cx1; x++) {
+        if (performance.now() >= deadline) return true;
+        if (warmSome(x, y, deadline)) did = true;
       }
-      return false;
+      const cx = Math.floor(px / (CHUNK * TILE)), cy = Math.floor(py / (CHUNK * TILE));
+      for (let r = 0; r < 9; r++) {
+        if (performance.now() >= deadline) return true;
+        if (warmSome(cx + (r % 3) - 1, cy + ((r / 3) | 0) - 1, deadline)) did = true;
+      }
+      return did;
+    },
+    /** Finish every chunk the camera shows right now (after a teleport / a flight). */
+    warmView() {
+      const v = viewChunks(offX(), offY());
+      for (let y = v.cy0; y <= v.cy1; y++) for (let x = v.cx0; x <= v.cx1; x++) chunk(x, y);
     },
     screenToTile,
     capturePostcard,
     get night() { return night; },
-    view() { return { x: offX(), y: offY(), w: cam.vw, h: cam.vh }; },
+    /** The visible world rect { x, y, w, h } (one reused object: read it, don't keep it). */
+    view() { viewBox.x = offX(); viewBox.y = offY(); viewBox.w = cam.vw; viewBox.h = cam.vh; return viewBox; },
+    camTarget,
+    setCam,
+    /** Impact shake: `strength` world px, decaying over `ms` (art-pixel steps). */
+    shake(strength = 2, ms = 260) {
+      shakeS = Math.max(0, Number(strength) || 0); shakeMs = Math.max(1, Number(ms) || 1); shakeT = 0;
+    },
     tallFrames,
   };
 }

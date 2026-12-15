@@ -20,12 +20,25 @@
 //   followStep(f, fromX, fromY, ms)          Youssef left (fromX, fromY): walk into it
 //                                            over `ms` (snaps if it was too far behind)
 //   followTick(f, dtMs)                      advance the glide: f.fx / f.fy / f.frame
+//   strideFrame(k, parity, ms)               the walk-cycle frame at progress k of a step
+//                                            (shared with Youssef's own walk in engine.js)
 //   followerTiles(f)                         { x, y } (the tile it stands on / walks to)
 // ═══════════════════════════════════════════════
 
 const DELTA = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 const DIRS = ['up', 'down', 'left', 'right'];
 const dirTo = (ax, ay, bx, by) => (Math.abs(bx - ax) >= Math.abs(by - ay) ? (bx > ax ? 'right' : 'left') : (by > ay ? 'down' : 'up'));
+
+/**
+ * Walk-cycle frame at progress k (0..1) of a step lasting `ms` (parity
+ * alternates the feet: 1 / 2 = a stride, 0 = standing). Quick steps keep
+ * the stride pose for more of the step so the legs still read when running,
+ * and on the bicycle (under 80 ms a tile) the feet just alternate.
+ */
+export function strideFrame(k, parity, ms) {
+  const w = ms >= 120 ? 0.5 : ms >= 80 ? 0.62 : 1;
+  return k < w ? (parity ? 1 : 2) : 0;
+}
 
 export function createFollower({ look = 'tower_ace', x = 0, y = 0, dir = 'down' } = {}) {
   return { look, x, y, dir, fx: x, fy: y, fromX: x, fromY: y, t: 0, ms: 0, frame: 0, parity: false };
@@ -91,7 +104,7 @@ export function followTick(f, dtMs) {
   const k = Math.min(1, f.t / f.ms);
   f.fx = f.fromX + (f.x - f.fromX) * k;
   f.fy = f.fromY + (f.y - f.fromY) * k;
-  f.frame = k < 0.5 ? (f.parity ? 1 : 2) : 0;
+  f.frame = strideFrame(k, f.parity, f.ms);
   if (k >= 1) { f.ms = 0; f.fx = f.x; f.fy = f.y; f.frame = 0; }
   return f;
 }

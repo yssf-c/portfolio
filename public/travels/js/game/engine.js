@@ -10,7 +10,9 @@
 import { G, O, TILE } from './tiles.js';
 import { findPath } from './pathfinding.js';
 import { isRoad } from './abilities.js';
-import { createFollower, placeFollower, followStep, followTick } from './follower.js';
+import { createFollower, placeFollower, followStep, followTick, strideFrame } from './follower.js';
+
+export { strideFrame };
 
 const DELTA = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 const AUTUMN = ['#d8572a', '#e8a33a', '#b8402a', '#f0c05a'];
@@ -29,6 +31,30 @@ const WALK_RECOVERY = 1.5;     // stamina / second while walking
 const IDLE_RECOVERY = 3;       // stamina / second while standing still
 const CLICK_MAX_NODES = 24000;  // click-to-walk search budget (big map: stay snappy)
 const SLIDE_MS = 70;           // one tile of sliding on ice (maps with slide: true)
+const RESUME_GRACE = 0.12;     // s: a direction held through a pause walks on after this
+const FADE_S = 0.18;           // people fade in / out when the story adds or removes them
+const IDLE_S = 6;              // standing still this long, Youssef starts to blink and look about
+const GLANCE_TILES = 2;        // townsfolk this close may glance at Youssef as he passes
+const PAN_MS = 900;            // default camera pan
+const LOOK_UD = ['left', 'right'];  // an idle glance: each side, then back
+const LOOK_LR = ['down'];
+
+/**
+ * The time a finished step ran past its end, carried into the next step so
+ * a held walk keeps a perfectly even speed across tiles (capped below one
+ * whole step: a very long frame never skips a tile).
+ */
+export function carryOver(over, ms) {
+  return over > 0 ? Math.min(over, ms * 0.9) : 0;
+}
+
+/** Camera pan easings (k 0..1 → 0..1). */
+export const EASE = {
+  linear: (k) => k,
+  in: (k) => k * k * k,
+  out: (k) => 1 - (1 - k) * (1 - k) * (1 - k),
+  inOut: (k) => k * k * k * (k * (k * 6 - 15) + 10), // smootherstep: no jolt at either end
+};
 
 export function dirTo(fx, fy, tx, ty) {
   if (tx > fx) return 'right';
@@ -67,6 +93,8 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
     px: start.x * TILE, py: start.y * TILE,
     moving: false, fromX: 0, fromY: 0, toX: 0, toY: 0, t: 0, dur: WALK_MS,
     frame: 0, parity: false, running: false, sliding: false, hidden: false,
+    alpha: 1,                 // eased toward hidden ? 0 : 1 (cinema shots fade him out and in)
+    face: null, blink: false, // idle life (render only): a glance aside, a blink
   };
   // A following partner (js/game/follower.js): walks the tile Youssef just left
   let follower = null;
@@ -77,30 +105,86 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
   const bonfires = [];
   const falls = [];
   const whales = [];
+  // People fading in / out (story beats add and remove them) and the
+  // ghosts of removed ones, drawn until they have faded away
+  const fading = [];
+  const ghosts = [];
+  const visibleAt = (p) => (p.alpha ?? 1) > 0 && (p.ox || 0) > -9000;
+  function startFade(p, dir) {
+    p.fade = dir;
+    if (!fading.includes(p)) fading.push(p);
+  }
+  function rebuildDraw() {
+    drawTravellers = actors.length || ghosts.length ? [...travellers, ...actors, ...ghosts] : travellers;
+    if (followerFig) drawTravellers = [...drawTravellers, followerFig];
+  }
   // People on the map: world npcs / trainers / travellers the story isn't
   // hiding, plus the story's own actors. Rebuilt on map change and by
-  // refreshActors() after story beats (never per frame).
-  function loadActors() {
+  // refreshActors() after story beats (never per frame). With `fade`, who
+  // left fades out where they stood and who arrived fades in.
+  function loadActors(fade = false) {
+    let before = null;
+    if (fade && actors) {
+      before = new Map();
+      for (const list of [npcs, duelists, travellers, actors]) for (const p of list) if (visibleAt(p)) before.set(p.id, p);
+      // the old lists' fades carry over to the new people below; ghosts keep fading
+      for (let i = fading.length - 1; i >= 0; i--) if (!fading[i].ghost) fading.splice(i, 1);
+    } else {
+      fading.length = 0; ghosts.length = 0;
+    }
     hiddenIds = story ? story.hidden() : NO_IDS;
     const shown = (e) => !hiddenIds.has(e.id);
-    npcs = world.npcs.filter(shown).map((n) => ({ ...n, look: n.sprite, baseDir: n.dir, nextTurn: 2 + Math.random() * 4, bob: 0 }));
+    npcs = world.npcs.filter(shown).map((n) => ({ ...n, look: n.sprite, baseDir: n.dir, nextTurn: 2 + Math.random() * 4, bob: 0, alpha: 1, glanceAt: 0 }));
     npcAt = new Map(npcs.map((n) => [n.y * world.w + n.x, n]));
     // Duel trainers stand their ground (no idle look-around); they turn to
     // face Youssef when challenged and back to their post afterwards
-    duelists = (world.duelists || []).filter(shown).map((d) => ({ ...d, look: d.sprite, baseDir: d.dir }));
+    duelists = (world.duelists || []).filter(shown).map((d) => ({ ...d, look: d.sprite, baseDir: d.dir, alpha: 1 }));
     duelistAt = new Map(duelists.map((d) => [d.y * world.w + d.x, d]));
     // Route travellers: drawn like duelists, watch the road ahead of them
-    travellers = (world.travellers || []).filter(shown).map((t) => ({ ...t, look: t.sprite, baseDir: t.dir, ox: 0, oy: 0 }));
+    travellers = (world.travellers || []).filter(shown).map((t) => ({ ...t, look: t.sprite, baseDir: t.dir, ox: 0, oy: 0, alpha: 1 }));
     travellerAt = new Map(travellers.map((t) => [t.y * world.w + t.x, t]));
     // Story actors keep their own facing and can be walked by scripts (ox/oy)
     const prev = new Map((actors || []).map((a) => [a.id, a]));
     actors = (story ? story.actors(world.id) : []).map((a) => {
       const old = prev.get(a.id);
-      return { ...a, look: a.look, dir: old && old.x === a.x && old.y === a.y ? old.dir : a.dir || 'down', baseDir: a.dir || 'down', ox: 0, oy: 0, actor: true };
+      return { ...a, look: a.look, dir: old && old.x === a.x && old.y === a.y ? old.dir : a.dir || 'down', baseDir: a.dir || 'down', ox: 0, oy: 0, actor: true, alpha: 1, frame: 0 };
     });
     actorAt = new Map(actors.map((a) => [a.y * world.w + a.x, a]));
-    drawTravellers = actors.length ? [...travellers, ...actors] : travellers;
-    if (followerFig) drawTravellers = [...drawTravellers, followerFig];
+    if (before) {
+      for (const list of [npcs, duelists, travellers, actors]) for (const p of list) {
+        const old = before.get(p.id);
+        // still standing where it was seen (a walked actor arrives on its new tile): no fade
+        if (old && old.x + (old.ox || 0) === p.x && old.y + (old.oy || 0) === p.y && old.look === p.look) {
+          before.delete(p.id);
+          if (old.fade) { p.alpha = old.alpha; startFade(p, old.fade); }
+          continue;
+        }
+        p.alpha = 0;
+        startFade(p, 1);
+      }
+      // gone (or moved without a walk): a ghost fades out where it stood
+      for (const old of before.values()) {
+        const g = { id: old.id, look: old.look, dir: old.dir, x: old.x, y: old.y, ox: old.ox || 0, oy: old.oy || 0, frame: 0, alpha: old.alpha ?? 1, fade: -1, ghost: true };
+        ghosts.push(g);
+        startFade(g, -1);
+      }
+    }
+    rebuildDraw();
+  }
+  /** Ease every fading person one frame (no allocation; done ones drop out). */
+  function tickFades(dt) {
+    let gone = false;
+    for (let i = fading.length - 1; i >= 0; i--) {
+      const p = fading[i];
+      p.alpha = Math.max(0, Math.min(1, (p.alpha ?? 1) + p.fade * dt / FADE_S));
+      if (p.fade > 0 ? p.alpha < 1 : p.alpha > 0) continue;
+      p.fade = 0;
+      fading.splice(i, 1);
+      if (p.ghost) { const k = ghosts.indexOf(p); if (k >= 0) { ghosts.splice(k, 1); gone = true; } }
+      // a walk with `hide`: gone for good once faded (until refreshActors())
+      else if (p.hideAfterFade) { p.hideAfterFade = false; p.ox = -9999; p.oy = -9999; p.alpha = 1; }
+    }
+    if (gone) rebuildDraw();
   }
   /** What stands on (x, y): a story actor first, then the map (minus hidden people). */
   function entityAt(x, y) {
@@ -157,13 +241,24 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
   let control = null;           // set piece steering (a beam): gets the held direction instead of Youssef
                                 // ({ walk: true }: Youssef still walks; only A goes to control.press)
   let focus = null;             // camera target other than Youssef ({ px, py }) — set pieces
+  let pan = null;               // a directed camera glide (panTo): { sx, sy, px, py, back, t, ms, ease, resolve }
+  let freeFor = 0;              // s since the game was last busy (held directions resume after RESUME_GRACE)
+  let stepResumed = false;      // the step being tried comes from a press held through a pause
+  // Idle life: Youssef blinks and glances about after standing a while
+  let idleT = 0, blinkAt = 0, blinkEnd = 0, lookAt = 0, lookStep = -1, lookEnd = 0;
+  let lastPrompt = null;
+  let lastFocus = null;         // the follow target last frame (a new one is eased, not ridden)
+  const promptBox = { x: 0, y: 0, kind: '' }; // interactPrompt() reuses it (runs every frame)
+  const reduced = () => !!rmQuery?.matches;
 
   const busy = () => paused > 0 || blocked();
 
   async function withPause(fn) {
     paused++;
     path = null; pathGoal = null;
-    input.clear();
+    // held directions wait (they walk on after the pause if still held);
+    // a test double without suspend() just forgets them
+    if (input.suspend) input.suspend(); else input.clear();
     try { return await fn(); } finally {
       paused = Math.max(0, paused - 1);
     }
@@ -190,6 +285,8 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
       if (fresh) { audio.play('bump'); lastBump = now; }
       player.frame = 0;
       // Walking into a door enters; a gate / seal explains itself
+      // (a press held through a pause never re-opens a door or a hint on its own)
+      if (stepResumed) return false;
       const e = entityAt(nx, ny);
       if (e && e.type === 'building' && e.ref.door && !busy() && !path) { withPause(() => hooks.door?.(e.ref)); return false; }
       if (fresh && !path) {
@@ -298,6 +395,7 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
       hooks.terrain?.(player.x, player.y, g);
     }
     checkZone();
+    if (free) glance();
     // Doors (doormats), travellers' line of sight, hidden items, towns…
     if (free) {
       const door = world.doorAt?.(player.x, player.y);
@@ -312,6 +410,17 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
     }
     if (queued) { queued(); return; }
     if (path && path.length === 0) finishPath();
+  }
+
+  /** Townsfolk close by sometimes look up as Youssef passes (then go back to their own thing). */
+  function glance() {
+    for (let i = 0; i < npcs.length; i++) {
+      const n = npcs[i];
+      const d = Math.abs(n.x - player.x) + Math.abs(n.y - player.y);
+      if (d === 0 || d > GLANCE_TILES || time < n.glanceAt) continue;
+      n.glanceAt = time + 5 + Math.random() * 4;
+      if (Math.random() < 0.55) { n.dir = dirTo(n.x, n.y, player.x, player.y); n.nextTurn = 1.4 + Math.random() * 1.4; }
+    }
   }
 
   function checkZone(force = false) {
@@ -449,7 +558,13 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
     afterStep = null;
     player.surfing = world.groundAt(x, y) === G.WATER;
     state.setPos(x, y, dir, world.id);
-    renderer.follow(player.px, player.py, 0, true);
+    tickIdle(0, false);
+    // a pan under way lands at once (its start point belonged to the old view)
+    if (pan) { const p = pan; pan = null; focus = p.back ? null : { px: p.px, py: p.py }; p.resolve(true); }
+    renderer.follow(focus ? focus.px : player.px, focus ? focus.py : player.py, 0, true);
+    // build the ground the first frame will show now (a teleport / a flight
+    // is covered by its transition), the ring around it a slice per frame after
+    renderer.warmView?.();
     checkZone(true);
     if (follower) { placeFollower(follower, x, y, dir, (a, b) => walk.isSolid(a, b)); syncFollower(); }
   }
@@ -472,62 +587,122 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
     teleport(x, y, dir);
   }
 
+  /** Place Youssef at progress k of his current step (and pick the stride). */
+  function placeStep(k) {
+    player.px = (player.fromX + (player.toX - player.fromX) * k) * TILE;
+    player.py = (player.fromY + (player.toY - player.fromY) * k) * TILE;
+    player.frame = player.sliding ? 0 : strideFrame(k, player.parity, player.dur);
+  }
+
+  /** Scripted actor walks (story cutscenes): glide tile to tile, the leftover carried on. */
+  function tickWalks(dt) {
+    for (let i = walks.length - 1; i >= 0; i--) {
+      const wk = walks[i];
+      wk.t += dt * 1000;
+      while (wk.t >= wk.ms && wk.steps.length) {
+        const d = DELTA[wk.steps[0]];
+        wk.bx += d[0]; wk.by += d[1]; wk.t -= wk.ms;
+        wk.steps.shift();
+        wk.parity = !wk.parity;
+      }
+      const a = wk.a;
+      if (!wk.steps.length) {
+        a.ox = wk.bx; a.oy = wk.by; a.frame = 0;
+        walks.splice(i, 1);
+        wk.done();
+        continue;
+      }
+      const k = wk.t / wk.ms;
+      const d = DELTA[wk.steps[0]];
+      a.dir = wk.steps[0];
+      a.ox = wk.bx + d[0] * k; a.oy = wk.by + d[1] * k;
+      a.frame = strideFrame(k, wk.parity, wk.ms);
+    }
+  }
+
+  /** Scripted player walk (story cutscenes): glide tile to tile even while paused. */
+  function tickGuided(dt) {
+    guided.t += dt * 1000;
+    let next = guided.steps[0];
+    while (next && guided.t >= guided.ms) {
+      const prevX = guided.fx, prevY = guided.fy;
+      player.x = next.x; player.y = next.y;
+      guided.fx = next.x; guided.fy = next.y;
+      guided.t -= guided.ms; guided.parity = !guided.parity;
+      guided.steps.shift();
+      next = guided.steps[0];
+      if (guided.follow && follower) {
+        followStep(follower, prevX, prevY, guided.ms);
+        if (next) { follower.t = guided.t; followTick(follower, 0); }
+        syncFollower();
+      }
+    }
+    if (!next) {
+      const done = guided.done;
+      guided = null;
+      player.px = player.x * TILE; player.py = player.y * TILE;
+      player.frame = 0;
+      done();
+      return;
+    }
+    const k = guided.t / guided.ms;
+    player.dir = dirTo(guided.fx, guided.fy, next.x, next.y);
+    player.px = (guided.fx + (next.x - guided.fx) * k) * TILE;
+    player.py = (guided.fy + (next.y - guided.fy) * k) * TILE;
+    player.frame = strideFrame(k, guided.parity, guided.ms);
+  }
+
+  /** A directed camera glide (panTo): eased, clamped like the follow camera. */
+  function tickPan(dt) {
+    pan.t += dt * 1000;
+    const k = pan.ms > 0 ? Math.min(1, pan.t / pan.ms) : 1;
+    const e = pan.ease(k);
+    // back to Youssef: the end point rides along with him if he moves
+    const tg = renderer.camTarget(pan.back ? player.px : pan.px, pan.back ? player.py : pan.py);
+    renderer.setCam(pan.sx + (tg.x - pan.sx) * e, pan.sy + (tg.y - pan.sy) * e);
+    if (k < 1) return;
+    const done = pan;
+    pan = null;
+    focus = done.back ? null : { px: done.px, py: done.py };
+    // lock on (and reset the follow camera's motion memory: no jump next frame)
+    renderer.follow(done.back ? player.px : done.px, done.back ? player.py : done.py, 0, true);
+    done.resolve(true);
+  }
+
+  /** Youssef standing a while: a blink now and then, a glance to each side. */
+  function tickIdle(dt, still) {
+    if (!still) {
+      idleT = 0; lookStep = -1;
+      player.face = null; player.blink = false;
+      return;
+    }
+    idleT += dt;
+    if (idleT < IDLE_S) return;
+    if (!blinkAt || idleT - dt < IDLE_S) { blinkAt = idleT + 0.4; lookAt = idleT + 1.6; }
+    if (idleT >= blinkAt) { blinkEnd = idleT + 0.13; blinkAt = idleT + 2.6 + Math.random() * 2.8; }
+    player.blink = idleT < blinkEnd;
+    if (reduced()) return;
+    if (lookStep < 0 && idleT >= lookAt && !lastPrompt) { lookStep = 0; lookEnd = idleT + 0.75; }
+    if (lookStep >= 0) {
+      const seq = player.dir === 'up' || player.dir === 'down' ? LOOK_UD : LOOK_LR;
+      if (idleT >= lookEnd) { lookStep++; lookEnd = idleT + 0.75; }
+      if (lookStep >= seq.length) { lookStep = -1; player.face = null; lookAt = idleT + 7 + Math.random() * 5; }
+      else player.face = seq[lookStep];
+    }
+  }
+
   function update(dt) {
     time += dt;
     particles.update(dt);
     if (marker) { marker.age += dt; if (marker.age > marker.life) marker = null; }
     if (emote && time > emote.until) emote = null;
+    if (fading.length) tickFades(dt);
+    // Youssef fades out / in with a cinema shot (setPlayerHidden)
+    const want = player.hidden ? 0 : 1;
+    if (player.alpha !== want) player.alpha = Math.max(0, Math.min(1, player.alpha + (want ? 1 : -1) * dt / FADE_S));
 
-    // Scripted actor walks (story cutscenes): glide tile to tile
-    for (let i = walks.length - 1; i >= 0; i--) {
-      const wk = walks[i];
-      wk.t += dt * 1000;
-      const k = Math.min(1, wk.t / wk.ms);
-      const [dx, dy] = DELTA[wk.steps[0]];
-      wk.a.dir = wk.steps[0];
-      wk.a.ox = wk.bx + dx * k; wk.a.oy = wk.by + dy * k;
-      if (k >= 1) {
-        wk.bx += dx; wk.by += dy; wk.t = 0;
-        wk.steps.shift();
-        if (!wk.steps.length) { walks.splice(i, 1); wk.done(); }
-      }
-    }
-
-    // Scripted player walk (story cutscenes): glide tile to tile even while paused
-    if (guided) {
-      const next = guided.steps[0];
-      if (!next) {
-        const done = guided.done;
-        guided = null;
-        player.frame = 0;
-        done();
-      } else {
-        guided.t += dt * 1000;
-        const k = Math.min(1, guided.t / guided.ms);
-        player.dir = dirTo(guided.fx, guided.fy, next.x, next.y);
-        player.px = (guided.fx + (next.x - guided.fx) * k) * TILE;
-        player.py = (guided.fy + (next.y - guided.fy) * k) * TILE;
-        player.frame = k < 0.5 ? (guided.parity ? 1 : 2) : 0;
-        if (k >= 1) {
-          const prevX = guided.fx, prevY = guided.fy;
-          player.x = next.x; player.y = next.y;
-          player.px = next.x * TILE; player.py = next.y * TILE;
-          guided.fx = next.x; guided.fy = next.y;
-          guided.t = 0; guided.parity = !guided.parity;
-          if (guided.follow && follower) {
-            followStep(follower, prevX, prevY, guided.ms);
-            syncFollower();
-          }
-          guided.steps.shift();
-          if (!guided.steps.length) {
-            const done = guided.done;
-            guided = null;
-            player.frame = 0;
-            done();
-          }
-        }
-      }
-    }
+    tickWalks(dt);
+    if (guided) tickGuided(dt);
 
     // NPC idle look-around
     for (const n of npcs) {
@@ -548,14 +723,25 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
       if (winded && state.stamina > 25) winded = false;
     }
 
-    // A step in progress always finishes, even if a menu just opened
+    // Held directions across pauses: everything held waits while the game
+    // is busy, and walks on a short grace after it is free again
+    // (a step frozen by the pause and finishing now walks straight on: no stop)
+    if (busy()) { freeFor = 0; input.suspend?.(); }
+    else {
+      freeFor += dt;
+      if ((freeFor >= RESUME_GRACE || player.moving) && input.waiting) input.resume();
+    }
+
+    // A step in progress always finishes, even if a menu just opened; the
+    // time it ran past its tile is carried into the next step
+    let over = -1;
     if (player.moving && paused === 0) {
       player.t += dt * 1000;
-      const k = Math.min(1, player.t / player.dur);
-      player.px = (player.fromX + (player.toX - player.fromX) * k) * TILE;
-      player.py = (player.fromY + (player.toY - player.fromY) * k) * TILE;
-      player.frame = player.sliding ? 0 : k < 0.5 ? (player.parity ? 1 : 2) : 0;
-      if (k >= 1) arrive();
+      if (player.t >= player.dur) {
+        over = player.t - player.dur;
+        placeStep(1);
+        arrive();
+      } else placeStep(player.t / player.dur);
     }
     if (control && !control.walk && !busy()) {
       if (!player.moving) control.tick?.(input.current(), dt);
@@ -563,15 +749,17 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
       if (!player.moving && !busy()) {
         const raw = input.current();
         // Magnetic Hill: the room's pull reverses every direction
-        const held = raw && world.invertControls ? { ...raw, dir: flipDir(world.invertControls, raw.dir) } : raw;
-        if (held) {
+        const heldDir = raw ? (world.invertControls ? flipDir(world.invertControls, raw.dir) : raw.dir) : null;
+        if (raw) {
           path = null; pathGoal = null;
           const walking = time - lastArrive < 0.06; // mid-stride: no turn pause
-          if (held.dir !== player.dir && !walking && held.heldMs < TURN_MS) {
-            player.dir = held.dir; // quick tap → turn in place
-            turnOrder = held.order;
-          } else if (!(held.order === turnOrder && held.heldMs < TURN_MS)) {
-            tryStep(held.dir);
+          if (heldDir !== player.dir && !walking && raw.heldMs < TURN_MS) {
+            player.dir = heldDir; // quick tap → turn in place
+            turnOrder = raw.order;
+          } else if (!(raw.order === turnOrder && raw.heldMs < TURN_MS)) {
+            stepResumed = raw.resumed;
+            tryStep(heldDir);
+            stepResumed = false;
           }
         } else if (path && path.length) {
           const next = path[0];
@@ -587,6 +775,16 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
     } else if (!player.moving) {
       player.frame = 0;
     }
+    // A walk that goes on: the new step starts where the last one ran past
+    // (an ice slide that goes on counts too)
+    if (over >= 0 && player.moving && player.t === 0) {
+      const c = carryOver(over, player.dur);
+      player.t = c;
+      placeStep(c / player.dur);
+      if (follower && follower.ms > 0 && follower.t === 0) { follower.t = c; followTick(follower, 0); syncFollower(); }
+    }
+
+    tickIdle(dt, !player.moving && !guided && !busy() && !player.hidden && !emote && !path && !input.anyHeld?.());
 
     // Ambient life: capsule sparkles, whale spouts, fireflies & twinkles at night
     ambientTimer += dt;
@@ -635,24 +833,34 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
 
     // Timed set pieces (tide races, fog walks) advance only while the game is free
     hooks.tick?.(dt, busy());
-    renderer.follow(focus ? focus.px : player.px, focus ? focus.py : player.py, dt, false, !!focus?.slow);
-    // Idle frames build the next ground chunk ahead of the camera
-    if (!player.moving) renderer.prewarm?.(player.px, player.py);
+    if (pan) tickPan(dt);
+    else renderer.follow(focus ? focus.px : player.px, focus ? focus.py : player.py, dt, false, !!focus?.slow, focus === lastFocus);
+    lastFocus = focus;
+    // Ground chunks around the camera and Youssef are built a slice at a
+    // time (a small budget each frame, more while he stands still), so
+    // walking into new ground never costs a long frame
+    renderer.prewarm?.(player.px, player.py, player.moving ? 2.5 : 5);
   }
 
   // "Press A" bubble over whatever interactive thing Youssef is idly facing,
   // or a camera bubble while he stands on an unsnapped photo spot
+  const promptAt = (x, y, kind) => { promptBox.x = x; promptBox.y = y; promptBox.kind = kind; return promptBox; };
   function interactPrompt() {
     if (player.moving || busy() || path || player.hidden || time - lastArrive < 0.18) return null;
     const spot = world.photoSpotAt?.(player.x, player.y);
-    if (spot && !state.snappedPhotosSet?.has(spot.id)) return { x: player.x, y: player.y, kind: 'photo' };
-    const f = facingTile();
-    const e = entityAt(f.x, f.y);
-    if (isInteractive(e)) return { x: f.x, y: f.y, kind: e.type === 'actor' ? 'npc' : e.type };
+    if (spot && !state.snappedPhotosSet?.has(spot.id)) return promptAt(player.x, player.y, 'photo');
+    const d = DELTA[player.dir];
+    const fx = player.x + d[0], fy = player.y + d[1];
+    const e = entityAt(fx, fy);
+    if (isInteractive(e)) return promptAt(fx, fy, e.type === 'actor' ? 'npc' : e.type);
     // a story spot (curiosity) shows a small "?" only when you face it
-    return !e && hooks.inspectable?.(f.x, f.y) ? { x: f.x, y: f.y, kind: 'look' } : null;
+    return !e && hooks.inspectable?.(fx, fy) ? promptAt(fx, fy, 'look') : null;
   }
 
+  const scene = {
+    t: 0, dt: 0, player, npcs: null, duelists: null, travellers: null, look: null, region: null, flash: false,
+    defeatedDuelists: state.defeatedDuelistsSet, collected: null, snappedPhotos: null, particles, marker: null, injured: false, emote: null, prompt: null,
+  };
   function frame(now) {
     raf = 0;
     if (!running) return;
@@ -662,16 +870,19 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
     raf = requestAnimationFrame(frame);
     try {
       update(dt);
-      renderer.render({
-        t: time, dt, player, npcs, duelists, travellers: drawTravellers, look, region, flash: !!state.hasAbility?.('flash'),
-        defeatedDuelists: state.defeatedDuelistsSet, // cached; the renderer falls back to its shared empty Set
-        collected: stickersOn() ? state.collectedSet : ALL_COLLECTED,
-        snappedPhotos: state.snappedPhotosSet,
-        particles, marker,
-        injured: isBooted(),
-        emote: emote ? emote.kind : null,
-        prompt: emote ? null : interactPrompt(),
-      });
+      // one scene object, refilled every frame (no per-frame literal)
+      const sc = scene;
+      sc.t = time; sc.dt = dt; sc.npcs = npcs; sc.duelists = duelists; sc.travellers = drawTravellers;
+      sc.look = look; sc.region = region; sc.flash = !!state.hasAbility?.('flash');
+      sc.defeatedDuelists = state.defeatedDuelistsSet; // cached; the renderer falls back to its shared empty Set
+      sc.collected = stickersOn() ? state.collectedSet : ALL_COLLECTED;
+      sc.snappedPhotos = state.snappedPhotosSet;
+      sc.marker = marker;
+      sc.injured = isBooted();
+      sc.emote = emote ? emote.kind : null;
+      lastPrompt = emote ? null : interactPrompt();
+      sc.prompt = lastPrompt;
+      renderer.render(sc);
       onFrame?.(now, time);
     } catch (err) {
       console.error('[travels] frame error', err);
@@ -704,7 +915,7 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
     /** Re-read abilities / seals (after a stamp, ability or chapter change). */
     refreshWalker() { walk = walkerFor(world); },
     /** Re-read story actors / hidden people (after a story beat), then the walker. */
-    refreshActors() { loadActors(); walk = walkerFor(world); },
+    refreshActors() { loadActors(true); walk = walkerFor(world); },
     get actors() { return actors; },
     entityAt,
     /**
@@ -716,8 +927,9 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
       const a = actors.find((x) => x.id === id);
       if (!a || !steps.length) return Promise.resolve();
       return new Promise((resolve) => {
-        walks.push({ a, steps: [...steps], ms, t: 0, bx: a.ox || 0, by: a.oy || 0, done: () => {
-          if (hide) { a.ox = -9999; a.oy = -9999; }
+        walks.push({ a, steps: [...steps], ms, t: 0, parity: false, bx: a.ox || 0, by: a.oy || 0, done: () => {
+          // `hide`: fade out on arrival, then gone until refreshActors()
+          if (hide) { a.hideAfterFade = true; startFade(a, -1); }
           resolve();
         } });
       });
@@ -756,11 +968,11 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
      * Never solid; reappears behind Youssef after doors / teleports.
      */
     setFollower(look) {
-      if (!look) { follower = null; followerFig = null; loadActors(); return; }
+      if (!look) { follower = null; followerFig = null; rebuildDraw(); return; }
       follower = createFollower({ look, x: player.x, y: player.y, dir: player.dir });
       placeFollower(follower, player.x, player.y, player.dir, (a, b) => walk.isSolid(a, b));
-      followerFig = { id: 'follower', look, dir: follower.dir, x: follower.x, y: follower.y, ox: 0, oy: 0, frame: 0, follower: true };
-      loadActors();
+      followerFig = { id: 'follower', look, dir: follower.dir, x: follower.x, y: follower.y, ox: 0, oy: 0, frame: 0, follower: true, alpha: 1 };
+      rebuildDraw();
     },
     get follower() { return follower; },
     /** Chapter 6: the follower's footsteps, e.g. ['step', 'heavy'] (null = silent). */
@@ -810,8 +1022,48 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
     },
     /** The camera holds a scene without Youssef (the Epilogue's bench): he isn't drawn. */
     setPlayerHidden(on) { player.hidden = !!on; },
-    /** Point the camera at { px, py } (pixels) instead of Youssef; null = back to him. */
-    setFocus(target) { focus = target || null; },
+    /**
+     * Point the camera at { px, py } (pixels) instead of Youssef; null = back
+     * to him (the follow camera eases there; { slow } for a dolly). A pan under
+     * way stops where it is (its promise resolves) and the follow takes over.
+     */
+    setFocus(target) {
+      if (pan) { const p = pan; pan = null; p.resolve(false); }
+      focus = target || null;
+    },
+    /**
+     * Directed camera: glide to the centre of tile (tileX, tileY) over `ms`
+     * with an easing ('inOut' | 'out' | 'in' | 'linear'), clamped to the map
+     * like the follow camera; it then holds there (like setFocus) until the
+     * next pan / setFocus. panTo(null, { ms }) glides back to Youssef (riding
+     * along if he moves) and hands back to the follow camera. Resolves on
+     * arrival, in engine time (true; false if interrupted by setFocus). With
+     * reduced motion it cuts at once (resolves on the next frame). A newer pan
+     * replaces an older one, which resolves where it was.
+     */
+    panTo(tileX, tileY, opts) {
+      const back = tileX == null;
+      const o = (back ? tileY : opts) || {};
+      if (pan) { const p = pan; pan = null; p.resolve(false); }
+      const ms = reduced() ? 0 : Math.max(0, Number(o.ms ?? PAN_MS) || 0);
+      const ease = EASE[o.ease] || EASE.inOut;
+      const c = renderer.cam || { x: 0, y: 0 };
+      return new Promise((resolve) => {
+        pan = { sx: c.x, sy: c.y, back, px: back ? 0 : tileX * TILE, py: back ? 0 : tileY * TILE, t: 0, ms, ease, resolve };
+      });
+    },
+    /** True while a panTo glide is under way. */
+    get panning() { return !!pan; },
+    /**
+     * Camera shake for an impact: `strength` world px (art-pixel steps),
+     * decaying over `ms`. Skipped with reduced motion.
+     */
+    shake(strength = 2, ms = 260) {
+      if (reduced()) return;
+      renderer.shake?.(strength, ms);
+    },
+    /** Advance the world by `dt` seconds without drawing (tests, tools). */
+    advance(dt) { update(Math.max(0, Math.min(0.05, dt))); },
     /** Render one spotless frame (no bubbles, emotes or marker) for renderer.capturePostcard(). */
     renderCleanFrame() {
       renderer.follow(player.px, player.py, 0, true);
