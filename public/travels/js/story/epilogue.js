@@ -25,9 +25,12 @@
 import { EPILOGUE_TEXT as T, EPILOGUE_STEPS as S } from '../../data/story/epilogue.js';
 import { ABILITIES } from '../../data/abilities.js';
 import { play, at } from './kit.js';
+import { hold, look, back, framed, reduced } from './direct.js';
 
 const inEp = (c) => c.story.currentId === 'epilogue';
 const f = (c, k) => !!c.flag(k);
+/** The friends are in the house (from the knock until they all go out to the driveway). */
+const home = (c) => inEp(c) && f(c, 'ep:door') && !f(c, 'ep:knock');
 
 export const EP_SPOTS = {
   bench: { x: 254, y: 199 },
@@ -41,101 +44,186 @@ export const EP_SPOTS = {
   lab: { x: 5, y: 5, dir: 'right' },
   ace: { x: 6, y: 6, dir: 'up' },
   prof: { x: 7, y: 6, dir: 'up' },
+  matL: { x: 5, y: 7 }, matR: { x: 6, y: 7 },  // the doormat, where each one steps in
   driveway: { x: 132, y: 72, dir: 'left' },
   aceDrive: { x: 134, y: 72, dir: 'left' },
   hoop: { x: 131, y: 71 },
   shot: { x: 131, y: 72, dir: 'up' },
+  tower: { x: 261.5, y: 193.5 },                // the Hassan Tower, in the last sun
+  benchView: { x: 254.5, y: 199.5 },            // the frame on the bench
+  door: { x: 5.5, y: 6.5 },                     // the house door, from inside
 };
 const P = EP_SPOTS;
 const HOME_REST = { map: 'house', x: 2, y: 3, dir: 'down', town: 'ottawa' };
 
+// ── Rabat, the bench ──
+// One unbroken shot. The shutter of the last photo hands over; Youssef and
+// the HUD step out of frame under a dip, and the frame opens on the tower in
+// the sunset. The camera comes slowly down to the bench, where Prof. Atlas
+// sits alone; Director Standby walks up the path; three lines, with room
+// between them; she sits; the camera holds on the two of them; the sunset
+// goes to black, and the credits come up out of the black.
 async function benchScene(ui, c) {
   if (f(c, 'ep:bench')) return;
   c.setFlag('ep:start');
   ui.quiet?.(true);
   ui.music?.('SILENT'); // (Phase 6) the bench: no music, only the city
   ui.respawn(HOME_REST);
-  ui.cinema?.(true);
-  ui.refresh?.();
+  await ui.wait?.(1); // the chapter card (CH7 COMPLETE · EPILOGUE) finishes first
+  ui.letterbox?.(true);
   ui.atmosphere?.('rabat_sunset');
-  ui.camera?.(P.bench.x, P.bench.y);
-  await ui.wait?.(1600);
-  await ui.walk?.('ep_standby', ['up', 'up'], { ms: 620 });
+  ui.refresh?.();
+  const toTower = look(ui, P.tower.x, P.tower.y, 900);
+  await ui.cinema?.(true); // under the dip: the camera lands on the tower
+  await toTower;
+  await hold(ui, 1500);
+  await look(ui, P.benchView.x, P.benchView.y, 2800); // down the minaret, across the square, to the bench
+  await hold(ui, 1300); // Atlas, alone, the pass on his knee
+  await ui.walk?.('ep_standby', ['up', 'up'], { ms: 640 });
   ui.face?.('ep_standby', 'left');
-  await ui.wait?.(700);
+  ui.face?.('ep_atlas', 'right');
+  await hold(ui, 900);
   await ui.say(T.late);
+  await hold(ui, 800);
   await ui.say(T.seat);
+  await hold(ui, 700);
   ui.decor?.({ pass: P.bench });
+  await hold(ui, 900);
   await ui.say(T.kept);
-  await ui.wait?.(1400);
+  await hold(ui, 500);
+  await ui.walk?.('ep_standby', ['up'], { ms: 700 }); // she sits
+  ui.face?.('ep_standby', 'down');
+  ui.face?.('ep_atlas', 'down');
+  await hold(ui, 2000); // the two of them and the tower; nothing else
   c.setFlag('ep:bench');
+  await ui.fade?.(reduced() ? 200 : 2200);
+  // under the black: the bench is struck
   ui.decor?.({ pass: null });
-  await ui.wake?.();
-  ui.camera?.(null);
+  await back(ui, 0);
   ui.atmosphere?.(null);
-  await creditsScene(ui, c);
+  ui.letterbox?.(false);
+  await creditsScene(ui, c, { dark: true });
 }
 
-async function creditsScene(ui, c) {
+async function creditsScene(ui, c, { dark = false } = {}) {
   if (f(c, 'ep:credits')) return;
   ui.music?.('SILENT'); // (Phase 6) the Epilogue is silent from the bench to the final card
-  ui.cinema?.(true);
+  if (!dark) await ui.cinema?.(true);
   ui.quiet?.(true);
+  await hold(ui, 600);
   await ui.credits?.();
   c.setFlag('ep:credits');
-  await homeScene(ui, c);
+  await homeScene(ui, c, { dark });
 }
 
-async function homeScene(ui, c) {
-  await ui.goto('house', P.homeIn.x, P.homeIn.y, P.homeIn.dir);
-  ui.cinema?.(false);
-  ui.heal?.({ quiet: true });
-  ui.refresh?.();
+// Home: still black from the reel; the move happens in the dark and the
+// house comes up with Youssef back in frame at his own door.
+async function homeScene(ui, c, { dark = false } = {}) {
+  if (dark) {
+    await ui.goto('house', P.homeIn.x, P.homeIn.y, P.homeIn.dir);
+    ui.heal?.({ quiet: true });
+    ui.refresh?.();
+    await hold(ui, 500);
+    await ui.cinema?.(false); // Youssef and the HUD back as the frame comes up
+    await ui.unfade?.(1200); // (cinema's own dip has already lifted the black; this is a no-op then)
+  } else {
+    await ui.goto('house', P.homeIn.x, P.homeIn.y, P.homeIn.dir);
+    await ui.cinema?.(false);
+    ui.heal?.({ quiet: true });
+    ui.refresh?.();
+  }
+  await hold(ui, 600);
   await ui.card(T.homeCard);
 }
 
 async function fridgeScene(ui, c) {
   if (f(c, 'ep:knock')) { await ui.say(T.fridgeAfter); await ui.fridge?.(); return; }
-  await ui.say(T.fridge);
+  ui.letterbox?.(true);
+  try {
+    await look(ui, P.fridge.x, P.fridge.y - 0.5, 600);
+    await hold(ui, 900);
+    await ui.say(T.fridge);
+    await hold(ui, 400);
+  } finally { ui.letterbox?.(false); }
   await ui.fridge?.();
   c.setFlag('ep:fridge');
   await knockScene(ui, c);
 }
 
+// The knock: two raps, Youssef turns, the camera finds the door, and they
+// come in two by two off the doormat — nobody pops in.
 async function knockScene(ui, c) {
   if (f(c, 'ep:knock')) return;
   ui.quiet?.(true);
-  ui.sound?.('bump');
-  await ui.wait?.(300);
-  ui.sound?.('bump');
-  await ui.say(T.knock);
-  c.setFlag('ep:door'); // the crew comes in
-  ui.refresh?.();
-  ui.face?.('player', 'down');
-  await ui.say(T.magnet);
+  await framed(ui, async () => {
+    await hold(ui, 700);
+    ui.sound?.('bump');
+    await hold(ui, 300);
+    ui.sound?.('bump');
+    await hold(ui, 400);
+    ui.face?.('player', 'down');
+    await look(ui, P.door.x, P.door.y, 900);
+    await ui.say(T.knock);
+    c.setFlag('ep:in1', false); // (a replay after a reload starts from the mat again)
+    c.setFlag('ep:in2', false);
+    c.setFlag('ep:door'); // the crew and Lab Mate on the mat
+    ui.refresh?.();
+    await Promise.all([
+      ui.walk?.('ep_crew', ['left', 'up'], { ms: 380 }),
+      ui.walk?.('ep_lab', ['up', 'up', 'left'], { ms: 380 }),
+    ]);
+    c.setFlag('ep:in1'); // Ace and Prof. Atlas behind them
+    ui.refresh?.();
+    await Promise.all([
+      ui.walk?.('ep_ace_home', ['up'], { ms: 420 }),
+      ui.walk?.('ep_prof_home', ['right', 'right', 'up'], { ms: 380 }),
+    ]);
+    c.setFlag('ep:in2');
+    ui.refresh?.();
+    await look(ui, 5.5, 5, 700);
+    await hold(ui, 500);
+    await ui.say(T.magnet);
+  }, { home: 500 });
   await ui.magnet('epilogue_ottawa', { calm: true });
   await ui.say(T.magnetDone);
-  await ui.say(T.croissant);
+  await hold(ui, 500);
+  await ui.say(T.croissant.slice(0, 1));
+  await hold(ui, 400);
+  await ui.say(T.croissant.slice(1));
   if ((c.state.bagCount?.('croissant') || 0) > 0) c.state.useItem?.('croissant');
+  await hold(ui, 500);
   await ui.say(T.outside);
   c.setFlag('ep:knock');
-  await ui.goto('world', P.driveway.x, P.driveway.y, P.driveway.dir);
+  // out the door together: the evening light is on the driveway when the iris opens
   ui.atmosphere?.('driveway_evening');
+  await ui.goto('world', P.driveway.x, P.driveway.y, P.driveway.dir);
+  await hold(ui, 400);
+  await framed(ui, async () => {
+    await look(ui, P.hoop.x, P.hoop.y, 900);
+    await hold(ui, 900);
+  }, { home: 700 });
 }
 
+// The last input of the game. Before it: Ace, the bounce pass. After it: the
+// ball drops through, a beat of nothing, the evening goes slowly to black,
+// and the final card is read on the black. Free roam comes up out of it.
 async function hoopScene(ui, c) {
   if (f(c, 'ep:done')) return;
   if (!f(c, 'ep:knock')) return;
   ui.quiet?.(true);
   ui.atmosphere?.('driveway_evening');
   if (!f(c, 'ep:ball')) {
+    ui.face?.('ep_ace', 'left');
+    await hold(ui, 400);
     await ui.say(T.driveway);
     c.setFlag('ep:ball');
   }
   const r = await ui.minigame('hoop', { cantMiss: true, need: 1, quiet: true });
   if (!r?.won) { await ui.say(T.shotLater); return; }
+  await hold(ui, 1200); // the net, then nothing
+  await ui.fade?.(reduced() ? 200 : 2000);
   await ui.finalCard?.(T.finalCard);
-  // free roam: home, the whole world open, every ability
+  // free roam: home, the whole world open, every ability (set in the dark)
   for (const a of ABILITIES) if (!c.story.hasAbility?.(a.id)) ui.grant(a.id);
   ui.respawn('ottawa');
   ui.heal?.({ quiet: true });
@@ -143,6 +231,8 @@ async function hoopScene(ui, c) {
   ui.quiet?.(false);
   ui.music?.(null); // free roam: the map's own music again
   ui.atmosphere?.(null);
+  await hold(ui, 500);
+  await ui.unfade?.(reduced() ? 200 : 1800);
 }
 
 export default {
@@ -169,11 +259,16 @@ export default {
     // the bench: Prof. Atlas, and Director Standby walking up
     { id: 'ep_atlas', map: 'world', ...P.atlas, look: 'guide', name: 'PROF. ATLAS', still: true, when: (c) => inEp(c) && !f(c, 'ep:bench') },
     { id: 'ep_standby', map: 'world', ...P.standby, look: 'standby', name: 'STANDBY', still: true, when: (c) => inEp(c) && !f(c, 'ep:bench') },
-    // home: the knock
-    { id: 'ep_crew', map: 'house', ...P.crew, look: 'crew', name: 'CREW', when: (c) => inEp(c) && f(c, 'ep:door') && !f(c, 'ep:knock') },
-    { id: 'ep_lab', map: 'house', ...P.lab, look: 'researcher', name: 'LAB MATE', when: (c) => inEp(c) && f(c, 'ep:door') && !f(c, 'ep:knock') },
-    { id: 'ep_ace_home', map: 'house', ...P.ace, look: 'duelist_ace', name: 'TOWER ACE', when: (c) => inEp(c) && f(c, 'ep:door') && !f(c, 'ep:knock') },
-    { id: 'ep_prof_home', map: 'house', ...P.prof, look: 'guide', name: 'PROF. ATLAS', when: (c) => inEp(c) && f(c, 'ep:door') && !f(c, 'ep:knock') },
+    // home: the knock. They come in off the doormat two by two (ep:door →
+    // ep:in1 → ep:in2): each stands where its walk ends, so nobody jumps
+    { id: 'ep_crew', map: 'house', ...P.matL, dir: 'up', look: 'crew', name: 'CREW', when: (c) => home(c) && !f(c, 'ep:in1') },
+    { id: 'ep_crew', map: 'house', ...P.crew, look: 'crew', name: 'CREW', when: (c) => home(c) && f(c, 'ep:in1') },
+    { id: 'ep_lab', map: 'house', ...P.matR, dir: 'up', look: 'researcher', name: 'LAB MATE', when: (c) => home(c) && !f(c, 'ep:in1') },
+    { id: 'ep_lab', map: 'house', ...P.lab, look: 'researcher', name: 'LAB MATE', when: (c) => home(c) && f(c, 'ep:in1') },
+    { id: 'ep_ace_home', map: 'house', ...P.matR, dir: 'up', look: 'duelist_ace', name: 'TOWER ACE', when: (c) => home(c) && f(c, 'ep:in1') && !f(c, 'ep:in2') },
+    { id: 'ep_ace_home', map: 'house', ...P.ace, look: 'duelist_ace', name: 'TOWER ACE', when: (c) => home(c) && f(c, 'ep:in2') },
+    { id: 'ep_prof_home', map: 'house', ...P.matL, dir: 'right', look: 'guide', name: 'PROF. ATLAS', when: (c) => home(c) && f(c, 'ep:in1') && !f(c, 'ep:in2') },
+    { id: 'ep_prof_home', map: 'house', ...P.prof, look: 'guide', name: 'PROF. ATLAS', when: (c) => home(c) && f(c, 'ep:in2') },
     // the driveway (and after: the crew stays for dinner on the lawn)
     { id: 'ep_ace', map: 'world', ...P.aceDrive, look: 'duelist_ace', name: 'TOWER ACE', when: (c) => f(c, 'ep:knock') },
   ],

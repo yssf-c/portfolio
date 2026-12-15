@@ -30,6 +30,7 @@ import { POSTGAME_STORY_TEXT as T, GREAT_SIGHT_PAGES } from '../../data/story/po
 import { POSTGAME_TEXT as TP, EPILOGUE_TEXT as TE } from '../../data/story/epilogue.js';
 import { sightFlag, rematchFlag } from '../game/journal.js';
 import { play } from './kit.js';
+import { hold, look, back } from './direct.js';
 import { aceCountDue, homeHides } from './curio/home.js';
 
 const inPg = (c) => c.story.currentId === 'postgame';
@@ -58,6 +59,9 @@ export const PG_SPOTS = {
   rope: { map: 'jungfrau', x: 12, y: 4 }, // the only way off the summit rows: roped off
   valley: { map: 'world', x: 326, y: 74, dir: 'down' }, // Interlaken, below the cog
 };
+
+/** The free roam's first shot: over the house roof, up the street toward the terminal. */
+const PG_OPEN = { x: 136, y: 67 };
 
 /** The Great Sights: a rect you walk (or paddle) into after dark. */
 export const PG_SIGHTS = {
@@ -185,9 +189,21 @@ export default {
 
   tracker: () => ({ title: TP.tracker.title, text: TP.tracker.text, target: null }),
 
-  // a beat after the final card: one notice, then nothing else pops up
+  // Out of the final card's black: the driveway in the evening. The camera
+  // eases up off Youssef over the house and the street (the whole map is
+  // open now), holds, and comes home; the bars go; a beat; one notice, then
+  // nothing else pops up.
   onStart: (c) => play(c, async (ui) => {
-    await ui.wait?.(1800);
+    ui.letterbox?.(true);
+    try {
+      await hold(ui, 700);
+      await look(ui, PG_OPEN.x, PG_OPEN.y, 2200);
+      await hold(ui, 1100);
+    } finally {
+      await back(ui, 1600);
+      ui.letterbox?.(false);
+    }
+    await hold(ui, 900);
     c.setFlag('pg:notice');
     ui.toast('🗺', T.notice[0].replace(/^NARRATOR: /, ''));
   }),
