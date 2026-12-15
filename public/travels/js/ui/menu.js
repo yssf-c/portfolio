@@ -18,12 +18,14 @@ import { buildLoadout } from '../game/combat.js';
 import { DEX_STOLEN_TEXT } from '../../data/story/systems.js';
 import { JOURNAL_TEXT as JT, GREAT_SIGHT_PAGES, REGION_NAMES, POSTGAME_STORY_TEXT, ACHIEVEMENT_ICONS } from '../../data/story/postgame.js';
 import { withGameAchievements } from '../game/journal.js';
+import { NOTES_TEXT as NT } from '../../data/story/curiosity.js';
 
 const TABS = [
   { id: 'dex', label: 'FRIDGE', short: 'FRIDGE', icon: '★' },
   { id: 'map', label: 'MAP & FLY', short: 'MAP', icon: '✈' },
   { id: 'quests', label: 'QUESTS', short: 'QUESTS', icon: '❖' },
   { id: 'photos', label: 'POSTCARDS', short: 'PHOTOS', icon: '📷' },
+  { id: 'notes', label: 'NOTES', short: 'NOTES', icon: '✎' },
   { id: 'trainer', label: 'TRAVEL CARD', short: 'CARD', icon: '☺' },
 ];
 
@@ -464,6 +466,7 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
     else if (tab === 'map') renderMap();
     else if (tab === 'quests') renderQuests();
     else if (tab === 'photos') renderPhotos();
+    else if (tab === 'notes') renderNotes();
     else renderTrainer();
   }
 
@@ -1070,6 +1073,39 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
       })));
   }
 
+  // ── NOTES: the curiosity log (js/game/curiosity.js). Found cards are
+  //    written down; faint LEAD cards are things someone pointed at. ──
+  function renderNotes() {
+    const notes = journal?.notes?.();
+    const board = notes ? notes.board() : [];
+    body.append(el('p', { class: 'notes-intro small muted', text: board.length ? NT.intro : NT.empty }));
+    for (const m of board) {
+      body.append(el('section', { class: `notes-thread${m.solved ? ' is-solved' : ''}`, 'aria-label': m.title },
+        el('header', { class: 'notes-head' },
+          el('h3', { class: 'px', text: m.title }),
+          m.solved ? el('span', { class: 'notes-stamp px', text: NT.solved })
+            : el('span', { class: 'notes-count small', text: NT.count(m.found, m.total) })),
+        m.solved ? el('p', { class: 'notes-solved', text: m.solvedText }) : el('p', { class: 'notes-teaser small muted', text: m.teaser }),
+        el('ol', { class: 'notes-cards' }, m.cards.map((c) => (c.state === 'found'
+          ? el('li', { class: `note-card${c.isNew ? ' is-new' : ''}` },
+            el('div', { class: 'note-top' },
+              el('span', { class: 'note-title', text: c.title }),
+              c.isNew ? el('span', { class: 'note-new px', text: NT.newBadge }) : null),
+            el('div', { class: 'note-place small', text: c.place }),
+            el('p', { class: 'note-text', text: c.text }))
+          : el('li', { class: 'note-card is-lead' },
+            el('div', { class: 'note-top' }, el('span', { class: 'note-lead px', text: `? ${NT.lead}` })),
+            el('p', { class: 'note-text', text: c.rumor })))))));
+      // reading a thread clears its NEW marks (next time it opens)
+      if (m.unread) notes.markRead(m.id);
+    }
+    syncNotesBadge();
+  }
+  function syncNotesBadge() {
+    const n = journal?.notes?.();
+    root.querySelector('[data-tab="notes"]')?.classList.toggle('has-new', !!n?.unread);
+  }
+
   function renderQuests() {
     body.append(storyOn() ? renderStory() : renderCampaign() || '', renderSideQuests() || '', el('section', { class: 'quest-section' },
       el('div', { class: 'quest-section-head' },
@@ -1604,6 +1640,7 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
     lastPick = { id: null, at: 0 };
     select(which, { entering: true });
     root.querySelector(`[data-tab="${which}"]`)?.focus({ preventScroll: true });
+    syncNotesBadge();
   }
 
   function close(sound = true) {
@@ -1644,7 +1681,7 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
       if (e.code === 'Escape' || e.code === 'KeyX') { e.preventDefault(); close(); return true; }
       if (e.code === 'KeyM') { e.preventDefault(); if (tab === 'map') close(); else select('map'); return true; }
       if (e.code === 'KeyQ') { e.preventDefault(); if (tab === 'quests') close(); else select('quests'); return true; }
-      if (/^Digit[1-5]$/.test(e.code)) { e.preventDefault(); select(TABS[Number(e.code.slice(5)) - 1].id); return true; }
+      if (/^Digit[1-6]$/.test(e.code)) { e.preventDefault(); select(TABS[Number(e.code.slice(5)) - 1].id); return true; }
       return false;
     },
   };

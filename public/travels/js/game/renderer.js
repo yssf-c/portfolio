@@ -1016,6 +1016,16 @@ export function createRenderer(canvas, initialWorld) {
       ctx.fillRect(x + 5, y + 3, 1, 1);
       return;
     }
+    if (p.kind === 'look') {
+      // a small "?": something here is worth a second look
+      ctx.fillStyle = '#1a1a24';
+      ctx.fillRect(x + 4, y + 1, 3, 1); ctx.fillRect(x + 7, y + 2, 1, 1);
+      ctx.fillRect(x + 6, y + 3, 1, 1); ctx.fillRect(x + 5, y + 4, 1, 1);
+      ctx.fillRect(x + 5, y + 6, 1, 1);
+      ctx.fillStyle = (t % 2.2) < 0.18 ? '#f2c23e' : '#1a1a24';
+      ctx.fillRect(x + 3, y + 2, 1, 1);
+      return;
+    }
     // dots "type" in one by one, then hold
     const shown = Math.floor(t * 3) % 4 || 3;
     for (let i = 0; i < 3; i++) {

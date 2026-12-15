@@ -65,6 +65,10 @@ import { MAGNET_TABLE } from '../data/magnets.js';
 import { CREDITS_LINES, CREDITS_TITLE } from '../data/story/epilogue.js';
 import { masteryItems, regionMastery, masteryGot, storyFeats, gameAchievements, stampList, sightFlag, masteredFlag } from './game/journal.js';
 import { GREAT_SIGHT_PAGES, JOURNAL_TEXT, POSTGAME_STORY_TEXT, REGION_NAMES } from '../data/story/postgame.js';
+import { CURIOSITY } from './story/curiosity.js';
+import { createNotes } from './game/curiosity.js';
+import { NOTES_TEXT } from '../data/story/curiosity.js';
+import { createCurioDecor, composeDecor } from './ui/curiodecor.js';
 
 // ── 1. Theme first (no flash) ──
 initTheme(config.site.defaultTheme);
@@ -125,10 +129,28 @@ const story = createStory({
   state,
   modules: CHAPTER_MODULES,
   frontier: FRONTIER,
+  layers: [CURIOSITY],
   legacyTracker: createLegacyTracker({ state, config, world }),
   regions: Object.keys(world.looks || {}),
 });
 state.setAbilityProvider?.(story.hasAbility);
+// The NOTES log: five optional mysteries (data/story/curiosity.js)
+const notes = createNotes({ story });
+let curioDecor = null; // set once the renderer exists (see renderer.setDecor)
+// Inspectable story spots on the current map, as a tile Set rebuilt only
+// when the map or a story flag changes (the prompt asks every idle frame)
+let spotRev = 0, spotMap = null, spotSeen = -1, spotTiles = null;
+function spotTilesFor(map) {
+  if (map !== spotMap || spotSeen !== spotRev) {
+    spotMap = map; spotSeen = spotRev;
+    const w = map.w;
+    spotTiles = new Set();
+    for (const m of [CURIOSITY]) for (const sp of m.spots || []) {
+      if (sp.map === map.id && story.spotAt(map.id, sp.x, sp.y)) spotTiles.add(sp.y * w + sp.x);
+    }
+  }
+  return spotTiles;
+}
 // A save made while Phase 1 ran the pre-story campaign (legacy mode) meets
 // the story: it starts the Prologue in Youssef's house, keeping settings,
 // postcards, wildlife and titles (state.adoptLegacy). Warp saves are canned.
@@ -451,6 +473,7 @@ function showChapterBanner(id) {
   showBanner({ name: ban.name, sub: ban.sub || '', chapter: true }, false, 3600);
 }
 story.onEvent((type, p) => {
+  if (type === 'flag' || type === 'step' || type === 'chapter') spotRev++;
   // the postgame has no title card: its one notice comes a beat after the final card
   if (type === 'chapter' && p.next && p.next !== 'postgame') showChapterBanner(p.next);
   // a new chapter never opens its first fight on the last chapter's leftover HP
@@ -543,6 +566,7 @@ const journal = {
     .filter((c) => (c.kind === 'side' || c.id === 'postgame' ? c.state !== 'locked' : true))
     .map((c) => ({ id: c.id, state: c.state, title: c.state === 'locked' ? JOURNAL_TEXT.unknown : (story.banner(c.id)?.name || c.title) })),
   tracker: () => story.tracker(),
+  notes: () => (story.legacy ? null : notes),
   mastery: regionProgress,
   stamps: () => stampList(state),
   carryOn: () => resolveCarryOn({ state, config }),
@@ -1707,6 +1731,8 @@ async function storyHandles(event, ...args) {
 }
 /** After any story beat: steps, actors, walker, HUD. */
 function afterStory() {
+  spotRev++;
+  curioDecor?.invalidate();
   story.poll();
   engine.refreshActors();
   applyArea(true);
@@ -1810,6 +1836,26 @@ function createRuntime() {
     },
     async banner(id) { showChapterBanner(id); await wait(900); },
     toast(icon, text) { showToast(icon, text, 2400, 'good'); },
+    /** Curiosity: write a clue in NOTES. The first time only: a pencil
+     *  sound, a NOTED toast with the card title, a lead toast when it
+     *  points somewhere new, and the solve sting when a thread closes. */
+    async note(id) {
+      const r = notes.learn(id);
+      if (!r.first) return r;
+      const c = notes.clue(id);
+      audio.play('note');
+      engine.showEmote?.('?', 0.9);
+      showToast('✎', `${NOTES_TEXT.found} · ${c.title}`, 2600, 'good');
+      if (r.solved) {
+        await wait(700);
+        audio.play('solve');
+        showToast('✦', `${NOTES_TEXT.toastSolved}: ${notes.mystery(r.mystery)?.title || ''}`, 3200, 'good');
+      } else if (r.leads.length) {
+        showToast('?', NOTES_TEXT.toastLead, 2000);
+      }
+      menu.refresh();
+      return r;
+    },
     passiveName: () => resolveCarryOn({ state, config }).passive?.name || '',
 
     /** A story battle. Lost → wake at the town's rest stop (unless soft). */
@@ -2235,11 +2281,26 @@ const hooks = {
   },
 
   mapChanged(next) {
+    spotRev++;
+    curioDecor?.invalidate();
     minimap.setWorld?.(next);
     if (engineReady) queueMicrotask(() => applyArea(true));
     engine.setLook(next.look || null);
     audio.setRegion(musicRegionAt(engine.player.x, engine.player.y));
     updateCampaign();
+  },
+
+  // Curiosity: a story spot on the faced tile (engine asks every idle frame)
+  inspectable(x, y) {
+    if (story.legacy) return false;
+    const map = engine.world;
+    return !!map && spotTilesFor(map).has(y * map.w + x);
+  },
+  async inspect(x, y) {
+    const sp = story.spotAt(engine.world.id, x, y);
+    if (!sp) return;
+    await sp.run();
+    afterStory();
   },
 
   // Set pieces: clock + tide (engine loop), click-walk refused on scrambled maps
@@ -2584,7 +2645,9 @@ function onFrame(now) {
 
 let booted = false;
 const dreamDecor = createDreamDecor({ crossing: () => setPieces?.active?.kind === 'bridges' ? setPieces.active.st : null });
-renderer.setDecor(dreamDecor);
+curioDecor = createCurioDecor({ story });
+renderer.setDecor(composeDecor(dreamDecor, curioDecor));
+story.onEvent(() => curioDecor?.invalidate());
 const engine = createEngine({
   world: startMap, state, renderer, particles, input, audio, hooks, blocked: () => mode() !== 'play', onFrame, walkerFor,
   story: { actors: (mapId) => story.actors(mapId), hidden: () => story.hidden(), stickers: () => story.legacy },

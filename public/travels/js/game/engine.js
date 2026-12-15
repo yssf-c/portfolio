@@ -395,6 +395,9 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
     // Standing on an uncollected capsule (e.g. after loading a save)
     const here = stickerAt(player.x, player.y);
     if (here) { interactWith({ type: 'sticker', ref: here }); return; }
+    // A story spot on the faced tile (a mark on a wall, a clock, a lamp):
+    // only when nothing solid answers, so it never steals a landmark's A
+    if (!e && hooks.inspectable?.(f.x, f.y)) { withPause(() => hooks.inspect?.(f.x, f.y)); return; }
     // Standing on an already-snapped photo spot with nothing ahead: re-shoot it
     if (spot) withPause(() => hooks.photoSpot?.(spot));
   }
@@ -645,7 +648,9 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
     if (spot && !state.snappedPhotosSet?.has(spot.id)) return { x: player.x, y: player.y, kind: 'photo' };
     const f = facingTile();
     const e = entityAt(f.x, f.y);
-    return isInteractive(e) ? { x: f.x, y: f.y, kind: e.type === 'actor' ? 'npc' : e.type } : null;
+    if (isInteractive(e)) return { x: f.x, y: f.y, kind: e.type === 'actor' ? 'npc' : e.type };
+    // a story spot (curiosity) shows a small "?" only when you face it
+    return !e && hooks.inspectable?.(f.x, f.y) ? { x: f.x, y: f.y, kind: 'look' } : null;
   }
 
   function frame(now) {

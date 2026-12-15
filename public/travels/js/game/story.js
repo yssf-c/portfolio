@@ -64,7 +64,7 @@ export const REGION_STATES = ['sealed', 'open', 'cleared', 'mastered'];
 // Regions that stay sealed even in legacy mode (content not built yet)
 export const LEGACY_SEALED = ['newyork'];
 
-export function createStory({ state, chapters = CHAPTERS, modules = {}, legacyTracker = null, regions = null, frontier = null } = {}) {
+export function createStory({ state, chapters = CHAPTERS, modules = {}, legacyTracker = null, regions = null, frontier = null, layers = [] } = {}) {
   const byId = new Map(chapters.map((c) => [c.id, c]));
   const mainLine = chapters.filter((c) => c.kind !== 'side').map((c) => c.id);
   const listeners = new Set();
@@ -89,9 +89,12 @@ export function createStory({ state, chapters = CHAPTERS, modules = {}, legacyTr
     const cur = moduleFor(s.chapter) || frontier;
     if (cur) out.push(cur);
     for (const id of sideIds) if (api.sideActive(id)) out.push(moduleFor(id));
+    // Always-on layers (the curiosity mysteries) come last: a chapter
+    // always gets first claim on an event
+    for (const l of layers) out.push(l);
     return out;
   }
-  const allModules = () => [...Object.values(modules), ...(frontier ? [frontier] : [])];
+  const allModules = () => [...Object.values(modules), ...(frontier ? [frontier] : []), ...layers];
   const inRect = (t, x, y) => x >= t.x0 && x <= t.x1 && y >= t.y0 && y <= t.y1;
 
   const api = {
@@ -278,6 +281,30 @@ export function createStory({ state, chapters = CHAPTERS, modules = {}, legacyTr
         return { ...t, run: () => { if (t.once) api.setFlag(`trigger:${t.id}`); return t.run(ctx()); } };
       }
       return null;
+    },
+    /** An inspectable story spot on the tile (x, y) of `mapId` (no entity
+     *  needed: a mark on a wall, a clock, a lamp), or null.
+     *  Module shape: spots:[{ id, map, x, y, when?(ctx), run(ctx) }] */
+    spotAt(mapId, x, y) {
+      if (api.legacy) return null;
+      const c = ctx();
+      for (const m of activeModules()) for (const sp of m.spots || []) {
+        if (sp.map !== mapId || sp.x !== x || sp.y !== y) continue;
+        if (sp.when && !sp.when(c)) continue;
+        return { ...sp, run: () => sp.run(ctx()) };
+      }
+      return null;
+    },
+    /** Small world marks to draw on `mapId` right now (curiosity decals).
+     *  Module shape: decals:[{ id, map, x, y, kind, when?(ctx), ...extra }] */
+    decals(mapId) {
+      if (api.legacy) return [];
+      const c = ctx();
+      const out = [];
+      for (const m of allModules()) for (const d of m.decals || []) {
+        if (d.map === mapId && (!d.when || d.when(c))) out.push(d);
+      }
+      return out;
     },
     /** The first live story area covering (x, y) on `mapId`, or null. */
     areaAt(mapId, x, y) {
