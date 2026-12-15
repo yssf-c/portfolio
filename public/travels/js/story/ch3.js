@@ -31,7 +31,7 @@ import {
   CASINO_ENTRY, CASINO_STAFF, CONCIERGE_AT, CORRIDOR_START, CORRIDOR_GOAL, CORRIDOR_GUARDS, CORRIDOR_BEAT,
   YACHT_ENTRY, YACHT_QUAY, YACHT_GOAL, YACHT_GUARDS, COLLECTOR_AT, VAULT_FLOOR,
 } from '../game/maps/monaco.js';
-import { STOLEN_BY_COLLECTOR } from './ch2.js';
+import { STOLEN_BY_COLLECTOR, framed, lookAt, toward, here } from './ch2.js';
 
 // ── Where everything stands (world tiles unless noted) ──
 export const CH3_SPOTS = {
@@ -141,12 +141,21 @@ async function flyScene(ui, c) {
   c.setFlag('c3:fly'); // landed: a reload in Amsterdam never sends you back to the terminal
   ui.respawn('amsterdam');
   await ui.banner('ch3');
-  await ui.say(T.arrive);
+  // the camera finds the racks before the line does: hooks, and nothing on them
+  await framed(ui, async () => {
+    await lookAt(ui, A.shopkeeper.x, A.shopkeeper.y - 1, { ms: 900, hold: 500 });
+    await ui.say(T.arrive);
+  });
 }
 
 async function shopScene(ui, c) {
   if (f(c, 'c3:shop')) { await ui.say(T.shopAgain); return; }
-  await ui.say(T.shopkeeper);
+  await ui.say(T.shopkeeper.slice(0, 1));
+  await framed(ui, async () => {
+    // "didn't even ask what the canal was called": the canal, and its sign
+    await lookAt(ui, A.sign.x, A.sign.y + 1, { ms: 1100, hold: 300 });
+    await ui.say(T.shopkeeper.slice(1));
+  });
   c.setFlag('c3:shop');
 }
 
@@ -154,30 +163,46 @@ async function ringScene(ui, c) {
   if (!f(c, 'c3:shop')) { await ui.say(T.ringSign); return; }
   if (!f(c, 'c3:ring_read')) {
     await ui.say(T.ringSign);
-    await ui.say(T.ringLab);
-    await ui.say(T.ringRule);
+    await framed(ui, async () => {
+      // the ring from above: three banks, seven bridges, the lock at the far end
+      await lookAt(ui, 313, 12, { ms: 1000, hold: 300 });
+      await ui.say(T.ringLab);
+      await lookAt(ui, A.racer.x, A.racer.y, { ms: 800, hold: 250 });
+      await ui.say(T.ringRule);
+    });
     c.setFlag('c3:ring_read');
   } else await ui.say(T.ringSign);
   if (await ui.ask(T.ringAsk, T.ringChoices) !== 0) { await ui.say(T.ringLater); return; }
   const r = await ui.bridges(CANAL_RING, T.bridges);
   if (!r?.won) return;
-  await ui.say(T.ringWon);
   c.setFlag('c3:ring');
+  await framed(ui, async () => {
+    // by the lock, a bell: the camera goes to find who rang it
+    ui.sound('bell');
+    await lookAt(ui, A.racer.x, A.racer.y, { ms: 900, hold: 250 });
+    await ui.say(T.ringWon);
+  });
   ui.refresh();
 }
 
 async function racerScene(ui, c) {
   if (!f(c, 'c3:ring')) { await ui.say(T.racerEarly); return; }
   if (f(c, 'c3:racer_met') && await ui.ask(T.racerAgain, T.racerChoices) !== 0) return;
+  if (!f(c, 'c3:racer_met')) { ui.sound('bell'); await ui.wait(300); }
   c.setFlag('c3:racer_met');
   if (await ui.fight('canal_racer_ch3', { id: 'canal_racer', town: 'amsterdam' }) !== 'won') return;
+  await ui.wait(350);
   await ui.say(T.racerWon);
   await ui.stamp('canal_racer');
   await ui.say(T.stamp);
   await ui.say(T.racerMagnet);
   await ui.magnet('amsterdam_stamp');
   ui.heal();
-  await ui.say(T.racerPlan);
+  await ui.say(T.racerPlan.slice(0, 1));
+  // she rides off south ahead of him; the bell fades down the lane
+  ui.sound('bell');
+  await ui.walk('c3_racer', ['down', 'down', 'down', 'down', 'down'], { ms: 140, hide: true });
+  await ui.say(T.racerPlan.slice(1));
   c.setFlag('c3:racer');
 }
 
@@ -187,16 +212,36 @@ async function cafeScene(ui, c) {
   await ui.say(T.cafe);
   const r = await ui.minigame('cafe');
   if (!r?.won) { await ui.say(T.cafeLater); return; }
-  await ui.say(T.cafePlan);
+  // the plan, one piece at a time, a click of the board between them
+  await framed(ui, async () => {
+    for (let i = 0; i < T.cafePlan.length; i++) {
+      ui.sound('cursor');
+      await ui.wait(i ? 260 : 450);
+      await ui.say(T.cafePlan.slice(i, i + 1));
+    }
+  });
   c.setFlag('c3:cafe');
   ui.respawn('paris');
 }
 
+// Under the Eiffel Tower: up the iron first, then down to who is waiting at its feet.
 async function aceScene(ui, c) {
-  if (!f(c, 'c3:ace_met')) { await ui.say(T.ace); c.setFlag('c3:ace_met'); }
-  else if (await ui.ask(T.aceAgain, T.aceChoices) !== 0) { await ui.say(T.aceLater); return; }
+  if (!f(c, 'c3:ace_met')) {
+    await framed(ui, async () => {
+      await ui.emote('!');
+      await lookAt(ui, 283, 44, { ms: 1000, hold: 350 });
+      await lookAt(ui, P.paris.ace.x, P.paris.ace.y, { ms: 700, hold: 150 });
+      ui.face('c3_ace', toward(P.paris.ace, here(c)));
+      await ui.wait(250);
+      await ui.say(T.ace);
+    }, { home: 500 });
+    c.setFlag('c3:ace_met');
+  } else if (await ui.ask(T.aceAgain, T.aceChoices) !== 0) { await ui.say(T.aceLater); return; }
   if (await ui.fight('ace_paris', { town: 'paris' }) !== 'won') return;
+  await ui.wait(350);
   await ui.say(T.aceAfter);
+  // he goes for croissants
+  await ui.walk('c3_ace', ['left', 'left', 'up', 'up'], { hide: true });
   c.setFlag('c3:ace');
   ui.heal();
 }
@@ -205,13 +250,20 @@ async function judgeScene(ui, c) {
   if (!f(c, 'c3:ace')) { await ui.say(T.judgeEarly); return; }
   if (f(c, 'c3:cannes')) { await ui.say(T.judgeDone); return; }
   if (!f(c, 'c3:judge_met')) {
-    await ui.say(T.judge);
+    await ui.say(T.judge.slice(0, 1));
+    await framed(ui, async () => {
+      // the brief, as he says it: the yacht off the beach, the palms, the carpet
+      await lookAt(ui, C.yacht.x, C.yacht.y - 1, { ms: 1100, hold: 250 });
+      await ui.say(T.judge.slice(1));
+      await lookAt(ui, C.starlets[0].x + 1, C.starlets[0].y + 1, { ms: 900, hold: 250 });
+    });
     await ui.say(T.shootGuide);
     c.setFlag('c3:judge_met');
   } else if (await ui.ask(T.judgeAgain, T.judgeChoices) !== 0) return;
   ui.respawn('cannes');
   const r = await ui.shoot(RED_CARPET, T.shoot);
   if (!r?.won) return;
+  await ui.wait(300);
   await ui.say(T.judgeWon);
   await ui.magnet('cannes_photo_brief');
   c.setFlag('c3:cannes');
@@ -221,7 +273,12 @@ async function stakeoutScene(ui, c) {
   await ui.say(T.castleSign);
   if (!f(c, 'c3:cannes')) { await ui.say(T.stakeoutEarly); return; }
   if (f(c, 'c3:stakeout')) return;
-  await ui.say(T.stakeout);
+  // from the top of the hill, east along the coast to the pier, slowly
+  await framed(ui, async () => {
+    await ui.say(T.stakeout.slice(0, 1));
+    await lookAt(ui, P.monaco.harbour.x, P.monaco.harbour.y + 1, { ms: 2200, hold: 500 });
+    await ui.say(T.stakeout.slice(1));
+  }, { home: 1200 });
   await ui.say(T.stakeoutGuide);
   ui.respawn('nice');
   const r = await ui.shoot(STAKEOUT, T.shots);
@@ -233,7 +290,11 @@ async function stakeoutScene(ui, c) {
 
 async function snorkelerScene(ui, c) {
   if (!f(c, 'c3:stakeout')) { await ui.say(T.snorkelerEarly); return; }
-  await ui.say(T.snorkelerMeet);
+  await framed(ui, async () => {
+    await ui.say(T.snorkelerMeet);
+    // Paloma Beach, round the headland
+    await lookAt(ui, N.paloma.x, N.paloma.y, { ms: 1100, hold: 500 });
+  }, { home: 900 });
   c.setFlag('c3:snork');
 }
 
@@ -241,7 +302,11 @@ async function swimScene(ui, c) {
   if (f(c, 'c3:swim')) { await ui.say(T.swimWon); return; }
   if (!f(c, 'c3:swim_met')) {
     await ui.say(T.paloma);
-    await ui.say(T.swimRule);
+    await framed(ui, async () => {
+      // the three buoys out in the bay
+      for (const b of N.buoys) await lookAt(ui, b.x, b.y, { ms: 520, hold: 140 });
+      await ui.say(T.swimRule);
+    });
     c.setFlag('c3:swim_met');
   } else if (await ui.ask(T.swimAgain, T.swimChoices) !== 0) return;
   const r = await ui.run(SWIM_RUN, T.swim);
@@ -255,17 +320,40 @@ async function valetScene(ui, c) {
   if (f(c, 'c3:valet')) return;
   if (!f(c, 'c3:cannes')) { await ui.say(T.valetNoInvite); return; }
   if (!f(c, 'c3:stakeout') || !f(c, 'c3:swim')) { await ui.say(T.valet); await ui.say(T.valetNotReady); return; }
-  if (!f(c, 'c3:valet_met')) { await ui.say(T.valet); c.setFlag('c3:valet_met'); }
-  else if (await ui.ask(T.valetAgain, T.valetChoices) !== 0) return;
+  if (!f(c, 'c3:valet_met')) {
+    await framed(ui, async () => {
+      // the casino steps: the uniforms, then who is inside them
+      await lookAt(ui, P.monaco.lay.x, P.monaco.lay.y - 1, { ms: 700, hold: 300 });
+      await ui.say(T.valet.slice(0, 2));
+      ui.sound('blip');
+      await ui.say(T.valet.slice(2));
+    }, { home: 450 });
+    c.setFlag('c3:valet_met');
+  } else if (await ui.ask(T.valetAgain, T.valetChoices) !== 0) return;
   if (await ui.fight('dee_lay_valet', { town: 'monaco' }) !== 'won') return;
+  await ui.wait(300);
+  // the goose takes the keys and the hill; the Wreckers give chase
+  const keys = ui.walk('c3_goose', ['down', 'down', 'down', 'down'], { ms: 200, hide: true });
   await ui.say(T.valetGone);
+  await keys;
+  await Promise.all([
+    ui.walk('c3_dee', ['down', 'down', 'down', 'down'], { ms: 170, hide: true }),
+    ui.walk('c3_lay', ['down', 'down', 'down', 'down'], { ms: 170, hide: true }),
+  ]);
   c.setFlag('c3:valet');
   ui.heal();
 }
 
 async function casinoDoor(ui, c) {
   await ui.goto('casino', CASINO_ENTRY.x, CASINO_ENTRY.y, CASINO_ENTRY.dir);
-  if (!f(c, 'c3:casino_in')) { await ui.say(T.casino); c.setFlag('c3:casino_in'); }
+  if (!f(c, 'c3:casino_in')) {
+    // up the red aisle to the bot in the bow tie
+    await framed(ui, async () => {
+      await lookAt(ui, CONCIERGE_AT.x, CONCIERGE_AT.y, { ms: 1100, hold: 300 });
+      await ui.say(T.casino);
+    }, { home: 800 });
+    c.setFlag('c3:casino_in');
+  }
 }
 
 async function conciergeScene(ui, c) {
@@ -276,7 +364,11 @@ async function conciergeScene(ui, c) {
   if (!r?.won) return;
   await ui.say(T.conciergeWon);
   await ui.magnet('monaco_chess');
-  await ui.say(T.conciergeAfter);
+  await framed(ui, async () => {
+    // a white glove towards the door that does not exist
+    await lookAt(ui, CASINO_STAFF.x, CASINO_STAFF.y - 1, { ms: 800, hold: 200 });
+    await ui.say(T.conciergeAfter);
+  });
   c.setFlag('c3:chess');
 }
 
@@ -292,7 +384,12 @@ async function staffDoor(ui, c) {
 
 async function corridorScene(ui, c, resumed = false) {
   if (!f(c, 'c3:corridor_seen')) {
-    await ui.say(T.corridor);
+    // the hall in one look: the patrol, the post in the alcove, the harbour door at the end
+    await framed(ui, async () => {
+      await ui.say(T.corridor);
+      await lookAt(ui, 9, 2.5, { ms: 700, hold: 250 });
+      await lookAt(ui, CORRIDOR_GOAL.x0 - 2, 3, { ms: 700, hold: 350 });
+    }, { home: 800 });
     await ui.say(T.corridorRule);
     c.setFlag('c3:corridor_seen');
   } else if (resumed) await ui.say(T.corridorRule);
@@ -306,40 +403,89 @@ async function corridorScene(ui, c, resumed = false) {
 
 async function deckScene(ui, c) {
   if (f(c, 'c3:deck')) return;
-  await ui.say(T.quay);
-  await ui.say(T.deckRule);
+  // the quay, the gangway and the one man watching it
+  await framed(ui, async () => {
+    await ui.say(T.quay);
+    await lookAt(ui, YACHT_GUARDS[0].x - 2, YACHT_GUARDS[0].y, { ms: 900, hold: 250 });
+    await ui.say(T.deckRule);
+  }, { home: 700 });
   const r = await ui.run(DECK_RUN, T.deckRun);
   if (!r?.won) return;
   await ui.say(T.hull);
   c.setFlag('c3:deck');
-  await ui.goto('yacht', COLLECTOR_AT.x, COLLECTOR_AT.y + 1, 'up');
+  // at the vault door: the reveal plays from where he stands
+  const p = here(c);
+  if (!(p.x === COLLECTOR_AT.x && (p.y === YACHT_GOAL.y0 || p.y === COLLECTOR_AT.y + 1))) {
+    await ui.goto('yacht', COLLECTOR_AT.x, COLLECTOR_AT.y + 1, 'up');
+  }
   await collectorScene(ui, c);
 }
 
 async function collectorScene(ui, c) {
   if (f(c, 'c3:collector')) { await ui.say(T.collectorGone); return; }
   if (!f(c, 'c3:collector_met')) {
-    await ui.say(T.vault);
-    await ui.say(T.collector);
-    const k = await ui.ask(T.ownEveryCity, T.streetChoices);
-    await ui.say(k === 0 ? T.nameStreet : T.giveBack);
+    let k = 0;
+    await framed(ui, async () => {
+      // the vault: the cases first, the man with his back to us second
+      ui.music('SILENT');
+      ui.face('player', 'up');
+      await lookAt(ui, COLLECTOR_AT.x, COLLECTOR_AT.y - 1, { ms: 1500, hold: 700 });
+      await ui.say(T.vault);
+      await ui.wait(700);
+      ui.face('c3_collector', 'down');
+      await ui.wait(500);
+      await ui.say(T.collector);
+      await ui.wait(800);
+      k = await ui.ask(T.ownEveryCity, T.streetChoices);
+      await ui.say(k === 0 ? T.nameStreet : T.giveBack);
+    }, { home: 700 });
+    ui.music(null);
     c.setFlag('c3:collector_met');
   } else if (await ui.ask(T.collectorAgain, T.collectorChoices) !== 0) return;
   ui.respawn('monaco');
   if (await ui.fight('collector', { town: 'monaco' }) !== 'won') return;
   ui.restore(STOLEN_BY_COLLECTOR);
-  await ui.say(T.restored);
+  await framed(ui, async () => {
+    await ui.wait(400);
+    await lookAt(ui, COLLECTOR_AT.x, COLLECTOR_AT.y - 1, { ms: 700, hold: 200 });
+    ui.sound('itemGet');
+    await ui.say(T.restored.slice(0, 2));
+    // the manifest, in silence
+    ui.music('SILENT');
+    await ui.panBack({ ms: 600 });
+    await ui.wait(700);
+    await ui.say(T.restored.slice(2));
+    await ui.wait(400);
+  });
+  ui.music(null);
   c.setFlag('c3:collector'); // the magnets are home: a reload from here is on the Promenade
   ui.heal();
+  // the getaway: out of the vault at dusk, a bell on the quay
   await ui.goto('world', P.monaco.harbour.x, P.monaco.harbour.y, 'right');
   ui.refresh(); // the dusk area and the Canal Racer at the harbour
-  await ui.say(T.pocket);
-  await ui.say(T.hopOn);
+  await framed(ui, async () => {
+    await ui.wait(500);
+    await ui.say(T.pocket);
+    ui.sound('bell');
+    ui.face('c3_racer_harbour', 'left');
+    await ui.wait(400);
+    await ui.say(T.hopOn);
+    // west along the Promenade, all the way to Nice
+    await lookAt(ui, N.racer.x + 6, N.racer.y + 2, { ms: 2200, hold: 600 });
+  }, { home: 1400 });
   await ui.say(T.rideGuide);
 }
 
 async function rideEnd(ui, c) {
-  await ui.say(T.rideEnd);
+  await framed(ui, async () => {
+    // out over the water as it goes pink, one last bell
+    await lookAt(ui, N.racer.x + 2, N.racer.y + 5, { ms: 1400, hold: 500 });
+    await ui.say(T.rideEnd.slice(0, 1));
+    ui.sound('bell');
+    await ui.wait(300);
+    await ui.say(T.rideEnd.slice(1));
+    await ui.wait(500);
+  }, { home: 1100 });
   c.setFlag('c3:ride'); // last step: the chapter is complete
 }
 
@@ -400,7 +546,8 @@ export default {
     { id: 'c3_lay', map: 'world', ...P.monaco.lay, dir: 'down', look: 'lay', name: 'LAY', when: (c) => before(c, 'c3:valet') },
     { id: 'c3_goose', map: 'world', ...P.monaco.goose, dir: 'down', look: 'goose', name: 'CARRY-ON', when: (c) => before(c, 'c3:valet') },
     { id: 'c3_concierge', map: 'casino', ...CONCIERGE_AT, dir: 'down', look: 'concierge', name: 'CONCIERGE-9', when: inCh3 },
-    { id: 'c3_collector', map: 'yacht', ...COLLECTOR_AT, dir: 'down', look: 'collector', name: 'THE COLLECTOR', when: (c) => before(c, 'c3:collector') },
+    // his back to the door, facing his cases, until he is spoken to
+    { id: 'c3_collector', map: 'yacht', ...COLLECTOR_AT, dir: 'up', look: 'collector', name: 'THE COLLECTOR', when: (c) => before(c, 'c3:collector') },
     { id: 'c3_racer_harbour', map: 'world', ...P.monaco.racer, dir: 'left', look: 'duelist_racer', name: 'CANAL RACER', when: (c) => inCh3(c) && f(c, 'c3:collector') && !f(c, 'c3:ride') },
     { id: 'c3_racer_nice', map: 'world', ...N.racer, dir: 'right', look: 'duelist_racer', name: 'CANAL RACER', when: (c) => inCh3(c) && f(c, 'c3:collector') },
   ],
