@@ -9,7 +9,8 @@
 //   smoke    chimney smoke from the clapboard houses (shared particle pool)
 //   leaves   a leaf now and then from an oak or a maple (shared pool)
 //   windows  at night a few lit windows live: a TV's blue flicker, a fire's
-//            warm one, a light that goes off for a while
+//            warm one, a light that goes off for a while (the renderer
+//            draws them in its window pass: renderer.setWindowLife)
 // Every pool is fixed (LIFE_CAPS) and filled once: nothing is allocated
 // per frame. Everything that moves is off with prefers-reduced-motion.
 // Art is drawn on the 32×32-per-tile grid: one art pixel = 0.5 world px.
@@ -39,7 +40,7 @@ const MAPLE_LEAF = ['#d8462a', '#e8742a', '#c8301e', '#f2a03a'];
 const OLIVE_LEAF = ['#8a9a6a', '#a6b086', '#6e7e52'];
 const SHADOW = 'rgba(16,22,36,0.18)';
 const RIPPLE = '#e8f6ff';
-const TV = '#7f9cff', FIRE = '#ffa860', DARK = '#161c2a';
+const WINDOW_LIFE = 0.26; // the share of lit windows that live
 
 export function createLife({ particles, sound = () => {}, cry = () => {} } = {}) {
   const birds = Array.from({ length: LIFE_CAPS.birds }, () => ({
@@ -55,8 +56,6 @@ export function createLife({ particles, sound = () => {}, cry = () => {} } = {})
   let ci = 0; // chimney round-robin
   // per-map chimney list (built once per map)
   const chimneyCache = new WeakMap();
-  // per-window hashes (built once per window list)
-  let winList = null, winHash = null;
   let reduced = false, night = 0, worldRef = null;
   let lastPX = 0, lastPY = 0, playerMoved = false;
 
@@ -377,45 +376,27 @@ export function createLife({ particles, sound = () => {}, cry = () => {} } = {})
         drawFlying(g, 'gull', q.x, q.y + Math.sin(q.ph * 1.9) * 2, q.vx > 0 ? 1 : -1, q.ph, q.flap <= 0);
       }
     },
-    /** Night windows (over the lighting). `windows` = the renderer's lit-window list. */
-    top(g, v, t, windows) {
-      if (!windows || night < 0.35 || reduced || worldRef?.interior) return;
-      if (windows !== winList) {
-        winList = windows;
-        winHash = new Float32Array(windows.length);
-        for (let i = 0; i < windows.length; i++) winHash[i] = hash01(windows[i].x * 0.37 + windows[i].y * 1.91);
-      }
-      let shown = 0;
-      for (let i = 0; i < windows.length && shown < LIFE_CAPS.windows; i++) {
-        const h = winHash[i];
-        if (h >= 0.26) continue;
-        const w = windows[i];
-        if (w.lighthouse || w.x > v.ox + v.w || w.x + w.w < v.ox || w.y > v.oy + v.h || w.y + w.h < v.oy) continue;
-        shown++;
-        if (h < 0.1) {
-          // a TV: cool light that jumps every ~0.2 s
-          const k = hash01(i * 7.13 + Math.floor(t * 5.5 + h * 100));
-          g.globalCompositeOperation = 'lighter';
-          g.globalAlpha = (0.08 + 0.24 * k) * night;
-          g.fillStyle = TV;
-          g.fillRect(w.x, w.y, w.w, w.h);
-        } else if (h < 0.2) {
-          // someone turns in for a while (off a third of every ~70 s)
-          if (((t / 70 + h * 13) % 1) >= 0.33) continue;
-          g.globalCompositeOperation = 'source-over';
-          g.globalAlpha = 0.72 * night;
-          g.fillStyle = DARK;
-          g.fillRect(w.x, w.y, w.w, w.h);
-        } else {
-          // a fire in the grate
-          g.globalCompositeOperation = 'lighter';
-          g.globalAlpha = (0.06 + 0.08 * (0.5 + 0.5 * Math.sin(t * 9 + h * 50)) + 0.04 * Math.sin(t * 23 + h * 9)) * night;
-          g.fillStyle = FIRE;
-          g.fillRect(w.x, w.y, w.w, w.h);
-        }
-      }
-      g.globalCompositeOperation = 'source-over';
-      g.globalAlpha = 1;
+    /**
+     * Night windows, drawn by the renderer in its own additive window pass
+     * (renderer.setWindowLife): about one lit window in four lives. A TV's
+     * cool light jumps every ~0.2 s; someone turns in for a while (off a
+     * third of every ~70 s); a fire flickers. Nothing with reduced motion.
+     */
+    windowLife: {
+      glow(w, t) {
+        if (reduced) return 1;
+        const h = hash01(w.x * 0.37 + w.y * 1.91);
+        if (h >= WINDOW_LIFE) return 1;
+        if (h < WINDOW_LIFE * 0.38) return 0.45;                        // a TV room: the lamp is low
+        if (h < WINDOW_LIFE * 0.76) return ((t / 70 + h * 13) % 1) < 0.33 ? 0 : 1; // asleep for a while
+        return 0.82 + 0.22 * Math.sin(t * 9 + h * 50) + 0.08 * Math.sin(t * 23 + h * 9); // a fire in the grate
+      },
+      tv(w, t) {
+        if (reduced) return 0;
+        const h = hash01(w.x * 0.37 + w.y * 1.91);
+        if (h >= WINDOW_LIFE * 0.38) return 0;
+        return 0.1 + 0.26 * hash01(w.x * 7.13 + Math.floor(t * 5.5 + h * 100));
+      },
     },
     /** A flock lands at world px (x, y) now (debug, tests). */
     land(kind, x, y, count = 1) { return landFlock(kind, x, y, count); },

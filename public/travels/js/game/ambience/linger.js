@@ -1,7 +1,7 @@
 // ═══════════════════════════════════════════════
 // LINGER — five real scenic spots that reward standing still. No quest, no
 // UI, no flag: stand 20 s at one and the score thins to the bed, the camera
-// eases a little toward the view, and something small happens (a sparrow
+// leans a little toward the view (half the way, ≤ 3 tiles), and something small happens (a sparrow
 // lands on Youssef's head at Lake Como, an alpine chough walks up at the
 // Jungfraujoch, gulls pass over Cox Bay, pigeons settle round him on the
 // Hassan Tower esplanade, a sparrow keeps him company by the Rideau locks).
@@ -17,7 +17,7 @@
 export const LINGER_S = 20;
 
 /**
- * map + area (tiles, inclusive) · look: the tile the camera eases toward ·
+ * map + area (tiles, inclusive) · look: the view the camera leans toward ·
  * reward: perch (a bird on his head) · walkup (birds land beside him) ·
  * flyby (gulls over the water).
  */

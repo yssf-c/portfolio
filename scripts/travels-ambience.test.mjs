@@ -131,13 +131,13 @@ describe("ambience: footsteps follow the ground", () => {
   });
 });
 
-// a world stub: grass everywhere, water in the right half, oaks on row 2
+// a world stub: grass everywhere, water in the right half, oaks on every third row
 function stubWorld({ interior = false } = {}) {
   return {
     id: "stub", w: 40, h: 30, interior,
     inBounds: (x, y) => x >= 0 && y >= 0 && x < 40 && y < 30,
     groundAt: (x) => (x >= 20 ? G.WATER : G.GRASS),
-    objectAt: (x, y) => (y === 2 && x < 20 ? O.OAK : O.NONE),
+    objectAt: (x, y) => (y % 3 === 2 && x < 20 ? O.OAK : O.NONE),
     isSolid: (x) => x >= 20,
     buildings: [{ style: "na", x: 3, y: 4, w: 3, h: 2 }, { style: "na", x: 9, y: 4, w: 3, h: 2 }, { style: "na", x: 14, y: 8, w: 3, h: 2 }],
   };
@@ -157,7 +157,7 @@ function countingParticles() {
 describe("ambience: small world life", () => {
   test("caps are small and fixed", () => {
     assert.ok(LIFE_CAPS.birds <= 8 && LIFE_CAPS.gulls <= 3 && LIFE_CAPS.ripples <= 6);
-    assert.ok(LIFE_CAPS.smokePerSec <= 6 && LIFE_CAPS.leavesPerSec <= 2 && LIFE_CAPS.windows <= 32);
+    assert.ok(LIFE_CAPS.smokePerSec <= 6 && LIFE_CAPS.leavesPerSec <= 2);
   });
 
   test("pools never grow past their caps, whatever asks for more", () => {
@@ -205,6 +205,35 @@ describe("ambience: small world life", () => {
     assert.deepEqual(life.counts, { birds: 0, gulls: 0, ripples: 0 });
     assert.equal(particles.n.smoke + particles.n.petal, 0);
     assert.equal(life.perch("sparrow", env.player, { onHead: true }), false, "no linger bird either");
+  });
+
+  test("night windows: about one in four lives (TV, asleep, fire); still with reduced motion", () => {
+    const life = createLife({ particles: countingParticles() });
+    life.update(1 / 60, lifeEnv());
+    const wins = [];
+    for (let i = 0; i < 400; i++) wins.push({ x: (i * 37) % 900 + 0.5, y: Math.floor(i / 9) * 23 + 3, w: 3, h: 4 });
+    let living = 0, tv = 0, off = 0;
+    for (const w of wins) {
+      let changes = false;
+      for (let t = 0; t < 80; t += 0.7) {
+        const g = life.windowLife.glow(w, t), k = life.windowLife.tv(w, t);
+        assert.ok(g >= 0 && g <= 1.2 && k >= 0 && k <= 0.4);
+        if (g !== 1 || k > 0) changes = true;
+        if (g === 0) { off++; break; }
+      }
+      if (changes) living++;
+      if (life.windowLife.tv(w, 1) > 0) tv++;
+    }
+    assert.ok(living > 400 * 0.15 && living < 400 * 0.4, `living ${living}`);
+    assert.ok(tv > 0 && off > 0);
+    // reduced motion: every window just glows
+    const still = createLife({ particles: countingParticles() });
+    still.update(1 / 60, lifeEnv({ reduced: true }));
+    for (const w of wins) { assert.equal(still.windowLife.glow(w, 3.3), 1); assert.equal(still.windowLife.tv(w, 3.3), 0); }
+    // drawn inside the renderer's own window pass (no composite switch of ours)
+    const r = readFileSync(join(ROOT, "js/game/renderer.js"), "utf8");
+    assert.match(r, /setWindowLife\(/);
+    assert.ok(!/globalCompositeOperation/.test(readFileSync(join(ROOT, "js/game/ambience/life.js"), "utf8")));
   });
 
   test("no birds at night or in the rain; no smoke indoors", () => {
@@ -376,7 +405,7 @@ describe("ambience: wiring", () => {
   test("the hot paths allocate nothing (no literals, arrays or Sets in update / draw)", () => {
     const life = readFileSync(join(ROOT, "js/game/ambience/life.js"), "utf8");
     const body = (src, name, next) => src.slice(src.indexOf(name), src.indexOf(next, src.indexOf(name)));
-    for (const [name, next] of [["update(dt, env)", "gullPass("], ["ground(g)", "air(g)"], ["air(g)", "top(g, v"]]) {
+    for (const [name, next] of [["update(dt, env)", "gullPass("], ["ground(g)", "air(g)"], ["air(g)", "windowLife: {"]]) {
       const b = body(life, name, next);
       assert.ok(b.length > 50, name);
       assert.ok(!/new (Set|Map|Array)\(|\[\s*\]|\.map\(|\.filter\(/.test(b), `${name} allocates`);

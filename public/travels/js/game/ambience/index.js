@@ -18,6 +18,9 @@ import { createLife } from './life.js';
 import { createLinger } from './linger.js';
 
 const CONTROL_S = 0.25;
+// the linger camera leans toward the view, never away from Youssef: half the
+// way, at most `max` tiles (he stays well inside a phone's frame)
+const lean = (d, max) => Math.max(-max, Math.min(max, Math.round(d / 2)));
 
 /**
  * @param {object} o
@@ -52,7 +55,7 @@ export function createAmbience({ audio, particles, renderer, engine: getEngine, 
       if (!reduced && engine.panTo) {
         const seq = ++panSeq;
         pan = 1;
-        engine.panTo(spot.look.x, spot.look.y, { ms: 3200, ease: 'inOut' })
+        engine.panTo(p.x + lean(spot.look.x - p.x, 3), p.y + lean(spot.look.y - p.y, 2), { ms: 3200, ease: 'inOut' })
           .then((ok) => { if (!ok && seq === panSeq && pan === 1) pan = 2; });
       }
       const day = renderer.night < 0.5 && (renderer.atmosphere?.rain || 0) < 0.3;
@@ -138,7 +141,6 @@ export function createAmbience({ audio, particles, renderer, engine: getEngine, 
     decor: {
       ground(g) { life.ground(g); },
       air(g) { life.air(g); },
-      top(g, v, t) { life.top(g, v, t, renderer.windows); },
     },
     /** Debug: what is playing and living here. */
     get state() {
@@ -146,6 +148,9 @@ export function createAmbience({ audio, particles, renderer, engine: getEngine, 
     },
     life, sound, linger,
   };
+
+  // the night windows live inside the renderer's own window pass
+  renderer.setWindowLife?.(life.windowLife);
 
   // footsteps follow the ground under Youssef
   audio.setStepSurface?.(() => {

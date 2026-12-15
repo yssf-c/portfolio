@@ -170,7 +170,7 @@ export function waterKind(g) {
  * js/game/ambience/life.js from fixed pools of this size; smoke and leaves
  * are particles (the shared pool), metered per second.
  */
-export const LIFE_CAPS = { birds: 6, gulls: 2, ripples: 4, smokePerSec: 4, leavesPerSec: 1, windows: 24 };
+export const LIFE_CAPS = { birds: 6, gulls: 2, ripples: 4, smokePerSec: 4, leavesPerSec: 1 };
 /** Kinds that move across the screen: off when the player asks for reduced motion. */
 const MOTION_HEAVY = new Set(['birds', 'gulls', 'ripples', 'smoke', 'leaves', 'flicker', 'drift', 'perch']);
 export function lifeAllowed(kind, reduced) {
