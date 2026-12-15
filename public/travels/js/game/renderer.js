@@ -688,7 +688,7 @@ export function createRenderer(canvas, initialWorld) {
       if (p && p.kind === 'duelist' && p.x === d.x && p.y === d.y) continue;
       drawDuelBadge(d, t, defeated.has(d.id));
     }
-    if (p) drawPrompt(p, t);
+    if (p) drawPrompt(p, t, player);
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
   }
@@ -1181,9 +1181,19 @@ export function createRenderer(canvas, initialWorld) {
 
   // Tiny bobbing speech bubble "···" (or a camera at photo spots) — tells
   // players Space / A will interact
-  function drawPrompt(p, t) {
+  // The bubble never sits on Youssef: over a tile below him it moves to his
+  // side (level with the target), over his own tile it rises above his cap
+  function drawPrompt(p, t, pl) {
     const bob = Math.round(Math.sin(t * 5) * 1);
-    const x = p.x * TILE + 3, y = p.y * TILE - (PROMPT_LIFT[p.kind] ?? 12) + bob;
+    let x = p.x * TILE + 3, y = p.y * TILE - (PROMPT_LIFT[p.kind] ?? 12) + bob;
+    if (pl) {
+      const ppx = figX(pl.px), ppy = figY(pl.py);
+      // the bubble's box (outline included) against the drawn sprite (16 × 20, 4 above the tile)
+      if (x < ppx + 16 && x + 11 > ppx && y - 1 < ppy + 16 && y + 10 > ppy - 4) {
+        if (p.y > pl.y) x = Math.round(ppx) + 15;
+        else y = Math.round(ppy) - 4 - 11 + bob;
+      }
+    }
     ctx.fillStyle = '#1a1a24';
     ctx.fillRect(x + 1, y - 1, 9, 1); ctx.fillRect(x + 1, y + 7, 9, 1);
     ctx.fillRect(x, y, 1, 7); ctx.fillRect(x + 10, y, 1, 7);
