@@ -29,7 +29,8 @@ import * as Sprites from './game/sprites.js';
 import { createLegacyTracker } from './story/legacy.js';
 import { findSpotter, approachPath, opposite, DIRS as SIGHT_DIRS } from './game/travellers.js';
 import { buildWarpSave, warpById, warpIds, registerWarp } from './game/warps.js';
-import { scaleFoe, easierFoe } from './game/battle.js';
+import { scaleFoe, easierFoe, notesKey } from './game/battle.js';
+import { TECH } from '../data/techniques.js';
 import { resolveCarryOn } from './game/carryon.js';
 import { createMinigameFrame } from './minigames/frame.js';
 import * as hoopGame from './minigames/hoop.js';
@@ -1531,10 +1532,14 @@ function battlePack(lo) {
 }
 
 async function fightFoe(id, spec, foeCanvas) {
-  const lo = resolveCarryOn({ state, config });
+  // Duels v2: auto mode packs for this foe; weaknesses found in earlier
+  // fights start revealed (state.foeNotes)
+  const lo = resolveCarryOn({ state, config, foe: spec });
   Object.assign(lo, battlePack(lo));
   const easier = state.hasFlag(easierFlag(id));
-  const foe = easier ? easierFoe(scaleFoe(spec, state.level)) : spec;
+  const notes = state.foeNotesOf?.(notesKey(spec)) || [];
+  const known = notes.length ? { ...spec, revealed: notes } : spec;
+  const foe = easier ? easierFoe(scaleFoe(known, state.level)) : known;
   battleIn();
   const res = await duel.battle({
     playerName: config.character.name,
@@ -1555,6 +1560,10 @@ async function fightFoe(id, spec, foeCanvas) {
   await battleOut();
   if (!res || res.interrupted) return res;
   state.rememberBattle(id, { opener: res.opener, openerLabel: res.openerLabel || res.opener, typeUsage: res.typeUsage });
+  // career uses rank techniques up; found weaknesses are remembered per foe
+  const ups = state.addTechUses?.(res.uses) || [];
+  state.addFoeNotes?.(res.revealed);
+  for (const u of ups) showToast('★', `${TECH[u.id]?.name || u.id} · RANK ${u.rank === 3 ? 'III' : 'II'}`, 2600, 'good');
   if (res.outcome === 'won') { state.clearLosses(id); story.dispatch('battleWon', id); story.poll(); }
   return res;
 }

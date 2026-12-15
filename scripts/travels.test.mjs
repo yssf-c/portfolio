@@ -2982,7 +2982,7 @@ describe("cross-module wiring: arcs, duels, renderer, minimap", () => {
     const enc = MAIN_SRC.slice(MAIN_SRC.indexOf("async function duelistEncounter"), MAIN_SRC.indexOf("const BUILDING_ACTIONS"));
     // Every battle goes through fightFoe(): the packed carry-on, the foe spec, memory + year
     const fight = MAIN_SRC.slice(MAIN_SRC.indexOf("async function fightFoe"), MAIN_SRC.indexOf("async function battleLost"));
-    for (const k of ["const lo = resolveCarryOn({ state, config });", "moves: lo.moves", "passive: lo.passive", "foe,", "hp: state.hp", "maxHp: state.maxHp", "memory: state.battleMemory(spec.memoryOf || id) || {}", "year: state.tripYear", "foeCanvas,"]) {
+    for (const k of ["const lo = resolveCarryOn({ state, config, foe: spec });", "moves: lo.moves", "passive: lo.passive", "foe,", "hp: state.hp", "maxHp: state.maxHp", "memory: state.battleMemory(spec.memoryOf || id) || {}", "year: state.tripYear", "foeCanvas,"]) {
       assert.ok(fight.includes(k), `duel.battle() is missing ${k}`);
     }
     assert.ok(enc.includes("await fightFoe(d.id, spec, [makeDuelistSprite(d.id, 0), makeDuelistSprite(d.id, 1)])"));
@@ -3234,7 +3234,7 @@ describe("Wave 4B: battle balance & move copy", () => {
     // the screen drains to black, the move happens on black, a soft fade back in
     assert.match(lost, /await fx\.fade\(.*\);\s*moveTo\(mapOf\(r\.map\) \|\| world, r\.x, r\.y, r\.dir\);\s*state\.restoreAll\(\);[\s\S]*await fx\.unfade\(/);
     assert.match(lost, /if \(losses >= 3 && !state\.hasFlag\(easierFlag\(id\)\)\)/);
-    assert.match(MAIN, /const foe = easier \? easierFoe\(scaleFoe\(spec, state\.level\)\) : spec;/);
+    assert.match(MAIN, /const foe = easier \? easierFoe\(scaleFoe\(known, state\.level\)\) : known;/);
     assert.doesNotMatch(enc, /state\.healHp\(60 - state\.hp\)/);
     assert.doesNotMatch(MAIN, /LOSS_HP_FLOOR/);
   });

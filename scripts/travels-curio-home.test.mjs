@@ -285,7 +285,7 @@ describe('Curio home: postgame payoffs', () => {
     assert.ok(!actorIds(plain, 'world').includes('cu_atlas'));
     assert.ok(!plain.story.hidden().has('prof'));
 
-    const s = at('postgame', { 'cu!route96': true }, { pos: { map: 'world', x: H.atlas.x, y: H.atlas.y + 1 } });
+    const s = at('postgame', { 'cu-solved:route96': true }, { pos: { map: 'world', x: H.atlas.x, y: H.atlas.y + 1 } });
     assert.ok(actorIds(s, 'world').includes('cu_atlas'));
     assert.ok(s.story.hidden().has('prof'), 'one Atlas at a time');
     assert.ok(!live(s, 'cu_postcard'));
@@ -315,7 +315,7 @@ describe('Curio home: postgame payoffs', () => {
     await plain.story.dispatch('actor', ace());
     assert.equal(plain.said.length, 1, 'his usual line');
 
-    const s = at('postgame', { 'ep:knock': true, 'cu!tally': true }, { pos: { map: 'world', x: 133, y: 72 } });
+    const s = at('postgame', { 'ep:knock': true, 'cu-solved:tally': true }, { pos: { map: 'world', x: 133, y: 72 } });
     assert.ok(aceCountDue({ flag: s.story.flag, story: s.story }));
     await s.story.dispatch('actor', s.story.actors('world').find((a) => a.id === 'ep_ace'));
     for (const l of CURIO_SCENES.aceCount) assert.ok(s.said.includes(l), l);

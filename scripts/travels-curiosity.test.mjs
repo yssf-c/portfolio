@@ -28,6 +28,7 @@ describe('Curiosity: data', () => {
       assert.ok(!ids.has(c.id), `duplicate clue ${c.id}`);
       ids.add(c.id);
       assert.match(clueFlag(c.id), /^[a-z0-9_:-]{1,48}$/);
+      assert.match(solvedFlag(c.mystery), /^[a-z0-9_:-]{1,48}$/, 'solved flags must survive the save sanitizer');
       for (const k of ['title', 'place', 'text', 'rumor']) assert.ok(typeof c[k] === 'string' && c[k].length > 3, `${c.id}.${k}`);
     }
     for (const c of CLUES) for (const l of c.leads || []) assert.ok(ids.has(l), `${c.id} leads to unknown ${l}`);

@@ -28,6 +28,7 @@
 import { buildLoadout } from './combat.js';
 import { rankOf, atRank, BEATS_CHART, canonicalType, notesKey } from './battle.js';
 import { TECH, TECHNIQUES } from '../../data/techniques.js';
+import { solvedFlag } from './curiosity.js';
 
 export const CARRY_SLOTS = 6;        // technique slots (the snack slot is extra)
 export const SNACK_SLOT = CARRY_SLOTS + 1;
@@ -79,7 +80,7 @@ function needMet(state, need, ctx) {
   if (need.defeated) return beat(state, need.defeated);
   if (need.stamp) return stampOf(state, need.stamp);
   if (need.travellers) return arr(need.travellers).length > 0 && need.travellers.every((id) => beatTraveller(state, id));
-  if (need.solved) return storyFlag(state, `cu!${need.solved}`);
+  if (need.solved) return storyFlag(state, solvedFlag(need.solved));
   if (need.synergy) return ctx.synergyKey === need.synergy;
   return false;
 }

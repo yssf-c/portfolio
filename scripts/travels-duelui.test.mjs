@@ -130,23 +130,19 @@ describe("Duels v2 screen: engine readers (v2 state)", () => {
   });
 });
 
-describe("Duels v2 screen: the pre-v2 engine draws exactly as before", () => {
+describe("Duels v2 screen: the real v2 engine feeds the screen", () => {
   const b = BATTLE.createBattle({
     player: { name: "YOUSSEF", level: 10, moves: [{ id: "a", label: "A", type: "SPEED", power: 20 }, { id: "s", label: "SNACK", type: "SOUL", heal: 20, pp: 1 }] },
     foe: { name: "F", level: 10, maxHp: 100, moves: FOE_MOVES },
     rng: () => 0.5,
   });
-  test("no momentum, no cost / cooldown / link / rank, no composure / weak / intent", () => {
-    assert.equal(kitMomentum(b, BATTLE), null);
+  test("momentum starts at 3 of 10; every slot reads cleanly", () => {
+    assert.deepEqual(kitMomentum(b, BATTLE), { max: 10, value: 3 });
     for (const a of BATTLE.availableMoves(b)) {
       const s = kitSlot(b, a, a.index);
-      assert.deepEqual([s.cost, s.cdLeft, s.cdTotal, s.link, s.rank, s.cooling, s.short], [null, 0, 0, false, 0, false, false]);
+      assert.equal(s.cooling, false);
+      assert.ok(s.cdLeft === 0);
     }
-    const f = kitFoe(b, BATTLE);
-    assert.equal(f.composure, null);
-    assert.equal(f.weak, null, "spec.weakTo (always-strong types) is not the v2 weak list");
-    assert.equal(f.intent, null);
-    if (BATTLE.CATCH_BREATH_INDEX === undefined && BATTLE.BREATH_INDEX === undefined) assert.equal(breathIndex(BATTLE), null);
   });
   test("a LUCID peek (b.foeNext) shows up as the intent", () => {
     const c = BATTLE.createBattle({ player: { traits: ["lucid"], moves: [{ id: "a", label: "A", type: "SPEED", power: 20 }] }, foe: { name: "F", maxHp: 100, moves: FOE_MOVES }, rng: () => 0.5 });

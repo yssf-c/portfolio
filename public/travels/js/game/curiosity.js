@@ -8,7 +8,7 @@
 //
 // Saved in story flags so the save format does not change:
 //   cu:<clueId>     1 = found, not yet read in NOTES · 2 = read
-//   cu!<mystery>    true once the mystery is solved
+//   cu-solved:<mystery>  true once the mystery is solved
 //
 //   createNotes({ story, mysteries?, clues? }) → notes
 //     notes.found(id) / notes.learn(id) → { first, solved, leads[] }
@@ -19,7 +19,7 @@
 import { MYSTERIES, CLUES } from '../../data/story/curiosity.js';
 
 export const clueFlag = (id) => `cu:${id}`;
-export const solvedFlag = (id) => `cu!${id}`;
+export const solvedFlag = (id) => `cu-solved:${id}`;
 
 export function createNotes({ story, mysteries = MYSTERIES, clues = CLUES } = {}) {
   const byId = new Map(clues.map((c) => [c.id, c]));
