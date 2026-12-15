@@ -9,16 +9,20 @@
 //   countdown { turns, move, line } · copyLoadout { factor }
 //   rememberOpener true | { line } · phaseLines [[...], ...]
 //   afterDefeat  line shown once the foe is beaten
+//   composure n · weak [TYPE…] · weakWhy { TYPE: line }   Duels v2 break layer
+//     (ordinary 2–3 pips, Keepers 4–5, bosses 6–8; a phase or a beat's
+//     `then` may set its own weak / composure)
 // Types: WAVE GRIT GEAR SPEED GRAPH DELAY SOUL FATE MIXED.
 // ═══════════════════════════════════════════════
 
-import { STORY_FOES } from './story/foes.js';
+import { STORY_FOES, CARRY_ON_KIT } from './story/foes.js';
 import { POSTGAME_FOES } from './story/postgameFoes.js';
 
 export const FOES = {
   // Wild encounter on the roads between cities. Never too hard, never trivial.
   route_backpacker: {
     id: 'route_backpacker', name: 'BACKPACKER', title: '70-LITRE PACK', type: 'GRIT', role: 'wild',
+    composure: 2, weak: ['WAVE', 'SPEED'],
     level: 6, maxHp: 70, xp: 60,
     scale: { min: 5, max: 18, offset: -1 },
     intro: 'A backpacker blocks the trail, map upside down. "Hostel\'s this way? Wait. Duel first, map after."',
@@ -35,6 +39,7 @@ export const FOES = {
   // Team Layover: an airport double act, then Carry-On (the goose) joins in.
   layover_grunts: {
     id: 'layover_grunts', name: 'DEE & LAY', title: 'TEAM LAYOVER', type: 'DELAY', role: 'rival',
+    composure: 3, weak: ['GRAPH', 'SPEED'],
     level: 10, maxHp: 130, xp: 180,
     scale: { min: 8, max: 22, offset: 0 },
     intro: 'DEE: Now boarding: none of your luggage.',
@@ -50,7 +55,7 @@ export const FOES = {
     ],
     phases: [
       {
-        at: 0.5, name: 'CARRY-ON', type: 'SPEED', line: 'CARRY-ON: HONK.',
+        at: 0.5, name: 'CARRY-ON', type: 'SPEED', line: 'CARRY-ON: HONK.', ...CARRY_ON_KIT,
         moves: [
           { id: 'honk', label: 'HONK', type: 'SPEED', power: 20, line: 'CARRY-ON: HONK. It rattles every screen on the concourse.' },
           { id: 'wing_flap', label: 'WING FLAP', type: 'SPEED', power: 9, hits: 2, effect: 'dazzle', chance: 0.4, line: 'Grey feathers everywhere. The departures board disappears.' },

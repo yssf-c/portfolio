@@ -1,22 +1,30 @@
-// Balance pins for every story battle (Phase 6).
+// Balance pins for every story battle (Duels v2 — The Kit).
 //
 // Each fight is replayed at the player state a real playthrough reaches it
-// with (level, auto-packed carry-on, traits, seated pack), recorded from the
-// campaign driver for each Travel Style; "<style>+" is the same save with the
-// style's other forgeable synergy in slot 1. The foe is built from the live
-// data files (data/story/foes.js, data/foes.js, config.duelists), so tuning a
-// foe moves these numbers. Three players:
-//   sensible  type advantage, heals when the next hit could put him down or
-//             when low, guards the clock's last tick, values a self-boost
-//   average   usually the hardest hit, sometimes anything; heals only when
-//             very low; no planning, ignores clocks
-//   careless  the first move every turn
-// Targets (Phase 6 brief): sensible 85–100% everywhere; average wins most
-// ordinary fights and roughly 60–85% of Keepers and bosses; careless can lose
-// to Keepers and bosses; nothing is a coin flip for a sensible player.
+// with (level, the auto-packed six-technique carry-on + snack, technique
+// ranks earned from the campaign's own use, traits, seated pack; auto mode
+// packs for the duel, as main.js does at fight time), recorded
+// from the scratch campaign harness for each Travel Style; "<style>+" is the
+// same save with the style's other forgeable synergy as its signature. Packs
+// are technique ids from data/techniques.js: "id:2" / "id:3" = Rank II / III,
+// "id*" = the snack fed through Second Stomach. The foe is built from the
+// live data files (data/story/foes.js, data/foes.js, config.duelists), so
+// tuning a foe moves these numbers. The three players are battle.js POLICIES:
+//   sensible  finishes, heals in time, guards a big HEAVY / CHARGE, reads a
+//             DELAY before the clock, probes for hidden weaknesses, breaks
+//             composure, spends and banks momentum (CATCH BREATH)
+//   average   usually the hardest affordable hit, sometimes anything; heals
+//             only when very low; reads nothing
+//   careless  the first usable technique every turn
+// Targets: sensible 85–100% everywhere; average wins most ordinary fights and
+// roughly half to most Keepers and bosses; careless can lose to Keepers and
+// bosses; nothing is a coin flip for a sensible player.
 // Turns: ordinary 3–5, Keepers 6–9, bosses up to ~12 (a little slack here for
 // seed noise). The Collector is easy by design; the Cinque Terre Keepers are
-// two-turn sprints by design; New York's Fate is scripted (not here).
+// short sprints by design; New York's Fate is scripted (not here).
+// Changed for v2 (deliberately): packs are 6 + snack with ranks, packed for
+// the duel at hand (carryon.resolveCarryOn({ foe })); the policies come from
+// battle.js; the SUMMER '28 / road floor exception is gone (it clears 85%).
 // The harness that produced the tables lives outside the repo; this file is
 // self-contained. Rerun: node --test scripts/travels-balance.test.mjs
 // (BALANCE_REPORT=1 prints the table).
@@ -25,11 +33,12 @@ import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import config from "../public/travels/data/config.js";
 import { FOES } from "../public/travels/data/foes.js";
+import { TECH } from "../public/travels/data/techniques.js";
 import { ACE_COUNTER_MOVES } from "../public/travels/data/story/ch7.js";
 import {
-  createBattle, startEvents, resolveTurn, playerLocked, availableMoves, expectedDamage,
-  countdownLeft, scaleFoe, easierFoe, seededRng,
+  createBattle, startEvents, resolveTurn, playerLocked, scaleFoe, easierFoe, seededRng, POLICIES,
 } from "../public/travels/js/game/battle.js";
+import { SECOND_STOMACH_BATTLE } from "../public/travels/js/game/carryon.js";
 import { fateSpec } from "../public/travels/js/game/fate.js";
 import { aceSpec } from "../public/travels/js/game/counterpick.js";
 
@@ -39,103 +48,53 @@ const PASSIVE = {
   table: config.firstArcPassives.med,
 };
 
-// Recorded from the whole-game campaign driver (one save per style).
-const MOVES = {trail_dash:{id:"trail_dash",type:"SPEED",power:18},graph_shortcut:{id:"graph_shortcut",type:"GRAPH",power:20,effect:"pierce"},shutter_burst:{id:"shutter_burst",type:"GEAR",power:21,effect:"dazzle"},paella_feast:{id:"paella_feast",type:"SOUL",heal:38,pp:2},"paella_feast*":{id:"paella_feast",type:"SOUL",heal:48,pp:2},cox_bay_swell:{id:"cox_bay_swell",type:"WAVE",power:30,effect:"dazzle"},fundy_tidebreak:{id:"fundy_tidebreak",type:"WAVE",power:18,hits:2},double_ocean:{id:"double_ocean",type:"WAVE",power:22,hits:2,synergy:true},"larache_atay*":{id:"larache_atay",type:"SOUL",heal:43,effect:"boost",pp:2},solar_riptide:{id:"solar_riptide",type:"WAVE",power:36,effect:"dazzle",synergy:true},road_rush:{id:"road_rush",type:"SPEED",power:32,effect:"boost",synergy:true},strait_breaker:{id:"strait_breaker",type:"GRIT",power:40,effect:"pierce",synergy:true},medina_tempest:{id:"medina_tempest",type:"SOUL",power:26,heal:12,synergy:true},horizon_gambit:{id:"horizon_gambit",type:"SPEED",power:34,crit:0.65,synergy:true},high_roller:{id:"high_roller",type:"GRAPH",powerRange:[10,50]},magic_square:{id:"magic_square",type:"GRAPH",fixed:33},golden_hour:{id:"golden_hour",type:"GEAR",power:26,effect:"dazzle"}};
-const FIGHTS = [
-  {id:"lab_mate",key:"lab_mate",level:1,packs:{water:"trail_dash graph_shortcut shutter_burst paella_feast",road:"trail_dash graph_shortcut shutter_burst paella_feast",table:"trail_dash graph_shortcut shutter_burst paella_feast"}},
-  {id:"ace_warmup",key:"ace_warmup",level:1,packs:{water:"trail_dash graph_shortcut shutter_burst paella_feast",road:"trail_dash graph_shortcut shutter_burst paella_feast",table:"trail_dash graph_shortcut shutter_burst paella_feast"}},
-  {id:"dee_lay",key:"dee_lay",level:2,packs:{water:"trail_dash graph_shortcut shutter_burst paella_feast",road:"trail_dash graph_shortcut shutter_burst paella_feast",table:"trail_dash graph_shortcut shutter_burst paella_feast"}},
-  {id:"route_backpacker",key:"route_backpacker",level:2,packs:{water:"trail_dash graph_shortcut shutter_burst paella_feast",road:"trail_dash graph_shortcut shutter_burst paella_feast",table:"trail_dash graph_shortcut shutter_burst paella_feast"}},
-  {id:"bar_judge",key:"bar_judge",level:3,packs:{water:"trail_dash graph_shortcut shutter_burst paella_feast",road:"trail_dash graph_shortcut shutter_burst paella_feast",table:"trail_dash graph_shortcut shutter_burst paella_feast"}},
-  {id:"local_plunge",key:"local_plunge",level:5,packs:{water:"trail_dash graph_shortcut shutter_burst paella_feast*",road:"trail_dash graph_shortcut shutter_burst paella_feast*",table:"trail_dash graph_shortcut shutter_burst paella_feast*"}},
-  {id:"tide_warden",key:"tide_warden_ch1",level:6,packs:{water:"trail_dash graph_shortcut shutter_burst paella_feast*",road:"trail_dash graph_shortcut shutter_burst paella_feast*",table:"trail_dash graph_shortcut shutter_burst paella_feast*"}},
-  {id:"magnetist",key:"magnetist",level:8,packs:{water:"cox_bay_swell graph_shortcut shutter_burst paella_feast*",road:"cox_bay_swell graph_shortcut shutter_burst paella_feast*",table:"cox_bay_swell graph_shortcut shutter_burst paella_feast*"}},
-  {id:"layover_grunts",key:"layover_grunts",level:8,packs:{water:"cox_bay_swell graph_shortcut shutter_burst paella_feast*",road:"cox_bay_swell graph_shortcut shutter_burst paella_feast*",table:"cox_bay_swell graph_shortcut shutter_burst paella_feast*"}},
-  {id:"dee_lay_cave",key:"dee_lay_cave",level:9,packs:{water:"cox_bay_swell graph_shortcut shutter_burst paella_feast*",road:"cox_bay_swell graph_shortcut shutter_burst paella_feast*",table:"cox_bay_swell graph_shortcut shutter_burst paella_feast*"}},
-  {id:"old_lantern",key:"old_lantern",level:10,packs:{water:"cox_bay_swell graph_shortcut shutter_burst paella_feast*",road:"cox_bay_swell graph_shortcut shutter_burst paella_feast*",table:"cox_bay_swell graph_shortcut shutter_burst paella_feast*"}},
-  {id:"gale_captain",key:"gale_captain_ch2",level:11,packs:{water:"cox_bay_swell graph_shortcut shutter_burst paella_feast*",road:"cox_bay_swell graph_shortcut shutter_burst paella_feast*",table:"cox_bay_swell graph_shortcut shutter_burst paella_feast*"}},
-  {id:"canal_racer",key:"canal_racer_ch3",level:12,packs:{water:"cox_bay_swell fundy_tidebreak shutter_burst paella_feast*",road:"cox_bay_swell fundy_tidebreak shutter_burst paella_feast*",table:"cox_bay_swell fundy_tidebreak shutter_burst paella_feast*"}},
-  {id:"ace_paris",key:"ace_paris",level:13,packs:{water:"cox_bay_swell fundy_tidebreak shutter_burst paella_feast*",road:"cox_bay_swell fundy_tidebreak shutter_burst paella_feast*",table:"cox_bay_swell fundy_tidebreak shutter_burst paella_feast*"}},
-  {id:"dee_lay_valet",key:"dee_lay_valet",level:14,packs:{water:"cox_bay_swell fundy_tidebreak shutter_burst paella_feast*",road:"cox_bay_swell fundy_tidebreak shutter_burst paella_feast*",table:"cox_bay_swell fundy_tidebreak shutter_burst paella_feast*"}},
-  {id:"collector",key:"collector",level:15,packs:{water:"cox_bay_swell fundy_tidebreak shutter_burst paella_feast*",road:"cox_bay_swell fundy_tidebreak shutter_burst paella_feast*",table:"cox_bay_swell fundy_tidebreak shutter_burst paella_feast*"}},
-  {id:"el_arquitecto",key:"el_arquitecto",level:16,packs:{water:"cox_bay_swell fundy_tidebreak shutter_burst paella_feast*",road:"cox_bay_swell fundy_tidebreak shutter_burst paella_feast*",table:"cox_bay_swell fundy_tidebreak shutter_burst paella_feast*"}},
-  {id:"gorge_guardian",key:"gorge_guardian_ch4",level:17,packs:{water:"cox_bay_swell fundy_tidebreak shutter_burst paella_feast*",road:"cox_bay_swell fundy_tidebreak shutter_burst paella_feast*",table:"cox_bay_swell fundy_tidebreak shutter_burst paella_feast*"}},
-  {id:"atlas_mirage",key:"atlas_mirage_ch4",level:18,packs:{water:"cox_bay_swell fundy_tidebreak shutter_burst paella_feast*",road:"cox_bay_swell fundy_tidebreak shutter_burst paella_feast*",table:"cox_bay_swell fundy_tidebreak shutter_burst paella_feast*"}},
-  {id:"ushers_ny",key:"ushers_ny",level:19,packs:{water:"double_ocean fundy_tidebreak shutter_burst larache_atay*","water+":"solar_riptide fundy_tidebreak shutter_burst larache_atay*",road:"road_rush fundy_tidebreak shutter_burst larache_atay*","road+":"strait_breaker fundy_tidebreak shutter_burst larache_atay*",table:"medina_tempest fundy_tidebreak shutter_burst larache_atay*","table+":"horizon_gambit fundy_tidebreak shutter_burst larache_atay*"}},
-  {id:"final_call",key:"final_call",level:19,packs:{water:"double_ocean fundy_tidebreak shutter_burst larache_atay*","water+":"solar_riptide fundy_tidebreak shutter_burst larache_atay*",road:"road_rush fundy_tidebreak shutter_burst larache_atay*","road+":"strait_breaker fundy_tidebreak shutter_burst larache_atay*",table:"medina_tempest fundy_tidebreak shutter_burst larache_atay*","table+":"horizon_gambit fundy_tidebreak shutter_burst larache_atay*"}},
-  {id:"director_standby",key:"director_standby",level:20,packs:{water:"double_ocean fundy_tidebreak shutter_burst larache_atay*","water+":"solar_riptide fundy_tidebreak shutter_burst larache_atay*",road:"road_rush fundy_tidebreak shutter_burst larache_atay*","road+":"strait_breaker fundy_tidebreak shutter_burst larache_atay*",table:"medina_tempest fundy_tidebreak shutter_burst larache_atay*","table+":"horizon_gambit fundy_tidebreak shutter_burst larache_atay*"}},
-  {id:"ace_chess",key:"ace_chess",level:21,packs:{water:"high_roller magic_square shutter_burst larache_atay*",road:"high_roller magic_square shutter_burst larache_atay*",table:"medina_tempest high_roller shutter_burst larache_atay*","table+":"horizon_gambit high_roller shutter_burst larache_atay*"},blockTypes:["WAVE","GRIT","SPEED"]},
-  {id:"dr_sami",key:"dr_sami",level:21,packs:{water:"double_ocean fundy_tidebreak shutter_burst larache_atay*","water+":"solar_riptide fundy_tidebreak shutter_burst larache_atay*",road:"road_rush fundy_tidebreak shutter_burst larache_atay*","road+":"strait_breaker fundy_tidebreak shutter_burst larache_atay*",table:"medina_tempest fundy_tidebreak shutter_burst larache_atay*","table+":"horizon_gambit fundy_tidebreak shutter_burst larache_atay*"},traits:["lucid"]},
-  {id:"sacre_painter",key:"sacre_painter",level:22,packs:{water:"double_ocean fundy_tidebreak shutter_burst larache_atay*","water+":"solar_riptide fundy_tidebreak shutter_burst larache_atay*",road:"road_rush fundy_tidebreak shutter_burst larache_atay*","road+":"strait_breaker fundy_tidebreak shutter_burst larache_atay*",table:"medina_tempest fundy_tidebreak shutter_burst larache_atay*","table+":"horizon_gambit fundy_tidebreak shutter_burst larache_atay*"},year:"2027",traits:["scar_tissue","lucid"]},
-  {id:"sacre_busker",key:"sacre_busker",level:22,packs:{water:"double_ocean fundy_tidebreak shutter_burst larache_atay*","water+":"solar_riptide fundy_tidebreak shutter_burst larache_atay*",road:"road_rush fundy_tidebreak shutter_burst larache_atay*","road+":"strait_breaker fundy_tidebreak shutter_burst larache_atay*",table:"medina_tempest fundy_tidebreak shutter_burst larache_atay*","table+":"horizon_gambit fundy_tidebreak shutter_burst larache_atay*"},year:"2027",traits:["scar_tissue","lucid"]},
-  {id:"grand_maitre",key:"grand_maitre",level:22,packs:{water:"double_ocean fundy_tidebreak shutter_burst larache_atay*","water+":"solar_riptide fundy_tidebreak shutter_burst larache_atay*",road:"road_rush fundy_tidebreak shutter_burst larache_atay*","road+":"strait_breaker fundy_tidebreak shutter_burst larache_atay*",table:"medina_tempest fundy_tidebreak shutter_burst larache_atay*","table+":"horizon_gambit fundy_tidebreak shutter_burst larache_atay*"},year:"2027",traits:["scar_tissue","lucid"]},
-  {id:"ace_spire",key:"ace_spire",level:23,packs:{water:"double_ocean fundy_tidebreak shutter_burst larache_atay*","water+":"solar_riptide fundy_tidebreak shutter_burst larache_atay*",road:"road_rush fundy_tidebreak shutter_burst larache_atay*","road+":"strait_breaker fundy_tidebreak shutter_burst larache_atay*",table:"medina_tempest fundy_tidebreak shutter_burst larache_atay*","table+":"horizon_gambit fundy_tidebreak shutter_burst larache_atay*"},year:"2027",traits:["scar_tissue","lucid"],favourite:"WAVE"},
-  {id:"k27_tide",key:"k27_tide",level:24,packs:{water:"double_ocean fundy_tidebreak golden_hour larache_atay*","water+":"solar_riptide fundy_tidebreak golden_hour larache_atay*",road:"road_rush fundy_tidebreak golden_hour larache_atay*","road+":"strait_breaker fundy_tidebreak golden_hour larache_atay*",table:"medina_tempest fundy_tidebreak golden_hour larache_atay*","table+":"horizon_gambit fundy_tidebreak golden_hour larache_atay*"},year:"2027",traits:["scar_tissue","lucid"]},
-  {id:"k27_gale",key:"k27_gale",level:24,packs:{water:"double_ocean fundy_tidebreak golden_hour larache_atay*","water+":"solar_riptide fundy_tidebreak golden_hour larache_atay*",road:"road_rush fundy_tidebreak golden_hour larache_atay*","road+":"strait_breaker fundy_tidebreak golden_hour larache_atay*",table:"medina_tempest fundy_tidebreak golden_hour larache_atay*","table+":"horizon_gambit fundy_tidebreak golden_hour larache_atay*"},year:"2027",traits:["scar_tissue","lucid"]},
-  {id:"k27_racer",key:"k27_racer",level:24,packs:{water:"double_ocean fundy_tidebreak golden_hour larache_atay*","water+":"solar_riptide fundy_tidebreak golden_hour larache_atay*",road:"road_rush fundy_tidebreak golden_hour larache_atay*","road+":"strait_breaker fundy_tidebreak golden_hour larache_atay*",table:"medina_tempest fundy_tidebreak golden_hour larache_atay*","table+":"horizon_gambit fundy_tidebreak golden_hour larache_atay*"},year:"2027",traits:["scar_tissue","lucid"]},
-  {id:"k27_gorge",key:"k27_gorge",level:25,packs:{water:"double_ocean fundy_tidebreak golden_hour larache_atay*","water+":"solar_riptide fundy_tidebreak golden_hour larache_atay*",road:"road_rush fundy_tidebreak golden_hour larache_atay*","road+":"strait_breaker fundy_tidebreak golden_hour larache_atay*",table:"medina_tempest fundy_tidebreak golden_hour larache_atay*","table+":"horizon_gambit fundy_tidebreak golden_hour larache_atay*"},year:"2027",traits:["scar_tissue","lucid"]},
-  {id:"k27_mirage",key:"k27_mirage",level:25,packs:{water:"double_ocean fundy_tidebreak golden_hour larache_atay*","water+":"solar_riptide fundy_tidebreak golden_hour larache_atay*",road:"road_rush fundy_tidebreak golden_hour larache_atay*","road+":"strait_breaker fundy_tidebreak golden_hour larache_atay*",table:"medina_tempest fundy_tidebreak golden_hour larache_atay*","table+":"horizon_gambit fundy_tidebreak golden_hour larache_atay*"},year:"2027",traits:["scar_tissue","lucid"]},
-  {id:"fate_2027",key:"fate_2027",level:25,packs:{water:"double_ocean fundy_tidebreak golden_hour larache_atay*","water+":"solar_riptide fundy_tidebreak golden_hour larache_atay*",road:"road_rush fundy_tidebreak golden_hour larache_atay*","road+":"strait_breaker fundy_tidebreak golden_hour larache_atay*",table:"medina_tempest fundy_tidebreak golden_hour larache_atay*","table+":"horizon_gambit fundy_tidebreak golden_hour larache_atay*"},year:"2027",traits:["scar_tissue","lucid"],memory:{opener:"flight",openerLabel:"BOOK FLIGHT"}},
-];
+/** "id", "id:2", "paella_feast*" → the move the carry-on hands the duel. */
+function techOf(pin) {
+  const fed = pin.endsWith("*");
+  const [id, r] = pin.replace("*", "").split(":");
+  const t = TECH[id];
+  assert.ok(t, `a technique called ${id}`);
+  const m = { ...t, rank: Array.isArray(t.ranks) ? Number(r || 1) : 1 };
+  return fed ? { ...m, heal: Math.round(m.heal * SECOND_STOMACH_BATTLE), stomach: true } : m;
+}
 
-// ── the three players ──
-const isHeal = (m) => m.heal > 0 || m.healFull || !!m.regen;
-const usable = (b) => availableMoves(b).filter((a) => a.usable);
-function bestAttack(b, av, plan = false) {
-  let raw = 0;
-  for (const a of av) raw = Math.max(raw, expectedDamage(b, "player", a.move));
-  let best = null, bd = -1;
-  for (const a of av) {
-    let d = expectedDamage(b, "player", a.move);
-    if (plan && a.move.effects.includes("boost") && !b.player.boost && b.foe.hp > raw * 1.5
-      && !(a.move.heal > 0 && b.player.hp > b.player.max * 0.8 && !a.move.power)) d += raw * 0.35;
-    if (d > bd) { bd = d; best = a; }
-  }
-  return { best, bd };
-}
-function threat(b) {
-  const c = countdownLeft(b);
-  if (c && c.left === 1) {
-    const m = b.foe.moves.find((x) => x.id === c.move || x.label === String(c.move).toUpperCase());
-    if (m) return expectedDamage(b, "foe", m) * 1.15;
-  }
-  let t = 0;
-  for (const m of b.foe.moves) t = Math.max(t, expectedDamage(b, "foe", m));
-  return t * 1.1;
-}
-export const POLICIES = {
-  sensible(b) {
-    const av = usable(b);
-    if (!av.length) return 0;
-    const p = b.player;
-    const kill = bestAttack(b, av);
-    if (kill.best && kill.bd >= b.foe.hp) return kill.best.index;
-    const c = countdownLeft(b);
-    if (c && c.left === 1) {
-      const g = av.find((a) => a.move.effects.includes("guard") && !a.move.power);
-      if (g && p.hp < p.max * 0.9) return g.index;
-    }
-    const heals = av.filter((a) => isHeal(a.move) && !(a.move.power > 0 && a.move.heal < 15));
-    if (heals.length && (p.hp <= threat(b) + 4 || p.hp < p.max * 0.4) && p.hp < p.max * 0.75) {
-      heals.sort((x, y) => (y.move.healFull ? 999 : y.move.heal) - (x.move.healFull ? 999 : x.move.heal));
-      return heals[0].index;
-    }
-    const { best } = bestAttack(b, av, true);
-    return best ? best.index : av[0].index;
-  },
-  average(b) {
-    const av = usable(b);
-    if (!av.length) return 0;
-    const heals = av.filter((a) => isHeal(a.move) && !a.move.power);
-    if (heals.length && b.player.hp < b.player.max * 0.25 && b.rng() < 0.8) return heals[0].index;
-    if (b.rng() < 0.3) return av[Math.floor(b.rng() * av.length)].index;
-    return bestAttack(b, av).best?.index ?? av[0].index;
-  },
-  careless(b) {
-    const av = usable(b);
-    return av.length ? av[0].index : 0;
-  },
-};
+// Recorded from the scratch campaign harness (one save per style).
+const FIGHTS = [
+  {id:"lab_mate",key:"lab_mate",level:1,packs:{"water":"graph_shortcut trail_dash second_wind shutter_burst a7iii_flash paella_feast","road":"graph_shortcut trail_dash second_wind shutter_burst a7iii_flash paella_feast","table":"graph_shortcut trail_dash second_wind shutter_burst a7iii_flash paella_feast"}},
+  {id:"ace_warmup",key:"ace_warmup",level:1,packs:{"water":"graph_shortcut trail_dash second_wind shutter_burst a7iii_flash paella_feast","road":"graph_shortcut trail_dash second_wind shutter_burst a7iii_flash paella_feast","table":"graph_shortcut trail_dash second_wind shutter_burst a7iii_flash paella_feast"}},
+  {id:"dee_lay",key:"dee_lay",level:2,packs:{"water":"graph_shortcut trail_dash second_wind shutter_burst a7iii_flash stair_count paella_feast","road":"graph_shortcut trail_dash second_wind shutter_burst a7iii_flash stair_count paella_feast","table":"graph_shortcut trail_dash second_wind shutter_burst a7iii_flash stair_count paella_feast"}},
+  {id:"route_backpacker",key:"route_backpacker",level:2,packs:{"water":"graph_shortcut trail_dash second_wind shutter_burst a7iii_flash stair_count paella_feast","road":"graph_shortcut trail_dash second_wind shutter_burst a7iii_flash stair_count paella_feast","table":"graph_shortcut trail_dash second_wind shutter_burst a7iii_flash stair_count paella_feast"}},
+  {id:"bar_judge",key:"bar_judge",level:3,packs:{"water":"graph_shortcut trail_dash second_wind shutter_burst a7iii_flash seawall_sprint paella_feast","road":"graph_shortcut trail_dash second_wind shutter_burst a7iii_flash seawall_sprint paella_feast","table":"graph_shortcut trail_dash second_wind shutter_burst a7iii_flash seawall_sprint paella_feast"}},
+  {id:"local_plunge",key:"local_plunge",level:5,packs:{"water":"graph_shortcut trail_dash second_wind shutter_burst a7iii_flash clean_finish paella_feast*","road":"graph_shortcut trail_dash second_wind shutter_burst a7iii_flash clean_finish paella_feast*","table":"graph_shortcut:2 trail_dash second_wind shutter_burst a7iii_flash clean_finish paella_feast*"}},
+  {id:"tide_warden",key:"tide_warden_ch1",level:6,packs:{"water":"graph_shortcut:2 trail_dash second_wind shutter_burst:2 a7iii_flash clean_finish paella_feast*","road":"graph_shortcut:2 trail_dash second_wind shutter_burst:2 a7iii_flash clean_finish paella_feast*","table":"graph_shortcut:2 trail_dash second_wind shutter_burst:2 a7iii_flash clean_finish paella_feast*"}},
+  {id:"magnetist",key:"magnetist",level:8,packs:{"water":"graph_shortcut:2 trail_dash second_wind shutter_burst:2 a7iii_flash read_the_set paella_feast*","road":"graph_shortcut:2 trail_dash second_wind shutter_burst:2 a7iii_flash read_the_set paella_feast*","table":"graph_shortcut:2 trail_dash second_wind shutter_burst:2 a7iii_flash read_the_set paella_feast*"}},
+  {id:"layover_grunts",key:"layover_grunts",level:8,packs:{"water":"graph_shortcut:2 trail_dash second_wind shutter_burst:2 a7iii_flash read_the_set paella_feast*","road":"graph_shortcut:2 trail_dash second_wind shutter_burst:2 a7iii_flash read_the_set paella_feast*","table":"graph_shortcut:2 trail_dash second_wind shutter_burst:2 a7iii_flash read_the_set paella_feast*"}},
+  {id:"dee_lay_cave",key:"dee_lay_cave",level:9,packs:{"water":"graph_shortcut:2 trail_dash:2 second_wind shutter_burst:2 a7iii_flash read_the_set paella_feast*","road":"graph_shortcut:2 trail_dash:2 second_wind shutter_burst:2 a7iii_flash read_the_set paella_feast*","table":"graph_shortcut:2 carry_on_only second_wind shutter_burst:2 a7iii_flash read_the_set paella_feast*"}},
+  {id:"old_lantern",key:"old_lantern",level:10,packs:{"water":"graph_shortcut:2 trail_dash:2 second_wind fundy_tidebreak a7iii_flash read_the_set paella_feast*","road":"graph_shortcut:2 trail_dash:2 second_wind fundy_tidebreak a7iii_flash read_the_set paella_feast*","table":"graph_shortcut:2 carry_on_only second_wind fundy_tidebreak a7iii_flash read_the_set paella_feast*"}},
+  {id:"gale_captain",key:"gale_captain_ch2",level:11,packs:{"water":"graph_shortcut:2 trail_dash:2 second_wind fundy_tidebreak a7iii_flash read_the_set:2 paella_feast*","road":"graph_shortcut:2 trail_dash:2 second_wind fundy_tidebreak a7iii_flash read_the_set paella_feast*","table":"graph_shortcut:3 carry_on_only second_wind fundy_tidebreak a7iii_flash read_the_set paella_feast*"}},
+  {id:"canal_racer",key:"canal_racer_ch3",level:12,packs:{"water":"graph_shortcut:2 a7iii_flash:2 second_wind fundy_tidebreak read_the_set:2 seawall_sprint paella_feast*","road":"graph_shortcut:3 a7iii_flash:2 second_wind fundy_tidebreak read_the_set:2 seawall_sprint paella_feast*","table":"graph_shortcut:3 a7iii_flash:2 second_wind fundy_tidebreak read_the_set seawall_sprint paella_feast*"}},
+  {id:"ace_paris",key:"ace_paris",level:13,packs:{"water":"graph_shortcut:3 a7iii_flash:2 second_wind fundy_tidebreak read_the_set:2 canal_cadence paella_feast*","road":"graph_shortcut:3 a7iii_flash:2 second_wind fundy_tidebreak read_the_set:2 canal_cadence paella_feast*","table":"graph_shortcut:3 a7iii_flash:2 second_wind fundy_tidebreak read_the_set:2 canal_cadence paella_feast*"}},
+  {id:"dee_lay_valet",key:"dee_lay_valet",level:14,packs:{"water":"graph_shortcut:3 a7iii_flash:2 second_wind fundy_tidebreak read_the_set:2 canal_cadence paella_feast*","road":"graph_shortcut:3 a7iii_flash:2 second_wind fundy_tidebreak read_the_set:2 canal_cadence paella_feast*","table":"graph_shortcut:3 a7iii_flash:2 second_wind fundy_tidebreak read_the_set:2 canal_cadence paella_feast*"}},
+  {id:"collector",key:"collector",level:15,packs:{"water":"graph_shortcut:3 a7iii_flash:2 second_wind fundy_tidebreak read_the_set:2 canal_cadence paella_feast*","road":"graph_shortcut:3 a7iii_flash:2 second_wind fundy_tidebreak read_the_set:2 canal_cadence paella_feast*","table":"graph_shortcut:3 a7iii_flash:2 second_wind fundy_tidebreak:2 read_the_set:2 canal_cadence paella_feast*"}},
+  {id:"el_arquitecto",key:"el_arquitecto",level:16,packs:{"water":"graph_shortcut:3 a7iii_flash:2 second_wind fundy_tidebreak:2 read_the_set:2 canal_cadence paella_feast*","road":"graph_shortcut:3 a7iii_flash:2 second_wind fundy_tidebreak:2 read_the_set:2 canal_cadence paella_feast*","table":"graph_shortcut:3 a7iii_flash:2 second_wind fundy_tidebreak:2 read_the_set:2 canal_cadence paella_feast*"}},
+  {id:"gorge_guardian",key:"gorge_guardian_ch4",level:17,packs:{"water":"graph_shortcut:3 a7iii_flash:2 second_wind fundy_tidebreak:2 read_the_set:2 canal_cadence:2 paella_feast*","road":"graph_shortcut:3 a7iii_flash:2 second_wind fundy_tidebreak:2 read_the_set:2 canal_cadence:2 paella_feast*","table":"graph_shortcut:3 a7iii_flash:2 second_wind fundy_tidebreak:2 read_the_set:2 canal_cadence:2 paella_feast*"}},
+  {id:"atlas_mirage",key:"atlas_mirage_ch4",level:18,packs:{"water":"one_plank_wide graph_shortcut:3 a7iii_flash:2 second_wind fundy_tidebreak:2 read_the_set:2 paella_feast*","road":"one_plank_wide graph_shortcut:3 a7iii_flash:2 second_wind fundy_tidebreak:2 read_the_set:2 paella_feast*","table":"one_plank_wide graph_shortcut:3 a7iii_flash:2 second_wind fundy_tidebreak:2 read_the_set:2 paella_feast*"}},
+  {id:"ushers_ny",key:"ushers_ny",level:19,packs:{"water":"double_ocean graph_shortcut:3 a7iii_flash:2 mint_steam read_the_set:2 canal_cadence:2 larache_atay*","water+":"solar_riptide graph_shortcut:3 a7iii_flash:2 mint_steam fundy_tidebreak:2 read_the_set:2 larache_atay*","road":"road_rush graph_shortcut:3 a7iii_flash:2 mint_steam fundy_tidebreak:2 read_the_set:3 larache_atay*","road+":"strait_breaker graph_shortcut:3 a7iii_flash:2 mint_steam fundy_tidebreak:2 read_the_set:3 larache_atay*","table":"medina_tempest graph_shortcut:3 a7iii_flash:2 fundy_tidebreak:2 read_the_set:2 canal_cadence:2 larache_atay*","table+":"horizon_gambit graph_shortcut:3 a7iii_flash:2 mint_steam fundy_tidebreak:2 read_the_set:2 larache_atay*"}},
+  {id:"final_call",key:"final_call",level:19,packs:{"water":"double_ocean graph_shortcut:3 a7iii_flash:2 mint_steam read_the_set:2 canal_cadence:2 larache_atay*","water+":"solar_riptide graph_shortcut:3 a7iii_flash:2 mint_steam fundy_tidebreak:2 read_the_set:2 larache_atay*","road":"road_rush graph_shortcut:3 a7iii_flash:2 mint_steam fundy_tidebreak:2 read_the_set:3 larache_atay*","road+":"strait_breaker graph_shortcut:3 a7iii_flash:2 mint_steam fundy_tidebreak:2 read_the_set:3 larache_atay*","table":"medina_tempest graph_shortcut:3 a7iii_flash:2 fundy_tidebreak:2 read_the_set:2 canal_cadence:2 larache_atay*","table+":"horizon_gambit graph_shortcut:3 a7iii_flash:2 mint_steam fundy_tidebreak:2 read_the_set:2 larache_atay*"}},
+  {id:"director_standby",key:"director_standby",level:20,packs:{"water":"double_ocean graph_shortcut:3 a7iii_flash:2 mint_steam read_the_set:3 canal_cadence:2 larache_atay*","water+":"solar_riptide graph_shortcut:3 a7iii_flash:2 mint_steam fundy_tidebreak:2 read_the_set:3 larache_atay*","road":"road_rush graph_shortcut:3 a7iii_flash:2 mint_steam fundy_tidebreak:2 read_the_set:3 larache_atay*","road+":"strait_breaker graph_shortcut:3 a7iii_flash:2 mint_steam fundy_tidebreak:2 read_the_set:3 larache_atay*","table":"medina_tempest graph_shortcut:3 a7iii_flash:2 fundy_tidebreak:2 read_the_set:3 canal_cadence:2 larache_atay*","table+":"horizon_gambit graph_shortcut:3 a7iii_flash:2 mint_steam fundy_tidebreak:2 read_the_set:3 larache_atay*"}},
+  {id:"ace_chess",key:"ace_chess",level:21,packs:{"water":"exact_change graph_shortcut:3 a7iii_flash:2 mint_steam high_roller magic_square larache_atay*","water+":"exact_change graph_shortcut:3 a7iii_flash:2 mint_steam high_roller magic_square larache_atay*","road":"exact_change graph_shortcut:3 a7iii_flash:2 mint_steam high_roller magic_square larache_atay*","road+":"exact_change graph_shortcut:3 a7iii_flash:2 mint_steam high_roller magic_square larache_atay*","table":"medina_tempest graph_shortcut:3 a7iii_flash:2 exact_change high_roller magic_square larache_atay*","table+":"exact_change graph_shortcut:3 a7iii_flash:2 mint_steam high_roller magic_square larache_atay*"},blockTypes:["WAVE","GRIT","SPEED"]},
+  {id:"dr_sami",key:"dr_sami",level:21,packs:{"water":"double_ocean graph_shortcut:3 a7iii_flash:2 mint_steam heel_drop fundy_tidebreak:2 larache_atay*","water+":"solar_riptide graph_shortcut:3 a7iii_flash:2 mint_steam fundy_tidebreak:2 heel_drop larache_atay*","road":"road_rush graph_shortcut:3 a7iii_flash:2 mint_steam fundy_tidebreak:2 heel_drop larache_atay*","road+":"strait_breaker graph_shortcut:3 a7iii_flash:2 mint_steam fundy_tidebreak:2 heel_drop larache_atay*","table":"medina_tempest graph_shortcut:3 a7iii_flash:2 fundy_tidebreak:2 heel_drop canal_cadence:2 larache_atay*","table+":"horizon_gambit graph_shortcut:3 a7iii_flash:2 mint_steam fundy_tidebreak:2 heel_drop larache_atay*"},traits:["lucid"]},
+  {id:"sacre_painter",key:"sacre_painter",level:22,packs:{"water":"double_ocean graph_shortcut:3 a7iii_flash:2 mint_steam heel_drop fundy_tidebreak:2 larache_atay*","water+":"solar_riptide graph_shortcut:3 a7iii_flash:2 mint_steam fundy_tidebreak:2 heel_drop larache_atay*","road":"road_rush graph_shortcut:3 a7iii_flash:2 mint_steam fundy_tidebreak:2 heel_drop larache_atay*","road+":"strait_breaker graph_shortcut:3 a7iii_flash:2 mint_steam fundy_tidebreak:2 heel_drop larache_atay*","table":"medina_tempest graph_shortcut:3 a7iii_flash:2 fundy_tidebreak:3 heel_drop canal_cadence:2 larache_atay*","table+":"horizon_gambit graph_shortcut:3 a7iii_flash:2 mint_steam fundy_tidebreak:3 heel_drop larache_atay*"},traits:["scar_tissue","lucid"],year:"2027"},
+  {id:"sacre_busker",key:"sacre_busker",level:22,packs:{"water":"double_ocean graph_shortcut:3 a7iii_flash:2 mint_steam heel_drop fundy_tidebreak:2 larache_atay*","water+":"solar_riptide graph_shortcut:3 a7iii_flash:2 mint_steam fundy_tidebreak:2 heel_drop larache_atay*","road":"road_rush graph_shortcut:3 a7iii_flash:2 mint_steam fundy_tidebreak:2 heel_drop larache_atay*","road+":"strait_breaker graph_shortcut:3 a7iii_flash:2 mint_steam fundy_tidebreak:2 heel_drop larache_atay*","table":"medina_tempest graph_shortcut:3 a7iii_flash:2 fundy_tidebreak:3 heel_drop canal_cadence:2 larache_atay*","table+":"horizon_gambit graph_shortcut:3 a7iii_flash:2 mint_steam fundy_tidebreak:3 heel_drop larache_atay*"},traits:["scar_tissue","lucid"],year:"2027"},
+  {id:"grand_maitre",key:"grand_maitre",level:22,packs:{"water":"double_ocean graph_shortcut:3 a7iii_flash:2 mint_steam heel_drop canal_cadence:2 larache_atay*","water+":"solar_riptide graph_shortcut:3 a7iii_flash:2 mint_steam canal_cadence:2 heel_drop larache_atay*","road":"road_rush graph_shortcut:3 canal_cadence:2 mint_steam fundy_tidebreak:3 heel_drop larache_atay*","road+":"strait_breaker graph_shortcut:3 a7iii_flash:2 mint_steam fundy_tidebreak:3 canal_cadence:2 larache_atay*","table":"medina_tempest graph_shortcut:3 a7iii_flash:2 fundy_tidebreak:3 heel_drop canal_cadence:2 larache_atay*","table+":"horizon_gambit graph_shortcut:3 canal_cadence:2 mint_steam fundy_tidebreak:3 heel_drop larache_atay*"},traits:["scar_tissue","lucid"],year:"2027"},
+  {id:"ace_spire",key:"ace_spire",level:23,packs:{"water":"double_ocean graph_shortcut:3 a7iii_flash:2 mint_steam heel_drop fundy_tidebreak:2 larache_atay*","water+":"solar_riptide graph_shortcut:3 a7iii_flash:2 mint_steam fundy_tidebreak:3 heel_drop larache_atay*","road":"road_rush graph_shortcut:3 a7iii_flash:2 mint_steam fundy_tidebreak:3 heel_drop larache_atay*","road+":"strait_breaker graph_shortcut:3 a7iii_flash:2 mint_steam fundy_tidebreak:3 heel_drop larache_atay*","table":"medina_tempest graph_shortcut:3 a7iii_flash:2 fundy_tidebreak:3 heel_drop canal_cadence:2 larache_atay*","table+":"horizon_gambit graph_shortcut:3 a7iii_flash:3 mint_steam fundy_tidebreak:3 heel_drop larache_atay*"},traits:["scar_tissue","lucid"],year:"2027",favourite:"WAVE"},
+  {id:"k27_tide",key:"k27_tide",level:24,packs:{"water":"double_ocean graph_shortcut:3 a7iii_flash:3 slow_ferry heel_drop:2 fundy_tidebreak:2 larache_atay*","water+":"solar_riptide graph_shortcut:3 a7iii_flash:2 slow_ferry fundy_tidebreak:3 heel_drop:2 larache_atay*","road":"road_rush graph_shortcut:3 a7iii_flash:2 slow_ferry fundy_tidebreak:3 heel_drop larache_atay*","road+":"strait_breaker graph_shortcut:3 a7iii_flash:2 slow_ferry fundy_tidebreak:3 heel_drop larache_atay*","table":"medina_tempest graph_shortcut:3 a7iii_flash:2 fundy_tidebreak:3 heel_drop:2 canal_cadence:2 larache_atay*","table+":"horizon_gambit graph_shortcut:3 a7iii_flash:3 slow_ferry fundy_tidebreak:3 heel_drop:2 larache_atay*"},traits:["scar_tissue","lucid"],year:"2027"},
+  {id:"k27_gale",key:"k27_gale",level:24,packs:{"water":"double_ocean graph_shortcut:3 a7iii_flash:3 slow_ferry heel_drop:2 fundy_tidebreak:2 larache_atay*","water+":"solar_riptide graph_shortcut:3 a7iii_flash:3 slow_ferry fundy_tidebreak:3 heel_drop:2 larache_atay*","road":"road_rush graph_shortcut:3 a7iii_flash:2 slow_ferry fundy_tidebreak:3 heel_drop larache_atay*","road+":"strait_breaker graph_shortcut:3 a7iii_flash:2 slow_ferry fundy_tidebreak:3 heel_drop larache_atay*","table":"medina_tempest graph_shortcut:3 a7iii_flash:3 fundy_tidebreak:3 heel_drop:2 canal_cadence:2 larache_atay*","table+":"horizon_gambit graph_shortcut:3 a7iii_flash:3 slow_ferry fundy_tidebreak:3 heel_drop:2 larache_atay*"},traits:["scar_tissue","lucid"],year:"2027"},
+  {id:"k27_racer",key:"k27_racer",level:24,packs:{"water":"double_ocean graph_shortcut:3 a7iii_flash:3 slow_ferry heel_drop:2 patience larache_atay*","water+":"solar_riptide graph_shortcut:3 a7iii_flash:3 slow_ferry patience heel_drop:2 larache_atay*","road":"road_rush graph_shortcut:3 patience slow_ferry fundy_tidebreak:3 heel_drop larache_atay*","road+":"strait_breaker graph_shortcut:3 a7iii_flash:3 slow_ferry fundy_tidebreak:3 patience larache_atay*","table":"medina_tempest graph_shortcut:3 patience fundy_tidebreak:3 heel_drop:2 canal_cadence:2 larache_atay*","table+":"horizon_gambit graph_shortcut:3 patience slow_ferry fundy_tidebreak:3 heel_drop:2 larache_atay*"},traits:["scar_tissue","lucid"],year:"2027"},
+  {id:"k27_gorge",key:"k27_gorge",level:25,packs:{"water":"double_ocean graph_shortcut:3 a7iii_flash:3 slow_ferry heel_drop:2 fundy_tidebreak:3 larache_atay*","water+":"solar_riptide graph_shortcut:3 a7iii_flash:3 slow_ferry fundy_tidebreak:3 heel_drop:2 larache_atay*","road":"road_rush graph_shortcut:3 a7iii_flash:3 slow_ferry fundy_tidebreak:3 heel_drop larache_atay*","road+":"strait_breaker graph_shortcut:3 a7iii_flash:3 slow_ferry fundy_tidebreak:3 heel_drop larache_atay*","table":"medina_tempest graph_shortcut:3 a7iii_flash:3 fundy_tidebreak:3 heel_drop:2 canal_cadence:2 larache_atay*","table+":"horizon_gambit graph_shortcut:3 a7iii_flash:3 slow_ferry fundy_tidebreak:3 heel_drop:2 larache_atay*"},traits:["scar_tissue","lucid"],year:"2027"},
+  {id:"k27_mirage",key:"k27_mirage",level:25,packs:{"water":"double_ocean graph_shortcut:3 a7iii_flash:3 slow_ferry heel_drop:2 fundy_tidebreak:3 larache_atay*","water+":"solar_riptide graph_shortcut:3 a7iii_flash:3 slow_ferry fundy_tidebreak:3 heel_drop:2 larache_atay*","road":"road_rush graph_shortcut:3 a7iii_flash:3 slow_ferry fundy_tidebreak:3 heel_drop larache_atay*","road+":"strait_breaker graph_shortcut:3 a7iii_flash:3 slow_ferry fundy_tidebreak:3 heel_drop larache_atay*","table":"medina_tempest graph_shortcut:3 a7iii_flash:3 fundy_tidebreak:3 heel_drop:2 canal_cadence:2 larache_atay*","table+":"horizon_gambit graph_shortcut:3 a7iii_flash:3 slow_ferry fundy_tidebreak:3 heel_drop:2 larache_atay*"},traits:["scar_tissue","lucid"],year:"2027"},
+  {id:"fate_2027",key:"fate_2027",level:25,packs:{"water":"double_ocean graph_shortcut:3 a7iii_flash:3 slow_ferry heel_drop:2 fundy_tidebreak:3 larache_atay*","water+":"solar_riptide graph_shortcut:3 a7iii_flash:3 slow_ferry five_villages heel_drop:2 larache_atay*","road":"road_rush graph_shortcut:3 a7iii_flash:3 slow_ferry fundy_tidebreak:3 heel_drop larache_atay*","road+":"strait_breaker graph_shortcut:3 a7iii_flash:3 slow_ferry fundy_tidebreak:3 heel_drop larache_atay*","table":"medina_tempest graph_shortcut:3 a7iii_flash:3 fundy_tidebreak:3 heel_drop:2 five_villages larache_atay*","table+":"horizon_gambit graph_shortcut:3 a7iii_flash:3 slow_ferry fundy_tidebreak:3 heel_drop:2 larache_atay*"},traits:["scar_tissue","lucid"],year:"2027",memory:{"opener":"flight","openerLabel":"BOOK FLIGHT"}},
+];
 
 export function foeOf(f, { easier = false } = {}) {
   let spec = FOES[f.key] || config.duelists[f.key];
@@ -147,7 +106,7 @@ export function foeOf(f, { easier = false } = {}) {
 }
 const playerOf = (f, tag) => ({
   name: "YOUSSEF", level: f.level, hp: 100, maxHp: 100,
-  moves: f.packs[tag].split(" ").map((k) => ({ ...MOVES[k] })),
+  moves: f.packs[tag].split(" ").map(techOf),
   passive: { ...PASSIVE[tag.replace("+", "")] },
   traits: f.traits || [], blockTypes: f.blockTypes || [],
 });
@@ -169,9 +128,9 @@ const ORDINARY = new Set(["lab_mate", "ace_warmup", "route_backpacker", "local_p
 const SPRINTS = new Set(["k27_tide", "k27_gale", "k27_racer", "k27_gorge", "k27_mirage"]);
 const KEEPERS = new Set(["bar_judge", "tide_warden_ch1", "magnetist", "gale_captain_ch2", "canal_racer_ch3", "el_arquitecto", "gorge_guardian_ch4", "atlas_mirage_ch4"]);
 // Known floor below 85%: Tower Ace on the Duomo counters the trip's favourite
-// type, and the water Travel Style's auto-pack is all WAVE but its camera move
-// (DOUBLE OCEAN + Saltwater Grit). Repacking one slot fixes it; three losses
-// offer the easier attempt (pinned below).
+// type (WAVE here: he comes typed GEAR), and the water Travel Style leans on
+// WAVE (Saltwater Grit). Repacking a slot fixes it; three losses offer the
+// easier attempt (pinned below).
 const SENSIBLE_FLOOR = { "ace_spire/water": 0.7 };
 // Dee & Lay at Carousel 2 are the first real fight (Lv 2): an average player
 // is meant to win it; spamming the first move still loses.
@@ -234,10 +193,10 @@ describe("balance: no Travel Style is a free win", () => {
 // ── the postgame (Phase 6): optional fights at the end-of-story save ──
 // Each is fought with the carry-on the story ends on (the Fate '27 record,
 // one level up). Keepers at home are proper Keeper fights; SUMMER '28 is the
-// optional superboss: the road style (SPEED into FATE) is its hardest matchup
-// and stays a real fight; the easier attempt always opens after three losses.
+// optional superboss; the easier attempt always opens after three losses.
+// (v1 let SUMMER '28 / road sit at 0.72; v2 clears 85% there.)
 const POSTGAME = ["pg_bar_judge", "pg_tide_warden", "pg_magnetist", "pg_gale_captain", "pg_canal_racer", "pg_el_arquitecto", "pg_gorge_guardian", "pg_atlas_mirage", "pg_standby", "pg_collector", "fate_2028"];
-const PG_FLOOR = { "fate_2028/road": 0.72 };
+const PG_FLOOR = {};
 describe("balance: the postgame at the end-of-story save", () => {
   const end = FIGHTS.find((f) => f.key === "fate_2027");
   for (const key of POSTGAME) {

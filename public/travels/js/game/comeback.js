@@ -83,26 +83,38 @@ export const TRAITS = Object.freeze(['scar_tissue', 'lucid']);
 export const bootOn = (stage, dreaming = false) => stage === 'boot' && !dreaming;
 
 /**
- * The battle pack in the boot: carry-on moves of a blocked type are swapped
- * for the strongest allowed moves Youssef knows (GRAPH and SOUL first), slot
- * by slot. A blocked move only stays (greyed) when nothing allowed is left.
- * Pure: returns new arrays; `learned` is every move he may pack.
+ * The battle pack in the boot: carry-on techniques of a blocked type are
+ * swapped for the strongest allowed ones Youssef knows (GRAPH and SOUL
+ * first), slot by slot. A blocked move only stays (greyed) when nothing
+ * allowed is left. The snack rides along untouched, and the pack keeps a
+ * 0-cost technique (Duels v2 pack rule). Pure: returns new arrays;
+ * `learned` is every technique he may pack.
  */
-export function seatedMoves(moves, learned = [], blocked = BOOT_BLOCKED_TYPES) {
+export const SEATED_SLOTS = 6;
+export function seatedMoves(moves, learned = [], blocked = BOOT_BLOCKED_TYPES, size = SEATED_SLOTS) {
   const no = new Set(blocked);
-  const pack = (moves || []).filter(Boolean);
-  if (!no.size) return pack.slice(0, 4);
+  const all = (moves || []).filter(Boolean);
+  const snack = all.filter((m) => m.snack);
+  const pack = all.filter((m) => !m.snack);
+  if (!no.size) return [...pack.slice(0, size), ...snack];
   const used = new Set(pack.filter((m) => !no.has(m.type)).map((m) => m.id));
   const rank = (m) => (m.type === 'GRAPH' ? 2 : m.type === 'SOUL' ? 1 : 0) * 1000 + (Number(m.power) || 0) + (m.heal ? 15 : 0);
-  const spare = (learned || []).filter((m) => m && !no.has(m.type) && !used.has(m.id)).sort((a, b) => rank(b) - rank(a));
+  const spare = (learned || []).filter((m) => m && !m.snack && !m.builtin && !no.has(m.type) && !used.has(m.id)).sort((a, b) => rank(b) - rank(a));
   const out = pack.map((m) => {
     if (!no.has(m.type)) return m;
     const s = spare.shift();
     return s ? { ...s, slot: m.slot } : m;
   });
   // a short pack is topped up too
-  while (out.length < 4 && spare.length) out.push(spare.shift());
-  return out.slice(0, 4);
+  while (out.length < size && spare.length) out.push(spare.shift());
+  const seated = out.slice(0, size);
+  // the pack rule: an allowed 0-cost technique (GRAPH SHORTCUT, usually)
+  const free = (m) => m && !no.has(m.type) && (Number(m.cost) || 0) === 0;
+  if (seated.length && seated.some((m) => m.cost !== undefined) && !seated.some(free)) {
+    const z = spare.find(free) || (learned || []).find((m) => free(m) && !m.snack && !seated.some((x) => x.id === m.id));
+    if (z) seated[seated.length - 1] = { ...z, slot: seated[seated.length - 1].slot };
+  }
+  return [...seated, ...snack];
 }
 
 /** Battle options from state: the boot's blocked types and the traits Youssef has learned. */

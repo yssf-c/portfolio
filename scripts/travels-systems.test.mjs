@@ -11,8 +11,9 @@ import config from '../public/travels/data/config.js';
 import { buildLoadout, mainArcs } from '../public/travels/js/game/combat.js';
 import { MAGNET_TABLE, MAGNET_MOVES, QUEST_MOVES } from '../public/travels/data/magnets.js';
 import {
-  CARRY_SLOTS, carryOnOf, learnedMoves, resolveCarryOn, sanitizeSlots, packSlot,
+  CARRY_SLOTS, SNACK_SLOT, carryOnOf, learnedMoves, learnedSnacks, knownTechniques, resolveCarryOn, sanitizeSlots, packSlot,
 } from '../public/travels/js/game/carryon.js';
+import { TECH } from '../public/travels/data/techniques.js';
 import { FRIDGE_TEXT, MINIGAME_TEXT, HOOP_TEXT } from '../public/travels/data/story/systems.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', 'public', 'travels');
@@ -49,23 +50,38 @@ const STATES = [
 ];
 
 // ── carry-on ──
-test('carry-on: auto mode equals buildLoadout exactly', () => {
+// Duels v2 (deliberate change): the carry-on is six techniques + a snack from
+// the Kit (data/techniques.js), auto-packed by autoPack(); buildLoadout() still
+// supplies the passive, the synergy and the story signature.
+test('carry-on: auto mode is the auto-pack: ≤6 known techniques + snack, a free one, the signature first', () => {
   for (const state of STATES) {
     const lo = buildLoadout({ state, config });
     const res = resolveCarryOn({ state, config });
+    const known = knownTechniques({ state, config });
     assert.equal(res.auto, true);
-    assert.deepEqual(res.moves, lo.moves);
+    assert.ok(res.slots.length >= 4 && res.slots.length <= CARRY_SLOTS, `${res.slots.length} slots`);
+    assert.deepEqual(res.moves, res.snack ? [...res.slots, res.snack] : res.slots);
+    assert.deepEqual(res.slots.map((m) => m.slot), res.slots.map((_, i) => i + 1));
+    if (res.snack) { assert.equal(res.snack.slot, SNACK_SLOT); assert.ok(TECH[res.snack.id].snack); }
+    const ids = res.slots.map((m) => m.id);
+    assert.equal(new Set(ids).size, ids.length, 'no duplicates');
+    for (const id of ids) { assert.ok(known.includes(id), `${id} is known`); assert.ok(!TECH[id].snack && !TECH[id].builtin); }
+    assert.ok(res.slots.some((m) => m.cost === 0), 'a pack always holds a 0-cost technique');
+    if (lo.synergy?.move) assert.equal(ids[0], lo.synergy.move.id, 'the forged synergy leads');
     assert.deepEqual(res.passive, lo.passive);
     assert.deepEqual(res.synergy, lo.synergy);
-    // explicit auto:true behaves the same
+    // the catalog is the truth: a packed technique carries its cost / cooldown and where it came from
+    for (const m of res.slots) { assert.equal(m.cost, TECH[m.id].cost); assert.equal(m.kit, TECH[m.id].source); assert.equal(typeof m.source, 'string'); }
+    // explicit auto:true ignores any slots, and the pack is deterministic
     state.carryOn = { auto: true, slots: ['seawall_sprint'] };
-    assert.deepEqual(resolveCarryOn({ state, config }).moves, lo.moves);
+    assert.deepEqual(resolveCarryOn({ state, config }).moves, res.moves);
+    state.carryOn = undefined;
   }
 });
 
-test('carry-on: carryOnOf defaults to auto with no slots', () => {
-  assert.deepEqual(carryOnOf({}), { auto: true, slots: [] });
-  assert.deepEqual(carryOnOf({ carryOn: { auto: false, slots: ['a', 3, 'b'] } }), { auto: false, slots: ['a', 'b'] });
+test('carry-on: carryOnOf defaults to auto with no slots and no snack', () => {
+  assert.deepEqual(carryOnOf({}), { auto: true, slots: [], snack: null });
+  assert.deepEqual(carryOnOf({ carryOn: { auto: false, slots: ['a', 3, 'b'], snack: 'paella_feast' } }), { auto: false, slots: ['a', 'b'], snack: 'paella_feast' });
 });
 
 test('carry-on: learnedMoves includes the move of every collected magnet, no duplicates', () => {
@@ -83,52 +99,70 @@ test('carry-on: learnedMoves includes the move of every collected magnet, no dup
   for (const m of learned) assert.equal(m.slot, undefined);
 });
 
-test('carry-on: every collected magnet with the full fridge is packable', () => {
+test('carry-on: every collected magnet with the full fridge is packable (snacks in the snack slot)', () => {
   const state = fakeState({ collected: MAGNET_TABLE.map((m) => m.id), learned: Object.keys(QUEST_MOVES) });
-  const ids = new Set(learnedMoves({ state, config }).map((m) => m.id));
+  const ids = new Set([...learnedMoves({ state, config }), ...learnedSnacks({ state, config })].map((m) => m.id));
   for (const row of MAGNET_TABLE) if (MAGNET_MOVES[row.move]) assert.ok(ids.has(row.move), row.move);
   for (const q of Object.keys(QUEST_MOVES)) assert.ok(ids.has(q));
+  for (const m of learnedSnacks({ state, config })) assert.ok(TECH[m.id].snack, `${m.id} is a snack`);
+  for (const m of learnedMoves({ state, config })) assert.ok(!TECH[m.id]?.snack, `${m.id} is not a snack`);
 });
 
-test('carry-on: sanitizeSlots keeps ≤4 unique known ids', () => {
-  const learned = ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id }));
-  assert.deepEqual(sanitizeSlots(['a', 'a', 'zzz', 'b', 7, 'c', 'd', 'e'], learned), ['a', 'b', 'c', 'd']);
+test('carry-on: sanitizeSlots keeps ≤6 unique known ids, never a snack', () => {
+  const learned = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'paella_feast'].map((id) => ({ id }));
+  assert.equal(CARRY_SLOTS, 6);
+  assert.deepEqual(sanitizeSlots(['a', 'a', 'zzz', 'b', 7, 'paella_feast', 'c', 'd', 'e', 'f', 'g', 'h'], learned), ['a', 'b', 'c', 'd', 'e', 'f']);
   assert.deepEqual(sanitizeSlots(null, learned), []);
   assert.deepEqual(sanitizeSlots(['a'], ['a']), ['a']);
-  assert.equal(sanitizeSlots(['a', 'b', 'c', 'd', 'e'], learned).length, CARRY_SLOTS);
+  assert.equal(sanitizeSlots(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'], learned).length, CARRY_SLOTS);
 });
 
-test('carry-on: manual slots are honoured, refilled from auto, never duplicated', () => {
+test('carry-on: manual slots are honoured, refilled from auto, never duplicated, always one free', () => {
   const state = fakeState({ collected: ['vancouver', 'halifax'] });
-  const lo = buildLoadout({ state, config });
+  const auto = resolveCarryOn({ state, config }).slots.map((m) => m.id);
   state.carryOn = { auto: false, slots: ['first_wave', 'seawall_sprint'] };
   const res = resolveCarryOn({ state, config });
   assert.equal(res.auto, false);
-  assert.equal(res.moves.length, 4);
-  assert.equal(res.moves[0].id, 'first_wave');
-  assert.equal(res.moves[1].id, 'seawall_sprint');
-  const ids = res.moves.map((m) => m.id);
-  assert.equal(new Set(ids).size, 4);
-  assert.deepEqual(ids.slice(2), lo.moves.map((m) => m.id).slice(0, 2));
-  assert.deepEqual(res.moves.map((m) => m.slot), [1, 2, 3, 4]);
+  assert.equal(res.slots.length, CARRY_SLOTS);
+  assert.equal(res.slots[0].id, 'first_wave');
+  assert.equal(res.slots[1].id, 'seawall_sprint');
+  const ids = res.slots.map((m) => m.id);
+  assert.equal(new Set(ids).size, CARRY_SLOTS);
+  assert.deepEqual(ids.slice(2), auto.filter((id) => !['first_wave', 'seawall_sprint'].includes(id)).slice(0, 4));
+  assert.deepEqual(res.slots.map((m) => m.slot), [1, 2, 3, 4, 5, 6]);
 
   // unknown / duplicate / unlearned ids are dropped and refilled
   state.carryOn = { auto: false, slots: ['nope', 'first_wave', 'first_wave', 'spire'] };
-  const r2 = resolveCarryOn({ state, config });
-  const ids2 = r2.moves.map((m) => m.id);
-  assert.equal(ids2.length, 4);
-  assert.equal(new Set(ids2).size, 4);
+  const ids2 = resolveCarryOn({ state, config }).slots.map((m) => m.id);
+  assert.equal(ids2.length, CARRY_SLOTS);
+  assert.equal(new Set(ids2).size, CARRY_SLOTS);
   assert.equal(ids2[1], 'first_wave');
   assert.ok(!ids2.includes('spire'), 'a move from an uncollected magnet cannot be packed');
   assert.ok(!ids2.includes('nope'));
 
-  // empty manual list = the auto loadout
+  // the 0-cost rule: six paid techniques → the last slot becomes a free one
+  const rich = fakeState({ collected: MAGNET_TABLE.map((m) => m.id) });
+  const paid = learnedMoves({ state: rich, config }).filter((m) => m.cost > 0).slice(0, CARRY_SLOTS).map((m) => m.id);
+  assert.equal(paid.length, CARRY_SLOTS);
+  rich.carryOn = { auto: false, slots: paid };
+  const r3 = resolveCarryOn({ state: rich, config }).slots;
+  assert.deepEqual(r3.slice(0, 5).map((m) => m.id), paid.slice(0, 5));
+  assert.equal(r3[5].cost, 0);
+
+  // a chosen snack is honoured when known; an unknown one falls back to the auto snack
+  rich.carryOn = { auto: true, slots: [], snack: 'wood_fired' };
+  assert.equal(resolveCarryOn({ state: rich, config }).snack.id, 'wood_fired');
+  rich.carryOn = { auto: true, slots: [], snack: 'paella_feast' };
+  assert.notEqual(resolveCarryOn({ state: rich, config }).snack.id, 'paella_feast');
+
+  // empty manual list = the auto pack
   state.carryOn = { auto: false, slots: [] };
-  assert.deepEqual(resolveCarryOn({ state, config }).moves.map((m) => m.id), lo.moves.map((m) => m.id));
+  assert.deepEqual(resolveCarryOn({ state, config }).slots.map((m) => m.id), auto);
   // resolved moves are copies: mutating them doesn't touch the move tables
   state.carryOn = { auto: false, slots: ['first_wave'] };
   resolveCarryOn({ state, config }).moves[0].power = 999;
   assert.notEqual(MAGNET_MOVES.first_wave.power, 999);
+  assert.notEqual(TECH.first_wave.power, 999);
 });
 
 test('carry-on: packSlot swaps a move already packed elsewhere', () => {
