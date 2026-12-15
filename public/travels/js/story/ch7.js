@@ -470,7 +470,11 @@ async function fateScene(ui, c) {
     if (here && p.x === F.x && p.y === F.y + 1 && ui.seatArena) {
       // toe to toe after the duel: Youssef takes one step back on the snow and faces Fate
       await ui.seatArena([{ x: F.x, y: F.y + 2 }, { x: F.x, y: F.y + 2 }]);
-    } else if (!(here && p.x === F.x && p.y === F.y + 2)) await ui.place?.(F.x, F.y + 2, 'up');
+    } else if (!(here && p.x === F.x && p.y === F.y + 2)) {
+      // beside Fate (or further off): walk round to the spot below; a dip only if there is no way
+      const walked = here ? await ui.guide?.(F.x, F.y + 2) : false;
+      if (!walked) await ui.place?.(F.x, F.y + 2, 'up');
+    }
     ui.face?.('player', 'up');
     await look(ui, F.x, F.y + 1, 500);
     await hold(ui, 1100);

@@ -911,6 +911,8 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
     get duelists() { return duelists; },
     get travellers() { return travellers; },
     get world() { return world; },
+    /** A scene, menu or set piece holds the game (tests and the debug handle read it). */
+    get busy() { return busy(); },
     get walker() { return walk; },
     /** Re-read abilities / seals (after a stamp, ability or chapter change). */
     refreshWalker() { walk = walkerFor(world); },

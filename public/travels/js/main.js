@@ -2257,8 +2257,9 @@ function createRuntime() {
     /** Walk Youssef himself to (x, y) on the current map (A*, even while a
      *  scene holds the game), then face `dir`. → Promise when he arrives. */
     async guide(x, y, { dir = null, ms } = {}) {
-      await engine.guideTo(x, y, ms ? { ms } : {});
+      const ok = await engine.guideTo(x, y, ms ? { ms } : {});
       if (dir) engine.face('player', dir);
+      return ok; // false: no path there (the scene may dip instead)
     },
     async guideToHouse() {
       // Start on the normal Ottawa view, walk Youssef right up to his house's front door, then pixel-iris into the bedroom
@@ -2368,6 +2369,10 @@ function createRuntime() {
     async seatArena(seats, aisle) {
       if (seats && seats.length >= 2) {
         const [ySeat, aSeat] = seats;
+        // pressed from the row above or below: walk round to the aisle first
+        // (glideSteps goes in straight lines, so from there it would slide)
+        const p = engine.player;
+        if (aisle && (p.x !== aisle.x || p.y !== aisle.y)) await engine.guideTo(aisle.x, aisle.y, { follow: true });
         await engine.glideSteps([aSeat, ySeat], { follow: true });
         engine.face('player', 'up');
         engine.face('follower', 'up');

@@ -582,7 +582,8 @@ async function leashScene(ui, c) {
   const pos = c.state.data?.pos || {};
   const b = backInside(pos.x ?? P.houseDoor.x, pos.y ?? P.houseDoor.y);
   await ui.say(T.leave);
-  ui.place?.(b.x, b.y);
+  // he turns round and walks the step back; a dip only if the step is blocked
+  if (!(await ui.guide?.(b.x, b.y))) await ui.place?.(b.x, b.y);
 }
 
 const OTTAWA_AREA = { map: 'world', x0: OTTAWA_BOUNDS.x0 - 30, y0: OTTAWA_BOUNDS.y0 - 20, x1: OTTAWA_BOUNDS.x1 + 30, y1: OTTAWA_BOUNDS.y1 + 20 };
