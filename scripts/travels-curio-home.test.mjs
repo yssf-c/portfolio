@@ -262,9 +262,13 @@ describe('Curio home: gated by the story', () => {
     assert.deepEqual(decalIds(after, 'house').filter((id) => id.startsWith('cu_alarm')), ['cu_alarm_run']);
     const run = after.story.decals('house').find((d) => d.id === 'cu_alarm_run');
     assert.equal(run.running, true);
+    // wound before the clinic was ever seen: Dr. Sami still tells the minute (never locked out)
     await prop(after, 'world', 'clinic_window');
-    assert.deepEqual(after.said, CURIO_HOME_TEXT.clinicRunning);
-    assert.deepEqual(after.noted, []);
+    assert.deepEqual(after.said, CURIO_HOME_TEXT.clinicRunningFirst);
+    assert.deepEqual(after.noted, ['c_clinic']);
+    await prop(after, 'world', 'clinic_window');
+    assert.deepEqual(after.said.slice(CURIO_HOME_TEXT.clinicRunningFirst.length), CURIO_HOME_TEXT.clinicRunning);
+    assert.deepEqual(after.noted, ['c_clinic']);
   });
 
   test('Ace\'s tally on the CN Tower ring opens with the EdgeWalk dare', async () => {

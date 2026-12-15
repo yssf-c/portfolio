@@ -121,6 +121,25 @@ async function dreamClockScene(ui, c) {
   await note(c, 'c_dream');
 }
 
+/** Missed the dream clocks in Chapter 6: once the arena clock is known, the
+ *  bed at home brings that dream back, once (then the bed is a bed again). */
+export const dreamReturns = (c, ref) => ref?.kind === 'bed' && after(c, 'ch6') && knows(c, 'c_arena') && !knows(c, 'c_dream');
+async function dreamReturnScene(ui, c) {
+  ui.music?.('SILENT');
+  await ui.fade?.(900);
+  try {
+    await ui.say(T.dreamReturn);
+    for (let i = 0; i < 3; i++) { ui.sound?.('tick'); await ui.wait?.(560); }
+    await ui.say(T.dreamClock.slice(1));
+  } finally {
+    ui.music?.(null);
+    await ui.unfade?.(1400);
+  }
+  ui.heal?.();
+  await ui.say(T.dreamWake);
+  await note(c, 'c_dream');
+}
+
 async function catwalkScene(ui, c) {
   if (knows(c, 't_catwalk')) { await ui.say(T.catwalkAgain); return; }
   await ui.say(T.catwalk);
@@ -211,6 +230,11 @@ const SOUTH = {
     prop(c, ref) {
       if (ref?.id !== 'c5_slice' || !after(c, 'ch5')) return false;
       return play(c, async (ui) => { await ui.say(T.slice); ui.heal?.(); });
+    },
+    // the bed at home: the arena dream, once more, for whoever missed it
+    rest(c, ref) {
+      if (!dreamReturns(c, ref)) return false;
+      return play(c, (ui) => dreamReturnScene(ui, c));
     },
     // Old Friend in Larache, once, after Chapter 4's tea; his own lines (and his gift) after that
     npc(c, npc) {

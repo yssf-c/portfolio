@@ -137,6 +137,7 @@ async function alarmScene(ui, c) {
     await ui.say(T.alarmStoppedAgain);
     return;
   }
+  if (wound(c) && after(c, 'ch5') && !knows(c, 'c_bedside')) { await found(ui, c, 'c_bedside', T.alarmRunningFirst, 500); return; }
   await ui.say(wound(c) ? T.alarmRunning : T.alarmEarly);
 }
 
@@ -147,6 +148,8 @@ async function clinicScene(ui, c) {
     await ui.say(T.clinicStoppedAgain);
     return;
   }
+  // wound before anyone looked through the window: Dr. Sami still knows the minute
+  if (wound(c) && after(c, 'ch5') && !knows(c, 'c_clinic')) { await found(ui, c, 'c_clinic', T.clinicRunningFirst, 500); return; }
   await ui.say(wound(c) ? T.clinicRunning : T.clinicEarly);
 }
 

@@ -42,6 +42,12 @@ export const CURIO_SOUTH_TEXT = {
     'The second hand jumps forward every time, and every time it is back where it started.',
   ],
   dreamClockAgain: ['Tick. 9:47. Tick. 9:47.'],
+  // missed in Chapter 6: the home bed brings the arena dream back once (c_dream)
+  dreamReturn: [
+    'You sleep, and the arena comes back. Dark, empty, quieter than it should be.',
+    'Every clock on its walls says 9:47.',
+  ],
+  dreamWake: ['You wake up. It takes a moment to remember which year it is.'],
 
   // ── The catwalk: Ace's beam (t_catwalk) ──
   catwalk: ['Red marker on a cross-beam, right where you would grab it to steady yourself.'],

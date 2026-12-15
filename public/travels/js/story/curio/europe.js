@@ -205,7 +205,8 @@ export default {
 
   actors: [
     { id: 'eu_goose_ams', ...EU.gooseAms, look: 'goose', name: 'CARRY-ON', when: (c) => ch3(c) && !knows(c, 'g_bell') },
-    { id: 'eu_goose_frig', ...EU.gooseFrig, look: 'goose', name: 'CARRY-ON', when: (c) => ch4(c) && !knows(c, 'g_nest') },
+    // she stays on her step until both the key and the nest are known (found the nest first? the key is still here)
+    { id: 'eu_goose_frig', ...EU.gooseFrig, look: 'goose', name: 'CARRY-ON', when: (c) => ch4(c) && !(knows(c, 'g_nest') && knows(c, 'g_key')) },
   ],
 
   decals: [

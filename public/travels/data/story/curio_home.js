@@ -43,6 +43,11 @@ export const CURIO_HOME_TEXT = {
   ],
   alarmStoppedAgain: ['9:47. 9:47. 9:47. The plug is still on the floor.'],
   alarmRunning: ['The alarm clock shows the right time again. It has since the Top of Europe.'],
+  // wound before you ever looked at it (c_bedside)
+  alarmRunningFirst: [
+    'The alarm clock shows the right time. Its plug is on the floor beside it, pulled out.',
+    'You remember now. All through the boot weeks it blinked 9:47, plugged in or not, and you stopped looking at it.',
+  ],
 
   // ── The clinic window (c_clinic) ──
   clinicWindow: 'CLINIC WINDOW',
@@ -55,6 +60,12 @@ export const CURIO_HOME_TEXT = {
   clinicRunning: [
     'The waiting room clock is going again.',
     'DR. SAMI: Fixed itself. I have decided not to ask.',
+  ],
+  // wound before anyone looked: Dr. Sami still tells you when it stopped (c_clinic)
+  clinicRunningFirst: [
+    'The waiting room clock is going again. Dr. Sami taps the glass as you pass.',
+    'DR. SAMI: Sat at 9:47 for weeks. New battery, nothing. Then one morning it was just going.',
+    'DR. SAMI: I have decided not to ask.',
   ],
 
   // ── The Rideau Canal, under the plaza (g_nest) ──
