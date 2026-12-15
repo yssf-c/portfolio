@@ -45,6 +45,7 @@ const CLOUD_ALPHA = 0.085;
 // Night lighting colours (alpha goes through globalAlpha: no per-frame rgba strings)
 const NIGHT_RGB = 'rgb(12,16,56)';
 const WINDOW_RGB = 'rgb(255,190,90)';
+const TV_RGB = 'rgb(127,156,255)';
 const LAMP_RGB = 'rgb(255,200,110)';
 const EMBER_RGB = 'rgb(255,120,40)';
 const FLAME_RGB = 'rgb(255,200,90)';
@@ -90,6 +91,7 @@ export function createRenderer(canvas, initialWorld) {
   // Chapter 6: a story's own scenery layer (the dreams' skies, the fridge's
   // glow): { ground, figures, air, top } like a set piece's, never cleared by one
   let decor = null;
+  let windowLife = null;        // lit windows that live at night: { glow(w, t), tv(w, t) } (js/game/ambience/life.js)
   let board = null;            // the Arena scoreboard face (setBoard), null = the sprite's own
   let crowd = 0;               // the Arena crowd on the seats: 0 empty · 1 seated · 2 on its feet        // set piece drawing: { ground(ctx, view, t), figures(t), top(ctx, view, t) }
   let vis = null;              // set piece: visibility spec (fog / dark + lights)
@@ -1547,11 +1549,31 @@ export function createRenderer(canvas, initialWorld) {
     ctx.globalCompositeOperation = 'lighter';
     const flick = 0.85 + Math.sin(t * 7) * 0.05;
     ctx.fillStyle = WINDOW_RGB;
-    ctx.globalAlpha = Math.min(1, 0.55 * night * flick);
+    const glowA = Math.min(1, 0.55 * night * flick);
+    ctx.globalAlpha = glowA;
+    // a living window (windowLife) scales its own glow: 0 = the light is off
+    // for a while, a fire flickers; then a TV's cool light, in the same pass
+    const wl = windowLife;
     for (let i = 0; i < windows.length; i++) {
       const w = windows[i];
       if (w.x > ox + cam.vw || w.x + w.w < ox || w.y > oy + cam.vh || w.y + w.h < oy) continue;
+      if (wl && !w.lighthouse) {
+        const k = wl.glow(w, t);
+        if (k <= 0) continue;
+        ctx.globalAlpha = k === 1 ? glowA : Math.min(1, glowA * k);
+      }
       ctx.fillRect(w.x, w.y, w.w, w.h);
+    }
+    if (wl) {
+      ctx.fillStyle = TV_RGB;
+      for (let i = 0; i < windows.length; i++) {
+        const w = windows[i];
+        if (w.lighthouse || w.x > ox + cam.vw || w.x + w.w < ox || w.y > oy + cam.vh || w.y + w.h < oy) continue;
+        const k = wl.tv(w, t);
+        if (k <= 0) continue;
+        ctx.globalAlpha = Math.min(1, k * night);
+        ctx.fillRect(w.x, w.y, w.w, w.h);
+      }
     }
     ctx.fillStyle = LAMP_RGB;
     ctx.globalAlpha = Math.min(1, 0.14 * night);
@@ -1665,6 +1687,8 @@ export function createRenderer(canvas, initialWorld) {
     /** The atmosphere currently drawn (resolved descriptor; read-only). */
     get atmosphere() { return atmo; },
     get world() { return world; },
+    /** Lit windows that live at night: { glow(w, t) → glow ×, 0 = off; tv(w, t) → a TV's alpha } or null. */
+    setWindowLife(o = null) { windowLife = o && typeof o.glow === 'function' && typeof o.tv === 'function' ? o : null; },
     invalidate,
     /** Picked-up item ids (a Set the renderer only reads). */
     setFound(set) { found = set || EMPTY_SET; },
