@@ -176,6 +176,30 @@ export const CH5_TEXT = {
   ],
 };
 
+// ── The game-point duel on the Duels v2 screen (js/ui/duel.js run()) ──
+// The story duel's own turn lines stay in duel.js (tests pin them); these
+// are the card details and the few lines the restaging adds. Nothing here
+// names the injury before it happens.
+export const FATE26_TEXT = {
+  // Turn 1 / 2 cards: the detail strip under a focused card
+  cards: {
+    flight: 'Window seat, straight through. The trip starts here.',
+    gear: 'Camera packed, batteries full. Every shot of the summer.',
+    route: 'Every connection planned before the first one.',
+    sprint: 'First step off the baseline. All of it on one push.',
+  },
+  // Turn 3: what is left (no types, no costs)
+  hurt: {
+    push: 'Weight onto the foot.',
+    stand: 'Up off the hardwood.',
+    help: 'Ace is somewhere close.',
+    defer: 'Not this summer.',
+  },
+  intent: '???',          // RIVAL FATE's plan, unreadable until the clock runs out
+  // Turn 2 with CATCH BREATH picked: the push-off comes anyway
+  breathPush: (n) => `${n} catches a breath and pushes off.`,
+};
+
 export const CH5_STEPS = {
   fly: 'Fly to New York with Ace',
   cart: 'Find the last souvenir cart',

@@ -262,3 +262,44 @@ describe("Duels v2 screen: stylesheet & art", () => {
     assert.doesNotMatch(read("js", "game", "pixelart", "duels.js").slice(read("js", "game", "pixelart", "duels.js").indexOf("DUELS v2")), /createLinearGradient|createRadialGradient|\.arc\(|shadowBlur/);
   });
 });
+
+// ─────────────────────────────────────────────────────────────
+// The 2026 snap (Chapter 5's game point) on the v2 screen
+describe("the 2026 snap: staged on the kit screen", () => {
+  const script = DUEL.slice(DUEL.indexOf("async function script(t, opts)"), DUEL.indexOf("// ── Kit painters"));
+  const AUDIO = read("js", "game", "audio.js");
+  test("run() opens the kit screen with MO, Fate's gems and an unreadable CHARGE intent", () => {
+    const run = DUEL.slice(DUEL.indexOf("async function run("), DUEL.indexOf("async function battle("));
+    assert.match(run, /kit: true/);
+    assert.match(script, /paintComp\(SNAP\.comp, SNAP\.comp/);
+    assert.match(script, /weight: 'CHARGE'/);
+    assert.match(script, /FATE26\.intent/);
+  });
+  test("the push-off: a held frame, one crack, then the sound drops out; nothing lunges at Youssef", () => {
+    const snap = script.slice(script.indexOf("async function snap()"), script.indexOf("async function drainUi()"));
+    assert.ok(snap.indexOf("is-held") < snap.indexOf("audio.play('heelSnap')"));
+    assert.ok(snap.indexOf("audio.play('heelSnap')") < snap.indexOf("audio.hush?.(true"));
+    assert.match(snap, /mute = true/);
+    assert.doesNotMatch(snap, /pulse\(ui\.foeMon, 'is-lunge'/, "RIVAL FATE never moves");
+    assert.match(snap, /'ACHILLES SNAP'/);
+  });
+  test("the UI drains in order (kit, MO, composure, intent), never all at once", () => {
+    const drain = script.slice(script.indexOf("async function drainUi()"), script.indexOf("try {"));
+    const at = (s) => drain.indexOf(s);
+    assert.ok(at("ui.kitGrid.children") < at("ui.mo.pips") && at("ui.mo.pips") < at("ui.fk.pips") && at("ui.fk.pips") < at("gone(ui.intent.box)"));
+    for (const k of ["SNAP.cardMs", "SNAP.moMs", "SNAP.gemMs"]) assert.ok(drain.includes(k), k);
+  });
+  test("the hush never outlives the duel; audio.hush holds every effect back", () => {
+    const fin = DUEL.slice(DUEL.indexOf("function finish(value)"), DUEL.indexOf("function open("));
+    assert.match(fin, /if \(mute\) audio\.hush\?\.\(false/);
+    assert.match(AUDIO, /if \(muted \|\| hushed \|\| !SOUNDS\[name\]/);
+    assert.match(AUDIO, /\n\s+heelSnap: \(\) =>/);
+    assert.match(AUDIO, /\n\s+boarding: \(\) =>/);
+  });
+  test("reduced motion: the same beats, no movement and no white strobe", () => {
+    assert.match(CSS, /\.duel-mon\.player\.is-pushoff, \.duel-arena \.duel-mon\.player\.is-buckle \{ animation: none; \}/);
+    assert.match(CSS, /\.is-snapflash \.duel-sprite \{ filter: none; \}/);
+    assert.match(script, /if \(!rm\(\)\) \{\s*ui\.meMon\.classList\.add\('is-pushoff'\)/);
+    assert.match(script, /await pause\(SNAP\.holdMs\)/, "the hold is kept under reduced motion");
+  });
+});

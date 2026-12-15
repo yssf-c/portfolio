@@ -1,13 +1,17 @@
 // ═══════════════════════════════════════════════
 // DUEL — GBA-style battle screen, two modes:
 //
-// run()    the scripted story battle:
-//          YOUSSEF vs RIVAL FATE (SUMMER '26 GUARDIAN).
-//   Turn 1  player picks a move → strong hit (the
-//           4 earned Arc moves when `moves` is passed)
-//   Turn 2  RIVAL FATE uses ACHILLES SNAP → crit,
-//           HP 100 → 15, status INJURED
-//   Turn 3  player picks a gritty move → the heel
+// run()    the scripted story battle (Chapter 5's game
+//          point): YOUSSEF vs RIVAL FATE, SUMMER '26, on
+//          the Duels v2 screen (kit, MO, the intent bubble).
+//   Turn 1  player picks a card → a hit (the 4 earned Arc
+//           moves when `moves` is passed); Fate's intent is
+//           ??? with an hourglass clock
+//   Turn 2  the push-off: the frame holds, one crack, the
+//           sound drops out (audio.hush); ACHILLES SNAP,
+//           HP 100 → 15, INJURED; then the kit, the MO bar
+//           and Fate's gems drain away one at a time
+//   Turn 3  bare choices (no types, no costs) → the heel
 //           gives out → blackout → resolves 'injured'
 //
 // battle() a real, playable turn-based battle against
@@ -23,7 +27,7 @@
 // modal, so it's never inert) announces each line once.
 // Every timer lives in one cancellable set (no rAF loop).
 //
-// Duels v2 "The Kit" (battle() only; run() is unchanged):
+// Duels v2 "The Kit" (battle(); run() borrows its panel and HUD):
 // up to 6 technique cards + CATCH BREATH + the snack (+ LUCID)
 // in one stable panel that stays on screen (dimmed) while the
 // round plays; MOMENTUM pips under Youssef's HP; COMPOSURE
@@ -43,6 +47,7 @@ import { makeDuelUiArtHi } from '../game/pixelart/duels.js';
 import { TURN_TEXT } from '../../data/story/foes.js';
 import { VEIL_TEXT } from '../../data/story/ch4.js';
 import { BOOT_BATTLE_TEXT as BOOT } from '../../data/story/ch6.js';
+import { FATE26_TEXT as FATE26 } from '../../data/story/ch5.js';
 // A namespace import: v2 exports (CATCH_BREATH_INDEX, MOMENTUM_MAX, foeIntent…)
 // may not exist yet, and a missing named import would fail the whole module.
 import * as BX from '../game/battle.js';
@@ -65,15 +70,14 @@ const KEY_CANCEL = ['Escape', 'KeyX'];
 
 const FOE = { name: 'RIVAL FATE', level: 26, sub: "SUMMER '26" };
 
-// Turn 1: confident pre-trip moves. Escape moves the cursor to `cautious`
-// (a second press picks it), so it never commits a move by accident.
+// Turn 1: confident pre-trip moves (cards with an MO cost on the v2 screen).
+// Escape moves the cursor to the cautious card (a second press picks it).
 const MOVES_T1 = [
-  { id: 'flight', label: 'BOOK FLIGHT', type: 'AIR', line: (c) => `Ticket confirmed. Window seat, straight through to ${c}.` },
-  { id: 'gear', label: 'PACK A7III', type: 'GEAR', line: () => `Batteries full, lens clean, strap over the shoulder.` },
-  { id: 'route', label: 'PLOT ROUTE', type: 'GRAPH', line: () => `Seven stops on the list. Every train timed to the minute.` },
-  { id: 'sprint', label: 'SPRINT AHEAD', type: 'SPEED', line: () => `First step off the baseline. Clean, fast, effortless.` },
+  { id: 'flight', label: 'BOOK FLIGHT', type: 'AIR', cost: 2, line: (c) => `Ticket confirmed. Window seat, straight through to ${c}.` },
+  { id: 'gear', label: 'PACK A7III', type: 'GEAR', cost: 1, line: () => `Batteries full, lens clean, strap over the shoulder.` },
+  { id: 'route', label: 'PLOT ROUTE', type: 'GRAPH', cost: 0, line: () => `Seven stops on the list. Every train timed to the minute.` },
+  { id: 'sprint', label: 'SPRINT AHEAD', type: 'SPEED', cost: 3, line: () => `First step off the baseline. Clean, fast, effortless.` },
 ];
-const CAUTIOUS_T1 = 2;
 const FRAME_MS = 400;       // the foe's two-frame idle flicker
 
 // Turn 3: injured moves — none of them can win this one.
@@ -84,6 +88,26 @@ const MOVES_T3 = [
   { id: 'defer', label: "DEFER TO '27", type: 'PLAN', tried: (n) => `${n} tests the foot once more…` },
 ];
 const CAUTIOUS_T3 = 3;
+// The snap, staged on the v2 screen (run() only). Every beat keeps its
+// length under reduced motion; only the movement goes (no plant, rise,
+// buckle or fall, and the fades become cuts).
+const SNAP = {
+  mo: 3,            // momentum at the start (battle.js MO_START)
+  turnMo: 2,        // + each round end (MO_TURN)
+  breathMo: 3,      // CATCH BREATH's extra (BREATH_MO)
+  comp: 8,          // RIVAL FATE's composure: a boss's gems, never touched
+  foeHp: 70,        // Turn 1 gives "a step of ground. Only one."
+  plantMs: 230,     // the push-off plays this far (plant, the first frame of the rise)…
+  holdMs: 1300,     // …then the frame holds: the crack, then nothing
+  cutAfter: 0.12,   // the crack sounds this long (s) before the sound drops out
+  hpMs: 1700,       // the bar falls without a tick of sound
+  cardMs: 110,      // the drain: one card…
+  moMs: 70,         // …one MO cell…
+  gemMs: 95,        // …one composure gem at a time
+  partMs: 260,      // the pause between the kit, the MO bar and the gems
+  hudMs: 380,       // the HUD boxes, foe first
+  blackMs: 1800,    // the fade to black before the last line
+};
 
 // ── battle() presentation (the maths lives in game/battle.js) ──
 const HEAVY_FRAC = 0.22;    // a hit this big (of max HP) shakes the screen
@@ -232,26 +256,6 @@ const typeClass = (type) => `t-${String(type).toLowerCase().replace(/[^a-z0-9]+/
 
 /** Sanitise one move object (player or foe) into the battle.js move shape. */
 const normMove = (m, i) => BX.normalizeMove(m, i);
-
-/** One-line tactical readout: "2×22 WAVE · Strikes twice!" ('' when there's nothing to say). */
-function moveDetail(m) {
-  if (!m.power && !m.heal && !m.healFull && !m.fixed && !m.powerRange && !m.effect && !m.regen && !m.inflict && !m.desc) return '';
-  const bits = [];
-  if (m.fixed > 0) bits.push(`${m.fixed} FIXED ${m.type}`);
-  else if (m.powerRange) bits.push(`${m.powerRange[0]}–${m.powerRange[1]} ${m.type}`);
-  else if (m.power > 0) bits.push(`${m.hits > 1 ? `${m.hits}×` : ''}${m.power} ${m.type}`);
-  else bits.push(m.type);
-  if (m.healFull) bits.push('FULL HP');
-  else if (m.heal > 0) bits.push(`+${m.heal} HP`);
-  if (m.priority) bits.push('FIRST');
-  const note = m.desc || EFFECT_NOTE[m.effect] || INFLICT_NOTE[m.inflict]
-    || (m.hits > 1 ? (m.hits === 2 ? 'Strikes twice!' : `Strikes ${m.hits} times!`) : '')
-    || (m.crit > 0 ? 'High critical-hit ratio!' : '')
-    || (m.regen ? `Heals ${m.regen.hp} a turn for ${m.regen.turns} turns.` : '')
-    || (m.heal > 0 && !m.power ? 'Restores HP.' : '');
-  if (note) bits.push(note);
-  return bits.join(' · ');
-}
 
 /** Escape's target: the defensive / safest move (guard → pure heal → dazzle → fallback). */
 function safestIndex(moves, fallback) {
@@ -530,6 +534,9 @@ export function createDuel(root, audio, cutscene = null) {
   // Current interactive beat
   let beat = null;         // { kind: 'say'|'pick', ... }
   let beatAt = 0;
+  // After the 2026 snap the duel makes no sound of its own: no typing blips,
+  // no cursor, no select (audio.hush cuts everything else)
+  let mute = false;
 
   // ── async plumbing ──
   function wait(executor) {
@@ -626,7 +633,7 @@ export function createDuel(root, audio, cutscene = null) {
         if (beat !== b || b.typed) return;
         shown = Math.min(msg.length, shown + 1);
         ui.text.textContent = msg.slice(0, shown);
-        if (shown % 3 === 1 && msg[shown - 1] !== ' ') audio.play('blip');
+        if (!mute && shown % 3 === 1 && msg[shown - 1] !== ' ') audio.play('blip');
         if (shown < msg.length) later(tick, /[.!…]/.test(msg[shown - 1]) ? charMs * stopMul : charMs);
         else finishTyping();
       };
@@ -657,7 +664,7 @@ export function createDuel(root, audio, cutscene = null) {
     const b = beat;
     if (!b || b.kind !== 'pick' || i === b.active) return;
     b.active = (i + b.btns.length) % b.btns.length;
-    if (sound) audio.play('cursor');
+    if (sound && !mute) audio.play('cursor');
     paintMoves();
     if (focus) b.btns[b.active]?.focus({ preventScroll: true });
   }
@@ -669,101 +676,15 @@ export function createDuel(root, audio, cutscene = null) {
     // says why) — unless nothing is usable, when the engine's STRUGGLE takes over
     if (b.kit && b.refuse?.[i]) {
       if (i !== b.active) moveCursor(i, { sound: false });
-      audio.play('bump');
+      if (!mute) audio.play('bump');
       pulse(b.btns[i], 'is-nope', 320);
       return;
     }
     b.active = i;
     paintMoves();
     beat = null;
-    audio.play('select');
+    if (!mute) audio.play('select');
     b.done(i);
-  }
-
-  /**
-   * @param {number[]|null} [ppLeft] uses left per move index (null / non-number = unlimited)
-   * @param {Array<{eff:'strong'|'weak'|'neutral',reason:string|null}>|null} [info]
-   *   battle.js availableMoves(): type effectiveness vs the foe + why a move is refused
-   */
-  function pick(moves, prompt, cautious, start = 0, ppLeft = null, info = null, foeName = '', lucid = false) {
-    audio.narration?.(false); // decisions get the full score back
-    return wait((done) => {
-      clear(ui.moves);
-      const ppOf = (m, i) => (m.pp && Array.isArray(ppLeft) && Number.isInteger(ppLeft[i]) ? `PP ${ppLeft[i]}/${m.pp}` : '');
-      const effOf = (i) => (info && info[i] ? info[i].eff : 'neutral');
-      const effText = (i) => (effOf(i) === 'strong' ? `Strong against ${foeName || 'the foe'}`
-        : effOf(i) === 'weak' ? `Weak against ${foeName || 'the foe'}`
-          : effOf(i) === 'decoy' ? VEIL_TEXT.menuDecoy : effOf(i) === 'sees' ? VEIL_TEXT.menuSees : '');
-      const details = moves.map((m, i) => {
-        const reason = info?.[i]?.reason;
-        if (reason === 'redtape') return TURN_TEXT.repeat;
-        if (reason === 'seated') return BOOT.seated;
-        if (reason === 'pp') return TURN_TEXT.empty;
-        const d = m.power !== undefined ? moveDetail(m) : '';
-        const bits = [ppOf(m, i), EFF_HINT[effOf(i)] || '', d].filter(Boolean);
-        return bits.join(' · ');
-      });
-      const hasDetail = details.some(Boolean);
-      const btns = moves.map((m, i) => {
-        const pp = ppOf(m, i);
-        const reason = info && info[i] ? info[i].reason : null;
-        const spent = (!!pp && ppLeft[i] <= 0) || reason === 'redtape' || reason === 'pp' || reason === 'seated';
-        const why = reason === 'redtape' ? '. Blocked by red tape this turn' : reason === 'seated' ? `. ${BOOT.seated}` : spent ? '. No uses left' : '';
-        const eff = effOf(i);
-        const type = el('span', { class: 'duel-move-type px', 'aria-hidden': 'true', text: m.type });
-        const hint = EFF_HINT[eff] ? el('span', { class: `duel-move-eff px is-${eff}`, 'aria-hidden': 'true', text: EFF_HINT[eff] }) : null;
-        const meta = [type, hint, pp ? el('span', { class: 'duel-move-pp px', 'aria-hidden': 'true', text: pp }) : null].filter(Boolean);
-        return el('button', {
-          type: 'button', class: `duel-move ${typeClass(m.type)}${spent ? ' is-spent' : ''}${reason === 'redtape' ? ' is-taped' : ''}`,
-          'aria-label': `${m.label}, ${m.type} move${effText(i) ? `. ${effText(i)}` : ''}${details[i] ? `. ${details[i]}` : ''}${why}`,
-          'aria-disabled': spent ? 'true' : null,
-          dataset: { move: m.id, eff },
-          onpointerenter: e => { if (e.pointerType !== 'touch') moveCursor(i, { focus: false }); },
-          onclick: e => {
-            e.stopPropagation();
-            if (e.pointerType === 'touch' && beat?.active !== i) moveCursor(i);
-            else pickNow(i);
-          },
-        },
-        el('span', { class: 'duel-caret', 'aria-hidden': 'true', text: '▶' }),
-        el('span', { class: 'duel-move-lbl px', text: m.label }),
-        meta.length > 1 ? el('span', { class: 'duel-move-meta' }, ...meta) : type);
-      });
-      // LUCID (Chapter 6): once per battle, see the foe's next move first
-      if (lucid) {
-        const i = btns.length;
-        details.push(BOOT.lucidDesc);
-        btns.push(el('button', {
-          type: 'button', class: 'duel-move is-lucid',
-          'aria-label': `${BOOT.lucidBtn}. ${BOOT.lucidDesc}`,
-          dataset: { move: 'lucid' },
-          onpointerenter: e => { if (e.pointerType !== 'touch') moveCursor(i, { focus: false }); },
-          onclick: e => {
-            e.stopPropagation();
-            if (e.pointerType === 'touch' && beat?.active !== i) moveCursor(i);
-            else pickNow(i);
-          },
-        }, el('span', { class: 'duel-caret', 'aria-hidden': 'true', text: '▶' }), el('span', { class: 'duel-move-lbl px', text: BOOT.lucidBtn })));
-      }
-      ui.desc.hidden = !hasDetail;
-      ui.moves.classList.toggle('has-desc', hasDetail);
-      ui.moves.append(ui.desc, ...btns);
-      ui.moves.setAttribute('aria-label', prompt);
-      ui.text.textContent = prompt;
-      ui.next.hidden = true;
-      ui.moves.hidden = false;
-      ui.cmd.classList.add('is-choosing');
-      // No live announcement here: focusing the move button reads the
-      // group's prompt + the move label, so the prompt is heard once.
-      const active = Math.max(0, Math.min(btns.length - 1, start | 0));
-      beat = {
-        kind: 'pick', btns, active, cautious, done,
-        details: hasDetail ? details : null, labels: [...moves.map((m) => m.label), ...(lucid ? [BOOT.lucidBtn] : [])],
-      };
-      beatAt = performance.now();
-      paintMoves();
-      btns[active].focus({ preventScroll: true });
-    });
   }
 
   // ── The Kit (battle): technique cards + CATCH BREATH + snack + LUCID ──
@@ -789,16 +710,8 @@ export function createDuel(root, audio, cutscene = null) {
     const anyUsable = slots.some((x) => x.usable);
     const details = [];
     const refuse = [];
-    const wire = (k) => ({
-      onpointerenter: (e) => { if (e.pointerType !== 'touch') moveCursor(k, { focus: false }); },
-      onclick: (e) => {
-        e.stopPropagation();
-        if (beat?.kind !== 'pick') { advance(); return; }
-        if (e.pointerType === 'touch' && beat?.active !== k) moveCursor(k);
-        else pickNow(k);
-      },
-    });
-    const caret = () => el('span', { class: 'duel-caret', 'aria-hidden': 'true', text: '▶' });
+    const wire = kitWire;
+    const caret = kitCaret;
     const btns = slots.map((x, k) => {
       if (x.kind === 'breath') {
         details.push({ head: 'CATCH BREATH', body: x.desc });
@@ -870,6 +783,42 @@ export function createDuel(root, audio, cutscene = null) {
     };
   }
 
+  /** Pointer wiring for the k-th card (hover focuses; a touch focuses first, a second tap commits). */
+  function kitWire(k) {
+    return {
+      onpointerenter: (e) => { if (e.pointerType !== 'touch') moveCursor(k, { focus: false }); },
+      onclick: (e) => {
+        e.stopPropagation();
+        if (beat?.kind !== 'pick') { advance(); return; }
+        if (e.pointerType === 'touch' && beat?.active !== k) moveCursor(k);
+        else pickNow(k);
+      },
+    };
+  }
+  const kitCaret = () => el('span', { class: 'duel-caret', 'aria-hidden': 'true', text: '▶' });
+
+  /**
+   * The 2026 duel's Turn 3: what is left after the snap. Plain cards (a name
+   * and nothing else) where the kit was; the drained bottom row keeps its
+   * space, so nothing moves. → a renderKit-shaped view.
+   */
+  function renderBare(list, words = {}) {
+    clear(ui.kitGrid);
+    const details = [];
+    const btns = list.map((m, k) => {
+      const body = words[m.id] || '';
+      details.push({ head: m.label, body });
+      return el('button', {
+        type: 'button', class: 'duel-move duel-tech is-bare', dataset: { move: m.id },
+        'aria-label': `${m.label}.${body ? ` ${body}` : ''}`, ...kitWire(k),
+      }, kitCaret(), el('span', { class: 'duel-move-lbl px', text: m.label }));
+    });
+    ui.kitGrid.append(...btns);
+    ui.kitGrid.dataset.n = String(btns.length);
+    ui.kitRow.inert = true;
+    return { btns, details, refuse: btns.map(() => false), slots: list };
+  }
+
   /** Narration time: the panel stays, dimmed and inert (clicks fall through to advance). */
   function idleKit() {
     ui.moves.hidden = !ui.kitGrid.firstChild;
@@ -915,7 +864,7 @@ export function createDuel(root, audio, cutscene = null) {
     if (b.kind === 'pick') { pickNow(b.active); return; }
     if (!b.typed) { b.skip(); return; }
     beat = null;
-    audio.play('cursor');
+    if (!mute) audio.play('cursor');
     b.done();
   }
   function cancelKey() {
@@ -1097,6 +1046,7 @@ export function createDuel(root, audio, cutscene = null) {
     let k = 0;
     const tick = () => {
       if (!ui || ui.foeMon.firstChild !== target) return;
+      if (ui.still) { later(tick, FRAME_MS); return; } // a held frame holds the foe too
       k ^= 1;
       g.clearRect(0, 0, target.width, target.height);
       g.drawImage(k ? alt : base, 0, 0);
@@ -1137,89 +1087,197 @@ export function createDuel(root, audio, cutscene = null) {
     finish(value);
   }
 
-  // ── Story script (run) ──
+  // ── Story script (run): Chapter 5's game point on the Duels v2 screen ──
+  // The same three turns as ever, staged with the kit, the MO bar and the
+  // intent bubble every other duel has taught by now — so that losing them
+  // reads. The snap itself is the push-off: no lunge from RIVAL FATE.
   async function script(t, opts) {
     const step = stepper(t);
     const name = opts.playerName;
     const city = opts.city;
+    const rm = reducedMotion;
+    const pause = (ms) => step(sleep(ms));
+    const moves1 = opts.moves || MOVES_T1;
+    let mo = SNAP.mo;
+
+    // RIVAL FATE's plan: unreadable, on an hourglass that runs out at the push-off
+    const plan = (turns, label = FATE26.intent, type = null) => ({ id: 'fate26', label, type, weight: 'CHARGE', turns, next: null });
+    const costOf = (m, i) => (isNum(m.cost) ? clampN(Math.round(m.cost), 0, 8) : MOVES_T1[i]?.cost ?? 1);
+    const slotsNow = () => [
+      ...moves1.map((m, i) => {
+        const cost = costOf(m, i);
+        const short = cost > mo;
+        const move = m.desc || !FATE26.cards[m.id] ? m : { ...m, desc: FATE26.cards[m.id] };
+        return {
+          kind: 'move', index: i, move, a: { reason: short ? 'mo' : null },
+          s: { cost, cdLeft: 0, cdTotal: 0, link: false, rank: 0, snack: false, reason: short ? 'mo' : null, short, cooling: false, once: false },
+          usable: !short,
+        };
+      }),
+      { kind: 'breath', usable: true, desc: BREATH_DESC },
+    ];
+    const kitNow = () => renderKit(slotsNow(), { foeName: FOE.name, mo: { value: mo, max: KIT_MO_MAX }, moves: moves1 });
+    async function turnPick() {
+      const view = kitNow();
+      const prompt = `${name}'s move.`;
+      const k = await step(pickKit(view, prompt, kitCautious(view.slots), 0, `${prompt} Momentum ${mo} of ${KIT_MO_MAX}. ${FOE.name}'s plan can't be read.`));
+      return view.slots[k];
+    }
+    const setMo = (v) => { mo = clampN(v, 0, KIT_MO_MAX); paintMo(mo); };
+    const gone = (node) => node?.classList.add('is-gone');
+
+    /** The push-off: plant, the first frame of the rise… and the frame holds. */
+    async function snap() {
+      ui.text.textContent = '';
+      ui.next.hidden = true;
+      if (!rm()) {
+        ui.meMon.classList.add('is-pushoff');
+        await pause(SNAP.plantMs);
+      }
+      // the held frame: everything stops, one crack, then the sound drops out
+      ui.still = true;
+      ui.arena.classList.add('is-held');
+      pulse(ui.meMon, 'is-snapflash', 90);
+      audio.play('heelSnap');
+      audio.hush?.(true, { delay: SNAP.cutAfter, fade: 0.04 });
+      mute = true;
+      announce('A crack.');
+      // the hourglass runs out: the plan has a name now
+      paintIntent(plan(1, 'ACHILLES SNAP', 'FATE'), FOE.name, { animate: false });
+      ui.intent.box.classList.remove('is-last');
+      ui.intent.box.classList.add('is-named');
+      ui.intent.clock.querySelector('.duel-clock-n').textContent = '00';
+      await pause(SNAP.holdMs);
+      // the frame lets go: the foot gives, the colour goes, the bar falls in silence
+      ui.arena.classList.remove('is-held');
+      ui.still = false;
+      ui.arena.classList.add('is-drained');
+      ui.meMon.classList.remove('is-pushoff');
+      if (!rm()) ui.meMon.classList.add('is-buckle');
+      const fall = drainHp('player', 15, SNAP.hpMs);
+      later(() => {
+        if (t !== token) return;
+        ui.player.status.hidden = false;
+        ui.player.box.classList.add('is-injured');
+      }, rm() ? 0 : 700);
+      await step(say(`${FOE.name} goes for ACHILLES SNAP.`, { auto: rm() ? 1100 : 1500 }));
+      await step(say(`A crack like a broomstick breaking. You turn to see who kicked your heel.`));
+      await step(fall);
+      ui.player.status.hidden = false;
+      ui.player.box.classList.add('is-injured');
+    }
+
+    /** The UI drains away in order: the kit, the MO bar, Fate's gems, the plan. */
+    async function drainUi() {
+      for (const card of [...ui.kitGrid.children, ...ui.kitRow.children]) { gone(card); await pause(SNAP.cardMs); }
+      gone(ui.moves); // the panel's frame goes too; its space stays (nothing below jumps)
+      await pause(SNAP.partMs);
+      for (let v = ui.mo.value; v > 0; v--) {
+        ui.mo.pips[v - 1]?.classList.remove('is-on');
+        ui.mo.num.textContent = String(v - 1);
+        await pause(SNAP.moMs);
+      }
+      ui.mo.value = 0;
+      ui.mo.row.setAttribute('aria-valuenow', '0');
+      gone(ui.mo.row);
+      await pause(SNAP.partMs);
+      for (const gem of [...ui.fk.pips].reverse()) { gone(gem); await pause(SNAP.gemMs); }
+      gone(ui.fk.row);
+      await pause(SNAP.partMs);
+      gone(ui.intent.box);
+      await pause(SNAP.partMs * 2);
+    }
+
     try {
+      // the panel, MO and Fate's gems are drawn before the first line (no jump at the first pick)
+      kitNow();
+      idleKit();
+      paintMo(mo, { animate: false });
+      paintComp(SNAP.comp, SNAP.comp, { animate: false });
+      paintWeak([{ type: null, known: false }, { type: null, known: false }], { animate: false });
+      ui.fk.weak.setAttribute('aria-label', `${FOE.name}: weaknesses unknown`);
       await intro(step);
 
       // Chapter 5 re-sets only this opening line (the dark court); the rest is unchanged
       await step(say(opts.opening || `The road to ${city} goes quiet. Someone is standing in it.`));
       await step(say(`${FOE.name} steps onto the court.`));
+      paintIntent(plan(2), FOE.name);
+      await pause(rm() ? 300 : 520);
 
       // ── Turn 1: the 4 earned Arc moves when given, else the classic set ──
-      const moves1 = opts.moves || MOVES_T1;
-      const cautious1 = opts.moves ? safestIndex(opts.moves, CAUTIOUS_T1) : CAUTIOUS_T1;
-      const i1 = await step(pick(moves1, `${name}'s move.`, cautious1));
-      const m1 = moves1[i1];
+      const s1 = await turnPick();
+      const breath1 = s1.kind === 'breath';
+      const m1 = breath1 ? { id: 'breath', label: 'CATCH BREATH', type: 'SOUL', heal: 1 } : s1.move;
       // Fate remembers the opener (Chapter 7 quotes it back)
       try { opts.onOpener?.({ id: m1.id, label: m1.label, type: m1.type }); } catch { /* a reporter never breaks the duel */ }
+      if (!breath1) setMo(mo - s1.s.cost);
       if (m1.synergy) {
         audio.play('buff');
         pulse(ui.meMon, 'duel-buff', 900);
-        await step(say(`Arc synergy. Every road so far is behind ${m1.label}.`, { auto: reducedMotion() ? 700 : 1300 }));
+        await step(say(`Arc synergy. Every road so far is behind ${m1.label}.`, { auto: rm() ? 700 : 1300 }));
       }
       if (m1.heal > 0 && !m1.power) {
         // A heal / non-damaging pick doesn't "hit" Rival Fate: it's a prep turn
         audio.play('buff');
         pulse(ui.meMon, 'duel-buff', 900);
-        await step(say(`${name} goes for ${m1.label}.`, { auto: reducedMotion() ? 700 : 1150 }));
+        if (breath1) setMo(mo + SNAP.breathMo);
+        await step(say(`${name} goes for ${m1.label}.`, { auto: rm() ? 700 : 1150 }));
         await step(say(`${name} takes a breath. ${city} is one flight away.`));
         await step(say(`${FOE.name} watches. Then moves.`));
       } else {
         const attack = side(async () => {
           pulse(ui.meMon, 'is-lunge', 320);
-          await step(sleep(reducedMotion() ? 0 : 260));
+          await step(sleep(rm() ? 0 : 260));
           audio.play('hit');
           pulse(ui.foeMon, 'is-flash', 520);
-          await step(drainHp('foe', 34, 800));
+          await step(drainHp('foe', SNAP.foeHp, 800));
         });
-        await step(say(`${name} goes for ${m1.label}.`, { auto: reducedMotion() ? 700 : 1150 }));
+        await step(say(`${name} goes for ${m1.label}.`, { auto: rm() ? 700 : 1150 }));
         await step(say(m1.line(city)));
         await attack;
         await step(say(`${FOE.name} gives a step of ground. Only one.`));
       }
+      // the round ends: momentum comes in, the hourglass turns once
+      setMo(mo + SNAP.turnMo);
+      paintIntent(plan(1), FOE.name);
+      await pause(rm() ? 300 : 480);
 
-      // ── Turn 2: ACHILLES SNAP ──
-      const snap = side(async () => {
-        pulse(ui.foeMon, 'is-lunge', 320);
-        await step(sleep(reducedMotion() ? 0 : 280));
-        audio.play('critHit');
-        pulse(ui.arena, 'is-shake', 560);
-        pulse(ui.arena, 'is-crit', 640);
-        pulse(ui.meMon, 'is-flash', 560);
-        const drain = drainHp('player', 15, 1000);
-        later(() => {
-          if (t !== token) return;
-          ui.player.status.hidden = false;
-          ui.player.box.classList.add('is-injured');
-        }, reducedMotion() ? 0 : 600);
-        await step(drain);
-      });
-      await step(say(`${FOE.name} goes for ACHILLES SNAP.`, { auto: reducedMotion() ? 700 : 1350 }));
-      await step(say(`A crack like a broomstick breaking. You turn to see who kicked your heel.`));
-      await snap;
-      ui.player.status.hidden = false;
-      ui.player.box.classList.add('is-injured');
+      // ── Turn 2: whatever is picked, this is the push-off ──
+      // (nothing is spent: the move never happens)
+      const s2 = await turnPick();
+      await step(say(s2.kind === 'breath' ? FATE26.breathPush(name) : `${name} goes for ${s2.move.label}.`, { auto: rm() ? 700 : 760 }));
+      await snap();
+      await drainUi();
       await step(say(`Nobody there. The foot won't push. ${city} is very far away.`));
 
-      // ── Turn 3 ──
-      const i3 = await step(pick(MOVES_T3, `${name}'s move.`, CAUTIOUS_T3));
+      // ── Turn 3: what is left ──
+      const bare = renderBare(MOVES_T3, FATE26.hurt);
+      ui.moves.classList.remove('is-gone');
+      const i3 = await step(pickKit(bare, `${name}'s move.`, CAUTIOUS_T3, 0));
       const m3 = MOVES_T3[i3];
       pulse(ui.meMon, 'is-wobble', 700);
-      await step(say(`${name} goes for ${m3.label}.`, { auto: reducedMotion() ? 600 : 950 }));
+      await step(say(`${name} goes for ${m3.label}.`, { auto: rm() ? 600 : 950 }));
       const fall = drainHp('player', 0, 900);
+      ui.meMon.classList.remove('is-buckle');
       ui.meMon.classList.add('is-faint');
       await step(say(`${m3.tried(name)} the heel gives nothing back. Summer 2026 is over.`));
       await step(fall);
+      for (const card of ui.kitGrid.children) { gone(card); await pause(SNAP.cardMs); }
+      gone(ui.moves);
+      gone(ui.foe.box);
+      await pause(SNAP.hudMs);
+      gone(ui.player.box);
+      await pause(SNAP.hudMs);
       await step(say(`Ace is down on the baseline beside you. "Don't move. I've got your bag."`));
 
-      // ── Blackout ──
+      // ── Blackout: a slow fade, then the only sound after the snap ──
       audio.duelOutcome?.('lost'); // scripted: the score stays out, no result tune
-      audio.play('faint');
-      root.classList.add('is-blackout');
+      audio.play('faint');         // (held back by the hush; kept for a duel that never snapped)
+      root.classList.add('is-blackout', 'is-snapout');
+      ui.text.textContent = '';
+      await pause(rm() ? 400 : SNAP.blackMs);
+      audio.hush?.(false, { fade: 0.6 });
+      audio.play('boarding'); // far above: a terminal chime, very quiet
       await step(say(`Far above, final boarding for ${city}. Your next flight goes home to Ottawa.`, { auto: 3200 }));
       await close(step, 'injured');
     } catch (e) {
@@ -1942,12 +2000,14 @@ export function createDuel(root, audio, cutscene = null) {
   function finish(value) {
     if (!resolveRun) return;
     audio.narration?.(false);
+    if (mute) audio.hush?.(false, { fade: 0.6 }); // the 2026 snap's silence never outlives the duel
+    mute = false;
     audio.duelEnd?.(); // the field returns only after closing (win, loss, retry or interruption)
     const result = value !== undefined ? value : fallback ? fallback() : 'injured';
     token++;
     cancelAll();
     document.removeEventListener('focusin', onFocusIn, true);
-    root.classList.remove('is-open', 'is-blackout', 'is-closing');
+    root.classList.remove('is-open', 'is-blackout', 'is-closing', 'is-snapout');
     root.hidden = true;
     clear(root);
     ui = null;
@@ -1977,7 +2037,9 @@ export function createDuel(root, audio, cutscene = null) {
     }
     const t = ++token;
     fallback = settle;
-    root.classList.remove('is-blackout', 'is-closing');
+    if (mute) audio.hush?.(false);
+    mute = false;
+    root.classList.remove('is-blackout', 'is-closing', 'is-snapout');
     build(buildOpts);
     root.hidden = false;
     void root.offsetWidth; // flush so the fade-in transition runs
@@ -2032,10 +2094,11 @@ export function createDuel(root, audio, cutscene = null) {
       ...opts,
       rivalCanvas: storyRival,
       title: 'Story battle', venue: 'court',
-      foe: { name: FOE.name, level: FOE.level, sub: FOE.sub, max: 100, hp: 100 },
+      foe: { name: FOE.name, level: FOE.level, sub: FOE.sub, type: 'FATE', max: 100, hp: 100 },
       me: { max: 100, hp: 100 },
       passive: null,
       foePx: FATE_PX,
+      kit: true,
     }, () => 'injured', (t) => script(t, opts));
   }
 
@@ -2167,19 +2230,6 @@ export function createDuel(root, audio, cutscene = null) {
           if (j >= 0) moveCursor(j);
           return true;
         }
-      } else if (b && b.kind === 'pick') {
-        const n = b.btns.length;
-        const row = b.active >> 1, col = b.active & 1;
-        // a fifth button (LUCID) sits on its own row under the 2×2 grid
-        if (n > 4) {
-          if (b.active === 4) {
-            if (KEY_UP.includes(c)) { e.preventDefault(); moveCursor(2); return true; }
-            if (KEY_DOWN.includes(c)) { e.preventDefault(); moveCursor(0); return true; }
-            if (KEY_LEFT.includes(c) || KEY_RIGHT.includes(c)) { e.preventDefault(); return true; }
-          } else if (KEY_DOWN.includes(c) && row === 1) { e.preventDefault(); moveCursor(4); return true; }
-        }
-        if (KEY_LEFT.includes(c) || KEY_RIGHT.includes(c)) { e.preventDefault(); moveCursor(Math.min(n - 1, row * 2 + (col ^ 1))); return true; }
-        if (KEY_UP.includes(c) || KEY_DOWN.includes(c)) { e.preventDefault(); moveCursor(Math.min(n - 1, (row ^ 1) * 2 + col)); return true; }
       }
       if (KEY_CONFIRM.includes(c)) { e.preventDefault(); if (!e.repeat) this.confirm(); return true; }
       if (KEY_CANCEL.includes(c)) { e.preventDefault(); if (!e.repeat) this.back(); return true; }

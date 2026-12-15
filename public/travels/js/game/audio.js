@@ -25,6 +25,7 @@ let tuneBus = null; // pitched reward effects: a silence cuts them with the scor
 let ambOut = null;  // the ambience bed (js/game/ambience/soundscape.js): under everything, muted with the master
 let noiseBuf = null;
 let muted = false;
+let hushed = false; // a directed hush (the 2026 snap): every effect is held back, in-flight tails cut
 const lastPlayed = new Map();
 
 const HAS_WINDOW = typeof window !== 'undefined';
@@ -332,6 +333,22 @@ const SOUNDS = {
     tone(NOTE(31), t + 0.08, 0.55, { type: 'triangle', vol: 0.12, slide: 0.7 });
     noise(t + 0.12, 0.5, { vol: 0.06, freq: 180, q: 0.7, type: 'lowpass' });
   },
+  // Chapter 5's push-off (js/ui/duel.js run()): a crack like a broomstick
+  // breaking. Dry and short, no rumble: the sound drops out right after it
+  heelSnap: () => {
+    const t = ctx.currentTime;
+    noise(t, 0.018, { vol: 0.2, freq: 3000, q: 0.9, type: 'highpass' });
+    tone(NOTE(43), t, 0.07, { type: 'sine', vol: 0.12, slide: 0.55 });
+    noise(t + 0.004, 0.05, { vol: 0.1, freq: 1100, q: 1.4, sweep: 0.45 });
+    noise(t + 0.03, 0.012, { vol: 0.08, freq: 4200, q: 1.2 });
+  },
+  // A terminal's boarding chime, far above (two soft notes; the only sound after the snap)
+  boarding: () => {
+    const t = ctx.currentTime;
+    tone(NOTE(76), t, 0.9, { type: 'sine', vol: 0.018, attack: 0.03 });
+    tone(NOTE(72), t + 0.55, 1.3, { type: 'sine', vol: 0.016, attack: 0.03 });
+    tone(NOTE(88), t, 0.5, { type: 'sine', vol: 0.004, attack: 0.03 });
+  },
   // BREAK: composure shatters — a bright crack, glassy splinters falling,
   // then (after the freeze-frame) one low thud as the guard drops
   break: () => {
@@ -476,7 +493,7 @@ export const audio = {
   get muted() { return muted; },
   setMuted(m) {
     muted = !!m;
-    setMasterLevel(muted ? 0 : MASTER_LEVEL);
+    setMasterLevel(muted || hushed ? 0 : MASTER_LEVEL);
     if (muted) stopMusic(); else resumeThenStart();
   },
   get musicEnabled() { return musicEnabled; },
@@ -509,6 +526,25 @@ export const audio = {
   sight(id) { music.sight(id); },
   /** A one-time section jump on the running cue (03's DELAYED board). */
   once(token, req) { return music.jumpOnce(token, req); },
+  /**
+   * A directed hush (the 2026 snap): true takes the whole mix to nothing
+   * `fade` s after `delay` s (what is already sounding is cut, not left to
+   * ring) and holds every effect back; false brings the mix back over `fade`.
+   * The duel releases it when it closes, so a hush never outlives its scene.
+   */
+  hush(on, { fade = 0.04, delay = 0 } = {}) {
+    hushed = !!on;
+    if (!ctx || !master) return;
+    const g = master.gain, now = ctx.currentTime, at = now + Math.max(0, delay);
+    const to = hushed || muted ? 0 : MASTER_LEVEL;
+    try {
+      g.cancelScheduledValues(now);
+      g.setValueAtTime(g.value, now);
+      if (at > now) g.setValueAtTime(g.value, at);
+      g.linearRampToValueAtTime(to, at + Math.max(0.005, fade));
+    } catch { g.value = to; }
+  },
+  get hushed() { return hushed; },
   /** 'snap' (cut in 35 ms) · 'scar' (33 · Still Standing) · 'phase' (Standby thins). */
   duelEvent(kind) { music.duelEvent(kind); },
   /** The duel closed (win, loss, retry or interruption): the field comes back. */
@@ -543,7 +579,7 @@ export const audio = {
   /** Footsteps follow the ground: fn() → a surface id (js/game/ambience/beds.js), or null for the plain tick. */
   setStepSurface(fn) { stepSurface = typeof fn === 'function' ? fn : null; },
   play(name, minGapMs = 0) {
-    if (muted || !SOUNDS[name] && !JINGLE[name]) return;
+    if (muted || hushed || !SOUNDS[name] && !JINGLE[name]) return;
     if (!ensure() || ctx.state !== 'running') return;
     const now = performance.now();
     if (minGapMs && now - (lastPlayed.get(name) || 0) < minGapMs) return;

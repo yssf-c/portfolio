@@ -344,3 +344,40 @@
   .duel-screen.is-kit .duel-mon.foe { top: 13%; height: 33%; }
   .duel-weak-slot, .duel-weak-tag { font-size: 7px; }
 }
+
+/* ── The 2026 snap (run(): Chapter 5's game point) ──
+   The push-off plants and starts to rise; the frame holds (every animation
+   paused, Youssef one white frame); the scene loses its colour; then the
+   UI drains away one piece at a time (.is-gone), and the court fades to black
+   slower than any other duel. Reduced motion: the same beats as cuts. */
+.duel-arena .duel-mon.player.is-pushoff { animation: duelPushOff 0.42s steps(6) forwards; }
+@keyframes duelPushOff { 40% { transform: translateY(5%); } 100% { transform: translateY(-6%); } }
+.duel-arena.is-held, .duel-arena.is-held * { animation-play-state: paused !important; }
+.duel-arena .duel-mon.player.is-snapflash .duel-sprite { filter: brightness(0) invert(1); }
+.duel-arena.is-held .duel-sky, .duel-arena.is-held .duel-plat, .duel-arena.is-held .duel-mon { filter: saturate(0); }
+.duel-arena.is-drained .duel-sky, .duel-arena.is-drained .duel-plat, .duel-arena.is-drained .duel-mon {
+  filter: saturate(0.3) brightness(0.82); transition: filter 1.6s linear;
+}
+.duel-arena .duel-mon.player.is-buckle { animation: duelBuckle 0.5s steps(5) forwards; }
+@keyframes duelBuckle { 0% { transform: translateY(-3%); } 100% { transform: translateY(6%); } }
+.duel-screen .is-gone { opacity: 0 !important; transition: opacity 0.34s steps(4); pointer-events: none; }
+.duel-kit .duel-tech.is-bare {
+  grid-template-columns: minmax(0, 1fr); grid-template-areas: "name";
+  background: #ece9e0; border-left-color: #8a8aa0;
+}
+.duel-kit .duel-tech.is-bare.is-active { background: #f6f4ee; }
+.duel.is-snapout .duel-blackout { transition: opacity 1.8s linear; }
+.duel.is-snapout .duel-screen { transition: border-color 1.8s linear; }
+@media (prefers-reduced-motion: reduce) {
+  .duel-arena .duel-mon.player.is-pushoff, .duel-arena .duel-mon.player.is-buckle { animation: none; }
+  .duel-mon.player.is-faint { transform: none; }
+}
+/* the plan's name, revealed at the push-off, gets the whole bubble on a phone (the clock has run out) */
+@media (max-width: 720px) {
+  .duel-intent.is-named .duel-clock { display: none; }
+  .duel-intent.is-named .duel-intent-name { overflow: visible; }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* no white strobe at the push-off: the colour cut alone marks the held frame */
+  .duel-arena .duel-mon.player.is-snapflash .duel-sprite { filter: none; }
+}

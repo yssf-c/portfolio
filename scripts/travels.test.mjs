@@ -3178,7 +3178,8 @@ describe("Wave 4B: battle balance & move copy", () => {
     // Rules live in game/battle.js (covered numerically in travels-battle.test.mjs)
     assert.match(BATTLE, /pp: Number\.isInteger\(m\?\.pp\) && m\.pp > 0 \? m\.pp : null/, "normalizeMove keeps a positive integer pp");
     assert.match(BATTLE, /pp: moves\.map\(\(m\) => \(m\.pp \? m\.pp : null\)\)/, "uses left per move index");
-    assert.match(DUEL, /`PP \$\{ppLeft\[i\]\}\/\$\{m\.pp\}`/);
+    // (the classic 4-move pick() is gone: every duel, the 2026 story one included, uses the kit cards)
+    assert.match(DUEL, /`PP \$\{a\.ppLeft\}\/\$\{m\.pp\}`/);
     assert.match(DUEL, /const NO_PP_LINE = 'No uses left for this battle!';/);
     const loop = DUEL.slice(DUEL.indexOf("const spent = (i) =>"), DUEL.indexOf("await play(events);"));
     assert.match(loop, /if \(refused\) \{[^\n]*\n\s*audio\.play\('bump'\);\s*await step\(say\(refused\.reason === 'redtape' \? RED_TAPE_LINE : NO_PP_LINE/);
