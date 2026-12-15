@@ -89,8 +89,9 @@ export default {
   ],
 
   onStart: (c) => play(c, async (ui) => {
-    await ui.goto('house', 2, 3, 'down');
     await ui.banner('prologue');
+    if (ui.guideToHouse) await ui.guideToHouse();
+    else await ui.goto('house', 2, 3, 'down');
     await ui.say(T.wake);
   }),
 

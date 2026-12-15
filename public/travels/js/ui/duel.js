@@ -258,7 +258,7 @@ function storyMoves(moves) {
   return list;
 }
 
-export function createDuel(root, audio) {
+export function createDuel(root, audio, cutscene = null) {
   root.hidden = true;
 
   // Polite live region, rebuilt inside each .duel-screen: outside an
@@ -1202,7 +1202,7 @@ export function createDuel(root, audio) {
    * @param {(m:{id:string,label:string,type:string}) => void} [opts.onOpener] told the Turn-1 pick
    * @returns {Promise<'injured'>}
    */
-  function run({ playerName = 'YOUSSEF', level = 1, city = 'PARIS', playerCanvas = null, rivalCanvas = null, moves = null, opening = '', onOpener = null } = {}) {
+  async function run({ playerName = 'YOUSSEF', level = 1, city = 'PARIS', playerCanvas = null, rivalCanvas = null, moves = null, opening = '', onOpener = null } = {}) {
     const opts = {
       opening: typeof opening === 'string' ? opening : '',
       onOpener: typeof onOpener === 'function' ? onOpener : null,
@@ -1215,6 +1215,15 @@ export function createDuel(root, audio) {
     let storyRival = rivalCanvas;
     if (typeof document !== 'undefined') {
       try { storyRival = [makeRivalSpriteHi(0), makeRivalSpriteHi(1)]; } catch { /* fallback */ }
+    }
+    if (cutscene?.vs) {
+      await cutscene.vs({
+        playerName: opts.playerName,
+        foeName: FOE.name,
+        foeSub: FOE.sub,
+        foeType: 'FATE',
+        foeCanvas: Array.isArray(storyRival) ? storyRival[0] : storyRival,
+      });
     }
     audio.duelStart?.(null, { scripted: true }); // 31 · Not Yet: the silence is the cue
     return open({
@@ -1250,7 +1259,7 @@ export function createDuel(root, audio) {
    *   (an interrupted battle — re-entry or an internal error — settles as
    *   { outcome: 'lost', remainingHp: <current HP>, turns, interrupted: true })
    */
-  function battle({
+  async function battle({
     playerName = 'YOUSSEF', level = 1, hp = 100, maxHp = 100, moves = [], passive = null,
     foe = {}, playerCanvas = null, foeCanvas = null,
     rng = Math.random, memory = {}, year = '2026', scale = true, blockTypes = [], traits = [],
@@ -1286,16 +1295,27 @@ export function createDuel(root, audio) {
     o.cautious = safestIndex(o.moves, o.moves.length - 1);
     audio.duelStart?.(o.foe.id, { shutter: reducedMotion() ? 0.05 : SHUTTER_MS / 1000, quietWin: o.foe.quietWin }); // its theme lands on the shutter reveal
     let rivalSrc = foeCanvas;
+    let isNamedDuelist = false;
     if (typeof document !== 'undefined') {
       try {
         const hi0 = makeDuelistSpriteHi(spec?.id, 0) || makeDuelistSpriteHi(spec?.sprite, 0);
         if (hi0) {
           const hiKey = makeDuelistSpriteHi(spec?.id, 0) ? spec?.id : spec?.sprite;
           rivalSrc = [hi0, makeDuelistSpriteHi(hiKey, 1)];
+          isNamedDuelist = true;
         } else if (spec?.trainerLook) {
           rivalSrc = [makeTrainerBattleSpriteHi(spec.trainerLook, 0), makeTrainerBattleSpriteHi(spec.trainerLook, 1)];
         }
       } catch { /* fallback to caller canvas */ }
+    }
+    if (cutscene?.vs && isNamedDuelist) {
+      await cutscene.vs({
+        playerName: o.playerName,
+        foeName: o.foe.name,
+        foeSub: o.foe.title,
+        foeType: o.foe.type || 'SPEED',
+        foeCanvas: Array.isArray(rivalSrc) ? rivalSrc[0] : rivalSrc,
+      });
     }
     const venue = resolveDuelVenue(spec);
     return open({

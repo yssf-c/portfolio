@@ -1,13 +1,15 @@
 // ═══════════════════════════════════════════════
-// FLY — HM02 swoop transition for fast travel,
+// FLY — HM02 animated pixel travel theater for fast travel,
 // ferry crossings, road trips and (Chapter 4) the
 // coastal train: vehicle 'plane' | 'boat' | 'car' | 'train'.
 // ═══════════════════════════════════════════════
 
 import { el, clear } from './dom.js';
 import { makeCar, makeTrain } from '../game/sprites.js';
+import { CUT_W, CUT_H, drawTravelSceneFrame } from '../game/pixelart/cutscenes.js';
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const FPS_MS = 55; // ~18 FPS authentic GBA pixel travel cadence (no second rAF loop)
 
 /**
  * @param {HTMLElement} root
@@ -39,23 +41,46 @@ export function createFly(root, planeCanvas, audio, { car = null } = {}) {
       const scenery = road
         ? el('div', { class: 'fly-road', 'aria-hidden': 'true' }, el('i'), el('i'), el('i'))
         : el('div', { class: 'fly-clouds', 'aria-hidden': 'true' }, el('i'), el('i'), el('i'));
+
+      // Crisp animated 240×150 Style A pixel travel canvas
+      const scene = el('canvas', {
+        class: 'fly-scene',
+        width: CUT_W,
+        height: CUT_H,
+        'aria-hidden': 'true',
+      });
+      const sctx = scene.getContext?.('2d');
+      if (sctx) {
+        sctx.imageSmoothingEnabled = false;
+        drawTravelSceneFrame(sctx, 0, vehicle);
+      }
+
       root.append(
+        scene,
         scenery,
         sprite,
         el('div', { class: 'fly-label', role: 'status', text: label }),
       );
-      root.className = `fly ${vehicle === 'boat' ? 'is-sea' : rail ? 'is-road is-rail' : road ? 'is-road' : ''}`;
+      root.className = `fly has-pixel-scene ${vehicle === 'boat' ? 'is-sea' : rail ? 'is-road is-rail' : road ? 'is-road' : ''}`;
       root.hidden = false;
       audio.play(sound);
       audio.transit?.(true); // the score fades down 350 ms in transit
       const fast = reduced();
+      const started = performance.now();
+      let timer = null;
+      if (sctx && !fast) {
+        timer = setInterval(() => {
+          drawTravelSceneFrame(sctx, (performance.now() - started) / 1000, vehicle);
+        }, FPS_MS);
+      }
       requestAnimationFrame(() => root.classList.add('is-out'));
-      await wait(fast ? 150 : 900);
+      await wait(fast ? 160 : 1150);
       try { await mid(); } catch { /* keep going */ }
       root.classList.add('is-in');
       audio.play('land');
       audio.transit?.(false); // the arrival: the destination's A, tune first, backing rising 500 ms
-      await wait(fast ? 150 : 520);
+      await wait(fast ? 160 : 580);
+      if (timer) { clearInterval(timer); timer = null; }
       root.hidden = true;
       root.className = 'fly';
       busy = false;

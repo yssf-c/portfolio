@@ -52,6 +52,7 @@ import { pulseStarted } from './game/visibility.js';
 import { createEncounter } from './ui/encounter.js';
 import { createCamera } from './ui/camera.js';
 import { createDuel } from './ui/duel.js';
+import { createCutscene } from './ui/cutscene.js';
 import { renderTerrain, createMinimap } from './ui/minimap.js';
 import { battleExtras, seatedMoves } from './game/comeback.js';
 import { learnedMoves } from './game/carryon.js';
@@ -160,7 +161,8 @@ const fly = createFly($('#fly'), makePlane(), audio);
 const encounter = createEncounter($('#encounter'), audio);
 const camera = createCamera($('#camera-fx'), audio);
 const creditsUi = createCredits({ audio, reducedMotion: () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches });
-const duel = createDuel($('#duel'), audio);
+const cutscene = createCutscene($('#cutscene'), audio);
+const duel = createDuel($('#duel'), audio, cutscene);
 const minigame = createMinigameFrame($('#minigame'), audio);
 // The fridge in Youssef's house: Stickerdex magnets · carry-on · passport
 const fridge = createFridge($('#fridge'), {
@@ -182,6 +184,7 @@ if (startMap !== world) minimap.setWorld?.(startMap);
 // Overlay priority: the topmost layer owns the keyboard
 function mode() {
   if (fly.busy) return 'fly';
+  if (cutscene.open) return 'cutscene';
   if (creditsUi.open) return 'credits'; // the end credits / the final card own every key
   if (minigame.open) return 'minigame';
   if (duel.open) return 'duel';
@@ -196,6 +199,7 @@ function mode() {
 }
 function topLayer() {
   switch (mode()) {
+    case 'cutscene': return cutscene;
     case 'minigame': return minigame;
     case 'duel': return duel;
     case 'camera': return camera;
@@ -1905,10 +1909,29 @@ function createRuntime() {
 
     async goto(mapId, x, y, dir = 'down') {
       const m = mapOf(mapId) || world;
-      camera.flash?.();
-      engine.setMap(m, x, y, dir);
-      engine.refreshActors();
-      await wait(200);
+      await cutscene.wipe(() => {
+        engine.setMap(m, x, y, dir);
+        engine.refreshActors();
+      });
+    },
+    cutscene: (id, opts) => cutscene.play(id, opts),
+    async guideToHouse() {
+      // Start on the normal Ottawa view, walk Youssef right up to his house's front door, then pixel-iris into the bedroom
+      if (engine.world === world) {
+        const houseB = world.buildings?.find((b) => b.door === 'house' || b.action === 'house');
+        const doorX = houseB ? houseB.x + Math.floor(houseB.w / 2) : 133;
+        const doorY = houseB ? houseB.y + houseB.h : 71;
+        await wait(550);
+        await engine.guideTo(doorX, doorY);
+        engine.face('player', 'up');
+        engine.showEmote('!', 0.45);
+        await wait(320);
+        audio.play('land');
+      }
+      await cutscene.wipe(() => {
+        engine.setMap(mapOf('house') || world, 2, 3, 'down');
+        engine.refreshActors();
+      });
     },
     async flight(townId, at = null) {
       const fp = world.flyPointById(townId);
@@ -2186,7 +2209,9 @@ const hooks = {
     const target = to && mapOf(to.map);
     if (!target) return;
     audio.play('land');
-    engine.setMap(target, to.x, to.y, to.dir || 'down');
+    await cutscene.wipe(() => {
+      engine.setMap(target, to.x, to.y, to.dir || 'down');
+    });
     if (target.interior) showToast('🏠', target.id === 'house' ? HOUSE_TEXT.enter : target.name, 1400);
     await wait(120);
     story.poll();

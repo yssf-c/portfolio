@@ -20,3 +20,7 @@ export {
   makeYoussefBackSpriteHi, makeRivalSpriteHi, makeDuelistSpriteHi,
   makeTrainerBattleSpriteHi, resolveDuelVenue, makeDuelBackdropHi,
 } from './pixelart/duels.js';
+export {
+  CUT_W, CUT_H, drawArenaTipoffFrame, drawArenaFateFrame,
+  drawVsBannerFrame, drawTravelSceneFrame, drawIrisWipeFrame,
+} from './pixelart/cutscenes.js';

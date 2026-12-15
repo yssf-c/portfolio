@@ -1468,3 +1468,92 @@ body.field-camera[data-mode="play"] #btn-camera { visibility: visible; }
 @media (min-height: 650px) {
   .duel-moves .duel-desc { font-size: 14px; line-height: 1.35; }
 }
+
+/* ═══ PIXEL CUTSCENE THEATER & IRIS WIPE ═══ */
+.cutscene {
+  position: fixed; inset: 0; z-index: 65;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(8, 10, 18, 0.88);
+  padding: 16px;
+  cursor: pointer;
+}
+.cutscene[hidden] { display: none; }
+.cutscene.is-wipe {
+  background: transparent;
+  padding: 0;
+  pointer-events: none;
+  cursor: default;
+}
+.cutscene.is-wipe .cutscene-canvas {
+  width: 100vw; height: 100dvh;
+  object-fit: fill;
+  border: 0; box-shadow: none; border-radius: 0;
+}
+.cutscene-stage {
+  position: relative;
+  width: min(860px, 94vw);
+  background: #14182a;
+  border: 4px solid #f2c23e;
+  box-shadow: 0 0 0 3px #0c101e, 0 12px 36px rgba(0, 0, 0, 0.65);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.cutscene-stage.is-vs {
+  width: min(760px, 94vw);
+  border-color: #fff4c4;
+}
+.cutscene-canvas {
+  display: block;
+  width: 100%; height: auto;
+  aspect-ratio: 16 / 10;
+  image-rendering: pixelated; image-rendering: crisp-edges;
+}
+.cutscene-caption {
+  padding: 10px 14px;
+  background: #1a2448;
+  border-top: 3px solid #f2c23e;
+  color: #fff8e0;
+  font-size: clamp(9px, 1.4vw, 12px);
+  line-height: 1.5;
+  letter-spacing: 0.04em;
+  text-align: center;
+  min-height: 36px;
+}
+.cutscene-stage.is-vs .cutscene-caption { display: none; }
+.cutscene-skip {
+  position: absolute; right: 10px; top: 8px;
+  padding: 4px 7px;
+  background: rgba(12, 16, 30, 0.8);
+  border: 2px solid rgba(242, 194, 62, 0.7);
+  color: #ffe48a;
+  font-size: 7px;
+  letter-spacing: 0.06em;
+  pointer-events: none;
+}
+
+/* Full-bleed pixel travel scene inside #fly */
+.fly-scene {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%;
+  object-fit: cover;
+  image-rendering: pixelated; image-rendering: crisp-edges;
+  z-index: 0;
+}
+.fly.has-pixel-scene .fly-clouds,
+.fly.has-pixel-scene .fly-road,
+.fly.has-pixel-scene .fly-plane { opacity: 0; pointer-events: none; }
+.fly.has-pixel-scene .fly-label {
+  position: absolute; left: 50%; bottom: 11%; transform: translateX(-50%); z-index: 2;
+  width: max-content; max-width: 90vw;
+  background: rgba(16, 22, 42, 0.9);
+  border: 3px solid #f2c23e;
+  box-shadow: 0 0 0 2px #0c101e, 0 6px 18px rgba(0, 0, 0, 0.45);
+  padding: 10px 18px;
+  border-radius: 4px;
+}
+
+@media (max-width: 600px) {
+  .cutscene { padding: 8px; }
+  .cutscene-caption { padding: 8px 10px; font-size: 8px; }
+  .cutscene-skip { font-size: 6px; padding: 3px 5px; }
+}

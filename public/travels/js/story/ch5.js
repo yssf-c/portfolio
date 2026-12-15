@@ -188,6 +188,7 @@ async function tipoffScene(ui, c, resumed = false) {
   if (!f(c, 'c5:tipoff')) {
     c.setFlag('c5:tipoff');
     applyMood(ui, c); // the crowd on its feet, the clock running
+    await ui.cutscene?.('arena_tipoff');
     await ui.say(T.tipoff);
     ui.sound('horn');
     await ui.say(T.tipoffBand);
@@ -368,6 +369,7 @@ async function gamePointScene(ui, c) {
     await ui.wait(650);
   }
   ui.board({ mode: 'hourglass' });
+  await ui.cutscene?.('arena_fate');
   await ui.say(T.gamePoint.slice(2, 3));
   c.setFlag('c5:gamepoint'); // RIVAL FATE stands at half court (and the court stays dark on a reload)
   ui.refresh();

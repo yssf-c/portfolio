@@ -153,6 +153,7 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
   let look = null;              // region look descriptor (renderer tint)
   let region = null;            // current region id (renderer atmosphere)
   const walks = [];             // scripted actor walks in progress
+  let guided = null;            // scripted player walk { steps, done } during story cutscenes
   let control = null;           // set piece steering (a beam): gets the held direction instead of Youssef
                                 // ({ walk: true }: Youssef still walks; only A goes to control.press)
   let focus = null;             // camera target other than Youssef ({ px, py }) — set pieces
@@ -489,6 +490,37 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
       }
     }
 
+    // Scripted player walk (story cutscenes): glide tile to tile even while paused
+    if (guided) {
+      const next = guided.steps[0];
+      if (!next) {
+        const done = guided.done;
+        guided = null;
+        player.frame = 0;
+        done();
+      } else {
+        guided.t += dt * 1000;
+        const k = Math.min(1, guided.t / guided.ms);
+        player.dir = dirTo(guided.fx, guided.fy, next.x, next.y);
+        player.px = (guided.fx + (next.x - guided.fx) * k) * TILE;
+        player.py = (guided.fy + (next.y - guided.fy) * k) * TILE;
+        player.frame = k < 0.5 ? (guided.parity ? 1 : 2) : 0;
+        if (k >= 1) {
+          player.x = next.x; player.y = next.y;
+          player.px = next.x * TILE; player.py = next.y * TILE;
+          guided.fx = next.x; guided.fy = next.y;
+          guided.t = 0; guided.parity = !guided.parity;
+          guided.steps.shift();
+          if (!guided.steps.length) {
+            const done = guided.done;
+            guided = null;
+            player.frame = 0;
+            done();
+          }
+        }
+      }
+    }
+
     // NPC idle look-around
     for (const n of npcs) {
       n.nextTurn -= dt;
@@ -678,6 +710,17 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
           if (hide) { a.ox = -9999; a.oy = -9999; }
           resolve();
         } });
+      });
+    },
+    /** Cutscene: guide Youssef step-by-step via A* even while story/pause is active. */
+    guideTo(tx, ty, { ms = WALK_MS * 1.1 } = {}) {
+      if (!world.inBounds(tx, ty)) return Promise.resolve(false);
+      const startX = player.moving ? player.toX : player.x;
+      const startY = player.moving ? player.toY : player.y;
+      const steps = findPath(walk, startX, startY, tx, ty, { maxNodes: CLICK_MAX_NODES });
+      if (!steps || !steps.length) return Promise.resolve(false);
+      return new Promise((resolve) => {
+        guided = { steps: [...steps], fx: startX, fy: startY, t: 0, ms, parity: false, done: () => resolve(true) };
       });
     },
     /** Turn a story actor (or Youssef with id 'player') to face a direction. */
