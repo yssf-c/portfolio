@@ -380,7 +380,7 @@ export default {
       target: (c) => (!c.flag('c1:wax') ? at(P.locals.l1.x + 1, P.locals.l1.y) : !c.flag('c1:sets') ? at(P.locals.l2.x + 1, P.locals.l2.y) : at(P.locals.l3.x + 1, P.locals.l3.y)),
       done: (c) => tests(c) === 3 },
     { id: 'warden', label: S.warden, target: at(P.sandbar.player.x, P.sandbar.player.y), done: (c) => !!c.flag('c1:warden') },
-    { id: 'bonfire', label: S.bonfire, target: at(7, 84), done: (c) => !!c.flag('c1:bonfire') },
+    { id: 'bonfire', label: S.bonfire, target: at(P.fire.you.x, P.fire.you.y), done: (c) => !!c.flag('c1:bonfire') },
     { id: 'home', label: S.home, target: at(140, 74), done: (c) => !!c.flag('c1:home') },
   ],
 
