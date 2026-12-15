@@ -83,44 +83,131 @@ export const BEAM = {
   focus: { x: 217, y: 150 },
 };
 
+// ── Camera grammar (Chapters 2–4 and their interludes share it) ──
+// Every first-time beat is staged in the world, never on a card: the bars
+// come in, the camera glides to what matters and holds a breath before the
+// line, people walk in and turn to whoever is talking, and the camera is
+// home and the bars gone before a duel, a minigame or a set piece starts.
+// Repeat visits ("again", "done", "early") stay one plain line.
+
+/** Where Youssef stands (the saved position the engine keeps current). */
+export const here = (c) => c.state?.data?.pos || {};
+/** The way from a to b, for ui.face. */
+export function toward(a, b) {
+  const dx = (b?.x ?? 0) - (a?.x ?? 0), dy = (b?.y ?? 0) - (a?.y ?? 0);
+  if (Math.abs(dx) > Math.abs(dy)) return dx > 0 ? 'right' : 'left';
+  return dy < 0 ? 'up' : 'down';
+}
+/** Glide the camera to tile (x, y), then hold a breath there. */
+export async function lookAt(ui, x, y, { ms = 900, hold = 350 } = {}) {
+  await ui.pan(x, y, { ms });
+  if (hold) await ui.wait(hold);
+}
+/** A framed beat: the bars in, fn, then the camera home and the bars out (always). */
+export async function framed(ui, fn, { home = 650 } = {}) {
+  ui.letterbox(true);
+  try { return await fn(); } finally { await ui.panBack({ ms: home }); ui.letterbox(false); }
+}
+/** A blink: the frame shuts for a beat while fn changes the world (a figure there, then not). */
+export async function blink(ui, fn, { shut = 110, open = 280 } = {}) {
+  await ui.fade(shut);
+  try { await fn(); await ui.wait(90); } finally { await ui.unfade(open); }
+}
+/**
+ * Youssef walks a few tiles in a cutscene (each tile next to the last). The
+ * runtime's own guide when it has one; else the Arena's two-tile glide
+ * (main.js seatArena, which ends facing up), then `dir`. Headless: nothing.
+ */
+export async function stroll(ui, tiles, dir = null, { pause = 0 } = {}) {
+  if (typeof ui.guide === 'function') for (const t of tiles) await ui.guide?.(t.x, t.y);
+  else if (typeof ui.seatArena === 'function') {
+    for (let i = 0; i < tiles.length; i += 2) {
+      if (i && pause) await ui.wait(pause); // a hesitant walk: two steps, a stop
+      await ui.seatArena([tiles[i + 1] || tiles[i], tiles[i]]);
+    }
+  }
+  if (dir) ui.face('player', dir);
+}
+
 // ── Beats ──
 async function departScene(ui, c) {
   ui.toast('🚗', T.carIntro[0]);
   await ui.goto('world', P.driveway.stand.x, P.driveway.stand.y, 'up');
-  await ui.say(T.carIntro);
-  const v = await ui.ask(T.vote, T.voteChoices);
-  await ui.say(v === 0 ? T.voteSkip : T.voteKeep);
+  let v = 0;
+  await framed(ui, async () => {
+    // the car first, then the crew turning round from the boot
+    await lookAt(ui, P.driveway.car.x, P.driveway.car.y, { ms: 800, hold: 300 });
+    await ui.say(T.carIntro);
+    ui.face('c2_crew', 'down');
+    await ui.wait(250);
+    v = await ui.ask(T.vote, T.voteChoices);
+    await ui.say(v === 0 ? T.voteSkip : T.voteKeep);
+    // the crew piles in; the engine turns over
+    await ui.walk('c2_crew', ['left'], { hide: true });
+    ui.sound('horn');
+    await ui.wait(350);
+  });
   await ui.drive(T.drive, 'world', P.montreal.arrive.x, P.montreal.arrive.y, 'up');
   // flagged as soon as the car lands, so a reload in Montréal never sends you back to the driveway
   c.setFlag('c2:depart');
   ui.respawn('montreal');
   await ui.banner('ch2');
-  await ui.say(T.arriveMontreal);
+  await framed(ui, async () => {
+    // the canal and its three bridges, then the bakery the crew is pointing at
+    await lookAt(ui, P.bagels.bridges[1].x, P.bagels.bridges[1].y, { ms: 1100, hold: 400 });
+    await ui.say(T.arriveMontreal.slice(0, 1));
+    await lookAt(ui, P.montreal.baker.x, P.montreal.baker.y, { ms: 800, hold: 250 });
+    await ui.say(T.arriveMontreal.slice(1));
+  });
 }
 
 async function bagelsScene(ui, c) {
   if (!f(c, 'c2:baker')) {
     await ui.say(T.baker);
-    await ui.say(T.bagelsRule);
+    await framed(ui, async () => {
+      // the route: three bridges over the Lachine Canal, the crew on the far bank
+      for (const b of P.bagels.bridges) await lookAt(ui, b.x, b.y, { ms: 520, hold: 120 });
+      await lookAt(ui, P.montreal.crew.x, P.montreal.crew.y, { ms: 700, hold: 200 });
+      await ui.say(T.bagelsRule);
+    });
     c.setFlag('c2:baker');
   } else if (await ui.ask(T.bagelsAgain, T.bagelsChoices) !== 0) return;
   const r = await ui.run(BAGELS_RUN, T.bagelsRun);
   if (!r?.won) return;
   await ui.say(T.bagelsWon);
   await ui.magnet('montreal_bagels');
-  await ui.say(T.crewBagels);
+  ui.face('c2_crew_mtl', toward(P.montreal.crew, here(c)));
+  await ui.wait(250);
+  await ui.say(T.crewBagels.slice(0, 2));
+  // the crew heads for the car with the bag; Québec is up the river
+  const off = ui.walk('c2_crew_mtl', ['up', 'up', 'up'], { hide: true });
+  await ui.say(T.crewBagels.slice(2));
+  await off;
   c.setFlag('c2:bagels');
 }
 
 async function lowerTownScene(ui, c) {
-  await ui.say(T.tout);
-  await ui.say(T.local);
+  await framed(ui, async () => {
+    // the rampart gate, its self-appointed keeper, then the local who knows better
+    await lookAt(ui, P.quebec.tout.x, P.quebec.tout.y - 1, { ms: 900, hold: 300 });
+    await ui.say(T.tout);
+    await lookAt(ui, P.quebec.local.x, P.quebec.local.y, { ms: 600, hold: 150 });
+    ui.face('c2_local', toward(P.quebec.local, here(c)));
+    await ui.say(T.local);
+    // the three doors along the Lower Town
+    for (const k of [1, 2, 3]) await lookAt(ui, P.quebec.doors[k].x, P.quebec.doors[k].y, { ms: 480, hold: 120 });
+  });
   c.setFlag('c2:local');
 }
 
 async function knock(ui, c, n) {
   const k = `c2:door${n}`;
   if (f(c, k)) { await ui.say(T.doorAgain); return; }
+  // two knocks, a beat, the latch
+  ui.sound('bump');
+  await ui.wait(220);
+  ui.sound('bump');
+  await ui.wait(520);
   await ui.say(T[`door${n}`]);
   c.setFlag(k);
 }
@@ -135,7 +222,12 @@ async function gateScene(ui, c) {
     if (!r?.won) return;
     c.setFlag('c2:gate_open'); // a reload from here on finds the gate open
     await ui.say(T.gateWon);
+    // he steps aside; Youssef walks through the gate himself
     await ui.walk('c2_tout', ['left', 'left'], { hide: true });
+    const p = here(c);
+    if (p.x === P.quebec.tout.x && p.y === P.quebec.tout.y + 1) {
+      await stroll(ui, [{ x: P.quebec.tout.x, y: P.quebec.tout.y }, { x: P.quebec.tout.x, y: P.quebec.tout.y - 1 }], 'up');
+    }
   }
   await ui.goto('world', P.quebec.inside.x, P.quebec.inside.y, 'up');
   ui.respawn('quebec_city');
@@ -152,9 +244,16 @@ async function detourScene(ui, c) {
     return;
   }
   if (!f(c, 'c2:moose')) {
-    await ui.say(T.detourSign);
-    await ui.say(T.detourMoose);
-    await ui.say(T.detourLab);
+    await framed(ui, async () => {
+      // up the road: the first of the signs, and a moose you have definitely seen before
+      const p = here(c);
+      await lookAt(ui, (p.x ?? 195) + 5, p.y ?? 91, { ms: 900, hold: 300 });
+      await ui.say(T.detourSign);
+      await ui.panBack({ ms: 600 });
+      await ui.emote('?');
+      await ui.say(T.detourMoose);
+      await ui.say(T.detourLab);
+    });
     c.setFlag('c2:moose');
   }
   const r = await ui.minigame('detour');
@@ -166,8 +265,12 @@ async function detourScene(ui, c) {
   await ui.goto('world', P.road.moncton.x, P.road.moncton.y, 'down');
   c.setFlag('c2:detour'); // set on arrival: a reload in Moncton keeps the road solved
   ui.respawn('moncton');
-  await ui.say(T.detourWon);
-  await ui.say(T.wreckerChart);
+  await framed(ui, async () => {
+    await ui.say(T.detourWon);
+    // Moncton below, Magnetic Hill at its edge
+    await lookAt(ui, P.moncton.hill.x, P.moncton.hill.y, { ms: 1000, hold: 400 });
+    await ui.say(T.wreckerChart);
+  });
 }
 
 async function hillDoor(ui, c) {
@@ -175,6 +278,10 @@ async function hillDoor(ui, c) {
   if (!f(c, 'c2:hill_info')) { await ui.say(T.hillInfo); c.setFlag('c2:hill_info'); }
   await ui.goto('magnetic_hill', HILL_ENTRY.x, HILL_ENTRY.y, HILL_ENTRY.dir);
   if (!f(c, 'c2:magnetist') && !f(c, 'c2:hill_in')) {
+    // up the grey road to the Magnetist at the top, then down to your feet
+    await framed(ui, async () => {
+      await lookAt(ui, P.hill.magnetist.x, P.hill.magnetist.y + 1, { ms: 1200, hold: 500 });
+    });
     await ui.say(T.hillEnter);
     c.setFlag('c2:hill_in');
   }
@@ -184,6 +291,7 @@ async function gravelScene(ui, c) {
   const fails = (Number(c.flag('c2:hill_fails')) || 0) + 1;
   c.setFlag('c2:hill_fails', fails);
   ui.sound?.('bump');
+  ui.shake(1, 220);
   await ui.say(T.hillGravel);
   if (fails >= 3) {
     const k = await ui.ask(T.hillSkipAsk, T.hillSkipChoices);
@@ -194,16 +302,28 @@ async function gravelScene(ui, c) {
       return;
     }
   } else if (fails >= 2) await ui.say(T.hillHint);
-  await ui.goto('magnetic_hill', HILL_ENTRY.x, HILL_ENTRY.y, HILL_ENTRY.dir);
+  // the hill pulls him back down: a short dip on the same map
+  await ui.place(HILL_ENTRY.x, HILL_ENTRY.y, HILL_ENTRY.dir);
 }
 
 async function magnetistScene(ui, c) {
   if (f(c, 'c2:magnetist')) { await ui.say(T.magnetistAgain); return; }
+  ui.face('c2_magnetist', toward(P.hill.magnetist, here(c)));
+  await ui.wait(300);
   await ui.say(T.magnetist);
   if (await ui.fight('magnetist', { town: 'moncton' }) !== 'won') return;
+  await ui.wait(350);
   await ui.stamp('magnetist');
   await ui.say(T.magnetistWon);
-  await ui.say(T.magnetistWarn);
+  await framed(ui, async () => {
+    // the warning: he looks away down the hill before he says it
+    ui.face('c2_magnetist', 'down');
+    await ui.wait(600);
+    await ui.say(T.magnetistWarn.slice(0, 2));
+    ui.face('c2_magnetist', toward(P.hill.magnetist, here(c)));
+    await ui.wait(300);
+    await ui.say(T.magnetistWarn.slice(2));
+  });
   c.setFlag('c2:magnetist');
   await ui.goto('world', P.moncton.hill.x, P.moncton.hill.y, 'down');
 }
@@ -212,7 +332,13 @@ async function ayaScene(ui, c) {
   if (!f(c, 'c2:magnetist')) { await ui.say(T.ayaBeforeHill); return; }
   if (f(c, 'c2:aya')) { await ui.say(T.ayaAgain); return; }
   await ui.say(T.ayaKeep);
-  await ui.say(T.ayaNew);
+  await ui.say(T.ayaNew.slice(0, 1));
+  await framed(ui, async () => {
+    // she points south: the stairs down to the Hopewell seabed
+    await lookAt(ui, P.moncton.stairs.x, P.moncton.stairs.y - 2, { ms: 1300, hold: 300 });
+    await ui.say(T.ayaNew.slice(1));
+  }, { home: 900 });
+  await ui.wait(250);
   ui.heal();
   await ui.say(T.ayaHeal);
   c.setFlag('c2:aya');
@@ -220,22 +346,48 @@ async function ayaScene(ui, c) {
 
 async function stairsDoor(ui, c) {
   if (!f(c, 'c2:aya')) { await ui.say(T.stairsEarly); return; }
-  if (!f(c, 'c2:tide') && !f(c, 'c2:stairs')) { await ui.say(T.stairsDown); c.setFlag('c2:stairs'); }
+  const first = !f(c, 'c2:tide') && !f(c, 'c2:stairs');
+  if (first) { await ui.say(T.stairsDown); c.setFlag('c2:stairs'); }
   await ui.goto('tide_cave', 7, 2, 'down');
-  if (f(c, 'c2:tide')) await ui.say(T.caveCalm);
+  if (f(c, 'c2:tide')) { await ui.say(T.caveCalm); return; }
+  if (first) {
+    // down the seabed to the cave mouth: the hoard, and who is sitting on it
+    await framed(ui, async () => {
+      await lookAt(ui, P.cave.goose.x, P.cave.goose.y - 2, { ms: 1500, hold: 450 });
+      await ui.say(T.caveInside);
+      c.setFlag('c2:hoard');
+    }, { home: 1000 });
+  }
 }
 
 async function caveScene(ui, c) {
   if (!f(c, 'c2:cave_seen')) {
-    await ui.say(T.caveInside);
-    await ui.say(T.caveWreckers);
+    if (!f(c, 'c2:hoard')) await ui.say(T.caveInside);
+    await framed(ui, async () => {
+      await lookAt(ui, P.cave.goose.x, P.cave.goose.y - 1, { ms: 600, hold: 200 });
+      ui.face('c2_dee', 'up'); ui.face('c2_lay', 'up');
+      await ui.say(T.caveWreckers.slice(0, 2));
+      ui.sound('blip');
+      await ui.say(T.caveWreckers.slice(2));
+    }, { home: 450 });
     c.setFlag('c2:cave_seen');
   } else if (await ui.ask(T.caveAgain, T.caveChoices) !== 0) {
     await ui.goto('tide_cave', 7, 15, 'up');
     return;
   }
   if (await ui.fight('dee_lay_cave', { town: 'moncton' }) !== 'won') return;
-  await ui.say(T.caveWon);
+  await ui.wait(300);
+  // the goose leaves first; the Wreckers go after it; then the sea comes in
+  const goose = ui.walk('c2_goose', ['left', 'left', 'down', 'down'], { hide: true });
+  await ui.say(T.caveWon.slice(0, 1));
+  await goose;
+  await Promise.all([
+    ui.walk('c2_dee', ['left', 'left', 'down', 'down'], { hide: true }),
+    ui.walk('c2_lay', ['right', 'right', 'down', 'down'], { hide: true }),
+  ]);
+  ui.sound('splash');
+  ui.shake(2, 360);
+  await ui.say(T.caveWon.slice(1));
   c.setFlag('c2:cave_fight');
   await tideRun(ui, c);
 }
@@ -248,29 +400,66 @@ async function tideRun(ui, c) {
   c.setFlag('c2:tide');
   await ui.goto('world', P.moncton.stairs.x, P.moncton.stairs.y, 'down');
   ui.heal(); // Halifax (and Old Lantern) is next: arrive at full strength
+  await ui.wait(400);
   await ui.say(T.tideDry);
 }
 
+/** Halifax in fog, first time in: the two lights out past the pier, then the gun on the hill. */
+async function fogScene(ui, c) {
+  await framed(ui, async () => {
+    await ui.wait(400);
+    await lookAt(ui, P.halifax.lamp.x, P.halifax.lamp.y, { ms: 1300, hold: 300 });
+    await ui.say(T.halifaxFog.slice(0, 1));
+    await lookAt(ui, P.halifax.falseLight.x, P.halifax.falseLight.y, { ms: 700, hold: 500 });
+  }, { home: 900 });
+  await ui.say(T.fogHint);
+  c.setFlag('c2:halifax');
+}
+
 async function noonScene(ui, c) {
-  await ui.say(T.noonGun);
+  // the gun on Citadel Hill, the fog torn open, the camera out to the rocks while it lasts
+  ui.sound('boom');
+  ui.shake(3, 420);
+  await framed(ui, async () => {
+    await lookAt(ui, P.halifax.falseLight.x, P.halifax.falseLight.y, { ms: 700, hold: 150 });
+    await ui.say(T.noonGun);
+  }, { home: 800 });
   c.setFlag('c2:noon');
 }
 
 async function lighthouseScene(ui, c) {
   if (!f(c, 'c2:noon')) { await ui.say(T.lighthouseEarly); return; }
   if (!f(c, 'c2:beam')) {
+    // up the spiral: footsteps, then the lamp
+    for (let i = 0; i < 4; i++) { ui.sound('step'); await ui.wait(170); }
     await ui.say(T.lighthouseClimb);
     await ui.say(T.beamGuide);
     const r = await ui.beam(BEAM, T.beam);
     if (!r?.won) return;
-    await ui.say(T.beamWon);
+    await framed(ui, async () => {
+      // the hood in the beam; past the pier, someone else; back to the hood, who walks over
+      await lookAt(ui, P.halifax.figure.x, P.halifax.figure.y, { ms: 700, hold: 300 });
+      await ui.say(T.beamWon.slice(0, 1));
+      await lookAt(ui, P.halifax.figure.x + 4, P.halifax.figure.y - 1, { ms: 900, hold: 500 });
+      await ui.say(T.beamWon.slice(1));
+      await lookAt(ui, P.halifax.figure.x - 2, P.halifax.figure.y + 1, { ms: 800, hold: 100 });
+      const walk = ui.walk('c2_lantern', ['left', 'left', 'down', 'left'], { ms: 260 });
+      await ui.say(T.lantern.slice(0, 1));
+      await walk;
+      await ui.say(T.lantern.slice(1));
+    });
     c.setFlag('c2:beam');
-    await ui.say(T.lantern);
   } else if (await ui.ask(T.lanternAgain, T.lanternChoices) !== 0) return;
   if (await ui.fight('old_lantern', { town: 'halifax' }) !== 'won') return;
   c.setFlag('c2:lantern');
-  ui.refresh(); // the fog area ends with the flag: lift it now, under the line that says so
-  await ui.say(T.fogLifts);
+  await ui.wait(400);
+  await framed(ui, async () => {
+    // the lid comes off the harbour: out over the water while it clears
+    await ui.pan(P.halifax.falseLight.x, P.halifax.falseLight.y - 3, { ms: 1200 });
+    ui.refresh(); // the fog area ends with the flag: lift it now, under the line that says so
+    await ui.wait(500);
+    await ui.say(T.fogLifts);
+  }, { home: 900 });
   ui.heal(); // the Gale Captain is next door: walk up to him at full strength
   await ui.say(T.fogChowder);
 }
@@ -278,9 +467,10 @@ async function lighthouseScene(ui, c) {
 async function galeScene(ui, c) {
   if (!f(c, 'c2:gale')) {
     if (!f(c, 'c2:lantern') || !f(c, 'c2:tide')) { await ui.say(f(c, 'c2:lantern') ? T.galeTide : T.galeEarly); return; }
-    if (!f(c, 'c2:gale_met')) { await ui.say(T.gale); c.setFlag('c2:gale_met'); }
+    if (!f(c, 'c2:gale_met')) { await ui.wait(250); await ui.say(T.gale); c.setFlag('c2:gale_met'); }
     else if (await ui.ask(T.galeAgain, T.galeChoices) !== 0) return;
     if (await ui.fight('gale_captain_ch2', { id: 'gale_captain', town: 'halifax' }) !== 'won') return;
+    await ui.wait(350);
     await ui.stamp('gale_captain');
     await ui.say(T.galeStamp);
     c.setFlag('c2:gale');
@@ -291,13 +481,17 @@ async function galeScene(ui, c) {
 
 async function surfScene(ui, c) {
   await ui.goto('world', P.halifax.beach.x, P.halifax.beach.y, 'down');
-  await ui.say(T.surf);
-  for (let i = 0; i < 3; i++) {
-    await ui.ask(T.surfPaddle, T.surfChoices);
-    ui.sound?.('splash');
-    if (i < 2) await ui.emote('shiver');
-  }
-  await ui.say(T.surfRide);
+  await framed(ui, async () => {
+    // a memory: the camera out past the break, where the sets roll in
+    await lookAt(ui, P.halifax.beach.x, P.halifax.beach.y + 3, { ms: 1200, hold: 300 });
+    await ui.say(T.surf);
+    for (let i = 0; i < 3; i++) {
+      await ui.ask(T.surfPaddle, T.surfChoices);
+      ui.sound?.('splash');
+      if (i < 2) { ui.shake(1, 200); await ui.emote('shiver'); }
+    }
+    await ui.say(T.surfRide);
+  }, { home: 1000 });
   await ui.magnet('halifax_first_wave');
   await ui.say(T.surfMagnet);
   c.setFlag('c2:surf');
@@ -424,7 +618,7 @@ export default {
     },
     enterTown(c, town) {
       if (town.id === 'halifax' && f(c, 'c2:aya') && !f(c, 'c2:halifax') && !f(c, 'c2:lantern')) {
-        return play(c, async (ui) => { await ui.say(T.halifaxFog); await ui.say(T.fogHint); c.setFlag('c2:halifax'); });
+        return play(c, (ui) => fogScene(ui, c));
       }
       return false;
     },

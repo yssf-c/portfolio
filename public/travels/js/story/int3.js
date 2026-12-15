@@ -16,6 +16,7 @@ import { INT3_TEXT as T, INT3_STEPS as S } from '../../data/story/int3.js';
 import { play, at } from './kit.js';
 import { rankCoasts } from '../game/synergy.js';
 import { sandstormTrigger } from './ch4.js';
+import { framed, lookAt, toward, here } from './ch2.js';
 
 const inInt3 = (c) => c.story.currentId === 'int3';
 const f = (c, k) => !!c.flag(k);
@@ -45,28 +46,47 @@ async function fridgeScene(ui, c) {
     return;
   }
   const n = c.state.collectedCount ?? 15;
+  await ui.wait(400);
   await ui.say(n === 15 ? T.fridge : [T.fridgeCount(n, Math.max(0, ALL_MAGNETS - n))]);
   await ui.fridge();
-  await ui.say(T.passport);
-  const forged = forgeSynergy(c.flag('travel_style'), ui.coastStats?.() || {});
-  await ui.say(forged.why);
-  c.setFlag('synergy_key', forged.key);
-  ui.sound?.('confirm');
-  await ui.say([T.why.forged(forged.style, forged.move.label)]);
-  ui.toast('✦', `${forged.style}: ${forged.move.label}`);
+  await framed(ui, async () => {
+    // the passport on the counter, page by page, then the why
+    ui.sound('stamp');
+    await ui.wait(500);
+    await ui.say(T.passport);
+    const forged = forgeSynergy(c.flag('travel_style'), ui.coastStats?.() || {});
+    for (const line of forged.why) { await ui.wait(350); await ui.say([line]); }
+    c.setFlag('synergy_key', forged.key); // music: the forged key lands on 12's B
+    ui.refresh();
+    await ui.wait(700);
+    ui.sound?.('confirm');
+    await ui.emote('!');
+    await ui.say([T.why.forged(forged.style, forged.move.label)]);
+    ui.toast('✦', `${forged.style}: ${forged.move.label}`);
+  });
   c.setFlag('i3:home');
   ui.refresh();
 }
 
 async function boardScene(ui, c) {
   if (f(c, 'i3:board')) { await ui.say(T.boardAgain); return; }
-  await ui.say(T.board);
+  await framed(ui, async () => {
+    // up at the board; a beat; the phone buzzes
+    await lookAt(ui, P.terminal.x, P.terminal.y - 2, { ms: 800, hold: 400 });
+    await ui.say(T.board.slice(0, 1));
+    await ui.panBack({ ms: 500 });
+    ui.sound('blip');
+    await ui.wait(400);
+    await ui.say(T.board.slice(1));
+  }, { home: 400 });
   c.setFlag('i3:board');
 }
 
 async function aceScene(ui, c) {
   if (!f(c, 'i3:board')) await boardScene(ui, c);
+  ui.face('i3_ace', toward(P.ace, here(c)));
   await ui.say(T.ace);
+  await ui.wait(450);
   await ui.ask(T.aceAsk, T.aceChoices); // either answer is a yes
   await ui.say(T.aceYes);
   c.setFlag('ticket:nyc');
@@ -97,7 +117,12 @@ export default {
     await ui.flight('ottawa');
     ui.respawn('ottawa');
     await ui.banner('int3');
-    await ui.say(T.arrive);
+    // home: the long light, and the camera down the street to his front door
+    await framed(ui, async () => {
+      await ui.wait(300);
+      await lookAt(ui, P.door.x, P.door.y - 1, { ms: 1500, hold: 400 });
+      await ui.say(T.arrive);
+    }, { home: 1200 });
   }),
 
   hooks: {

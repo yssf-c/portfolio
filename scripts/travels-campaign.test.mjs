@@ -1144,10 +1144,11 @@ describe("Phase 3a: Chapter 2 → the Empty Fridge, on foot through the story", 
     assert.equal(d.story.currentId, "int2");
     assert.ok(d.log.includes("banner:int2"));
     const house = world.buildings.find((b) => b.door === "house");
+    // (the fridge is already bare when the camera finds it inside: count from before the door)
+    const before = { count: d.state.collectedCount, moves: resolveCarryOn({ state: d.state, config }).moves.map((m) => m.id) };
     d.door(house); await d.settle();
     assert.ok(d.said.includes("The key turns, but the deadbolt doesn't click. It was never locked."));
     assert.equal(d.map.id, "house");
-    const before = { count: d.state.collectedCount, moves: resolveCarryOn({ state: d.state, config }).moves.map((m) => m.id) };
     await d.talk("fridge");
     assert.ok(d.log.includes("steal:7"));
     assert.equal(d.state.collectedCount, before.count - 7, "seven magnets leave the fridge (and the HUD / Stickerdex count)");

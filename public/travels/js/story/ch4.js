@@ -31,12 +31,13 @@
 
 import { CH4_TEXT as T, CH4_STEPS as S, CH4_LABELS as L, CH4_SIGNS } from '../../data/story/ch4.js';
 import { play, at } from './kit.js';
+import { framed, lookAt, blink, toward, here } from './ch2.js';
 import {
   CAMINITO_START, CAMINITO_ANCHORS, CAMINITO_GOAL, CAMINITO_GUARDIAN, CAMINITO_FIGURE, caminitoExposed,
   MARO_START, MARO_BUOYS, MARO_FALLS, MARO_FIGURE, FRIGILIANA_DOORS,
 } from '../game/maps/iberia.js';
 import {
-  HERCULES_START, HERCULES_FORKS, HERCULES_LEDGE, herculesPool, KASBAH_ATLAS, KASBAH_TOP,
+  HERCULES_START, HERCULES_FORKS, HERCULES_LEDGE, HERCULES_OPENING, herculesPool, KASBAH_ATLAS, KASBAH_TOP,
 } from '../game/maps/morocco.js';
 import { KASBAH, loopHelp } from '../game/kasbah.js';
 
@@ -55,6 +56,9 @@ export const CH4_SPOTS = {
   sand: { band: { x0: 240, y0: 187, x1: 383, y1: 188 }, back: { x: 253, y: 184, dir: 'up' }, edge: { x: 253, y: 186, dir: 'down' } },
 };
 const P = CH4_SPOTS;
+// the BARCELONA signpost the trickster turns round, and the Basílica's façade (world tiles)
+const SIGNPOST = { x: 301, y: 118 };
+const BASILICA = { x: 294, y: 113 };
 
 const inCh4 = (c) => c.story.currentId === 'ch4';
 const f = (c, k) => !!c.flag(k);
@@ -95,10 +99,16 @@ export const CAVE_RUN = {
 };
 
 // ── Beats ──
+// The trickster is always in the distance: the camera goes to him, holds,
+// and he is gone the moment you look away (or the frame blinks).
+let friendWalking = false; // Old Friend walking up the street (the actor swaps to his spot after)
+
 async function trainScene(ui, c) {
   if (f(c, 'c4:train')) return;
   await ui.say(c.flag('f4:racer') ? T.racer.slice(0, 1) : T.racer);
   if (await ui.ask(T.trainAsk, T.trainChoices) !== 0) { await ui.say(T.trainLater); return; }
+  ui.sound('bell');
+  await ui.wait(300);
   await ui.say(T.ride);
   await ui.drive(T.trainLabel, 'world', P.bcn.arrive.x, P.bcn.arrive.y, P.bcn.arrive.dir, { vehicle: 'train', town: 'barcelona' });
   await arriveScene(ui, c);
@@ -111,12 +121,23 @@ async function arriveScene(ui, c) {
   ui.respawn('barcelona');
   ui.refresh(); // the figure on the rooftop
   await ui.banner('ch4');
-  await ui.emote('!');
-  await ui.say(T.arrive);
-  await ui.wait(700);
-  c.setFlag('c4:glance'); // the rooftop empties, the signpost turns
-  ui.refresh();
-  await ui.say(T.glance);
+  await framed(ui, async () => {
+    // up to the roofs: someone is already looking down at him
+    await ui.wait(300);
+    ui.face('player', 'up');
+    await lookAt(ui, P.bcn.roof.x, P.bcn.roof.y + 1, { ms: 1300, hold: 500 });
+    await ui.emote('!');
+    await ui.say(T.arrive);
+    // he glances away; when he looks back the roof is empty and the sign has turned
+    await ui.panBack({ ms: 500 });
+    ui.face('player', 'right');
+    c.setFlag('c4:glance');
+    ui.refresh();
+    await ui.wait(700);
+    await lookAt(ui, P.bcn.roof.x, P.bcn.roof.y + 1, { ms: 450, hold: 450 });
+    await lookAt(ui, SIGNPOST.x, SIGNPOST.y, { ms: 600, hold: 200 });
+    await ui.say(T.glance);
+  }, { home: 700 });
 }
 
 async function arqScene(ui, c) {
@@ -124,8 +145,14 @@ async function arqScene(ui, c) {
   if (!f(c, 'c4:train')) await arriveScene(ui, c);
   if (!f(c, 'c4:facade')) {
     if (!f(c, 'c4:arq_met')) {
-      await ui.say(T.arq);
-      await ui.say(T.squareSign);
+      await ui.say(T.arq.slice(0, 1));
+      await framed(ui, async () => {
+        // the scaffolding, then the square in the stone
+        await lookAt(ui, BASILICA.x, BASILICA.y - 1, { ms: 1100, hold: 300 });
+        await ui.say(T.arq.slice(1));
+        await lookAt(ui, BASILICA.x, BASILICA.y + 1, { ms: 500, hold: 200 });
+        await ui.say(T.squareSign);
+      });
       await ui.say(T.squareLab);
       c.setFlag('c4:arq_met');
     } else await ui.say(T.squareSign);
@@ -134,16 +161,21 @@ async function arqScene(ui, c) {
     if (!r?.won) return;
     await ui.say(T.squareWon);
     c.setFlag('c4:facade');
+    await ui.wait(300);
     await ui.say(T.arqFight);
   } else if (await ui.ask(T.arqAgain, T.arqChoices) !== 0) return;
   if (await ui.fight('el_arquitecto', { town: 'barcelona' }) !== 'won') return;
+  await ui.wait(350);
   await ui.stamp('el_arquitecto');
   await ui.say(T.triangulate);
   await ui.magnet('barcelona_stamp');
   ui.heal();
   c.setFlag('c4:arq'); // the signpost turns back
   await ui.say(T.arqAfter);
-  await ui.say(T.signBack);
+  await framed(ui, async () => {
+    await lookAt(ui, SIGNPOST.x, SIGNPOST.y, { ms: 800, hold: 300 });
+    await ui.say(T.signBack);
+  });
 }
 
 async function bunkersScene(ui, c, npc) {
@@ -152,8 +184,14 @@ async function bunkersScene(ui, c, npc) {
   if (!f(c, 'c4:arq')) { await ui.say([...own, ...T.bunkersEarly]); return; }
   await ui.say([...own, ...T.bunkersUp]);
   await ui.goto('world', P.bcn.picnic.x, P.bcn.picnic.y, P.bcn.picnic.dir);
-  await ui.say(T.picnic);
-  await ui.wait(600);
+  await framed(ui, async () => {
+    // the city below going amber, then the crane on the Basílica
+    await lookAt(ui, P.bcn.picnic.x + 3, P.bcn.picnic.y + 5, { ms: 1400, hold: 400 });
+    await ui.say(T.picnic.slice(0, 1));
+    await lookAt(ui, BASILICA.x, BASILICA.y - 1, { ms: 1100, hold: 400 });
+    await ui.say(T.picnic.slice(1));
+    await ui.wait(600);
+  }, { home: 1000 });
   ui.heal();
   c.setFlag('c4:bunkers');
   await ui.say(T.bunkersAfter);
@@ -165,29 +203,40 @@ async function guardianScene(ui, c) {
   if (f(c, 'c4:planks')) { await guardianFight(ui, c); return; }
   if (!f(c, 'c4:guardian_met')) {
     await ui.say(T.guardian);
-    await ui.say(T.caminitoSign);
-    await ui.say(T.caminitoRule);
     c.setFlag('c4:guardian_met');
-  } else await ui.say(T.caminitoSign);
+  }
   if (await ui.ask(T.caminitoAsk, T.caminitoChoices) !== 0) { await ui.say(T.caminitoLater); return; }
   ui.respawn('malaga');
   await ui.goto('caminito', CAMINITO_START.x, CAMINITO_START.y, CAMINITO_START.dir);
+  // up on the path: along the planks to the far ledge (and, across the gorge, someone watching)
+  await framed(ui, async () => {
+    await ui.wait(300);
+    await lookAt(ui, CAMINITO_ANCHORS[1].x, CAMINITO_ANCHORS[1].y + 1, { ms: 1100, hold: 150 });
+    await lookAt(ui, CAMINITO_GOAL.x0 - 2, CAMINITO_GOAL.y1 + 1, { ms: 1100, hold: 400 });
+  }, { home: 1100 });
+  await ui.say(T.caminitoSign);
+  if (!f(c, 'c4:harness')) { await ui.say(T.caminitoRule); c.setFlag('c4:harness'); }
   await planksScene(ui, c);
 }
 
 async function planksScene(ui, c) {
   const r = await ui.run(GORGE_RUN, T.gorge);
   if (!r?.won) { await ui.goto('world', P.malaga.guardian.x - 1, P.malaga.guardian.y + 1, 'up'); return; }
-  await ui.say(T.acrossGorge);
-  c.setFlag('c4:planks'); // the figure on the far ledge is gone
-  ui.refresh();
+  await framed(ui, async () => {
+    // across the gorge, on a ledge nobody could reach; a blink, and bare rock
+    await lookAt(ui, CAMINITO_FIGURE.x, CAMINITO_FIGURE.y - 1, { ms: 1200, hold: 600 });
+    await ui.say(T.acrossGorge);
+    await blink(ui, () => { c.setFlag('c4:planks'); ui.refresh(); }); // the figure on the far ledge is gone
+    await ui.wait(600);
+  }, { home: 1000 });
   await guardianFight(ui, c, true);
 }
 
 async function guardianFight(ui, c, first = false) {
-  if (first) await ui.say(T.guardianEnd);
+  if (first) { ui.face('c4_guardian_end', 'down'); await ui.wait(250); await ui.say(T.guardianEnd); }
   else if (await ui.ask(T.guardianAgain, T.guardianChoices) !== 0) return;
   if (await ui.fight('gorge_guardian_ch4', { id: 'gorge_guardian', town: 'malaga' }) !== 'won') return;
+  await ui.wait(350);
   await ui.stamp('gorge_guardian');
   await ui.say(T.gorgeStamp);
   await ui.magnet('malaga_stamp');
@@ -204,7 +253,11 @@ async function kayakScene(ui, c) {
   if (await ui.ask(T.kayakAsk, T.kayakChoices) !== 0) { await ui.say(T.kayakLater); return; }
   ui.respawn('nerja');
   await ui.goto('maro', MARO_START.x, MARO_START.y, MARO_START.dir);
-  await ui.say(T.kayakStart);
+  await framed(ui, async () => {
+    // round the stacks, the falls pouring straight into the sea
+    await lookAt(ui, MARO_FALLS.x0, MARO_FALLS.y0, { ms: 1500, hold: 300 });
+    await ui.say(T.kayakStart);
+  }, { home: 1100 });
   await paddleScene(ui, c);
 }
 
@@ -213,11 +266,13 @@ async function paddleScene(ui, c) {
   if (!r?.won) return;
   await ui.magnet('nerja_waterfall');
   await ui.say(T.fallsMagnet);
-  await ui.camera(MARO_FIGURE.x, MARO_FIGURE.y);
-  await ui.say(T.cliffFigure);
-  ui.camera(null);
-  c.setFlag('c4:kayak');
-  ui.refresh();
+  await framed(ui, async () => {
+    // up the falls to the cliff: he waves; the spray lifts; nobody
+    await lookAt(ui, MARO_FIGURE.x, MARO_FIGURE.y + 1, { ms: 1100, hold: 600 });
+    await ui.say(T.cliffFigure);
+    await blink(ui, () => { c.setFlag('c4:kayak'); ui.refresh(); });
+    await ui.wait(600);
+  }, { home: 900 });
   await ui.say(T.paddleBack);
   await ui.goto('world', P.nerja.hire.x, P.nerja.hire.y + 1, 'up');
 }
@@ -229,34 +284,65 @@ async function doorScene(ui, c, id) {
   const n = (Number(c.flag('c4:wrong')) || 0) + 1;
   c.setFlag('c4:wrong', n);
   if (n === 2) await ui.say(T.doorHint);
-  if (n >= 3) { await ui.say(T.doorOpens); await ui.camera(17, 2); await ui.wait(700); ui.camera(null); }
+  if (n >= 3) {
+    await ui.say(T.doorOpens);
+    await framed(ui, async () => { await lookAt(ui, 17, 2, { ms: 900, hold: 800 }); }, { home: 800 });
+  }
 }
 
 async function teaHouseScene(ui, c) {
   if (f(c, 'c4:frig')) { await ui.say(T.paintedAgain); return; }
   if (!f(c, 'c4:kayak')) { await ui.say(T.doors.deep); return; }
   await ui.say(T.teaHouse);
-  ui.heal();
-  await ui.wait(900);
+  // time goes soft: a long dissolve, and the door is paint when the light comes back
+  await ui.fade(900);
   c.setFlag('c4:frig'); // the door is paint on stone now
   ui.refresh();
+  await ui.wait(700);
+  ui.face('player', 'up');
+  await ui.unfade(1200);
+  ui.heal();
+  await ui.wait(300);
   await ui.say(T.painted);
-  await ui.say(T.chalk);
+  await framed(ui, async () => {
+    // the chalk arrow: south, across the sea
+    ui.face('player', 'down');
+    await ui.wait(400);
+    await lookAt(ui, 17, 9, { ms: 1100, hold: 400 });
+    await ui.say(T.chalk);
+  }, { home: 900 });
 }
 
+// Over the strait: Europe behind him, the Kasbah walls ahead
 async function tangierScene(ui, c) {
   c.setFlag('c4:tangier');
-  await ui.say(T.tangier);
+  await framed(ui, async () => {
+    const p = here(c);
+    await lookAt(ui, p.x ?? P.tangier.kasbah.x, (p.y ?? P.tangier.kasbah.y) - 5, { ms: 1000, hold: 300 });
+    await lookAt(ui, P.tangier.kasbah.x + 0.5, P.tangier.kasbah.y, { ms: 1100, hold: 300 });
+    await ui.say(T.tangier);
+  }, { home: 900 });
 }
 
 async function gateScene(ui, c) {
   if (f(c, 'c4:gate')) { await ui.say(T.gateAgain); return; }
   if (!f(c, 'c4:tangier')) await tangierScene(ui, c);
-  await ui.say(T.gateShut);
-  await ui.say(T.gate);
+  await framed(ui, async () => {
+    // the shut gate, then up the wall to who is on it
+    await lookAt(ui, P.tangier.roof.x, P.tangier.roof.y + 1, { ms: 900, hold: 400 });
+    await ui.say(T.gateShut);
+    await ui.say(T.gate);
+    await ui.wait(300);
+  }, { home: 800 });
   c.setFlag('c4:gate'); // Old Friend comes up the street
   ui.respawn('tangier');
+  friendWalking = true;
   ui.refresh();
+  try {
+    await ui.wait(300);
+    await ui.walk('c4_friend_in', ['up', 'up', 'up'], { ms: 260 });
+  } finally { friendWalking = false; ui.refresh(); }
+  ui.face('c4_friend', toward(P.tangier.friend, here(c)));
   await ui.say(T.friend);
 }
 
@@ -267,6 +353,7 @@ async function friendScene(ui, c) {
   c.setFlag('c4:larache');
   ui.respawn('larache');
   ui.refresh();
+  await ui.wait(300);
   await ui.say(T.fish);
 }
 
@@ -274,11 +361,16 @@ async function fishScene(ui, c) {
   if (f(c, 'c4:tea')) { await ui.say(T.friendDone); return; }
   if (!f(c, 'c4:fish')) {
     await ui.say(T.fish);
+    ui.sound('eat');
+    await ui.wait(500);
     await ui.say(T.fishEat);
     ui.heal();
     c.setFlag('c4:fish');
   }
-  await ui.say(T.teaStall);
+  await framed(ui, async () => {
+    await lookAt(ui, P.larache.stall.x, P.larache.stall.y + 1, { ms: 900, hold: 250 });
+    await ui.say(T.teaStall);
+  });
 }
 
 async function teaScene(ui, c) {
@@ -310,12 +402,20 @@ async function darkScene(ui, c) {
   await ui.say(T.caveRule);
   const r = await ui.run(CAVE_RUN, T.cave);
   if (!r?.won) return;
-  await ui.say(T.africa);
-  await ui.wait(800);
+  await framed(ui, async () => {
+    // the opening, and the Atlantic through it
+    await lookAt(ui, HERCULES_OPENING.x, HERCULES_OPENING.y, { ms: 1000, hold: 500 });
+    await ui.say(T.africa);
+    await ui.wait(800);
+  }, { home: 700 });
   c.setFlag('c4:cave'); // dusk falls on Tangier
   await ui.goto('world', P.tangier.cave.x, P.tangier.cave.y + 2, 'down');
   ui.refresh();
-  await ui.say(T.caveOut);
+  await framed(ui, async () => {
+    // the Kasbah walls gone rose
+    await lookAt(ui, P.tangier.kasbah.x + 0.5, P.tangier.kasbah.y, { ms: 1400, hold: 400 });
+    await ui.say(T.caveOut);
+  }, { home: 1100 });
 }
 
 async function kasbahDoor(ui, c) {
@@ -329,7 +429,11 @@ async function kasbahDoor(ui, c) {
   }
   await ui.goto('kasbah', KASBAH.gate.x, KASBAH.gate.y, KASBAH.gate.dir);
   if (!f(c, 'c4:dusk')) {
-    await ui.say(T.dusk);
+    await framed(ui, async () => {
+      // up the lanes to the wall at the top, then back down to the gate
+      await lookAt(ui, KASBAH_TOP.x, KASBAH_TOP.y + 2, { ms: 1600, hold: 500 });
+      await ui.say(T.dusk);
+    }, { home: 1200 });
     await ui.say(T.kasbahLab);
     c.setFlag('c4:dusk');
   }
@@ -377,11 +481,19 @@ async function loopScene(ui, c) {
 async function wallScene(ui, c) {
   if (f(c, 'c4:mirage')) { await hassanScene(ui, c); return; }
   if (!f(c, 'c4:wall_met')) {
-    await ui.say(T.wall);
+    await framed(ui, async () => {
+      // both shores: north over the strait first, then the man on the wall
+      await lookAt(ui, KASBAH_ATLAS.x + 1, 0, { ms: 1100, hold: 500 });
+      await ui.say(T.wall);
+      await lookAt(ui, KASBAH_ATLAS.x, KASBAH_ATLAS.y, { ms: 600, hold: 150 });
+      ui.face('c4_atlas_wall', toward(KASBAH_ATLAS, here(c)));
+      await ui.wait(400);
+    }, { home: 500 });
     c.setFlag('c4:wall_met');
   } else if (await ui.ask(T.mirageAgain, T.mirageChoices) !== 0) return;
   ui.respawn('tangier');
   if (await ui.fight('atlas_mirage_ch4', { id: 'atlas_mirage', town: 'tangier' }) !== 'won') return;
+  await ui.wait(400);
   await ui.stamp('atlas_mirage');
   await ui.say(T.passport);
   ui.heal();
@@ -391,18 +503,30 @@ async function wallScene(ui, c) {
 
 // The hinge. Quiet: one line at a time, room between them, no music cue.
 async function hassanScene(ui, c) {
-  ui.face('c4_atlas_wall', 'up');
-  await ui.wait(600);
-  for (const line of T.hassan) {
-    await ui.say([line]);
+  ui.letterbox(true);
+  try {
+    ui.face('c4_atlas_wall', 'up');
+    await ui.wait(600);
+    // he looks out; the camera goes with him, past the wall
+    await lookAt(ui, KASBAH_ATLAS.x, KASBAH_ATLAS.y - 2, { ms: 1400, hold: 300 });
+    for (const line of T.hassan) {
+      await ui.say([line]);
+      await ui.wait(500);
+    }
+    await ui.wait(900);
+    await ui.say(T.prayer);
+    await ui.wait(1200);
+    // a long fade, and the road south
+    await ui.fade(900);
+    await ui.panBack({ ms: 0 });
+    await ui.goto('world', P.sand.edge.x, P.sand.edge.y, P.sand.edge.dir);
+    await ui.wait(400);
+    await ui.unfade(1300);
+    await lookAt(ui, P.sand.edge.x, P.sand.edge.y + 3, { ms: 1100, hold: 500 });
+    await ui.say(T.sandstorm);
     await ui.wait(500);
-  }
-  await ui.wait(900);
-  await ui.say(T.prayer);
-  await ui.wait(1200);
-  await ui.goto('world', P.sand.edge.x, P.sand.edge.y, P.sand.edge.dir);
-  await ui.wait(500);
-  await ui.say(T.sandstorm);
+    await ui.panBack({ ms: 900 });
+  } finally { ui.letterbox(false); }
   c.setFlag('c4:south'); // last step: the chapter is complete
 }
 
@@ -471,7 +595,9 @@ export default {
     ...FRIGILIANA_DOORS.filter((d) => d.id !== 'figure').map((d) => ({ id: `c4_door_${d.id}`, map: 'frigiliana', x: d.x, y: d.y, dir: 'down', look: d.look, name: 'BLUE DOOR', still: true, when: inCh4 })),
     { id: 'c4_door_figure', map: 'frigiliana', x: 17, y: 2, dir: 'down', look: 'door_figure', name: 'INDIGO DOOR', still: true, when: (c) => before(c, 'c4:frig') },
     { id: 'c4_door_painted', map: 'frigiliana', x: 17, y: 2, dir: 'down', look: 'door_painted', name: 'PAINTED DOOR', still: true, when: (c) => inCh4(c) && f(c, 'c4:frig') },
-    { id: 'c4_friend', map: 'world', ...P.tangier.friend, dir: 'right', look: 'local', name: 'OLD FRIEND', when: (c) => inCh4(c) && f(c, 'c4:gate') && !f(c, 'c4:larache') },
+    { id: 'c4_friend', map: 'world', ...P.tangier.friend, dir: 'right', look: 'local', name: 'OLD FRIEND', when: (c) => inCh4(c) && f(c, 'c4:gate') && !f(c, 'c4:larache') && !friendWalking },
+    // (only while he walks up the street to his spot)
+    { id: 'c4_friend_in', map: 'world', x: P.tangier.friend.x, y: P.tangier.friend.y + 3, dir: 'up', look: 'local', name: 'OLD FRIEND', when: (c) => inCh4(c) && friendWalking },
     { id: 'c4_friend_port', map: 'world', ...P.larache.friend, dir: 'right', look: 'local', name: 'OLD FRIEND', when: (c) => inCh4(c) && f(c, 'c4:larache') },
     ...KASBAH.junctions.map((j, i) => ({ id: `c4_cat${i + 1}`, map: 'kasbah', ...j.cat, dir: j.way, look: 'cat', name: 'MEDINA CAT', still: true, when: (c) => inCh4(c) && !f(c, `c4:cat${i + 1}`) })),
     { id: 'c4_atlas_wall', map: 'kasbah', ...KASBAH_ATLAS, dir: 'down', look: 'duelist_atlas', name: 'ATLAS MIRAGE', when: inCh4 },

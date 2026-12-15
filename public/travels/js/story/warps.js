@@ -10,7 +10,7 @@
 //   cn-ring                                          The EdgeWalk dare
 //   ch-ch2 (the driveway, end of Phase 2) · c2-bagels · c2-quebec · c2-detour ·
 //   c2-hill · c2-tide · c2-fog · c2-gale             Chapter 2
-//   ch-int2 · i2-fridge                              The Empty Fridge
+//   ch-int2 · i2-door · i2-fridge                    The Empty Fridge
 //   ch-ch3 (Atlas at the terminal, end of Phase 3a) · c3-ring · c3-racer ·
 //   c3-cafe · c3-ace · c3-cannes · c3-stakeout · c3-swim · c3-valet ·
 //   c3-casino · c3-corridor · c3-yacht · c3-collector · c3-ride   Chapter 3
@@ -141,6 +141,8 @@ registerWarp('c2-gale', { label: 'Chapter 2: the Gale Captain on the Halifax pla
 // Keepers (main.js stamp() records them); without them the Pacific / Atlantic
 // arc moves are missing from the carry-on (Phase 3b fix)
 const END_OF_CH2 = { stamps: [...CH1_STAMPS, 'magnetist', 'gale_captain'], defeatedDuelists: ['tide_warden', 'magnetist', 'gale_captain'] };
+registerWarp('i2-door', { label: 'The Empty Fridge: the front door, ajar (the walk in, the bare fridge)',
+  build: (ctx) => storySave(ctx, { chapter: 'int2', flags: [...PROLOGUE_FLAGS, ...CH1_FLAGS, ...INT1_FLAGS, ...CH2_FLAGS, 'i2:alone'], x: 133, y: 71, dir: 'up', visited: VISITED.int2, extra: { xp: 2900, ...END_OF_CH2 } }) });
 registerWarp('i2-fridge', { label: 'The Empty Fridge: inside the house, the fridge',
   build: (ctx) => storySave(ctx, { chapter: 'int2', flags: [...PROLOGUE_FLAGS, ...CH1_FLAGS, ...INT1_FLAGS, ...CH2_FLAGS, 'i2:door'], x: 9, y: 4, dir: 'up', map: 'house', visited: VISITED.int2, extra: { xp: 2900, ...END_OF_CH2 } }) });
 registerWarp('ch-ch3', { label: 'Chapter 3 frontier: Atlas at the terminal, the seven magnets stolen',
