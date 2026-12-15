@@ -2465,6 +2465,15 @@ const GATED = ['say', 'ask', 'wait', 'walk', 'emote', 'goto', 'guideToHouse', 'f
   'pan', 'panBack', 'fade', 'unfade', 'credits', 'finalCard', 'fate', 'seatArena'];
 
 let lastZoneSeen = null;
+// Body classes the loop sets each frame: only touch the DOM when one changes
+const bodyFlags = Object.create(null);
+function bodyFlag(name, on) {
+  on = !!on;
+  if (bodyFlags[name] === on) return;
+  bodyFlags[name] = on;
+  document.body.classList.toggle(name, on);
+}
+
 const hooks = {
   async collect(sticker) {
     if (sticker.status === 'planned' && !state.has(sticker.id)) {
@@ -2567,10 +2576,10 @@ const hooks = {
     setPieces?.tick(dt, busy);
     const layer = mode();
     const field = !!setPieces?.active;
-    document.body.classList.toggle('field-camera', setPieces?.active?.kind === 'shoot' || !!setPieces?.active?.spec?.flash);
-    document.body.classList.toggle('field-focus', field || engineDreaming() || storyQuiet || cinemaOn);
+    bodyFlag('field-camera', setPieces?.active?.kind === 'shoot' || !!setPieces?.active?.spec?.flash);
+    bodyFlag('field-focus', field || engineDreaming() || storyQuiet || cinemaOn);
     const panel = layer === 'menu' || layer === 'fridge'; // toasts still show over the START menu and the fridge
-    document.body.classList.toggle('overlay-focus', field || (layer !== 'play' && !panel) || storyQuiet || engineDreaming());
+    bodyFlag('overlay-focus', field || (layer !== 'play' && !panel) || storyQuiet || engineDreaming());
     // Visibility pulses (the noon gun): a boom, and the story hears it
     const v = renderer.visibility;
     if (v?.pulses?.length) {
