@@ -265,3 +265,21 @@ describe("the INTENT bubble starts fresh every round", () => {
     assert.match(DUEL, /paintIntent\([^\n]*round: b\.round \?\? null \}\)/);
   });
 });
+
+describe("Chapter 7: a reload between beating Fate and the way down", () => {
+  test("the descent replays: the summit magnet, the cog railway, c7:down (Lucerne opens)", async () => {
+    const state = { data: { pos: { x: 0, y: 0, map: "jungfrau" } }, get story() { return this.data.story; }, touch() {}, injuryStage: "recovered", learnedMoveIds: [], map: "jungfrau", has: () => false };
+    const story = createStory({ state, modules: CHAPTER_MODULES, frontier: FRONTIER, layers: [CURIOSITY] });
+    const calls = [];
+    story.setRuntime(new Proxy({}, { get: (_, k) => (...a) => { calls.push([k, ...a]); return Promise.resolve(k === "ask" ? 0 : undefined); } }));
+    story.setFlag("story:begun", true);
+    story.jumpTo("ch7");
+    for (const f of ["c7:start", "c7:platform", "c7:paris", "c7:hood", "c7:fate"]) story.setFlag(f, true);
+    const r = story.resume();
+    assert.ok(r, "a scene to replay");
+    await r;
+    assert.ok(calls.some(([k, id]) => k === "magnet" && id === "jungfraujoch"));
+    assert.ok(calls.some(([k, , map]) => k === "drive" && map === "world"));
+    assert.equal(story.flag("c7:down"), true);
+  });
+});

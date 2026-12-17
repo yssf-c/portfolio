@@ -501,6 +501,13 @@ async function fateScene(ui, c) {
   }
   await back(ui, 900);
   ui.music?.(null);
+  await descend(ui, c);
+}
+
+// After the duel: the summit magnet, the cog railway down, Lucerne. Every
+// step is safe to run twice (clocksRun and the magnet only happen once), so
+// a reload anywhere in here (c7:fate saved, c7:down not yet) replays it.
+async function descend(ui, c) {
   await clocksRun(ui, c); // the curiosity layer: only if the summit clock was wound
   await ui.magnet('jungfraujoch', { calm: true });
   ui.refresh?.();
@@ -738,6 +745,9 @@ export default {
     if (!f(c, 'c7:start')) return play(c, startScene);
     if (!f(c, 'c7:platform')) return play(c, platformScene);
     if (!f(c, 'c7:paris')) return play(c, parisScene);
+    // Fate beaten on the summit, the way down never finished (a reload in the
+    // magnet card or the ride): the descent plays again, Lucerne at its end
+    if (f(c, 'c7:fate') && !f(c, 'c7:down')) return play(c, (ui) => descend(ui, c));
     const map = c.state.map;
     if (map === 'duomo' && !f(c, 'c7:roof')) return play(c, async (ui) => { await ui.goto('duomo', DUOMO_START.x, DUOMO_START.y, DUOMO_START.dir); await roofScene(ui, c); });
     if (map === 'jungfrau') {

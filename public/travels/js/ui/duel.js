@@ -1395,6 +1395,8 @@ export function createDuel(root, audio, cutscene = null) {
       k.slots = list.map(() => el('span', { class: 'duel-weak-slot px', 'aria-hidden': 'true', text: '?' }));
       k.weak.append(...k.slots);
       k.known = [];
+      // nothing found in this set yet: the old phase's types leave the label too
+      k.weak.setAttribute('aria-label', `Weaknesses: ${list.length} still unknown`);
     }
     for (const w of list) if (w.known && !k.known.includes(w.type)) revealWeak(w.type, { animate });
   }
