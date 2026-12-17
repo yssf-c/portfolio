@@ -1415,11 +1415,13 @@ export function createDuel(root, audio, cutscene = null) {
   }
 
   /** The INTENT bubble. Same intent → no re-slide; a new one slides in. */
-  function paintIntent(it, foeName, { animate = true, cancelled = false } = {}) {
+  function paintIntent(it, foeName, { animate = true, cancelled = false, round = null } = {}) {
     const I = ui?.intent;
     if (!I) return;
     if (!it) { I.box.hidden = true; I.key = ''; return; }
-    const key = `${it.id}|${it.weight}|${it.next?.id || ''}`;
+    // the round is part of it: the same move picked again next turn is a new
+    // plan (last turn's spent / crossed-out marks must not carry over)
+    const key = `${round ?? ''}|${it.id}|${it.weight}|${it.next?.id || ''}`;
     const fresh = key !== I.key || I.box.hidden;
     I.key = key;
     I.box.hidden = false;
@@ -1579,7 +1581,7 @@ export function createDuel(root, audio, cutscene = null) {
     function showIntent(it, animate = true) {
       let x = it;
       if (x && x.weight === 'CHARGE' && !isNum(x.turns) && kit.clock) x = { ...x, turns: kit.clock.left };
-      paintIntent(x || (disp.foe.flustered ? null : clockIntent()), b.foe.name, { animate });
+      paintIntent(x || (disp.foe.flustered ? null : clockIntent()), b.foe.name, { animate, round: b.round ?? null });
     }
     /** Engine state → HUD (MO, composure, weak slots, flustered, intent). */
     function reconcile(animate) {

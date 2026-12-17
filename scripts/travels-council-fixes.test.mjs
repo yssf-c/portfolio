@@ -256,3 +256,12 @@ describe("transitions with the engine's panTo camera", () => {
     assert.equal(await p, true);
   });
 });
+
+describe("the INTENT bubble starts fresh every round", () => {
+  test("the same move picked again next turn is a new plan (no stale spent / crossed-out marks)", async () => {
+    const { readFileSync } = await import("node:fs");
+    const DUEL = readFileSync(new URL("../public/travels/js/ui/duel.js", import.meta.url), "utf8");
+    assert.match(DUEL, /const key = `\$\{round \?\? ''\}\|\$\{it\.id\}/);
+    assert.match(DUEL, /paintIntent\([^\n]*round: b\.round \?\? null \}\)/);
+  });
+});
