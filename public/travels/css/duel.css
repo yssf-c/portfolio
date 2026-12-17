@@ -249,6 +249,9 @@
 }
 .duel-tech-free { font-size: 6px; line-height: 1; padding: 2px 3px 1px; color: #2f6a3a; border: 1px solid #7ab07a; border-radius: 2px; }
 .duel-tech-cd { font-size: 7px; line-height: 1; padding: 3px 4px 2px; border-radius: 2px; background: #3a3e52; color: #fff; }
+/* power at a glance: dark ink for a hit, green for a heal (flat, no glow) */
+.duel-tech-pow { font-size: 7px; line-height: 1; padding: 2px 3px 1px; border-radius: 2px; color: #fff; background: #2c3a6a; letter-spacing: 0.5px; }
+.duel-tech-pow.is-heal { background: #2f6a3a; }
 .duel-tech-pill { font-size: 6px; line-height: 1; padding: 3px 4px 2px; border-radius: 2px; background: rgba(44, 58, 106, 0.12); color: var(--duel-menu-fg); }
 .duel-tech-pill.is-mo { background: #f2c23e; color: #3a2a08; }
 

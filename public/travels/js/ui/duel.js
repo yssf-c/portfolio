@@ -692,6 +692,19 @@ export function createDuel(root, audio, cutscene = null) {
   // round plays, live again for each pick — the layout never jumps.
 
   /** Cost pips / FREE / cooldown badge for one card. */
+  // How hard a card hits, at a glance: "34", "8×3", "+22" (a heal), "12–30" (a range)
+  function powerNode(m) {
+    let text = '';
+    let kind = 'hit';
+    if (m.fixed > 0) text = String(m.fixed);
+    else if (m.powerRange) text = `${m.powerRange[0]}–${m.powerRange[1]}`;
+    else if (m.power > 0) text = m.hits > 1 ? `${m.power}×${m.hits}` : String(m.power);
+    else if (m.healFull) { text = 'FULL'; kind = 'heal'; }
+    else if (m.heal > 0) { text = `+${m.heal}`; kind = 'heal'; }
+    if (!text) return null;
+    return el('span', { class: `duel-tech-pow px is-${kind}`, 'aria-hidden': 'true', text });
+  }
+
   function costNode(s) {
     if (s.cooling && s.cdLeft > 0) return el('span', { class: 'duel-tech-cd px', 'aria-hidden': 'true', text: `CD ${s.cdLeft}` });
     if (s.cost === null) return null;
@@ -766,8 +779,8 @@ export function createDuel(root, audio, cutscene = null) {
       el('span', { class: 'duel-move-lbl px', text: m.label }),
       s.rank ? el('span', { class: 'duel-tech-rank px', 'aria-hidden': 'true', dataset: { rank: String(s.rank) }, text: ROMAN[s.rank] } ) : null,
       el('span', { class: 'duel-move-meta', 'aria-hidden': 'true' },
-        el('span', { class: 'duel-move-type px', text: m.type }), hint,
-        pp ? el('span', { class: 'duel-move-pp px', text: pp }) : null),
+        el('span', { class: 'duel-move-type px', text: m.type }), powerNode(m), hint,
+        pp ? el('span', { class: 'duel-move-pp px', text: `${a.ppLeft}/${m.pp}` }) : null),
       costNode(s),
       s.link ? el('span', { class: 'duel-tech-link px', 'aria-hidden': 'true', text: 'LINK' }) : null);
     });

@@ -220,6 +220,19 @@ describe("Duels v2 screen: source contract", () => {
   });
 });
 
+describe("Duels v2 screen: every card shows how hard it hits", () => {
+  test("power chip on the card: 34, 8×3, +22 for a heal, a range, fixed damage", () => {
+    const src = read("js", "ui", "duel.js");
+    assert.match(src, /function powerNode\(m\)/);
+    assert.match(src, /m\.hits > 1 \? `\$\{m\.power\}×\$\{m\.hits\}` : String\(m\.power\)/);
+    assert.match(src, /text = `\+\$\{m\.heal\}`; kind = 'heal';/);
+    assert.match(src, /el\('span', \{ class: 'duel-move-type px', text: m\.type \}\), powerNode\(m\), hint,/);
+    const css = read("css", "duel.css");
+    assert.match(css, /\.duel-tech-pow \{/);
+    assert.doesNotMatch(css.match(/\.duel-tech-pow[^}]*\}/g).join(""), /gradient|shadow/, "flat chip");
+  });
+});
+
 describe("Duels v2 screen: stylesheet & art", () => {
   test("duel.css is linked once, right after the other stylesheets", () => {
     assert.equal((HTML.match(/href="css\/duel\.css"/g) || []).length, 1);
