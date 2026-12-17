@@ -171,6 +171,14 @@ export default {
     await arriveScene(ui, c);
   }),
 
+  // A reload between the fridge and the knock: the fridge already says it's
+  // done, so the friends are let in (the clues, the light) without the beat
+  repair(c) {
+    if (!inInt2(c) || !f(c, 'i2:fridge') || f(c, 'i2:friends_here')) return;
+    c.setFlag('i2:clues');
+    c.setFlag('i2:friends_here');
+  },
+
   hooks: {
     door(c, ref) {
       if (ref.door === 'house' && !f(c, 'i2:door')) return play(c, (ui) => doorScene(ui, c));

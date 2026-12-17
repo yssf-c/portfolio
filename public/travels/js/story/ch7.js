@@ -252,10 +252,10 @@ async function gmScene(ui, c) {
 
 // ── Trains (each conductor knows the next stop) ──
 const TRAINS = {
-  milan: { ready: (c) => f(c, 'c7:gm') && !f(c, 'c7:milan'), line: 'milan', ride: 'milan', go: (ui) => ui.drive(T.ride.milan, 'world', P.milan.x, P.milan.y, P.milan.dir, { vehicle: 'train', town: 'milan' }), then: milanScene },
-  como: { ready: (c) => f(c, 'c7:ace') && !f(c, 'c7:como_in'), line: 'como', go: (ui) => ui.drive(T.ride.como, 'como', COMO_STOPS[0].land.x, COMO_STOPS[0].land.y, COMO_STOPS[0].land.dir, { vehicle: 'train', town: 'lake_como' }), then: comoScene },
-  spezia: { ready: (c) => f(c, 'c7:como') && !f(c, 'c7:spezia'), line: 'spezia', go: (ui) => ui.drive(T.ride.spezia, 'cinque', CINQUE_START.x, CINQUE_START.y, CINQUE_START.dir, { vehicle: 'train', town: 'la_spezia' }), then: speziaScene },
-  alps: { ready: (c) => f(c, 'c7:cinque') && !f(c, 'c7:alps'), line: 'alps', go: (ui) => ui.drive(T.ride.alps, 'world', P.interlaken.x, P.interlaken.y, P.interlaken.dir, { vehicle: 'train', town: 'interlaken' }), then: alpsScene },
+  milan: { ready: (c) => f(c, 'c7:gm') && !f(c, 'c7:milan'), dest: () => ({ map: 'world', ...P.milan }), line: 'milan', ride: 'milan', go: (ui) => ui.drive(T.ride.milan, 'world', P.milan.x, P.milan.y, P.milan.dir, { vehicle: 'train', town: 'milan' }), then: milanScene },
+  como: { ready: (c) => f(c, 'c7:ace') && !f(c, 'c7:como_in'), dest: () => ({ map: 'como', ...COMO_STOPS[0].land }), line: 'como', go: (ui) => ui.drive(T.ride.como, 'como', COMO_STOPS[0].land.x, COMO_STOPS[0].land.y, COMO_STOPS[0].land.dir, { vehicle: 'train', town: 'lake_como' }), then: comoScene },
+  spezia: { ready: (c) => f(c, 'c7:como') && !f(c, 'c7:spezia'), dest: () => ({ map: 'cinque', ...CINQUE_START }), line: 'spezia', go: (ui) => ui.drive(T.ride.spezia, 'cinque', CINQUE_START.x, CINQUE_START.y, CINQUE_START.dir, { vehicle: 'train', town: 'la_spezia' }), then: speziaScene },
+  alps: { ready: (c) => f(c, 'c7:cinque') && !f(c, 'c7:alps'), dest: () => ({ map: 'world', ...P.interlaken }), line: 'alps', go: (ui) => ui.drive(T.ride.alps, 'world', P.interlaken.x, P.interlaken.y, P.interlaken.dir, { vehicle: 'train', town: 'interlaken' }), then: alpsScene },
 };
 async function trainScene(ui, c, id) {
   const tr = TRAINS[id];
@@ -749,6 +749,34 @@ export default {
     // magnet card or the ride): the descent plays again, Lucerne at its end
     if (f(c, 'c7:fate') && !f(c, 'c7:down')) return play(c, (ui) => descend(ui, c));
     const map = c.state.map;
+    // A ride lands Youssef (and a pagehide saves where) before the scene sets
+    // what the arrival means: standing on a ride's landing tile without it,
+    // the arrival is finished — otherwise the conductor behind him says "not
+    // yet" and the one ahead never appears
+    const pos = c.state.data?.pos || {};
+    const landed = (d) => map === d.map && pos.x === d.x && pos.y === d.y;
+    for (const tr of Object.values(TRAINS)) if (tr.ready(c) && landed(tr.dest())) return play(c, (ui) => tr.then(ui, c));
+    if (map === 'jungfrau' && f(c, 'c7:alps') && !f(c, 'c7:jungfrau')) {
+      return play(c, async (ui) => { c.setFlag('c7:jungfrau'); ui.respawn({ map: 'jungfrau', ...JUNGFRAU_START, town: 'interlaken' }); });
+    }
+    if (map === 'como' && f(c, 'c7:como_in') && !f(c, 'c7:como')) {
+      // the passenger's last word heard, the ferry back never docked
+      if (f(c, 'c7:deck')) {
+        return play(c, async (ui) => {
+          const pier = COMO_STOPS[0].land;
+          if (!landed({ map: 'como', ...pier })) await ui.goto('como', pier.x, pier.y, pier.dir);
+          c.setFlag('c7:ferry', 0);
+          c.setFlag('c7:como');
+        });
+      }
+      // a ferry hop landed at a villa, the stop never written: the captain there waits
+      const k = COMO_STOPS.findIndex((st) => landed({ map: 'como', ...st.land }));
+      if (k > ferryAt(c)) { c.setFlag('c7:ferry', k); return play(c, async (ui) => { ui.refresh?.(); }); }
+    }
+    // the fifth keeper beaten, the CINQUE TERRE magnet never taken (a reload in its card)
+    if (keepersDone(c) && !f(c, 'c7:cinque')) {
+      return play(c, async (ui) => { await ui.magnet('cinque_terre'); c.setFlag('c7:cinque'); await ui.say(T.cinqueTrain); });
+    }
     if (map === 'duomo' && !f(c, 'c7:roof')) return play(c, async (ui) => { await ui.goto('duomo', DUOMO_START.x, DUOMO_START.y, DUOMO_START.dir); await roofScene(ui, c); });
     if (map === 'jungfrau') {
       const pos = c.state.data?.pos || {};

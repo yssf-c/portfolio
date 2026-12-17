@@ -283,3 +283,79 @@ describe("Chapter 7: a reload between beating Fate and the way down", () => {
     assert.equal(story.flag("c7:down"), true);
   });
 });
+
+describe("round 3 sweep: reloads mid-scene in Interlude 2, Chapter 4 and Chapter 7", async () => {
+  const { CH7_SPOTS } = await import("../public/travels/js/story/ch7.js");
+  const { COMO_STOPS, CINQUE_START, CINQUE_VILLAGES } = await import("../public/travels/js/game/maps/continental.js");
+  function rig(chapter, flags, { map = "world", pos = { x: 0, y: 0 } } = {}) {
+    const state = {
+      data: { pos: { ...pos, map } }, get story() { return this.data.story; }, touch() {},
+      injuryStage: "recovered", learnedMoveIds: [], map, has: () => false,
+    };
+    const story = createStory({ state, modules: CHAPTER_MODULES, frontier: FRONTIER, layers: [CURIOSITY] });
+    const calls = [];
+    story.setRuntime(new Proxy({}, { get: (_, k) => (...a) => { calls.push([k, ...a]); return Promise.resolve(k === "ask" ? 0 : undefined); } }));
+    story.setFlag("story:begun", true);
+    story.jumpTo(chapter);
+    for (const [k, v] of Object.entries(flags)) story.setFlag(k, v);
+    return { story, calls };
+  }
+  const C7 = { "c7:start": true, "c7:platform": true, "c7:paris": true };
+
+  test("Interlude 2: fridge done, friends never knocked → they're here", async () => {
+    const { story } = rig("int2", { "i2:door": true, "i2:fridge": true }, { map: "house" });
+    await story.resume();
+    assert.equal(story.flag("i2:friends_here"), true);
+    assert.equal(story.flag("i2:clues"), true);
+  });
+
+  test("Chapter 4: Mirage beaten, reloaded out on the sand → the hinge replays to c4:south", async () => {
+    const { story, calls } = rig("ch4", { "c4:gate": true, "c4:cave": true, "c4:mirage": true }, { map: "world" });
+    const r = story.resume();
+    assert.ok(r);
+    await r;
+    assert.ok(calls.some(([k, m]) => k === "goto" && m === "kasbah"));
+    assert.equal(story.flag("c4:south"), true);
+  });
+
+  test("Chapter 7: fifth keeper beaten, magnet card cut off → CINQUE TERRE and the Alps train", async () => {
+    const ks = Object.fromEntries(CINQUE_VILLAGES.map((_, i) => [`c7:k${i + 1}`, true]));
+    const { story, calls } = rig("ch7", { ...C7, "c7:spezia": true, ...ks }, { map: "cinque", pos: { x: 1, y: 1 } });
+    await story.resume();
+    assert.ok(calls.some(([k, id]) => k === "magnet" && id === "cinque_terre"));
+    assert.equal(story.flag("c7:cinque"), true);
+  });
+
+  test("Chapter 7: landed in Interlaken, c7:alps unset → the arrival finishes", async () => {
+    const ks = Object.fromEntries(CINQUE_VILLAGES.map((_, i) => [`c7:k${i + 1}`, true]));
+    const { story } = rig("ch7", { ...C7, "c7:spezia": true, ...ks, "c7:cinque": true }, { map: "world", pos: CH7_SPOTS.interlaken });
+    await story.resume();
+    assert.equal(story.flag("c7:alps"), true);
+  });
+
+  test("Chapter 7: landed at La Spezia, c7:spezia unset → the arrival finishes", async () => {
+    const { story } = rig("ch7", { ...C7, "c7:como": true }, { map: "cinque", pos: CINQUE_START });
+    await story.resume();
+    assert.equal(story.flag("c7:spezia"), true);
+  });
+
+  test("Chapter 7: the passenger heard, the ferry back cut off → docked, c7:como", async () => {
+    const { story } = rig("ch7", { ...C7, "c7:como_in": true, "c7:deck": true, "c7:ferry": 4 }, { map: "como", pos: COMO_STOPS[0].land });
+    await story.resume();
+    assert.equal(story.flag("c7:como"), true);
+    assert.equal(Number(story.flag("c7:ferry")), 0);
+  });
+
+  test("Chapter 7: a ferry hop landed at villa 2 with the stop unwritten → the captain there takes over", async () => {
+    const { story } = rig("ch7", { ...C7, "c7:como_in": true, "c7:ferry": 1 }, { map: "como", pos: COMO_STOPS[2].land });
+    await story.resume();
+    assert.equal(Number(story.flag("c7:ferry")), 2);
+  });
+
+  test("Chapter 7: standing somewhere ordinary changes nothing", async () => {
+    const { story } = rig("ch7", { ...C7, "c7:como_in": true, "c7:ferry": 1 }, { map: "como", pos: { x: -5, y: -5 } });
+    await story.resume();
+    assert.equal(Number(story.flag("c7:ferry")), 1);
+    assert.ok(!story.flag("c7:como"));
+  });
+});

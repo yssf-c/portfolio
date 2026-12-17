@@ -660,7 +660,10 @@ export default {
     if (map === 'hercules' && f(c, 'c4:tea') && !f(c, 'c4:cave')) {
       return play(c, async (ui) => { await ui.goto('hercules', HERCULES_START.x, HERCULES_START.y, HERCULES_START.dir); await darkScene(ui, c); });
     }
-    if (map === 'kasbah' && f(c, 'c4:mirage') && !f(c, 'c4:south')) {
+    // the Mirage beaten, the road south never seen (a reload on the wall, or
+    // already out on the sand during the sandstorm line): the hinge plays again
+    // from the wall — the Kasbah door says "done" once c4:mirage is set
+    if (f(c, 'c4:mirage') && !f(c, 'c4:south')) {
       return play(c, async (ui) => { await ui.goto('kasbah', KASBAH_TOP.x, KASBAH_TOP.y, KASBAH_TOP.dir); await hassanScene(ui, c); });
     }
     if (map === 'kasbah' && f(c, 'c4:cave') && !f(c, 'c4:mirage') && !f(c, 'c4:wall_met')) {
