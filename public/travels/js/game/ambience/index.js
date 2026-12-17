@@ -40,9 +40,10 @@ export function createAmbience({ audio, particles, renderer, engine: getEngine, 
   const lifeEnv = { bed: 'forest', birdy: 0, gulls: false, night: 0, rain: 0, wind: 0, reduced: false, running: false, view: null, world: null, player: null, occupied: null };
   const lingerArgs = { mapId: 'world', player: null, free: true, held: false };
   let last = -1, ctl = 0, tileKey = -1, mapRef = null;
-  // our camera glide: 0 none · 1 ours (gliding or holding) · 2 replaced by a
-  // scene's own pan / focus (then the scene owns the camera: no glide back)
-  let pan = 0, panSeq = 0;
+  // our camera glide: 0 none · 1 ours, gliding · 2 replaced by a scene's own
+  // pan / focus (then the scene owns the camera: no glide back) · 3 arrived,
+  // holding `heldAt` (ours only while the engine still holds that same focus)
+  let pan = 0, panSeq = 0, heldAt = null;
 
   const occupied = (x, y) => !!engine?.entityAt?.(x, y);
   lifeEnv.occupied = occupied;
@@ -56,7 +57,10 @@ export function createAmbience({ audio, particles, renderer, engine: getEngine, 
         const seq = ++panSeq;
         pan = 1;
         engine.panTo(p.x + lean(spot.look.x - p.x, 3), p.y + lean(spot.look.y - p.y, 2), { ms: 3200, ease: 'inOut' })
-          .then((ok) => { if (!ok && seq === panSeq && pan === 1) pan = 2; });
+          .then((ok) => {
+            if (seq !== panSeq || pan !== 1) return;
+            if (ok) { pan = 3; heldAt = engine.focusRef ?? null; } else pan = 2;
+          });
       }
       const day = renderer.night < 0.5 && (renderer.atmosphere?.rain || 0) < 0.3;
       if (!day || !lifeAllowed('perch', reduced)) return;
@@ -68,8 +72,11 @@ export function createAmbience({ audio, particles, renderer, engine: getEngine, 
       env.linger = false;
       audio.linger?.(false);
       life.unperch(engine.player);
-      if (pan === 1) engine.panTo?.(null, { ms: moved ? 500 : 700 });
-      pan = 0; panSeq++;
+      // glide back only from our own shot: a scene that has since taken the
+      // camera (a pan under way, or a focus of its own) keeps it
+      const ours = pan === 1 || (pan === 3 && !engine.panning && (engine.focusRef ?? null) === heldAt);
+      if (ours) engine.panTo?.(null, { ms: moved ? 500 : 700 });
+      pan = 0; panSeq++; heldAt = null;
     },
   });
 
@@ -162,7 +169,8 @@ export function createAmbience({ audio, particles, renderer, engine: getEngine, 
 
   try {
     const q = globalThis.location?.search || '';
-    if (/[?&](debug|warp)\b/.test(q)) globalThis.__ambience = api;
+    // a read-only handle for the dev tools (?debug): look, don't touch
+    if (/[?&]debug\b/.test(q)) globalThis.__ambience = Object.freeze({ env, linger, get life() { return life; } });
   } catch { /* no location (tests) */ }
   return api;
 }

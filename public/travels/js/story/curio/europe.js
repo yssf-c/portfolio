@@ -179,6 +179,8 @@ for (let x = EU.rail.x0; x <= EU.rail.x1; x++) {
 }
 
 export default {
+  // a reload between winding the clock and writing it down (js/story/curiosity.js repair)
+  repairs: [[WOUND, 'c_summit']],
   clues: ['r96_port', 'r96_barcelona', 'r96_lucerne', 'g_bell', 'g_key', 't_eiffel', 't_duomo', 't_summit', 'c_lucerne', 'c_summit'],
 
   spots: [

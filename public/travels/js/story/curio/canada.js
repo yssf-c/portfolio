@@ -323,4 +323,8 @@ const CANADA = {
   },
 };
 
+// A reload inside a scene that already set its flag but had not yet written
+// the clue down: the clue goes into NOTES quietly (js/story/curiosity.js repair)
+CANADA.repairs = [[F.token, 'g_token'], [F.bagel, 'g_bagel'], [F.open, 'l_lamp'], [F.case, 'r96_case']];
+
 export default CANADA;

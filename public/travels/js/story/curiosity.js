@@ -21,6 +21,7 @@
 // ═══════════════════════════════════════════════
 
 import { PARTS } from './curio/index.js';
+import { createNotes } from '../game/curiosity.js';
 
 const merge = (key) => PARTS.flatMap((p) => p[key] || []);
 
@@ -56,6 +57,18 @@ export const CURIOSITY = {
   blockTiles: (c) => PARTS.flatMap((p) => p.blockTiles?.(c) || []),
   areas: merge('areas'),
   clues: merge('clues'),
+  repairs: merge('repairs'),
+  /** After a reload: a scene that set its flag (the token is gone, the rock is
+   *  open) but was cut off before writing its clue down gets the clue now,
+   *  quietly — otherwise the flag hides the scene and the clue is lost. */
+  repair(c) {
+    const notes = createNotes({ story: c.story });
+    const fixed = [];
+    for (const [flag, clue] of CURIOSITY.repairs) {
+      if (c.flag(flag) && !notes.found(clue)) { notes.learn(clue); fixed.push(clue); }
+    }
+    return fixed;
+  },
 };
 
 export default CURIOSITY;

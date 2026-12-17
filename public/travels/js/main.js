@@ -165,6 +165,16 @@ if (!story.legacy && !warp && state.data.introSeen && !story.flag('story:begun')
   state.adoptLegacy({ pos: { x: 2, y: 3, dir: 'down', map: 'house' } });
   adoptedLegacy = true;
 }
+// A save made on a tile the story opened (inside the Cox Bay passage): the
+// bare map calls it solid, so load() held it back; the story vouches for it
+if (!adoptedLegacy && !warp) {
+  state.reclaimPos((x, y, m) => {
+    const map = mapOf(m);
+    if (!map || !map.inBounds(x, y)) return false;
+    const at = (t) => t.x === x && t.y === y;
+    return story.tilesFor('openTiles', m).some(at) && !story.tilesFor('blockTiles', m).some(at);
+  });
+}
 // Abilities, region seals, story actors (solid) and hidden world people
 // (+ a set piece's timed terrain: tiles the tide covers are solid)
 let setPieces = null;
@@ -188,7 +198,9 @@ const stickerModal = createStickerModal($('#sticker-modal'), audio);
 const fly = createFly($('#fly'), makePlane(), audio);
 const encounter = createEncounter($('#encounter'), audio);
 const camera = createCamera($('#camera-fx'), audio);
-const reducedMotion = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+// one live MediaQueryList (read every frame by the ambience): .matches follows the OS setting
+const reducedMotionQuery = window.matchMedia?.('(prefers-reduced-motion: reduce)') || null;
+const reducedMotion = () => !!reducedMotionQuery?.matches;
 const creditsUi = createCredits({ audio, reducedMotion });
 // The one flat black layer every in-world transition passes through (js/ui/veil.js)
 const veil = createVeil($('#veil'), { reducedMotion });
@@ -268,6 +280,9 @@ window.addEventListener('keydown', (e) => {
   if (isModifiedKey(e) || isTypingTarget(e.target)) return;
   const m = mode();
   if (m === 'play') return;
+  // the game input never sees this key (stopped below): a direction held
+  // through the overlay still walks once play resumes
+  input.notePausedKey(e);
   if (m === 'fly') { if (e.code !== 'Tab') e.preventDefault(); e.stopImmediatePropagation(); return; }
   // Unhandled keys (Tab, Enter on a focused button…) keep their browser default
   topLayer()?.onKey(e);
@@ -824,6 +839,10 @@ function playerOnScreen() {
 /** The doorway iris around a move (doors, story scene cuts); reduced motion: a short fade. */
 function doorway(map, x, y, dir, { sound = null } = {}) {
   if (sound) audio.play(sound);
+  // already black (a scene's night() / fade holds the frame): just move.
+  // A wipe here would play unseen, and its reduced-motion dip would lift
+  // the black the scene is still holding
+  if (veil.covered) { moveTo(map, x, y, dir); return Promise.resolve(); }
   return cutscene.wipe(() => moveTo(map, x, y, dir), {
     from: playerOnScreen,
     to: playerOnScreen,
@@ -1579,6 +1598,9 @@ async function fightFoe(id, spec, foeCanvas) {
   // career uses rank techniques up; found weaknesses are remembered per foe
   const ups = state.addTechUses?.(res.uses) || [];
   state.addFoeNotes?.(res.revealed);
+  // written now, not at the next autosave: a phone that drops the tab
+  // must not take back a rank-up its toast already announced
+  state.save?.();
   for (const u of ups) showToast('★', `${TECH[u.id]?.name || u.id} · RANK ${u.rank === 3 ? 'III' : 'II'}`, 2600, 'good');
   if (res.outcome === 'won') { state.clearLosses(id); story.dispatch('battleWon', id); story.poll(); }
   return res;

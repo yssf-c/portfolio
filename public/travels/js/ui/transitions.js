@@ -112,7 +112,7 @@ export function createTransitions({
       if (k >= 1) end(true);
     },
     /** A camera move is in progress (ours or the engine's). */
-    get panning() { return tw.on; },
+    get panning() { return tw.on || (engineCam() && !!engine.panning); },
 
     pan(x, y, { ms = 900, ease = 'inOut' } = {}) {
       if (x == null) return api.panBack({ ms, ease });
@@ -148,12 +148,15 @@ export function createTransitions({
       return true;
     },
     /** Land a camera move in progress at its destination now (under a cover: the frame comes back settled). */
-    settle() { if (tw.on) end(true); },
+    settle() {
+      if (tw.on) end(true);
+      else if (engineCam()) engine.settlePan?.();
+    },
     /** Land the move in progress now. */
     skip() {
       if (skipHold) { const s = skipHold; skipHold = null; s(); }
       if (tw.on) end(true);
-      else if (engineCam() && tw.back) engine.panTo(null, { ms: 0 });
+      else if (engineCam()) engine.settlePan?.();
     },
 
     shake(strength = 2, ms = 280) {

@@ -42,6 +42,9 @@
 //             the regions a chapter opens.
 //   onResume(ctx) → a scene to re-run after a reload (a set piece that was
 //             in progress: the tide comes back in). Called once at boot.
+//   repair(ctx) → mend a save a reload cut off mid-scene (a flag set, the
+//             clue / move / sprite change that follows it never written).
+//             Every module's runs once at boot, before any onResume.
 //
 // ctx.ui is the RUNTIME (main.js in the browser, a mock in the Node
 // campaign test): async say / ask / fight / minigame / banner / magnet …
@@ -330,6 +333,9 @@ export function createStory({ state, chapters = CHAPTERS, modules = {}, legacyTr
     /** After a reload: let the active modules pick a set piece back up. → Promise | null */
     resume() {
       if (api.legacy || !rec().flags['story:begun']) return null;
+      // first, every module mends a save cut off mid-scene (a flag set, its
+      // follow-up never written), so the set piece below sees a whole save
+      for (const m of allModules()) m?.repair?.(ctx());
       for (const m of activeModules()) {
         const r = m?.onResume?.(ctx());
         if (r) return r;

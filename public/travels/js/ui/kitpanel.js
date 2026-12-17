@@ -17,7 +17,7 @@
 import { el } from './dom.js';
 import { KIT_TEXT as K } from '../../data/story/kit.js';
 import { TECH } from '../../data/techniques.js';
-import { CARRY_SLOTS, carryOnOf, learnedMoves, learnedSnacks, resolveCarryOn, knownTechniques } from '../game/carryon.js';
+import { CARRY_SLOTS, carryOnOf, learnedMoves, learnedSnacks, resolveCarryOn, knownTechniques, rankLookup } from '../game/carryon.js';
 import { kitBinder, techFacts, packReport, repackSlot, foeBook, usesOf } from '../game/kit.js';
 import { RANK_AT } from '../game/battle.js';
 
@@ -111,7 +111,7 @@ export function createKitPanel({ state, config, audio = { play() {} }, onChange,
     slots.append(el('div', { role: 'listitem', class: 'kit-snack-cell' }, snackButton(res.snack, ro)));
     body.append(slots);
 
-    const rep = packReport(ids);
+    const rep = packReport(ids, rankLookup(state));
     body.append(el('div', { class: 'kit-cover', 'aria-label': `${K.coverage}: ${rep.types.join(', ') || K.coverageNone}` },
       el('p', { class: 'fr-dim fr-small kit-cover-head', text: K.coverage }),
       el('div', { class: 'kit-cover-types' }, rep.types.length ? rep.types.map((t) => typePill(t)) : el('span', { class: 'fr-dim fr-small', text: K.coverageNone })),
@@ -229,7 +229,7 @@ export function createKitPanel({ state, config, audio = { play() {} }, onChange,
 
   function pickTech(id, ids) {
     if (selSlot === null || selSlot === 'snack') { status(K.pickSlot); play('back'); rerender(); return; }
-    const r = repackSlot(ids, selSlot, id);
+    const r = repackSlot(ids, selSlot, id, rankLookup(state));
     if (!r.ok) {
       status(r.reason === 'free' ? fmt(K.needFree, { name: TECH[r.lost]?.name || K.free }) : K.pickSlot);
       play('bump');
@@ -392,4 +392,3 @@ export function createKitPanel({ state, config, audio = { play() {} }, onChange,
     },
   };
 }
-

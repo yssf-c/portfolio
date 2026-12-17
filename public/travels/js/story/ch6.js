@@ -680,6 +680,22 @@ export default {
   // Chapter 5's last beat hands straight over (the clinic, the boot)
   onStart: (c) => scene(c, startScene),
 
+  // A reload cut off mid-beat: the save holds the errand's flag, but not what
+  // the scene did after it. Finish that quietly, so nothing is left waiting
+  // on a scene that already said no (the doctor's done, the fridge is dark).
+  repair(c) {
+    if (!inCh6(c) || dreaming(c)) return;
+    // Week 10: physio 3 won, the boot still on → it comes off
+    if (f(c, 'c6:physio3') && !f(c, 'c6:boot_off')) {
+      if (booted(c)) c.ui?.bootOff?.();
+      c.setFlag('c6:boot_off');
+    }
+    // the day's errand is done but the evening never came → it is evening
+    if (f(c, 'c6:start') && !eve(c) && dayDone(dayN(c), flagFn(c))) c.setFlag('c6:eve', true);
+    // all five dreams, woken from the last, LUCID never written
+    if (allDreams(mask(c)) && !c.state.learnedMoveIds?.includes?.('lucid')) c.ui?.learn?.('lucid');
+  },
+
   // A reload: an end-of-Phase-4a save starts the chapter here; inside a dream,
   // the dream starts again from its first tile; otherwise the mood comes back
   onResume(c) {

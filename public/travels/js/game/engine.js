@@ -1055,8 +1055,17 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
         pan = { sx: c.x, sy: c.y, back, px: back ? 0 : tileX * TILE, py: back ? 0 : tileY * TILE, t: 0, ms, ease, resolve };
       });
     },
+    /** What the camera holds on now ({ px, py } or null = Youssef): compare by identity. */
+    get focusRef() { return focus; },
     /** True while a panTo glide is under way. */
     get panning() { return !!pan; },
+    /** Land the panTo glide under way at its end now (a skip, or under a cover). → was there one */
+    settlePan() {
+      if (!pan) return false;
+      pan.t = pan.ms;
+      tickPan(0);
+      return true;
+    },
     /**
      * Camera shake for an impact: `strength` world px (art-pixel steps),
      * decaying over `ms`. Skipped with reduced motion.

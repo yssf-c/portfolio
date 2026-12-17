@@ -225,7 +225,7 @@ export function createSoundscape() {
     }
     g.gain.linearRampToValueAtTime(0, t + 0.9);
     for (const o of oscs) { o.start(t); o.stop(t + 0.95); }
-    oscs[0].onended = () => { try { g.disconnect(); } catch { /* gone */ } };
+    oscs[0].onended = () => { try { g.disconnect(); lp.disconnect(); } catch { /* gone */ } };
   }
 
   const api = {

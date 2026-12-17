@@ -9,6 +9,7 @@
 // ═══════════════════════════════════════════════
 
 import { MAGNET_TABLE } from '../../data/magnets.js';
+import { TECH } from '../../data/techniques.js';
 
 // Story magnets that are not config stickers (New York, Ottawa): no region,
 // no arc, no Stickerdex slot of their own. They live in data.extraMagnets.
@@ -126,6 +127,9 @@ export function createGameState({
   const itemById = new Map(inventory.map((i) => [i.id, i]));
   const consumables = inventory.filter((i) => Number.isFinite(i.count) && (Number.isFinite(i.hp) || Number.isFinite(i.stamina)));
   const wildById = new Map(wildlife.map((w) => [w.id, w]));
+  // A loaded position the bare map calls solid (a rock the story has since
+  // opened): held here, not dropped, until the story can vouch for it
+  let heldPos = null;
 
   // ── Campaign arcs ──
   const arcList = Array.isArray(arcs) ? arcs.filter((a) => a && typeof a.id === 'string') : [];
@@ -290,8 +294,10 @@ export function createGameState({
     out.settings = { ...base.settings, ...(raw.settings && typeof raw.settings === 'object' ? raw.settings : {}) };
     for (const k of ['muted', 'music', 'autoRun', 'hudQuest']) out.settings[k] = !!out.settings[k];
     const p = raw.pos;
-    if (p && Number.isInteger(p.x) && Number.isInteger(p.y) && (!p.map || p.map === 'world') && (!isWalkable || isWalkable(p.x, p.y, 'world'))) {
-      out.pos = { x: p.x, y: p.y, dir: ['up', 'down', 'left', 'right'].includes(p.dir) ? p.dir : 'down' };
+    heldPos = null;
+    if (p && Number.isInteger(p.x) && Number.isInteger(p.y) && (!p.map || p.map === 'world')) {
+      const at = { x: p.x, y: p.y, dir: ['up', 'down', 'left', 'right'].includes(p.dir) ? p.dir : 'down' };
+      if (!isWalkable || isWalkable(p.x, p.y, 'world')) out.pos = at; else heldPos = at;
     }
 
     // ── Overworld RPG layer (absent from older v1 saves → defaults) ──
@@ -389,7 +395,14 @@ export function createGameState({
     out.abilities = idList(raw.abilities, 32);
     out.stamps = idList(raw.stamps, 16);
     const co = raw.carryOn && typeof raw.carryOn === 'object' ? raw.carryOn : {};
-    out.carryOn = { auto: co.auto !== false, slots: idList(co.slots, CARRY_MAX), snack: typeof co.snack === 'string' && ID_RE.test(co.snack) ? co.snack : null };
+    // a pre-v2 pack kept its snack among the four slots: it moves to the snack slot
+    const rawSlots = idList(co.slots, 8);
+    const oldSnack = !('snack' in co) ? rawSlots.find((id) => TECH[id]?.snack) || null : null;
+    out.carryOn = {
+      auto: co.auto !== false,
+      slots: rawSlots.filter((id) => !(oldSnack && TECH[id]?.snack)).slice(0, CARRY_MAX),
+      snack: oldSnack || (typeof co.snack === 'string' && ID_RE.test(co.snack) ? co.snack : null),
+    };
     out.learnedMoves = idList(raw.learnedMoves, 64);
     const r = raw.respawn;
     out.respawn = r && typeof r === 'object' && MAP_IDS.includes(r.map) && Number.isInteger(r.x) && Number.isInteger(r.y)
@@ -446,9 +459,9 @@ export function createGameState({
       }
     }
     const p = raw.pos;
-    if (p && MAP_IDS.includes(p.map) && p.map !== 'world' && Number.isInteger(p.x) && Number.isInteger(p.y)
-      && (!isWalkable || isWalkable(p.x, p.y, p.map))) {
-      out.pos = { x: p.x, y: p.y, dir: ['up', 'down', 'left', 'right'].includes(p.dir) ? p.dir : 'down', map: p.map };
+    if (p && MAP_IDS.includes(p.map) && p.map !== 'world' && Number.isInteger(p.x) && Number.isInteger(p.y)) {
+      const at = { x: p.x, y: p.y, dir: ['up', 'down', 'left', 'right'].includes(p.dir) ? p.dir : 'down', map: p.map };
+      if (!isWalkable || isWalkable(p.x, p.y, p.map)) { out.pos = at; heldPos = null; } else heldPos = at;
     }
     return out;
   }
@@ -1176,6 +1189,16 @@ export function createGameState({
       data.stamps.push(id); persist(); emit(); return true;
     },
 
+    /** A position load() held back (solid on the bare map): restore it if
+     *  `ok(x, y, mapId)` — the story's opened tiles — says it is walkable. */
+    reclaimPos(ok) {
+      const h = heldPos;
+      heldPos = null;
+      if (!h || typeof ok !== 'function' || !ok(h.x, h.y, h.map || 'world')) return false;
+      data.pos = { ...h };
+      return true;
+    },
+
     // ── Carry-on & learned moves ──
     get carryOn() { return data.carryOn; },
     setCarryOn({ auto = true, slots = [], snack } = {}) {
@@ -1198,7 +1221,9 @@ export function createGameState({
         const before = data.techUses[id] || 0;
         const after = Math.min(MAX_TECH_USES, before + Math.floor(n));
         data.techUses[id] = after;
-        if (rank(after) > rank(before)) up.push({ id, rank: rank(after) });
+        // snacks and CATCH BREATH never rank up: counted, never announced
+        const never = !!TECH[id] && !Array.isArray(TECH[id].ranks);
+        if (!never && rank(after) > rank(before)) up.push({ id, rank: rank(after) });
       }
       dirty = true;
       return up;

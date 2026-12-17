@@ -25,7 +25,7 @@
 
 import { TECHNIQUES, TECH, TECH_KINDS } from '../../data/techniques.js';
 import { FOES } from '../../data/foes.js';
-import { knownTechniques, CARRY_SLOTS, packHasFree, packSlot } from './carryon.js';
+import { knownTechniques, CARRY_SLOTS, packHasFree, packSlot, costAt } from './carryon.js';
 import { rankOf, atRank, RANK_AT, weakList, notesKey, canonicalType, STATUS_TURNS } from './battle.js';
 import { KIT_TEXT as K, DUEL_LESSON } from '../../data/story/kit.js';
 
@@ -234,14 +234,14 @@ const isHeal = (t) => (Number(t?.heal) || 0) > 0 || !!t?.healFull || !!t?.regen;
  * What a list of packed technique ids covers.
  * @returns {{ types:string[], free:boolean, heal:boolean, breaker:boolean, scout:boolean, ids:string[] }}
  */
-export function packReport(ids) {
+export function packReport(ids, rankOfId = null) {
   const list = arr(ids).map((id) => TECH[id]).filter((t) => t && !t.snack && !t.builtin);
   const types = [];
   for (const t of list) if (isAttack(t) && !types.includes(t.type)) types.push(t.type);
   return {
     ids: list.map((t) => t.id),
     types,
-    free: packHasFree(list.map((t) => t.id)),
+    free: packHasFree(list.map((t) => t.id), rankOfId),
     heal: list.some(isHeal),
     breaker: list.some((t) => (t.hits || 1) > 1 && isAttack(t)),
     scout: list.some((t) => !!t.reveal),
@@ -253,12 +253,12 @@ export function packReport(ids) {
  * → { ok:true, slots } or { ok:false, reason:'free', lost } when the change
  *   would leave no 0-cost technique (lost: the free one it would push out).
  */
-export function repackSlot(currentIds, index, techId) {
+export function repackSlot(currentIds, index, techId, rankOfId = null) {
   const t = TECH[techId];
   if (!t || t.snack || t.builtin || index < 0 || index >= CARRY_SLOTS) return { ok: false, reason: 'invalid' };
   const next = packSlot(currentIds, index, techId);
-  if (!packHasFree(next) && packHasFree(currentIds)) {
-    const lost = arr(currentIds).find((id) => TECH[id] && !TECH[id].snack && (TECH[id].cost || 0) === 0 && !next.includes(id)) || null;
+  if (!packHasFree(next, rankOfId) && packHasFree(currentIds, rankOfId)) {
+    const lost = arr(currentIds).find((id) => TECH[id] && !TECH[id].snack && costAt(id, rankOfId) === 0 && !next.includes(id)) || null;
     return { ok: false, reason: 'free', lost };
   }
   return { ok: true, slots: next };

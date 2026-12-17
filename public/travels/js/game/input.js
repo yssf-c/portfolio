@@ -196,6 +196,15 @@ export function createInput({ canvas, mode, on }) {
     bindPad,
     clear: clearAll,
     /**
+     * A keydown an overlay consumed before it reached us (main.js stops it at
+     * the UI layer): a direction still counts as held down for when play
+     * resumes, exactly as if our own listener had seen it.
+     */
+    notePausedKey(e) {
+      const d = KEY_DIR[e?.code];
+      if (d && !e.repeat && !isModifiedKey(e)) held.pressPaused(d);
+    },
+    /**
      * The game went busy (a dialogue, a scene, a door): held directions stop
      * walking but are remembered; the A / pointer holds are dropped.
      */

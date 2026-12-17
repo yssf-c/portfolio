@@ -429,8 +429,9 @@ function resolveCarryOnRaw({ state, config, foe = null } = {}) {
     }
     ids = slots.filter(Boolean);
     // the 0-cost rule: swap the last slot for the best free technique
-    if (ids.length && !ids.some((id) => (TECH[id]?.cost || 0) === 0)) {
-      const zero = auto.find((id) => (TECH[id]?.cost || 0) === 0) || learned.find((id) => (TECH[id]?.cost || 0) === 0);
+    // (at each technique's rank, the way autoPack and the duel see it)
+    if (ids.length && !packHasFree(ids, rankOfId)) {
+      const zero = auto.find((id) => costAt(id, rankOfId) === 0) || learned.find((id) => costAt(id, rankOfId) === 0);
       if (zero) ids[ids.length - 1] = zero;
     }
   }
@@ -455,5 +456,15 @@ export function packSlot(currentIds, index, moveId) {
   return ids.filter(Boolean);
 }
 
-/** Does this list of ids satisfy the pack rule (a 0-cost technique)? */
-export const packHasFree = (ids) => arr(ids).some((id) => TECH[id] && !TECH[id].snack && (TECH[id].cost || 0) === 0);
+/** A technique's momentum cost at the rank it has reached (Rank II A7III FLASH is free). */
+export function costAt(id, rankOfId = null) {
+  const t = TECH[id];
+  if (!t) return 0;
+  const r = rankOfId && Array.isArray(t.ranks) ? rankOfId(id) : 1;
+  return Number(atRank(t, r)?.cost) || 0;
+}
+/** `state`'s rank lookup for costAt / packHasFree (id → 1..3). */
+export const rankLookup = (state) => (id) => rankInfo(state, id).rank;
+
+/** Does this list of ids satisfy the pack rule (a 0-cost technique, at its rank)? */
+export const packHasFree = (ids, rankOfId = null) => arr(ids).some((id) => TECH[id] && !TECH[id].snack && costAt(id, rankOfId) === 0);

@@ -301,7 +301,10 @@ export function createRenderer(canvas, initialWorld) {
   let night = themeNight;
 
   function resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    // a phone's 2.75-3x screen costs ~2x the fill of 2x for 2x nearest-neighbour
+    // pixel art that can't show the difference: phones cap at 2, desktops at 3
+    const coarse = !!window.matchMedia?.('(pointer: coarse)').matches;
+    const dpr = Math.min(window.devicePixelRatio || 1, coarse ? 2 : 3);
     const cssW = canvas.clientWidth || window.innerWidth;
     const cssH = canvas.clientHeight || window.innerHeight;
     canvas.width = Math.max(1, Math.round(cssW * dpr));
@@ -1518,7 +1521,12 @@ export function createRenderer(canvas, initialWorld) {
     lctx.globalAlpha = 1;
     lctx.globalCompositeOperation = 'destination-out';
     for (let i = 0; i < lamps.length; i++) { const l = lamps[i]; nightHole(l.x, l.y + 6, l.r, 0.95); }
-    for (let i = 0; i < windows.length; i++) { const w = windows[i]; nightHole(w.x + w.w / 2, w.y + w.h / 2, w.lighthouse ? 70 : 16, 0.7); }
+    // a window whose light is off right now (windowLife) casts no pool either
+    for (let i = 0; i < windows.length; i++) {
+      const w = windows[i];
+      if (windowLife && !w.lighthouse && windowLife.glow(w, t) <= 0) continue;
+      nightHole(w.x + w.w / 2, w.y + w.h / 2, w.lighthouse ? 70 : 16, 0.7);
+    }
     // player's own lantern glow
     nightHole(s.player.px + 8, s.player.py + 6, 40, 0.65);
     const stickers = world.stickers;
@@ -1561,7 +1569,7 @@ export function createRenderer(canvas, initialWorld) {
         const k = wl.glow(w, t);
         if (k <= 0) continue;
         ctx.globalAlpha = k === 1 ? glowA : Math.min(1, glowA * k);
-      }
+      } else ctx.globalAlpha = glowA; // (a dimmed window before it must not dim the lighthouse)
       ctx.fillRect(w.x, w.y, w.w, w.h);
     }
     if (wl) {

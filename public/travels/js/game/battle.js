@@ -651,8 +651,10 @@ export const cooldownLeft = (b, i) => Math.max(0, b.player.cool[i] || 0);
 /** PENCIL LINE's target: the technique used last turn, if it can be traced. */
 function repeatTarget(b) {
   const last = b.player.lastTech;
-  if (!last || last.repeatLast || last.id === CATCH_BREATH.id || last.id === STRUGGLE.id) return -1;
-  return b.player.moves.findIndex((m) => m.id === last.id);
+  if (!last || last.repeatLast || last.oncePerDuel || last.id === CATCH_BREATH.id || last.id === STRUGGLE.id) return -1;
+  const k = b.player.moves.findIndex((m) => m.id === last.id);
+  // a once-per-duel technique (HOMEWARD BOUND, WIND BACK) can't be traced twice
+  return k >= 0 && b.player.moves[k].oncePerDuel ? -1 : k;
 }
 
 function blockReason(b, side, i) {
@@ -1038,9 +1040,9 @@ function act(b, who, i, events, how = null) {
 
   // ── Secondary effects ──
   if (m.cleanse) {
-    const had = me.dazed || me.status.delayed > 0 || me.status.jetlag > 0;
-    me.dazed = false;
-    for (const s of ['delayed', 'jetlag']) if (me.status[s] > 0) { me.status[s] = 0; events.push({ kind: 'status', who, status: s, on: false }); }
+    const had = me.dazed || me.status.delayed > 0 || me.status.jetlag > 0 || me.status.redtape > 0;
+    if (me.dazed) { me.dazed = false; events.push({ kind: 'status', who, status: 'dazed', on: false }); }
+    for (const s of ['delayed', 'jetlag', 'redtape']) if (me.status[s] > 0) { me.status[s] = 0; events.push({ kind: 'status', who, status: s, on: false }); }
     events.push({ kind: 'effect', who, target: who, effect: 'cleanse', had });
   }
   if (m.healFull || m.heal > 0) {
@@ -1144,7 +1146,11 @@ export function beatStop(hp, max) {
 }
 function setMoves(b, list) {
   const f = b.foe;
+  // a DELAYED foe's queued pick indexes the old list: it follows its move by
+  // id into the new one, or is dropped (the way a committed intent is)
+  const queuedId = f.queued != null ? f.moves[f.queued]?.id ?? null : null;
   f.moves = list.map(normalizeMove);
+  if (f.queued != null) { const k = queuedId ? f.moves.findIndex((m) => m.id === queuedId) : -1; f.queued = k >= 0 ? k : null; }
   f.pp = f.moves.map((m) => (m.pp ? m.pp : null));
   f.weights = f.moves.map((m) => weightOf(m, f.moves));
   f.lastMove = -1; b.foeIdx = 0; b.lastFoe = null; b.foeHist = [];

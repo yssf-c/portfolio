@@ -332,7 +332,8 @@ describe("Kit: UI wiring and style", () => {
 
   test("the panel enforces the 0-cost rule through repackSlot and says why", () => {
     const kp = src("js/ui/kitpanel.js");
-    assert.match(kp, /repackSlot\(ids, selSlot, id\)/);
+    assert.match(kp, /repackSlot\(ids, selSlot, id, rankLookup\(state\)\)/);
+    assert.match(kp, /packReport\(ids, rankLookup\(state\)\)/);
     assert.match(kp, /K\.needFree/);
     assert.match(kp, /K\.readOnlyNote/);
     assert.match(kp, /role: 'switch'/);

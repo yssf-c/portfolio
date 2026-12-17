@@ -179,7 +179,9 @@ describe("Duels v2 screen: input", () => {
     assert.match(DUEL, /navTarget\(rects, b\.active, d\[0\], d\[1\]\)/);
     assert.match(DUEL, /kitCautious\(view\.slots\)/);
     // a touch tap first focuses (the detail strip explains it), a second tap commits
-    assert.match(DUEL, /if \(e\.pointerType === 'touch' && beat\?\.active !== k\) moveCursor\(k\);\s*else pickNow\(k\);/);
+    assert.match(DUEL, /if \(e\.pointerType === 'touch' && beat\?\.active !== i\) moveCursor\(i\);\s*else pickNow\(i\);/);
+    // the card's index is read from the card (renderKit reorders them), not the build-time k
+    assert.match(DUEL, /beat\?\.btns\?\.indexOf\?\.\(e\.currentTarget\)/);
   });
 });
 

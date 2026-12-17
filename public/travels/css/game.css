@@ -1414,11 +1414,6 @@ body[data-mode]:not([data-mode="play"]) .quest-tracker { opacity: 0; pointer-eve
 .setpiece.is-shotclock.is-late .sp-info { color: #ff3a2a; animation: blink 0.8s steps(2) infinite; }
 @media (prefers-reduced-motion: reduce) { .setpiece.is-shotclock.is-late .sp-info { animation: none; } }
 
-/* ── Phase 4a: the blackout after RIVAL FATE (main.js blackout()) ── */
-.blackout { position: fixed; inset: 0; z-index: 95; background: #000; opacity: 0; pointer-events: none; transition: opacity 0.6s ease; }
-.blackout.is-on { opacity: 1; pointer-events: auto; }
-.blackout.is-lifting { transition-duration: 1.4s; }
-@media (prefers-reduced-motion: reduce) { .blackout, .blackout.is-lifting { transition: none; } }
 
 /* Keep the playing surface continuous through the two Fate encounters. */
 .duel-arena.court .duel-sky {
@@ -1455,7 +1450,13 @@ body.field-focus .hud, body:not([data-mode="play"]) .hud { visibility: hidden; o
 /* the doorway iris covers the HUD as it closes and uncovers it as it opens: no pop out / back in
    (after the rule above: same specificity, so order decides) */
 body[data-mode="wipe"]:not(.field-focus) .hud { visibility: visible; opacity: 1; transition: none; }
+/* a child can't outshine a faded parent (opacity 0): the bar a shown control
+   lives in stays up, and everything else in it steps out instead */
+body.field-camera[data-mode="play"] .hud-tr { visibility: visible; opacity: 1; transition: none; }
+body.field-camera[data-mode="play"] .hud-tr > :not(#btn-camera) { visibility: hidden; }
 body.field-camera[data-mode="play"] #btn-camera { visibility: visible; }
+body[data-mode="fly"] .hud-tl, body[data-mode="arrive"] .hud-tl { visibility: visible; opacity: 1; transition: none; }
+body[data-mode="fly"] .hud-tl > :not(#zone-banner), body[data-mode="arrive"] .hud-tl > :not(#zone-banner) { visibility: hidden; }
 
 @media (max-width: 700px) {
   .stage .hud-br { display: none; }
