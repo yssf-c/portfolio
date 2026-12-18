@@ -43,11 +43,14 @@ export const CH7_TEXT = {
     spezia: 'CONDUCTOR: La Spezia. You\'ll smell the sea before you see the station.',
     alps: 'CONDUCTOR: Interlaken. Change at the border, then up into the snow.',
     notYet: 'CONDUCTOR: Your train isn\'t called yet. Enjoy the city.',
+    // the Milan conductor, for a traveller who walked (or flew) off mid-day
+    backComo: 'CONDUCTOR: Left the lake early? The ferry\'s still running. Back you go.',
+    backCinque: 'CONDUCTOR: The coast isn\'t finished with you. Back to the villages?',
   },
   conductorAsk: 'Board the train?',
   conductorChoices: ['BOARD', 'NOT YET'],
   ride: {
-    milan: 'NIGHT TRAIN TO MILAN', como: 'TRAIN TO LAKE COMO', spezia: 'TRAIN TO LA SPEZIA', alps: 'TRAIN TO INTERLAKEN',
+    milan: 'NIGHT TRAIN TO MILAN', como: 'TRAIN TO LAKE COMO', backComo: 'BACK TO LAKE COMO', backCinque: 'BACK TO THE CINQUE TERRE', spezia: 'TRAIN TO LA SPEZIA', alps: 'TRAIN TO INTERLAKEN',
     cogUp: 'COG RAILWAY TO JUNGFRAUJOCH', cogDown: 'COG RAILWAY DOWN', steamer: 'LAKE STEAMER', ferry: 'FERRY',
     larache: 'FLIGHT TO LARACHE',
   },

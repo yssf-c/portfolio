@@ -331,16 +331,22 @@ export function createStory({ state, chapters = CHAPTERS, modules = {}, legacyTr
       return null;
     },
     /** After a reload: let the active modules pick a set piece back up. → Promise | null */
-    resume() {
+    // savedAt: where the save put Youssef ({ map, x, y }), taken before the
+    // engine started; the world runs a beat before this, so a step can already
+    // have moved him off a ride's exact landing tile. onResume reads it as c.savedAt.
+    resume({ savedAt = null } = {}) {
       if (api.legacy || !rec().flags['story:begun']) return null;
-      // first, every module mends a save cut off mid-scene (a flag set, its
-      // follow-up never written), so the set piece below sees a whole save
-      for (const m of allModules()) m?.repair?.(ctx());
-      for (const m of activeModules()) {
-        const r = m?.onResume?.(ctx());
-        if (r) return r;
-      }
-      return null;
+      resumeAt = savedAt;
+      try {
+        // first, every module mends a save cut off mid-scene (a flag set, its
+        // follow-up never written), so the set piece below sees a whole save
+        for (const m of allModules()) m?.repair?.(ctx());
+        for (const m of activeModules()) {
+          const r = m?.onResume?.(ctx());
+          if (r) return r;
+        }
+        return null;
+      } finally { resumeAt = null; }
     },
     /** createWalker() options for a map: abilities, seals, actors, hidden entities. */
     walkerOptions(map) {
@@ -421,9 +427,11 @@ export function createStory({ state, chapters = CHAPTERS, modules = {}, legacyTr
     },
   };
 
+  let resumeAt = null; // resume(): the saved position, for onResume (c.savedAt)
   function ctx() {
     return {
       story: api, state, ui: runtime,
+      savedAt: resumeAt,
       flag: api.flag, setFlag: api.setFlag,
       /** Mark a step done in the current chapter (or `chapterId`). */
       complete: (stepId, chapterId) => api.completeStep(stepId, chapterId),

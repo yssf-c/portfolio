@@ -3084,6 +3084,9 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 window.addEventListener('pagehide', persist);
 
 // ── 13. Go! ──
+// where the save put Youssef, before the world runs (story.resume's savedAt:
+// a step during the boot fade must not move him off a ride's landing tile)
+const bootAt = { map: engine.world.id, x: engine.player.x, y: engine.player.y };
 syncMode();
 engine.start();
 audio.setRegion(musicRegionAt(engine.player.x, engine.player.y));
@@ -3130,7 +3133,7 @@ if (!story.legacy) {
 /** After a reload: story areas (fog) come back, and a set piece in progress restarts. */
 function resumeStory() {
   applyArea(true);
-  engine.withPause(() => story.resume()).then(afterStory);
+  engine.withPause(() => story.resume({ savedAt: bootAt })).then(afterStory);
 }
 
 // ── Debug warps (?warp=<id>): banner + KEEP THIS SAVE ──

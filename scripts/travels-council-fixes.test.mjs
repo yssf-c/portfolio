@@ -421,3 +421,61 @@ describe("a reload on water starts on the board", async () => {
     assert.equal(boot(G.GRASS).player.surfing, false);
   });
 });
+
+describe("round 9 (Astra): leaving mid-day, the boot beat, Fate's exchange", async () => {
+  const { COMO_STOPS, CINQUE_START, CINQUE_VILLAGES } = await import("../public/travels/js/game/maps/continental.js");
+  function rig(flags, { map = "world", pos = { x: 0, y: 0 } } = {}) {
+    const state = {
+      data: { pos: { ...pos, map } }, get story() { return this.data.story; }, touch() {},
+      injuryStage: "recovered", learnedMoveIds: [], map, has: () => false,
+    };
+    const story = createStory({ state, modules: CHAPTER_MODULES, frontier: FRONTIER, layers: [CURIOSITY] });
+    const calls = [];
+    story.setRuntime(new Proxy({}, { get: (_, k) => (...a) => { calls.push([k, ...a]); return Promise.resolve(k === "ask" ? 0 : k === "fight" ? "won" : undefined); } }));
+    story.setFlag("story:begun", true);
+    story.jumpTo("ch7");
+    for (const [k, v] of Object.entries({ "c7:start": true, "c7:platform": true, "c7:paris": true, ...flags })) story.setFlag(k, v);
+    return { story, calls };
+  }
+  const conductor = (story) => story.actors("world").find((a) => a.id === "c7_conductor_milan");
+
+  test("walked (or flew) off Lake Como mid-ferry: the Milan conductor rides back to the stop he left", async () => {
+    const { story, calls } = rig({ "c7:ace": true, "c7:como_in": true, "c7:ferry": 2 });
+    const a = conductor(story);
+    assert.ok(a, "the Milan conductor is still on the platform");
+    await story.dispatch("actor", a);
+    const st = COMO_STOPS[2].land;
+    assert.ok(calls.some(([k, , m, x, y]) => k === "drive" && m === "como" && x === st.x && y === st.y));
+  });
+
+  test("walked off the Cinque Terre before the Alps train: back to the station", async () => {
+    const { story, calls } = rig({ "c7:ace": true, "c7:como_in": true, "c7:como": true, "c7:spezia": true, "c7:k1": true });
+    await story.dispatch("actor", conductor(story));
+    assert.ok(calls.some(([k, , m, x, y]) => k === "drive" && m === "cinque" && x === CINQUE_START.x && y === CINQUE_START.y));
+    const ks = Object.fromEntries(CINQUE_VILLAGES.map((_, i) => [`c7:k${i + 1}`, true]));
+    const after = rig({ "c7:ace": true, "c7:como": true, "c7:spezia": true, ...ks, "c7:cinque": true, "c7:alps": true });
+    assert.equal(conductor(after.story), undefined, "gone once the Alps train is taken");
+  });
+
+  test("a step during the boot fade: the landing is judged from the saved tile (savedAt)", async () => {
+    const { story } = rig({ "c7:como": true }, { map: "cinque", pos: { x: CINQUE_START.x + 1, y: CINQUE_START.y } });
+    await story.resume({ savedAt: { map: "cinque", x: CINQUE_START.x, y: CINQUE_START.y } });
+    assert.equal(story.flag("c7:spezia"), true);
+  });
+
+  test("Fate beaten, reloaded mid-exchange: the exchange replays without a rematch (no second XP)", async () => {
+    const { story, calls } = rig({ "c7:alps": true, "c7:jungfrau": true, "c7:summit": true, "c7:fate_won": true, "c7:hood": true }, { map: "jungfrau", pos: { x: -5, y: -5 } });
+    const r = story.resume();
+    assert.ok(r, "the exchange plays again");
+    await r;
+    assert.ok(!calls.some(([k]) => k === "fight"), "no rematch");
+    assert.equal(story.flag("c7:fate"), true);
+    assert.equal(story.flag("c7:down"), true);
+  });
+
+  test("the duel marks c7:fate_won the moment it is won", async () => {
+    const { readFileSync } = await import("node:fs");
+    const CH7 = readFileSync(new URL("../public/travels/js/story/ch7.js", import.meta.url), "utf8");
+    assert.match(CH7, /ui\.fight\('fate_2027'[^\n]*\n\s*c\.setFlag\('c7:fate_won'\)/);
+  });
+});

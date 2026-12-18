@@ -30,7 +30,7 @@
 // Flags (story.flags): c7:start c7:platform c7:paris c7:top c7:painter
 // c7:busker c7:gm c7:milan c7:roof c7:ace c7:como_in c7:ferry (0…4) c7:deck
 // c7:como c7:spezia c7:k1…c7:k5 c7:cinque c7:alps c7:jungfrau c7:ice1 c7:ice2
-// c7:summit c7:fate c7:down c7:bridge_on ('w' | 'e') c7:lucerne c7:larache
+// c7:summit c7:fate_won c7:fate c7:down c7:bridge_on ('w' | 'e') c7:lucerne c7:larache
 // c7:storm c7:rabat_in c7:story c7:rabat; lens_cap_returned
 // ═══════════════════════════════════════════════
 
@@ -257,6 +257,22 @@ const TRAINS = {
   spezia: { ready: (c) => f(c, 'c7:como') && !f(c, 'c7:spezia'), dest: () => ({ map: 'cinque', ...CINQUE_START }), line: 'spezia', go: (ui) => ui.drive(T.ride.spezia, 'cinque', CINQUE_START.x, CINQUE_START.y, CINQUE_START.dir, { vehicle: 'train', town: 'la_spezia' }), then: speziaScene },
   alps: { ready: (c) => f(c, 'c7:cinque') && !f(c, 'c7:alps'), dest: () => ({ map: 'world', ...P.interlaken }), line: 'alps', go: (ui) => ui.drive(T.ride.alps, 'world', P.interlaken.x, P.interlaken.y, P.interlaken.dir, { vehicle: 'train', town: 'interlaken' }), then: alpsScene },
 };
+// Como's and the Cinque Terre's doormats (and Fly) put Youssef back on the
+// world map with no way in: the Milan conductor stays on the platform until
+// the Alps and takes him back to wherever the day was left.
+async function milanConductorScene(ui, c) {
+  if (!f(c, 'c7:como_in')) return trainScene(ui, c, 'como');
+  if (f(c, 'c7:como') && !f(c, 'c7:spezia')) return trainScene(ui, c, 'spezia');
+  const lake = !f(c, 'c7:como');
+  await ui.say(lake ? T.conductor.backComo : T.conductor.backCinque);
+  if (await ui.ask(T.conductorAsk, T.conductorChoices) !== 0) return;
+  if (lake) {
+    const st = COMO_STOPS[ferryAt(c)].land;
+    await ui.drive(T.ride.backComo, 'como', st.x, st.y, st.dir, { vehicle: 'train', town: 'lake_como' });
+  } else {
+    await ui.drive(T.ride.backCinque, 'cinque', CINQUE_START.x, CINQUE_START.y, CINQUE_START.dir, { vehicle: 'train', town: 'la_spezia' });
+  }
+}
 async function trainScene(ui, c, id) {
   const tr = TRAINS[id];
   if (!tr.ready(c)) { await ui.say(T.conductor.notYet); return; }
@@ -445,19 +461,24 @@ export function fateToday() {
 async function fateScene(ui, c) {
   if (f(c, 'c7:fate')) return;
   if (!f(c, 'c7:summit')) { c.setFlag('c7:summit'); await ui.say(T.summit); }
-  toward(ui, c, JUNGFRAU_FATE.x, JUNGFRAU_FATE.y);
-  if (await ui.ask(T.fateAsk, T.fateChoices) !== 0) { await ui.say(T.fateLater); return; }
-  ui.respawn(SUMMIT_REST);
-  ui.heal?.({ quiet: true });
-  // the camera stays on Youssef (a loss wakes him at the rest stop with the frame on him)
-  ui.letterbox?.(true);
-  try {
-    await hold(ui, 700);
-    ui.sound?.('gust');
-    await hold(ui, 600);
-  } finally { ui.letterbox?.(false); }
-  await fateNoticed(ui, c); // the curiosity layer: only if the summit clock was wound
-  if (await ui.fight('fate_2027', { town: 'interlaken', calm: true, spec: fateToday() }) !== 'won') return;
+  // c7:fate_won: the duel is won (and its XP paid) the moment it ends, so a
+  // reload during the exchange replays the exchange, never the fight
+  if (!f(c, 'c7:fate_won')) {
+    toward(ui, c, JUNGFRAU_FATE.x, JUNGFRAU_FATE.y);
+    if (await ui.ask(T.fateAsk, T.fateChoices) !== 0) { await ui.say(T.fateLater); return; }
+    ui.respawn(SUMMIT_REST);
+    ui.heal?.({ quiet: true });
+    // the camera stays on Youssef (a loss wakes him at the rest stop with the frame on him)
+    ui.letterbox?.(true);
+    try {
+      await hold(ui, 700);
+      ui.sound?.('gust');
+      await hold(ui, 600);
+    } finally { ui.letterbox?.(false); }
+    await fateNoticed(ui, c); // the curiosity layer: only if the summit clock was wound
+    if (await ui.fight('fate_2027', { town: 'interlaken', calm: true, spec: fateToday() }) !== 'won') return;
+    c.setFlag('c7:fate_won');
+  }
   // the protected exchange: nothing else on screen
   ui.quiet?.(true);
   ui.music?.('SILENT');
@@ -622,20 +643,20 @@ function next(c) {
   if (!f(c, 'c7:como_in')) return { text: S.como, target: at(P.milanConductor.x - 1, P.milanConductor.y) };
   if (!f(c, 'c7:como')) {
     const i = ferryAt(c), stop = COMO_STOPS[i];
-    if (map !== 'como') return { text: S.ferry, target: null };
+    if (map !== 'como') return { text: S.ferry, target: at(P.milanConductor.x - 1, P.milanConductor.y) };
     if (stop.passenger) return { text: L.deck, target: at(stop.passenger.x - 1, stop.passenger.y, 'como') };
     if (stop.photo && !photoTaken(c, stop.id)) return { text: L.villa(T.villas[i - 1].name), target: at(stop.photo.x, stop.photo.y, 'como') };
     return { text: i === 0 ? S.ferry : L.backToFerry, target: at(stop.captain.x, stop.captain.y + (i === 0 ? 1 : 0), 'como') };
   }
-  if (!f(c, 'c7:spezia')) return { text: S.spezia, target: map === 'como' ? at(17, 13, 'como') : null };
+  if (!f(c, 'c7:spezia')) return { text: S.spezia, target: map === 'como' ? at(17, 13, 'como') : at(P.milanConductor.x - 1, P.milanConductor.y) };
   if (!f(c, 'c7:cinque')) {
-    if (map !== 'cinque') return { text: S.villages, target: null };
+    if (map !== 'cinque') return { text: S.villages, target: at(P.milanConductor.x - 1, P.milanConductor.y) };
     const k = CINQUE_VILLAGES.findIndex((_, i) => !keeperDone(c, i));
     if (k < 0) return { text: S.alps, target: at(CINQUE_CONDUCTOR.x, CINQUE_CONDUCTOR.y + 1, 'cinque') }; // all five: the magnet, then the train
     const v = CINQUE_VILLAGES[k];
     return { text: L.keeper(v.name), target: at(v.keeper.x, v.keeper.y, 'cinque') };
   }
-  if (!f(c, 'c7:alps')) return { text: S.alps, target: map === 'cinque' ? at(CINQUE_CONDUCTOR.x, CINQUE_CONDUCTOR.y + 1, 'cinque') : null };
+  if (!f(c, 'c7:alps')) return { text: S.alps, target: map === 'cinque' ? at(CINQUE_CONDUCTOR.x, CINQUE_CONDUCTOR.y + 1, 'cinque') : at(P.milanConductor.x - 1, P.milanConductor.y) };
   if (!f(c, 'c7:fate')) {
     if (map !== 'jungfrau') return { text: S.guide, target: at(P.guide.x + 1, P.guide.y) };
     if (!f(c, 'c7:ice1')) return { text: S.ice, target: at(iceRoom(0).exitAt.x, iceRoom(0).exitAt.y, 'jungfrau') };
@@ -682,7 +703,7 @@ export default {
     { id: 'c7_gm', map: 'sacrecoeur', ...SACRE_GM, look: 'barista', name: 'LE GRAND MAÎTRE', when: inCh7 },
     // the trains
     { id: 'c7_conductor_paris', map: 'world', ...P.parisConductor, look: 'worker', name: 'CONDUCTOR', when: (c) => inCh7(c) && f(c, 'c7:gm') && !f(c, 'c7:milan') },
-    { id: 'c7_conductor_milan', map: 'world', ...P.milanConductor, look: 'worker', name: 'CONDUCTOR', when: (c) => inCh7(c) && f(c, 'c7:ace') && !f(c, 'c7:como_in') },
+    { id: 'c7_conductor_milan', map: 'world', ...P.milanConductor, look: 'worker', name: 'CONDUCTOR', when: (c) => inCh7(c) && f(c, 'c7:ace') && !f(c, 'c7:alps') },
     { id: 'c7_conductor_como', map: 'como', x: 17, y: 14, dir: 'up', look: 'worker', name: 'CONDUCTOR', when: (c) => inCh7(c) && f(c, 'c7:como') && !f(c, 'c7:spezia') },
     { id: 'c7_conductor_cinque', map: 'cinque', ...CINQUE_CONDUCTOR, look: 'worker', name: 'CONDUCTOR', when: (c) => inCh7(c) && !f(c, 'c7:alps') },
     // Milan: Ace under the Madonnina
@@ -754,7 +775,9 @@ export default {
     // the arrival is finished — otherwise the conductor behind him says "not
     // yet" and the one ahead never appears
     const pos = c.state.data?.pos || {};
-    const landed = (d) => map === d.map && pos.x === d.x && pos.y === d.y;
+    // the saved tile (c.savedAt), not the live one: the world runs a beat before this
+    const was = c.savedAt || { map, ...pos };
+    const landed = (d) => was.map === d.map && was.x === d.x && was.y === d.y;
     for (const tr of Object.values(TRAINS)) if (tr.ready(c) && landed(tr.dest())) return play(c, (ui) => tr.then(ui, c));
     if (map === 'jungfrau' && f(c, 'c7:alps') && !f(c, 'c7:jungfrau')) {
       return play(c, async (ui) => { c.setFlag('c7:jungfrau'); ui.respawn({ map: 'jungfrau', ...JUNGFRAU_START, town: 'interlaken' }); });
@@ -786,8 +809,10 @@ export default {
           return play(c, async (ui) => { const e = iceRoom(i).entryAt; await ui.goto('jungfrau', e.x, e.y, e.dir); await iceScene(ui, c, i); });
         }
       }
-      // won, but the exchange never finished (a reload mid-scene): it plays again from the question
+      // won, but the exchange never finished (a reload mid-scene): it plays again
+      // from the question, without the duel (c7:fate_won)
       if (f(c, 'c7:hood') && !f(c, 'c7:fate')) { c.setFlag('c7:hood', false); }
+      if (f(c, 'c7:fate_won') && !f(c, 'c7:fate')) return play(c, fateScene);
     }
     if (c.flag('c7:bridge_on')) { c.setFlag('c7:bridge_on', false); return play(c, async (ui) => ui.pace?.(0)); }
     // the RABAT magnet taken but the last photo never shot (a reload mid-scene): finish it
@@ -804,7 +829,7 @@ export default {
         case 'c7_busker': return play(c, (ui) => travellerScene(ui, c, SACRE_LANDINGS[2]));
         case 'c7_gm': return play(c, gmScene);
         case 'c7_conductor_paris': return play(c, (ui) => trainScene(ui, c, 'milan'));
-        case 'c7_conductor_milan': return play(c, (ui) => trainScene(ui, c, 'como'));
+        case 'c7_conductor_milan': return play(c, (ui) => milanConductorScene(ui, c));
         case 'c7_conductor_como': return play(c, (ui) => trainScene(ui, c, 'spezia'));
         case 'c7_conductor_cinque': return play(c, (ui) => (keepersDone(c) ? trainScene(ui, c, 'alps') : ui.say(T.conductor.notYet)));
         case 'c7_ace': return f(c, 'c7:roof') ? play(c, aceScene) : play(c, (ui) => ui.say(T.aceLater));
