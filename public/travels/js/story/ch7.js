@@ -763,6 +763,7 @@ export default {
       // the passenger's last word heard, the ferry back never docked
       if (f(c, 'c7:deck')) {
         return play(c, async (ui) => {
+          await ui.magnet('como_ferry_day'); // a no-op if the card was already taken
           const pier = COMO_STOPS[0].land;
           if (!landed({ map: 'como', ...pier })) await ui.goto('como', pier.x, pier.y, pier.dir);
           c.setFlag('c7:ferry', 0);
@@ -779,7 +780,6 @@ export default {
     }
     if (map === 'duomo' && !f(c, 'c7:roof')) return play(c, async (ui) => { await ui.goto('duomo', DUOMO_START.x, DUOMO_START.y, DUOMO_START.dir); await roofScene(ui, c); });
     if (map === 'jungfrau') {
-      const pos = c.state.data?.pos || {};
       for (let i = 0; i < ICE_ROOMS.length; i++) {
         const b = iceRoom(i).bounds;
         if (!f(c, `c7:ice${i + 1}`) && pos.x >= b.x0 && pos.x <= b.x1 && pos.y >= b.y0 && pos.y <= b.y1) {

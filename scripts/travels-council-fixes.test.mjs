@@ -340,8 +340,9 @@ describe("round 3 sweep: reloads mid-scene in Interlude 2, Chapter 4 and Chapter
   });
 
   test("Chapter 7: the passenger heard, the ferry back cut off → docked, c7:como", async () => {
-    const { story } = rig("ch7", { ...C7, "c7:como_in": true, "c7:deck": true, "c7:ferry": 4 }, { map: "como", pos: COMO_STOPS[0].land });
+    const { story, calls } = rig("ch7", { ...C7, "c7:como_in": true, "c7:deck": true, "c7:ferry": 4 }, { map: "como", pos: COMO_STOPS[0].land });
     await story.resume();
+    assert.ok(calls.some(([k, id]) => k === "magnet" && id === "como_ferry_day"), "the SLOW FERRY magnet is not lost");
     assert.equal(story.flag("c7:como"), true);
     assert.equal(Number(story.flag("c7:ferry")), 0);
   });
