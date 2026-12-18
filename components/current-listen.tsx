@@ -12,15 +12,14 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import Image from "next/image";
-import { motion, useInView, AnimatePresence } from "framer-motion";
-import { MapPin, RotateCcw } from "lucide-react";
+import { motion, useInView } from "framer-motion";
+import { RotateCcw } from "lucide-react";
 
 // Positions are percentages of the scatter box, so the pile keeps its shape at every size.
 const travelPhotos = [
   {
-    src: "/travel/amsterdam.jpg",
-    alt: "Amsterdam",
-    location: "Amsterdam, NL",
+    src: "/travel/canal.jpg",
+    alt: "Flowers on a bridge overlooking a tree-lined canal",
     rotate: -6,
     x: "2%",
     y: "3%",
@@ -29,9 +28,8 @@ const travelPhotos = [
     height: 210,
   },
   {
-    src: "/travel/barcelona.jpg",
-    alt: "Barcelona",
-    location: "Barcelona, ES",
+    src: "/travel/mural.jpg",
+    alt: "People gathered under a tree beside a mosaic mural",
     rotate: 4,
     x: "30%",
     y: "-2%",
@@ -40,9 +38,8 @@ const travelPhotos = [
     height: 200,
   },
   {
-    src: "/travel/chelsea-cottage.jpg",
-    alt: "Chelsea Cottage",
-    location: "Chelsea, QC",
+    src: "/travel/lakeside.jpg",
+    alt: "String lights on a deck overlooking a lake at dusk",
     rotate: -2,
     x: "16%",
     y: "27%",
@@ -51,9 +48,8 @@ const travelPhotos = [
     height: 190,
   },
   {
-    src: "/travel/french-rivera.jpg",
-    alt: "French Riviera",
-    location: "Côte d'Azur, FR",
+    src: "/travel/beach.jpg",
+    alt: "Sunbathers on a pebble beach beside turquoise water",
     rotate: 5,
     x: "58%",
     y: "4%",
@@ -62,9 +58,8 @@ const travelPhotos = [
     height: 200,
   },
   {
-    src: "/travel/laarache.jpg",
-    alt: "Laarache",
-    location: "Larache, MA",
+    src: "/travel/terrace.jpg",
+    alt: "Wooden chairs on a shaded terrace overlooking the sea",
     rotate: -4,
     x: "0%",
     y: "55%",
@@ -73,9 +68,8 @@ const travelPhotos = [
     height: 205,
   },
   {
-    src: "/travel/nerja.jpg",
-    alt: "Nerja",
-    location: "Nerja, ES",
+    src: "/travel/coast.jpg",
+    alt: "A stone path winding above a rocky cove",
     rotate: 7,
     x: "44%",
     y: "24%",
@@ -84,9 +78,8 @@ const travelPhotos = [
     height: 185,
   },
   {
-    src: "/travel/nice.jpg",
-    alt: "Nice",
-    location: "Nice, FR",
+    src: "/travel/waterfall.jpg",
+    alt: "Water cascading over a stone wall into a pool",
     rotate: -3,
     x: "27%",
     y: "58%",
@@ -95,9 +88,8 @@ const travelPhotos = [
     height: 205,
   },
   {
-    src: "/travel/ottawa-sunset.jpg",
-    alt: "Ottawa Sunset",
-    location: "Ottawa, CA",
+    src: "/travel/sunset.jpg",
+    alt: "A lamppost framed by trees at sunset",
     rotate: 3,
     x: "70%",
     y: "33%",
@@ -106,9 +98,8 @@ const travelPhotos = [
     height: 195,
   },
   {
-    src: "/travel/victoria-islands.jpg",
-    alt: "Victoria Islands",
-    location: "Victoria, CA",
+    src: "/travel/garden.jpg",
+    alt: "Colorful flower beds surrounded by tall evergreens",
     rotate: -5,
     x: "53%",
     y: "60%",
@@ -155,7 +146,7 @@ const TravelCollage = memo(function TravelCollage({ isInView }: { isInView: bool
         transition={{ duration: 0.6, delay: 0.1 }}
         className="text-center mb-12"
       >
-        <span className="bracket-label">Recent Travels</span>
+        <span className="bracket-label">Past Travels</span>
       </motion.div>
 
       {/* Photo scatter container */}
@@ -256,24 +247,6 @@ const TravelCollage = memo(function TravelCollage({ isInView }: { isInView: bool
                   }}
                 />
               )}
-
-              {/* Location indicator on hover */}
-              <AnimatePresence>
-                {hoveredPhoto === i && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 4 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: 4 }}
-                    transition={{ duration: 0.2 }}
-                    className="absolute bottom-[3px] md:bottom-[4px] left-0 right-0 flex items-center justify-center gap-[3px] pointer-events-none"
-                  >
-                    <MapPin className="w-[9px] h-[9px] md:w-[10px] md:h-[10px] text-[#8a7a6a]" strokeWidth={2.5} />
-                    <span className="text-[8px] md:text-[9px] font-mono tracking-[0.08em] uppercase text-[#8a7a6a]">
-                      {photo.location}
-                    </span>
-                  </motion.div>
-                )}
-              </AnimatePresence>
             </div>
             </motion.div>
           </motion.div>

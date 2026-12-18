@@ -1,7 +1,7 @@
 export const SITE_URL = "https://youssefchouay.com";
 export const SITE_NAME = "Youssef Chouay";
 export const SITE_DESCRIPTION =
-  "Portfolio of Youssef Chouay, Software Engineer and AI Researcher based in Ottawa, Canada.";
+  "Portfolio of Youssef Chouay, Software Engineer and AI Researcher.";
 
 /**
  * A page that sets its own `openGraph` replaces the root one whole, so it spreads this in

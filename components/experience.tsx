@@ -550,13 +550,6 @@ function IndexReader() {
                   </h3>
                   <p className="mt-2 text-[hsl(var(--foreground-soft))]">
                     <CompanyLink role={r} />
-                    {r.location && (
-                      <>
-                        {" "}
-                        <span className="text-[hsl(var(--foreground-faint))]">·</span>{" "}
-                        <span className="text-[hsl(var(--foreground-muted))]">{r.location}</span>
-                      </>
-                    )}
                   </p>
                 </div>
                 {r.metric && <Metric metric={r.metric} />}
