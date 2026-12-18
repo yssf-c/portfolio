@@ -332,6 +332,9 @@ export function Diplomas() {
     (top: number, shown: boolean) => {
       jumpTo(poses[top], FRONT, 1);
       jumpTo(poses[1 - top], shown ? BACK : TUCKED, shown ? 1 : 0);
+      // An instant reorder can follow a swipe: drop any drag offset with it.
+      pans[0].jump(0);
+      pans[1].jump(0);
     },
     // The motion values never change identity.
     // eslint-disable-next-line react-hooks/exhaustive-deps
