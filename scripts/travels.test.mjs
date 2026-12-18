@@ -8,6 +8,8 @@ import { join } from "node:path";
 import config from "../public/travels/data/config.js";
 import { buildWorld, floodFrom, canReachOrFace, STICKER_SPOTS, WORLD_W, WORLD_H, CLINIC_SPAWN } from "../public/travels/js/game/world.js";
 import { G, groundSolid } from "../public/travels/js/game/tiles.js";
+import { createWalker, LEGACY_KIT } from "../public/travels/js/game/abilities.js";
+import { LEGACY_SEALED } from "../public/travels/js/game/story.js";
 import { findPath } from "../public/travels/js/game/pathfinding.js";
 import { buildStickers, stickerId, stickerMemory, plannedTag } from "../public/travels/js/game/stickers.js";
 import {
@@ -17,11 +19,17 @@ import {
 import { isInteractive, createEngine } from "../public/travels/js/game/engine.js";
 import { plural, nearestFly, haversineKm } from "../public/travels/js/ui/menu.js";
 import { buildLoadout, getNextCampaignStep, describeDirection, mainArcs, grandArc, focusArc } from "../public/travels/js/game/combat.js";
+import { TECHNIQUES, TECH } from "../public/travels/data/techniques.js";
 
 const ROOT = join(import.meta.dirname, "..", "public", "travels");
 const world = buildWorld();
 const stickers = buildStickers(config.magnets);
-const seen = floodFrom(world, world.spawn.x, world.spawn.y);
+// Phase 1: fly-anywhere is gone and gates need abilities, so "reachable"
+// means reachable on foot / pier with what the current game hands out — the
+// legacy kit (flash · fly · ferry pass), New York still sealed.
+const walker = createWalker(world, { has: (a) => LEGACY_KIT.includes(a), canEnter: (r) => !LEGACY_SEALED.includes(r) });
+const seen = floodFrom(world, world.spawn.x, world.spawn.y, walker.isSolid);
+const canFace = (x, y) => canReachOrFace(world, seen, x, y, walker.isSolid);
 
 function memoryStorage() {
   const m = new Map();
@@ -45,7 +53,7 @@ function assertValidPath(start, path) {
   let prev = start;
   for (const step of path) {
     assert.equal(Math.abs(step.x - prev.x) + Math.abs(step.y - prev.y), 1, `non-adjacent step ${JSON.stringify(prev)}→${JSON.stringify(step)}`);
-    assert.ok(!world.isSolid(step.x, step.y), `path crosses solid tile ${step.x},${step.y}`);
+    assert.ok(!walker.isSolid(step.x, step.y), `path crosses solid tile ${step.x},${step.y}`);
     prev = step;
   }
 }
@@ -107,9 +115,10 @@ describe("world map", () => {
   });
 
   test("BFS: every NPC, sign and ferry can be faced from a reachable tile", () => {
-    for (const n of world.npcs) assert.ok(canReachOrFace(world, seen, n.x, n.y), `NPC ${n.id} unreachable`);
-    for (const s of world.signs) assert.ok(canReachOrFace(world, seen, s.x, s.y), `sign ${s.title} unreachable`);
-    for (const f of world.ferries) assert.ok(canReachOrFace(world, seen, f.x, f.y), "ferry unreachable");
+    for (const n of world.npcs) assert.ok(canFace(n.x, n.y), `NPC ${n.id} unreachable`);
+    // Phase 4a: New York's own signs stand inside the region, sealed in legacy mode
+    for (const s of world.signs.filter((x) => world.regionAt(x.x, x.y) !== "newyork")) assert.ok(canFace(s.x, s.y), `sign ${s.title} unreachable`);
+    for (const f of world.ferries) assert.ok(canFace(f.x, f.y), "ferry unreachable");
     assert.equal(world.npcs.length, 19, `expected 19 NPCs, got ${world.npcs.length}`);
     assert.equal(new Set(world.npcs.map((n) => n.id)).size, 19, "NPC ids are unique");
     assert.equal(new Set(world.npcs.map((n) => `${n.x},${n.y}`)).size, 19, "no two NPCs share a tile");
@@ -155,8 +164,11 @@ describe("world map", () => {
   test("the Atlantic can be crossed on foot (pier + isle)", () => {
     const halifax = world.flyPoints.find((f) => f.id === "halifax");
     const port = world.flyPoints.find((f) => f.id === "port");
-    const path = findPath(world, halifax.x, halifax.y, port.x, port.y);
+    const path = findPath(walker, halifax.x, halifax.y, port.x, port.y);
     assert.ok(path, "no walking route across the Atlantic");
+    // …but only with the ferry pass (or a board to paddle round the harbour turnstile)
+    const noPass = createWalker(world, { has: (a) => a !== "ferry_pass" && a !== "surf", canEnter: () => true });
+    assert.equal(findPath(noPass, halifax.x, halifax.y, port.x, port.y, { maxNodes: 60000 }), null, "the pier needs the ferry pass");
     assert.ok(path.some((p) => world.groundAt(p.x, p.y) === G.PIER), "route should use the pier");
   });
 
@@ -170,7 +182,7 @@ describe("world map", () => {
 describe("A* pathfinding", () => {
   test("finds a valid path between regions (Ottawa → Larache)", () => {
     const larache = world.stickers.find((s) => s.id === "larache");
-    const path = findPath(world, world.spawn.x, world.spawn.y, larache.x, larache.y);
+    const path = findPath(walker, world.spawn.x, world.spawn.y, larache.x, larache.y);
     assert.ok(path && path.length > 50);
     assertValidPath(world.spawn, path);
     assert.deepEqual(path.at(-1), { x: larache.x, y: larache.y });
@@ -254,7 +266,7 @@ describe("game state", () => {
     assert.equal(r2.level, 2);
   });
 
-  test("region completion bonus fires exactly once, then Stickerdex Master", () => {
+  test("region completion bonus fires exactly once, then Full Fridge", () => {
     const st = newState();
     const morocco = stickers.filter((s) => s.region === "AFRICA");
     assert.equal(st.collect(morocco[0].id).regionCompleted, null);
@@ -264,9 +276,27 @@ describe("game state", () => {
     assert.deepEqual(st.regionProgress("AFRICA"), { have: 2, total: 2 });
     for (const s of stickers) st.collect(s.id);
     assert.equal(st.collectedCount, 22);
-    assert.ok(st.feats().find((f) => f.name === "Stickerdex Master").unlocked);
+    assert.ok(st.feats().find((f) => f.name === "Full Fridge").unlocked);
     assert.ok(st.feats().find((f) => f.name === "Canada Complete").unlocked);
     assert.deepEqual(st.statusProgress("visited"), { have: 15, total: 15 });
+  });
+
+  test("a save made before the Fridge rename still shows the full-fridge feat", () => {
+    // Feats are worked out from the save's collected ids, never stored by name,
+    // so a save written while the feat was called "Stickerdex Master" loads straight into "Full Fridge".
+    const storage = memoryStorage();
+    const st = newState(storage);
+    for (const s of stickers) st.collect(s.id);
+    st.save({ force: true });
+    const saved = [...storage.dump().values()].join("\n");
+    assert.ok(saved.length > 0, "something was saved");
+    assert.ok(!saved.includes("Stickerdex") && !saved.includes("Full Fridge"), "no feat name is written into the save");
+    const reloaded = newState(storage);
+    assert.equal(reloaded.load(), true);
+    assert.equal(reloaded.collectedCount, 22);
+    const feat = reloaded.feats().find((f) => f.name === "Full Fridge");
+    assert.ok(feat?.unlocked, "the old save shows Full Fridge, unlocked");
+    assert.ok(!reloaded.feats().some((f) => /Stickerdex/.test(f.name)), "no feat keeps the old name");
   });
 
   test("allComplete is reported on the 22nd sticker", () => {
@@ -281,13 +311,13 @@ describe("game state", () => {
     const storage = memoryStorage();
     const a = newState(storage);
     a.collect("nice");
-    a.setPos(57, 34, "left");
+    a.setPos(116, 66, "left");
     a.discover("NICE");
     a.save();
     const b = newState(storage);
     assert.equal(b.load(), true);
     assert.ok(b.has("nice"));
-    assert.deepEqual(b.data.pos, { x: 57, y: 34, dir: "left" });
+    assert.deepEqual(b.data.pos, { x: 116, y: 66, dir: "left" });
     assert.equal(b.xp, a.xp);
     assert.ok(JSON.parse(storage.dump().get(STORAGE_KEY)).collected.includes("nice"));
   });
@@ -448,7 +478,7 @@ describe("page shell", () => {
     }
     const engine = read("js", "game", "engine.js");
     assert.match(engine, /snappedPhotos: state\.snappedPhotosSet/);
-    assert.match(engine, /collected: state\.collectedSet/);
+    assert.match(engine, /collected: stickersOn\(\) \? state\.collectedSet : ALL_COLLECTED/);
   });
   test("one render loop: no per-frame Set allocations or a second rAF loop", () => {
     const main = readFileSync(join(ROOT, "js", "main.js"), "utf8");
@@ -458,11 +488,12 @@ describe("page shell", () => {
     assert.match(main, /createEngine\(\{[^}]*onFrame/);
     assert.match(engine, /onFrame\?\.\(/);
   });
-  test("the debug handle is only exposed with ?debug", () => {
+  test("the debug handle is only exposed with ?debug (or a ?warp debug save)", () => {
     const main = readFileSync(join(ROOT, "js", "main.js"), "utf8");
     const i = main.indexOf("'__travels'");
     assert.ok(i > 0);
-    assert.match(main.slice(Math.max(0, i - 260), i), /new URLSearchParams\(window\.location\.search\)\.has\('debug'\)/);
+    assert.match(main, /const params = new URLSearchParams\(window\.location\.search\);/);
+    assert.match(main.slice(Math.max(0, i - 260), i), /if \(params\.has\('debug'\) \|\| warpId\)/);
   });
   test("the legacy draft page is gone", () => {
     assert.ok(!existsSync(join(ROOT, "draft3-adventure-journal.html")));
@@ -608,17 +639,17 @@ describe("side quests", () => {
     for (const q of sideQuests) for (const st of q.steps) {
       const b = BUILDING_FLAGS.get(st.id), n = NPC_FLAGS.get(st.id);
       if (b) {
-        assert.ok(canReachOrFace(world, seen, b.x + Math.floor(b.w / 2), b.y + b.h - 1), `${b.name} can't be faced`);
+        assert.ok(canFace(b.x + Math.floor(b.w / 2), b.y + b.h - 1), `${b.name} can't be faced`);
       }
       if (n) {
         assert.equal(n.questId, q.id, `${n.id} advances the wrong quest`);
-        assert.ok(canReachOrFace(world, seen, n.x, n.y), `${n.id} can't be faced`);
+        assert.ok(canFace(n.x, n.y), `${n.id} can't be faced`);
       }
       const auto = AUTO_STEPS.includes(st.id);
       if (auto) assert.match(MAIN_SRC, new RegExp(`advanceQuest\\('${q.id}', '${st.id}'`), `${st.id} milestone missing in main.js`);
       const cb = q.id === "the_comeback" ? COMEBACK.get(st.id) : null;
       if (cb) {
-        assert.ok(canReachOrFace(world, seen, cb.x + Math.floor(cb.w / 2), cb.y + cb.h - 1), `${cb.name} can't be faced`);
+        assert.ok(canFace(cb.x + Math.floor(cb.w / 2), cb.y + cb.h - 1), `${cb.name} can't be faced`);
         assert.match(MAIN_SRC, new RegExp(`advanceQuest\\('the_comeback', '${st.id}'\\)`), `${st.id} never advanced in main.js`);
       }
       if (b && q.id === "the_comeback") assert.equal(b.comeback, st.id, `${b.name} flag and comeback disagree`);
@@ -1393,6 +1424,12 @@ describe("audio: safe start / stop / visibility", () => {
       createBiquadFilter() { const f = node({ type: "", frequency: param(), Q: param() }); log.filters.push(f); return f; }
       createBufferSource() { return node({ buffer: null, start() {}, stop() {} }); }
       createBuffer(_c, len) { const d = new Float32Array(len); return { getChannelData: () => d }; }
+      // the score's other nodes (room, echo, limiter, pan, organ / reed waves)
+      createConvolver() { return node({ buffer: null, normalize: true }); }
+      createDelay() { return node({ delayTime: param() }); }
+      createDynamicsCompressor() { return node({ threshold: param(), knee: param(), ratio: param(), attack: param(), release: param() }); }
+      createStereoPanner() { return node({ pan: param() }); }
+      createPeriodicWave() { return {}; }
       resume() { log.resumes++; this.state = "running"; return Promise.resolve(); }
       suspend() { log.suspends++; this.state = "suspended"; return Promise.resolve(); }
     }
@@ -1419,10 +1456,12 @@ describe("audio: safe start / stop / visibility", () => {
       assert.equal(log.resumes, 1);
       assert.equal(log.ctx.state, "running");
       const master = log.gains[0];
-      const filter = log.filters.find((f) => f.to === master);
-      assert.ok(filter, "music filter feeds the master bus");
-      const buses = () => log.gains.filter((g) => g.to === filter);
-      assert.equal(buses().length, 1, "one music bus while playing");
+      const musicOut = log.gains.find((g) => g.to === master);
+      assert.ok(musicOut, "the score feeds the master bus");
+      const duck = log.gains.find((g) => g.to === musicOut);
+      assert.ok(duck, "through one duck gain");
+      const buses = () => log.gains.filter((g) => g.to === duck);
+      assert.equal(buses().length, 1, "one music bus (run) while playing");
 
       for (let i = 0; i < 3; i++) { audio.setMusicEnabled(false); audio.setMusicEnabled(true); }
       assert.equal(buses().length, 4, "every restart builds a fresh bus");
@@ -1488,7 +1527,7 @@ describe("achilles arc: world", () => {
     assert.equal(clinic.comeback, "rehab_physio");
     assert.ok(clinic.info.length > 10);
     const door = { x: clinic.x + Math.floor(clinic.w / 2), y: clinic.y + clinic.h - 1 };
-    assert.ok(canReachOrFace(world, seen, door.x, door.y), "clinic door can be faced");
+    assert.ok(canFace(door.x, door.y), "clinic door can be faced");
     assert.equal(world.cityZoneAt(door.x, door.y + 1)?.name, "OTTAWA", "the clinic apron is inside Ottawa");
   });
 
@@ -1657,7 +1696,8 @@ describe("achilles arc: state machine", () => {
     const DUEL_SRC = readFileSync(join(ROOT, "js", "ui", "duel.js"), "utf8");
     assert.equal([...DUEL_SRC.matchAll(/audio\.play\('battleStart'\)/g)].length, 1);
     assert.match(duelFn, /state\.setInjuryStage\('boot'\)/);
-    assert.match(duelFn, /engine\.teleport\(spot\.x, spot\.y, spot\.dir\)/);
+    // the clinic is behind the black when it lifts (moveTo: the transition-safe move, js/main.js)
+    assert.match(duelFn, /await fx\.fade\([^)]*\);[\s\S]*moveTo\(world, spot\.x, spot\.y, spot\.dir\)[\s\S]*await fx\.unfade\(/);
   });
 
   test("'none' again (debug / new game) re-targets a tracked comeback", () => {
@@ -1819,7 +1859,8 @@ describe("achilles arc: engine walking-boot mechanics", () => {
         const p = engine.player;
         if (held) held = { ...held, dir: (p.moving ? p.toX : p.x) === A.x ? "right" : "left" };
         const fn = pending; pending = null; fn?.(clock);
-        if (p.moving && p.t === 0) log.durs.push(p.dur);
+        // a step that started this frame (a held walk carries the last step's leftover in: t < one frame)
+        if (p.moving && p.t < 20) log.durs.push(p.dur);
         assert.ok(walkTo || [A.x, B.x].includes(p.x), "stays on the pacing tiles");
       }
       engine.stop();
@@ -2049,7 +2090,8 @@ describe("achilles arc: review fixes", () => {
     st.load();
     assert.equal(st.stamina, BOOT_MAX_STAMINA);
     assert.equal(st.maxStamina, BOOT_MAX_STAMINA);
-    assert.match(STATE_SRC, /const staCap = \(\) => \(data\.injuryStage === 'boot' \? BOOT_MAX_STAMINA : MAX_STAT\);/);
+    // Phase 4b: physio raises the boot's cap (story flag c6:cap, never under BOOT_MAX_STAMINA)
+    assert.match(STATE_SRC, /const staCap = \(\) => \(data\.injuryStage === 'boot' \? Math\.min\(MAX_STAT, bootStaminaCap\(data\.story\?\.flags\)\) : MAX_STAT\);/);
   });
 
   test("homeRecovery's toast reports only the real HP / STA gains", () => {
@@ -2105,7 +2147,7 @@ describe("achilles arc: review fixes", () => {
     assert.ok(planned.every((s) => st.has(s.id)));
 
     const SRC = slice("async function terminalVisit", "/** Act 1");
-    const run = async (state, answer) => {
+    const run = async (state, answer, story = { legacy: true }) => {
       const log = { duel: [], asked: [], said: [] };
       const dialogue = {
         say: async (m) => { log.said.push(m); },
@@ -2113,8 +2155,8 @@ describe("achilles arc: review fixes", () => {
       };
       const achillesDuel = async (s) => { log.duel.push(s.city); };
       const noop = () => {};
-      const terminalVisit = new Function("state", "stickers", "dialogue", "achillesDuel", "audio", "playerTop", "particles", "advanceQuest", "menu",
-        `${SRC}\nreturn terminalVisit;`)(state, stickers, dialogue, achillesDuel, { play: noop }, () => ({ x: 0, y: 0 }), { confetti: noop }, noop, { refresh: noop });
+      const terminalVisit = new Function("state", "stickers", "dialogue", "achillesDuel", "audio", "playerTop", "particles", "advanceQuest", "menu", "story",
+        `${SRC}\nreturn terminalVisit;`)(state, stickers, dialogue, achillesDuel, { play: noop }, () => ({ x: 0, y: 0 }), { confetti: noop }, noop, { refresh: noop }, story);
       await terminalVisit({ info: "Departures board", info2027: "2027 board" }, "OTTAWA AIR TERMINAL");
       return log;
     };
@@ -2123,6 +2165,9 @@ describe("achilles arc: review fixes", () => {
     assert.deepEqual(yes.duel, ["Paris"], "RIVAL FATE ambushes the Paris departure");
     const no = await run(st, 1);
     assert.deepEqual(no.duel, [], "NOT YET keeps the save untouched");
+    // Phase 4a: in story mode RIVAL FATE waits for Chapter 5's dark court, never the terminal
+    const storyMode = await run(st, 0, { legacy: false });
+    assert.deepEqual([storyMode.asked.length, storyMode.duel.length], [0, 0], "the story never boards into the old duel");
 
     // A normal pre-duel save (cyan stickers still out there) just reads the board
     const fresh = rpgState();
@@ -2163,7 +2208,8 @@ describe("achilles arc: review fixes", () => {
     // Both the Stickerdex and the sticker card use the shared helper + the rebook flag
     assert.match(MENU_SRC, /stickerMemory\(s, \{ tripYear: yr, rebooked \}\)/);
     assert.match(MODAL_SRC, /stickerMemory\(sticker, \{ tripYear: year, rebooked \}\)/);
-    assert.equal([...MAIN_SRC.matchAll(/stickerModal\.show\([^)]*rebooked: state\.isStepDone\('the_comeback', 'rebook_2027'\)/g)].length, 2);
+    // the menu preview, the fridge preview and the collect fanfare
+    assert.equal([...MAIN_SRC.matchAll(/stickerModal\.show\([^)]*rebooked: state\.isStepDone\('the_comeback', 'rebook_2027'\)/g)].length, 3);
     assert.match(MENU_SRC, /isRebooked\(state\) \? '☆ RESCHEDULED · 2027' : '☆ POSTPONED · 2027'/);
   });
 
@@ -2248,11 +2294,11 @@ function clearArc(st, id) {
 }
 const ids = (lo) => lo.moves.map((m) => m.id);
 
-describe("realistic 192×104 world & the 6 duelists", () => {
+describe("realistic 384×208 world & the 6 duelists", () => {
   test("dimensions and a deterministic build (entities included)", () => {
-    assert.equal(WORLD_W, 192);
-    assert.equal(WORLD_H, 104);
-    assert.equal(world.ground.length, 192 * 104);
+    assert.equal(WORLD_W, 384);
+    assert.equal(WORLD_H, 208);
+    assert.equal(world.ground.length, 384 * 208);
     const again = buildWorld();
     assert.deepEqual(again.blocked, world.blocked);
     assert.deepEqual(again.duelists, world.duelists);
@@ -2287,7 +2333,8 @@ describe("realistic 192×104 world & the 6 duelists", () => {
       const k = `${e.x},${e.y}`;
       assert.ok(!at.has(k), `${name} overlaps ${at.get(k)} at ${k}`);
       at.set(k, name);
-      assert.ok(canReachOrFace(world, seen, e.x, e.y), `${name} can't be reached or faced from spawn`);
+      if (world.regionAt(e.x, e.y) === "newyork") continue; // sealed in legacy mode (Phase 4a's signs)
+      assert.ok(canFace(e.x, e.y), `${name} can't be reached or faced from spawn`);
     }
     // Fly points are landing tiles: walkable, reachable, never on a blocking entity
     for (const f of world.flyPoints) {
@@ -2375,8 +2422,8 @@ describe("realistic 192×104 world & the 6 duelists", () => {
     assert.equal(world.continentAt(fp("barcelona").x, fp("barcelona").y), "EUROPE");
     assert.equal(world.continentAt(fp("larache").x, fp("larache").y), "AFRICA");
     assert.equal(world.continentAt(fp("rabat").x, fp("rabat").y), "AFRICA");
-    assert.equal(world.continentAt(115, 50), null, "mid-Atlantic is open sea");
-    for (const z of world.zones) assert.ok(z.continent === null || ["CANADA", "EUROPE", "AFRICA"].includes(z.continent), z.name);
+    assert.equal(world.continentAt(232, 100), null, "mid-Atlantic is open sea");
+    for (const z of world.zones) assert.ok(z.continent === null || ["CANADA", "EUROPE", "AFRICA", "USA"].includes(z.continent), z.name);
     // Every sticker's continent matches its Stickerdex region
     for (const s of stickers) {
       const w = world.stickers.find((x) => x.id === s.id);
@@ -2591,7 +2638,8 @@ describe("adaptive combat: buildLoadout", () => {
       assert.ok(m.id && m.label && m.type, JSON.stringify(m));
       assert.ok(EFFECTS.includes(m.effect), `${m.id} effect ${m.effect}`);
       assert.ok((m.power ?? 0) >= 0 && (m.heal ?? 0) >= 0);
-      if (m.hits !== undefined) assert.ok(Number.isInteger(m.hits) && m.hits >= 1 && m.hits <= 3);
+      if (m.hits !== undefined) assert.ok(Number.isInteger(m.hits) && m.hits >= 1 && m.hits <= 5);
+      assert.ok(["WAVE", "GRIT", "GEAR", "SPEED", "GRAPH", "DELAY", "SOUL", "FATE", "MIXED"].includes(m.type), `${m.id} type ${m.type}`);
       if (m.crit !== undefined) assert.ok(m.crit > 0 && m.crit < 1);
     }
     for (const k of Object.keys(config.firstArcPassives)) assert.ok(ARC_IDS.includes(k));
@@ -2836,7 +2884,7 @@ describe("campaign state (state.js)", () => {
       const st = campaignState(store); st.load();
       return st;
     };
-    const base = { version: 1, collected: [], xp: 0 };
+    const base = { version: 2, collected: [], xp: 0 };
     const boot = load({ ...base, injuryStage: "boot" });
     assert.equal(boot.act4Unlocked, true, "a save in the walking boot is never re-locked");
     assert.equal(load({ ...base, injuryStage: "recovered" }).act4Unlocked, true);
@@ -2852,7 +2900,7 @@ describe("campaign state (state.js)", () => {
   test("save/load sanitizes tampered campaign fields", () => {
     const store = memoryStorage();
     store.setItem(STORAGE_KEY, JSON.stringify({
-      version: 1, collected: [], xp: 0,
+      version: 2, collected: [], xp: 0,
       arcOrder: ["med", "med", "grand", "nope", 7, null, "pacific"],
       defeatedDuelists: ["tower_ace", "tower_ace", "<img onerror>", "made_up", 3, "a".repeat(80)],
       activeArc: "grand",
@@ -2861,7 +2909,7 @@ describe("campaign state (state.js)", () => {
     assert.deepEqual([...st.arcOrder], ["med", "pacific"], "only main arcs, unique, order kept");
     assert.deepEqual([...st.defeatedDuelistsSet], ["tower_ace"]);
     assert.equal(st.activeArc, "atlantic", "a locked 'grand' falls back to the first open arc");
-    store.setItem(STORAGE_KEY, JSON.stringify({ version: 1, collected: [], xp: 0, activeArc: { evil: true }, arcOrder: "pacific", defeatedDuelists: "tower_ace" }));
+    store.setItem(STORAGE_KEY, JSON.stringify({ version: 2, collected: [], xp: 0, activeArc: { evil: true }, arcOrder: "pacific", defeatedDuelists: "tower_ace" }));
     st.load();
     assert.deepEqual([...st.arcOrder], []);
     assert.equal(st.defeatedDuelistsSet.size, 0);
@@ -2871,7 +2919,7 @@ describe("campaign state (state.js)", () => {
   test("load heals an arc that is complete but missing from arcOrder (bonus never paid twice)", () => {
     const store = memoryStorage();
     store.setItem(STORAGE_KEY, JSON.stringify({
-      version: 1, collected: arcCfg("pacific").stickers.slice(), xp: 500, defeatedDuelists: ["tide_warden"], arcOrder: [],
+      version: 2, collected: arcCfg("pacific").stickers.slice(), xp: 500, defeatedDuelists: ["tide_warden"], arcOrder: [],
     }));
     const st = campaignState(store); st.load();
     assert.deepEqual([...st.arcOrder], ["pacific"]);
@@ -2932,13 +2980,16 @@ describe("cross-module wiring: arcs, duels, renderer, minimap", () => {
     assert.match(story, /const loadout = buildLoadout\(\{ state, config \}\)/);
     assert.match(story, /duel\.run\(\{[\s\S]*moves: loadout\.moves/);
     const enc = MAIN_SRC.slice(MAIN_SRC.indexOf("async function duelistEncounter"), MAIN_SRC.indexOf("const BUILDING_ACTIONS"));
-    for (const k of ["moves: before.moves", "passive: before.passive", "foe: spec", "hp: state.hp", "maxHp: state.maxHp", "foeCanvas: [makeDuelistSprite(d.id, 0), makeDuelistSprite(d.id, 1)]"]) {
-      assert.ok(enc.includes(k), `duel.battle() is missing ${k}`);
+    // Every battle goes through fightFoe(): the packed carry-on, the foe spec, memory + year
+    const fight = MAIN_SRC.slice(MAIN_SRC.indexOf("async function fightFoe"), MAIN_SRC.indexOf("async function battleLost"));
+    for (const k of ["const lo = resolveCarryOn({ state, config, foe: spec });", "moves: lo.moves", "passive: lo.passive", "foe,", "hp: state.hp", "maxHp: state.maxHp", "memory: state.battleMemory(spec.memoryOf || id) || {}", "year: state.tripYear", "foeCanvas,"]) {
+      assert.ok(fight.includes(k), `duel.battle() is missing ${k}`);
     }
+    assert.ok(enc.includes("await fightFoe(d.id, spec, [makeDuelistSprite(d.id, 0), makeDuelistSprite(d.id, 1)])"));
     assert.match(enc, /if \(!res \|\| res\.interrupted\) return;/);
     assert.match(enc, /state\.defeatDuelist\(d\.id, spec\.xp \|\| 0\)/);
     assert.match(DUEL, /function battle\(\{\s*playerName = 'YOUSSEF', level = 1, hp = 100, maxHp = 100, moves = \[\], passive = null,\s*foe = \{\}, playerCanvas = null, foeCanvas = null,/);
-    assert.match(DUEL, /function run\(\{ playerName = 'YOUSSEF', level = 1, city = 'PARIS', playerCanvas = null, rivalCanvas = null, moves = null \} = \{\}\)/);
+    assert.match(DUEL, /function run\(\{ playerName = 'YOUSSEF', level = 1, city = 'PARIS', playerCanvas = null, rivalCanvas = null, moves = null, opening = '', onOpener = null \} = \{\}\)/);
   });
 
   test("the Act IV gate runs before RIVAL FATE on a cyan sticker", () => {
@@ -2952,7 +3003,7 @@ describe("cross-module wiring: arcs, duels, renderer, minimap", () => {
   test("engine → renderer: duelists + the cached defeated Set; engine routes A to hooks.duelist", () => {
     assert.equal((ENGINE.match(/defeatedDuelists: state\.defeatedDuelistsSet/g) || []).length, 2, "render + renderCleanFrame");
     assert.match(ENGINE, /case 'duelist': \{[\s\S]*?hooks\.duelist\?\.\(entity\.ref\)/);
-    assert.match(MAIN_SRC, /async duelist\(d\) \{\s*await duelistEncounter\(d\);/);
+    assert.match(MAIN_SRC, /async duelist\(d\) \{\s*if \(await storyHandles\('duelist', d\)\) return;\s*await duelistEncounter\(d\);/);
     assert.match(RENDERER, /const defeated = s\.defeatedDuelists \|\| EMPTY_SET;/);
     assert.match(RENDERER, /drawDuelBadge\(d, t, defeated\.has\(d\.id\)\)/);
     assert.match(RENDERER, /flip = f\.dest === 'HALIFAX'/);
@@ -2963,11 +3014,13 @@ describe("cross-module wiring: arcs, duels, renderer, minimap", () => {
     const SPRITES = read("js", "game", "sprites.js");
     for (const d of world.duelists) assert.match(SPRITES, new RegExp(`\\n\\s+${d.sprite}: \\{`), `missing sprite ${d.sprite}`);
     assert.match(MINIMAP, /export const MINI_SCALE = 2;/);
-    assert.match(MAIN_SRC, /minimap\.draw\(engine\.player, state\.collectedSet, now \/ 1000, state\.defeatedDuelistsSet\)/);
-    assert.match(MINIMAP, /if \(beaten\?\.has\?\.\(d\.id\)\) continue;/);
-    // 192×104 at 2px/tile stays a sensible radar size
-    assert.equal(WORLD_W * 2, 384);
-    assert.equal(WORLD_H * 2, 208);
+    assert.match(MAIN_SRC, /minimap\.draw\(engine\.player, state\.collectedSet, now \/ 1000, state\.defeatedDuelistsSet, mmExtras\)/);
+    assert.match(MINIMAP, /for \(const d of world\.duelists \|\| \[\]\) if \(!beaten\?\.has\?\.\(d\.id\)\) blip\(d\);/);
+    // the 384×208 world is shown through a 192×104-tile window at 2px/tile
+    assert.match(MINIMAP, /export const VIEW_W = 192;/);
+    assert.match(MINIMAP, /export const VIEW_H = 104;/);
+    assert.equal(WORLD_W, 384);
+    assert.equal(WORLD_H, 208);
   });
 
   test("the debug handle exposes buildLoadout() and campaignStep()", () => {
@@ -3071,35 +3124,44 @@ describe("battle SFX & page shell", () => {
 // ═══ Wave 4B: balance, copy, legacy guidance, coastlines & HUD polish ═══
 describe("Wave 4B: battle balance & move copy", () => {
   const DUEL = readFileSync(join(ROOT, "js", "ui", "duel.js"), "utf8");
+  const BATTLE = readFileSync(join(ROOT, "js", "game", "battle.js"), "utf8");
   const COMBAT = readFileSync(join(ROOT, "js", "game", "combat.js"), "utf8");
   const MAIN = readFileSync(join(ROOT, "js", "main.js"), "utf8");
   const MENU = readFileSync(join(ROOT, "js", "ui", "menu.js"), "utf8");
 
-  test("passive copy matches the code: +15% crit (PASSIVE_CRIT) and TIDE is a wave type", () => {
-    const crit = Number(DUEL.match(/const PASSIVE_CRIT = ([\d.]+);/)[1]);
+  test("passive copy matches the code: +15% crit (PASSIVE_CRIT) and TIDE moves are WAVE type", () => {
+    // The battle maths moved to game/battle.js; the old flavour types were folded into WAVE
+    const crit = Number(BATTLE.match(/export const PASSIVE_CRIT = ([\d.]+);/)[1]);
     assert.equal(crit, 0.15);
     const pct = Number(config.firstArcPassives.atlantic.desc.match(/\+(\d+)% critical/)[1]);
     assert.equal(pct / 100, crit, "the Atlantic passive text states the real crit bonus");
     assert.equal(config.firstArcPassives.atlantic.kind, "crit_boost");
-    const waveTypes = DUEL.match(/const WAVE_TYPES = new Set\(\[([^\]]+)\]\)/)[1];
-    for (const t of ["WAVE", "SOLAR", "ATAY", "TIDE"]) assert.ok(waveTypes.includes(`'${t}'`), `${t} gets Saltwater Grit`);
-    assert.equal(config.arcMoves.fundy_tidebreak.type, "TIDE");
-    const mul = Number(DUEL.match(/const PASSIVE_MUL = ([\d.]+);/)[1]);
+    assert.match(BATTLE, /passive\?\.kind === 'wave_boost' && m\.type === 'WAVE'/, "Saltwater Grit boosts WAVE moves");
+    assert.match(BATTLE, /TIDE: 'WAVE', SOLAR: 'WAVE'/, "older TIDE / SOLAR labels still count as WAVE");
+    assert.equal(config.arcMoves.fundy_tidebreak.type, "WAVE");
+    const mul = Number(BATTLE.match(/export const PASSIVE_MUL = ([\d.]+);/)[1]);
     assert.match(config.firstArcPassives.pacific.desc, new RegExp(`\\+${Math.round((mul - 1) * 100)}% damage`));
   });
 
-  test("every slot-4 recovery move is capped at pp: 2 per battle (SECOND WIND: heal 22, no guard)", () => {
-    const heals = [...COMBAT.matchAll(/^ {2}(\w+): \{\n([\s\S]*?)\n {2}\},/gm)].filter(([, , body]) => /\bheal: \d+/.test(body));
-    assert.ok(heals.length >= 6, "LARACHE ATAY, PAELLA, ESPETO, MINT TEA, CAFÉ SNACK, SECOND WIND");
-    for (const [, id, body] of heals) assert.match(body, /\bpp: 2\b/, `${id} has pp: 2`);
-    const sw = COMBAT.match(/second_wind: \{\n([\s\S]*?)\n {2}\},/)[1];
-    assert.match(sw, /heal: 22/);
-    assert.doesNotMatch(sw, /effect: 'guard'/, "no stacked guard on top of the heal");
+  test("recovery is capped per battle: snacks carry pp 2 (SUGAR RUSH 3); SECOND WIND heals 22 and rests 3 turns", () => {
+    // Duels v2 (deliberate change): the moves live in data/techniques.js. Snacks keep a
+    // per-battle pp cap; SECOND WIND is a technique (cost 1, cooldown 3), not a pp move.
+    const snacks = TECHNIQUES.filter((t) => t.snack);
+    assert.ok(snacks.length >= 6, "LARACHE ATAY, PAELLA, ESPETO, MINT TEA, CAFÉ SNACK, WOOD-FIRED, SUGAR RUSH");
+    for (const t of snacks) {
+      assert.ok(t.heal > 0, `${t.id} heals`);
+      assert.equal(t.pp, t.id === "sugar_rush" ? 3 : 2, `${t.id} pp`);
+    }
+    const sw = TECH.second_wind;
+    assert.equal(sw.heal, 22);
+    assert.equal(sw.cost, 1);
+    assert.equal(sw.cooldown, 3);
+    assert.ok(sw.effect !== "guard" && !(sw.effects || []).includes("guard"), "no stacked guard on top of the heal");
     // …and the live loadout carries them
     const st = campaignState(); st.load();
     const s4 = buildLoadout({ state: st, config }).moves[3];
     assert.ok(s4.heal > 0 && !s4.power, "slot 4 is the recovery slot");
-    assert.equal(s4.pp, 2);
+    assert.ok(s4.snack ? s4.pp === 2 : s4.id === "second_wind" && s4.cooldown === 3, `${s4.id}: capped (pp 2) or resting (cooldown 3)`);
     clearArc(st, "med");
     const atay = buildLoadout({ state: st, config }).moves[3];
     assert.equal(atay.id, "larache_atay");
@@ -3113,29 +3175,33 @@ describe("Wave 4B: battle balance & move copy", () => {
   });
 
   test("battle(): PP tracked per move, shown as PP x/y, spent moves refused with a bump", () => {
-    assert.match(DUEL, /pp: Number\.isInteger\(m\?\.pp\) && m\.pp > 0 \? m\.pp : null/, "normMove keeps a positive integer pp");
-    assert.match(DUEL, /pp: o\.moves\.map\(\(m\) => \(m\.pp \? m\.pp : null\)\)/, "uses left per move index");
-    assert.match(DUEL, /`PP \$\{ppLeft\[i\]\}\/\$\{m\.pp\}`/);
+    // Rules live in game/battle.js (covered numerically in travels-battle.test.mjs)
+    assert.match(BATTLE, /pp: Number\.isInteger\(m\?\.pp\) && m\.pp > 0 \? m\.pp : null/, "normalizeMove keeps a positive integer pp");
+    assert.match(BATTLE, /pp: moves\.map\(\(m\) => \(m\.pp \? m\.pp : null\)\)/, "uses left per move index");
+    // (the classic 4-move pick() is gone: every duel, the 2026 story one included, uses the kit cards)
+    assert.match(DUEL, /`PP \$\{a\.ppLeft\}\/\$\{m\.pp\}`/);
     assert.match(DUEL, /const NO_PP_LINE = 'No uses left for this battle!';/);
-    const loop = DUEL.slice(DUEL.indexOf("const spent = (i) =>"), DUEL.indexOf("await act('player', o.moves[i]);"));
-    assert.match(loop, /if \(spent\(i\)\) \{\s*audio\.play\('bump'\);\s*await step\(say\(NO_PP_LINE/);
-    assert.ok(loop.indexOf("st.pp[i]--") > loop.indexOf("if (spent(i))"), "PP is only spent on a legal pick");
-    assert.ok(loop.indexOf("st.turns++") > loop.indexOf("if (spent(i))"), "a refused pick is not a turn");
+    const loop = DUEL.slice(DUEL.indexOf("const spent = (i) =>"), DUEL.indexOf("await play(events);"));
+    assert.match(loop, /if \(refused\) \{[^\n]*\n\s*audio\.play\('bump'\);\s*await step\(say\(refused\.reason === 'redtape' \? RED_TAPE_LINE : NO_PP_LINE/);
+    const turn = BATTLE.slice(BATTLE.indexOf("export function resolveTurn"), BATTLE.indexOf("export function battleResult"));
+    assert.ok(turn.indexOf("b.turns++") > turn.indexOf("kind: 'blocked'"), "a refused pick is not a turn");
+    assert.ok(BATTLE.indexOf("me.pp[i]--") > 0, "PP is only spent when a move actually goes off");
   });
 
   test("foe AI: every heal (emergency or rotation) counts, capped at 2 per battle", () => {
-    assert.match(DUEL, /const FOE_MAX_HEALS = 2;/);
-    const ai = DUEL.slice(DUEL.indexOf("function foeChoice()"), DUEL.indexOf("try {", DUEL.indexOf("function foePlan()")));
-    assert.match(ai, /const m = foePlan\(\);\s*if \(m && m\.heal > 0\) st\.foeHeals\+\+;/, "one counter for every heal the foe uses");
-    assert.match(ai, /const healsLeft = st\.foeHeals < FOE_MAX_HEALS;/);
-    assert.match(ai, /m\.heal > 0 && \(f\.hp >= f\.max \* 0\.8 \|\| !healsLeft\)/, "rotation skips heals once the cap is hit");
-    assert.doesNotMatch(ai.slice(ai.indexOf("function foePlan()")), /foeHeals\+\+/, "foePlan never double-counts");
+    // The foe AI moved to game/battle.js (chooseFoeMove → foePlan)
+    assert.match(BATTLE, /export const FOE_MAX_HEALS = 2;/);
+    const ai = BATTLE.slice(BATTLE.indexOf("export function chooseFoeMove"), BATTLE.indexOf("function endOfRound"));
+    assert.match(ai, /const i = foePlan\(b\);[\s\S]*?b\.foeHeals\+\+/, "one counter for every heal the foe uses");
+    assert.match(ai, /const healsLeft = b\.foeHeals < FOE_MAX_HEALS;/);
+    assert.match(ai, /isHealMove\(m\) && \(f\.hp >= f\.max \* 0\.8 \|\| !healsLeft\)/, "rotation skips heals once the cap is hit");
+    assert.doesNotMatch(ai.slice(ai.indexOf("function foePlan(")), /foeHeals\+\+/, "foePlan never double-counts");
   });
 
   test("battle intro + Rival Fate's turn 1 heal / prep line", () => {
     assert.match(DUEL, /`\$\{F\.name\} \(\$\{F\.title\}\) challenges you!`/);
     assert.doesNotMatch(DUEL, /wants to battle!`\)\);\n\n {6}for/, "no 'TITLE NAME wants to battle!' in battle()");
-    assert.match(DUEL, /if \(m1\.heal > 0 && !m1\.power\) \{[\s\S]*?steadied up for \$\{city\} — ready for anything!/);
+    assert.match(DUEL, /if \(m1\.heal > 0 && !m1\.power\) \{[\s\S]*?takes a breath\. \$\{city\} is one flight away\./);
   });
 
   test("boss victory lines praise without handing over the badge early", () => {
@@ -3159,12 +3225,19 @@ describe("Wave 4B: battle balance & move copy", () => {
     assert.doesNotMatch(MENU, /a 4th move/);
   });
 
-  test("losing a duel restores max(pre-battle HP, 35) — never a free heal to 60", () => {
-    const enc = MAIN.slice(MAIN.indexOf("async function duelistEncounter"), MAIN.indexOf("// ── 12.") > 0 ? MAIN.indexOf("// ── 12.") : undefined);
-    assert.match(MAIN, /const LOSS_HP_FLOOR = 35;/);
-    assert.match(enc, /const preBattleHp = state\.hp;/);
-    assert.match(enc, /syncBattleHp\(Math\.max\(preBattleHp, LOSS_HP_FLOOR\)\);/);
+  test("losing a battle respawns at the last rest stop with full HP; 3 losses offer an easier try", () => {
+    // Phase 1 replaces the old "max(pre-battle HP, 35)" regroup (build spec: losses)
+    const enc = MAIN.slice(MAIN.indexOf("async function duelistEncounter"), MAIN.indexOf("const BUILDING_ACTIONS"));
+    const lost = MAIN.slice(MAIN.indexOf("async function battleLost"), MAIN.indexOf("async function earnStamp"));
+    assert.match(enc, /await battleLost\(d\.id, name, spec\.defeatLine, speaker\);/);
+    assert.match(lost, /const losses = state\.recordLoss\(id\);/);
+    assert.match(lost, /const r = respawnPoint\(\);/);
+    // the screen drains to black, the move happens on black, a soft fade back in
+    assert.match(lost, /await fx\.fade\(.*\);\s*moveTo\(mapOf\(r\.map\) \|\| world, r\.x, r\.y, r\.dir\);\s*state\.restoreAll\(\);[\s\S]*await fx\.unfade\(/);
+    assert.match(lost, /if \(losses >= 3 && !state\.hasFlag\(easierFlag\(id\)\)\)/);
+    assert.match(MAIN, /const foe = easier \? easierFoe\(scaleFoe\(known, state\.level\)\) : known;/);
     assert.doesNotMatch(enc, /state\.healHp\(60 - state\.hp\)/);
+    assert.doesNotMatch(MAIN, /LOSS_HP_FLOOR/);
   });
 
   test("every move & foe type has its own pill colour", () => {
@@ -3210,7 +3283,7 @@ describe("Wave 4B: Prof. Atlas & legacy saves", () => {
     assert.match(brief, /state\.injuryStage === 'none' \|\| openArcs\(\)\.length > 0/, "the picker survives the Achilles story while arcs remain");
     assert.match(brief, /if \(!atlasHasCampaignTalk\(\)\) return;/);
     assert.match(brief, /dialogue\.ask\('Which arc will you follow\?'/);
-    assert.match(MAIN, /const atlasCheckIn = npc\.id === 'prof' && atlasBriefed\(\) && atlasHasCampaignTalk\(\);\s*if \(!atlasCheckIn\) await dialogue\.say\(npcLines\(npc\), npc\.name\);/);
+    assert.match(MAIN, /const atlasCheckIn = story\.legacy && npc\.id === 'prof' && atlasBriefed\(\) && atlasHasCampaignTalk\(\);\s*if \(!atlasCheckIn\) await dialogue\.say\(npcLines\(npc\), npc\.name\);/);
   });
 });
 

@@ -12,6 +12,7 @@ const SNOW_COLORS = ['#ffffff', '#ffffff', '#dff4ff', '#bfe6fa'];
 const PETAL_COLORS = ['#f7a8c8', '#f48cb4', '#ffd0e0', '#f6d36a'];
 const MIST_COLORS = ['rgba(240,252,255,0.85)', 'rgba(200,240,250,0.75)'];
 const SAND_COLORS = ['#f0d08a', '#e6bc6a', '#f8e2a8'];
+const SMOKE_COLORS = ['rgba(214,214,220,0.7)', 'rgba(190,192,200,0.65)', 'rgba(232,232,236,0.6)'];
 const HEART_COLORS = ['#f05a8c', '#ff7aa8', '#e8406c'];
 const DROP_COLORS = ['#ffffff', '#bfe8fa', '#6ac4ec', '#3a96d8'];
 const CONFETTI_COLORS = ['#f05a5a', '#f2c23e', '#5ad06a', '#4cb4f0', '#c07af0', '#ff9a3c', '#ffffff'];
@@ -21,13 +22,59 @@ const HEART_BIG = ['.X.X.', 'XXXXX', '.XXX.', '..X..'];
 const HEART_SMALL = ['X.X', 'XXX', '.X.'];
 
 const pick = (arr) => arr[(Math.random() * arr.length) | 0];
+// Drifting kinds that reduced motion leaves out
+const DRIFT = { dust: 1, leaf: 1, firefly: 1, snow: 1, petal: 1, mist: 1, ember: 1, sand: 1, confetti: 1 };
+
+/**
+ * A fixed pool of MAX particle records: spawning reuses a dead one (or the
+ * oldest when all are alive), dying swaps the last live one into its slot.
+ * Nothing is allocated once the pool is warm.
+ */
+export function createPool(max = MAX) {
+  const pool = [];
+  let n = 0;
+  let oldest = 0; // when full, overwrite round-robin (roughly the oldest)
+  return {
+    get count() { return n; },
+    get items() { return pool; },
+    spawn() {
+      let p;
+      if (n < max) {
+        p = pool[n];
+        if (!p) { p = { type: '', x: 0, y: 0, vx: 0, vy: 0, g: 0, size: 1, age: 0, life: 1, drag: 0, sway: 0, swayF: 0, phase: 0, color: '' }; pool[n] = p; }
+        n++;
+      } else {
+        p = pool[oldest];
+        oldest = (oldest + 1) % max;
+      }
+      p.vx = 0; p.vy = 0; p.g = 0; p.size = 1; p.age = 0; p.drag = 0; p.sway = 0; p.swayF = 0; p.phase = 0;
+      return p;
+    },
+    kill(i) {
+      const last = --n;
+      if (i !== last) { const t = pool[i]; pool[i] = pool[last]; pool[last] = t; }
+    },
+  };
+}
 
 export function createParticles() {
-  const list = [];
+  const motion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
+  const pool = createPool(MAX);
+  const list = pool.items;
 
-  function add(p) {
-    if (list.length >= MAX) list.shift();
-    list.push({ vx: 0, vy: 0, g: 0, size: 1, age: 0, drag: 0, sway: 0, swayF: 0, phase: 0, ...p });
+  /** Fill a pooled particle from the fields given (a short-lived literal per spawn call, not per frame). */
+  function add(o) {
+    if (motion?.matches && DRIFT[o.type]) return;
+    const p = pool.spawn();
+    p.type = o.type; p.x = o.x; p.y = o.y; p.life = o.life; p.color = o.color;
+    if (o.vx !== undefined) p.vx = o.vx;
+    if (o.vy !== undefined) p.vy = o.vy;
+    if (o.g !== undefined) p.g = o.g;
+    if (o.size !== undefined) p.size = o.size;
+    if (o.drag !== undefined) p.drag = o.drag;
+    if (o.sway !== undefined) p.sway = o.sway;
+    if (o.swayF !== undefined) p.swayF = o.swayF;
+    if (o.phase !== undefined) p.phase = o.phase;
   }
 
   function drawMask(ctx, mask, x, y) {
@@ -43,7 +90,7 @@ export function createParticles() {
   }
 
   return {
-    get count() { return list.length; },
+    get count() { return pool.count; },
 
     dust(x, y) {
       for (let i = 0; i < 3; i++) {
@@ -95,10 +142,10 @@ export function createParticles() {
     },
 
     // Meadows & tulip fields: tumbling pink / gold petals
-    petal(x, y) {
+    petal(x, y, colors = PETAL_COLORS) {
       add({
         type: 'petal', x, y, vx: 6 + Math.random() * 8, vy: 5 + Math.random() * 6,
-        life: 2.5 + Math.random() * 1.5, color: pick(PETAL_COLORS), size: 2,
+        life: 2.5 + Math.random() * 1.5, color: pick(colors), size: 2,
         sway: 8 + Math.random() * 6, swayF: 1.6 + Math.random(), phase: Math.random() * 6.28,
       });
     },
@@ -112,6 +159,24 @@ export function createParticles() {
           life: 1 + Math.random() * 0.6, color: pick(MIST_COLORS), size: 2,
         });
       }
+    },
+
+    // Mint-tea steam (the Tangier Kasbah, Chapter 4): soft white puffs that
+    // rise and drift sideways (drift −1 left, +1 right) — down the right lane
+    steam(x, y, drift = 0) {
+      add({
+        type: 'mist', x: x + (Math.random() - 0.5) * 4, y, vx: drift * (14 + Math.random() * 10), vy: -6 - Math.random() * 6, drag: 0.4,
+        life: 1.6 + Math.random() * 0.8, color: pick(['rgba(255,255,255,0.75)', 'rgba(236,248,240,0.7)', 'rgba(220,240,228,0.6)']), size: 2,
+      });
+    },
+
+    // Chimney smoke (js/game/ambience/life.js): slow grey puffs leaning with the wind
+    smoke(x, y, drift = 0.25) {
+      add({
+        type: 'mist', x: x + (Math.random() - 0.5) * 2, y, vx: drift * (6 + Math.random() * 6), vy: -5 - Math.random() * 4, drag: 0.15,
+        life: 2.4 + Math.random() * 1.2, color: SMOKE_COLORS[(Math.random() * SMOKE_COLORS.length) | 0], size: 2,
+        sway: 2, swayF: 1.5 + Math.random(), phase: Math.random() * 6.28,
+      });
     },
 
     // Bonfire: warm sparks rising and flickering
@@ -173,10 +238,10 @@ export function createParticles() {
     },
 
     update(dt) {
-      for (let i = list.length - 1; i >= 0; i--) {
+      for (let i = pool.count - 1; i >= 0; i--) {
         const p = list[i];
         p.age += dt;
-        if (p.age >= p.life) { list.splice(i, 1); continue; }
+        if (p.age >= p.life) { pool.kill(i); continue; }
         if (p.type === 'firefly') {
           p.vx += (Math.random() - 0.5) * 20 * dt;
           p.vy += (Math.random() - 0.5) * 20 * dt;
@@ -195,7 +260,9 @@ export function createParticles() {
 
     // Draw in world space (ctx already transformed)
     draw(ctx, view) {
-      for (const p of list) {
+      const n = pool.count;
+      for (let i = 0; i < n; i++) {
+        const p = list[i];
         if (p.x < view.x - 8 || p.y < view.y - 8 || p.x > view.x + view.w + 8 || p.y > view.y + view.h + 8) continue;
         const t = p.age / p.life;
         const type = p.type;

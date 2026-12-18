@@ -15,13 +15,19 @@ import { el, clear, ico, bidiTitle } from './dom.js';
 import { REGIONS, REGION_LABEL, stickerMemory, plannedTag } from '../game/stickers.js';
 import { fetchWeather, paintWeather } from './weather.js';
 import { buildLoadout } from '../game/combat.js';
+import { DEX_STOLEN_TEXT } from '../../data/story/systems.js';
+import { JOURNAL_TEXT as JT, GREAT_SIGHT_PAGES, REGION_NAMES, POSTGAME_STORY_TEXT, ACHIEVEMENT_ICONS } from '../../data/story/postgame.js';
+import { withGameAchievements } from '../game/journal.js';
+import { NOTES_TEXT as NT } from '../../data/story/curiosity.js';
+import { KIT_TEXT as KT } from '../../data/story/kit.js';
 
 const TABS = [
-  { id: 'dex', label: 'STICKERDEX', short: 'DEX', icon: '★' },
+  { id: 'dex', label: 'FRIDGE', short: 'FRIDGE', icon: '★' },
   { id: 'map', label: 'MAP & FLY', short: 'MAP', icon: '✈' },
   { id: 'quests', label: 'QUESTS', short: 'QUESTS', icon: '❖' },
   { id: 'photos', label: 'POSTCARDS', short: 'PHOTOS', icon: '📷' },
-  { id: 'trainer', label: 'TRAINER', short: 'TRAINER', icon: '☺' },
+  { id: 'notes', label: 'NOTES', short: 'NOTES', icon: '✎' },
+  { id: 'trainer', label: 'TRAVEL CARD', short: 'CARD', icon: '☺' },
 ];
 
 const norm = (s) => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z]/g, '');
@@ -355,7 +361,13 @@ function act4Open(state, config) {
 }
 
 // `terrain` (the overworld thumbnail) is still accepted for older callers.
-export function createMenu({ root, config, stickers, state, world, terrain, audio, portrait, getPlayer, onFly, onSave, onReset, onPreview, onUseItem, onViewPhoto, onTrackQuest, onSelectArc }) {
+// `canFly(flyPoint)` → true, or a short reason string when Fly can't go
+// there yet (no Fly ability / town not walked into).
+// `journal` (main.js, story mode): what the story-mode Quests tab, Trainer
+// card, Stickerdex count and map read (js/game/journal.js). Without it, or
+// while journal.active() is false, the menu is the pre-story one.
+export function createMenu({ root, config, stickers, state, world, terrain, audio, portrait, getPlayer, onFly, onSave, onReset, onPreview, onUseItem, onViewPhoto, onTrackQuest, onSelectArc, canFly = () => true, journal = null }) {
+  const storyOn = () => !!journal?.active?.();
   root.hidden = true;
   let tab = 'dex';
   let filter = 'ALL';
@@ -455,6 +467,7 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
     else if (tab === 'map') renderMap();
     else if (tab === 'quests') renderQuests();
     else if (tab === 'photos') renderPhotos();
+    else if (tab === 'notes') renderNotes();
     else renderTrainer();
   }
 
@@ -475,7 +488,7 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
       'aria-pressed': dexView === id ? 'true' : 'false', text,
       onclick: () => { if (dexView !== id) { dexView = id; audio.play('cursor'); render(); } },
     });
-    return el('div', { class: 'dex-switch seg', role: 'group', 'aria-label': 'Stickerdex view' },
+    return el('div', { class: 'dex-switch seg', role: 'group', 'aria-label': 'Fridge and Field Guide' },
       btn('stickers', 'STICKERS'), btn('guide', `FIELD GUIDE (${seen}/${wild.length})`));
   }
 
@@ -533,7 +546,20 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
 
     const regions = [...new Set(wild.map((w) => w.region))];
     let no = 0;
-    const groups = el('div', { class: 'guide-groups' }, regions.map((r) => {
+    const sights = storyOn() ? journal.sights() : [];
+    const sightSel = sights.find((g) => `sight:${g.id}` === selectedWild) || null;
+    const sightGroup = sights.length ? el('section', { class: 'guide-group' },
+      el('h4', { class: 'guide-region px' }, el('span', { class: 'gold', text: JT.sightsHead }), el('span', { class: 'muted', text: ` ${sights.filter((g) => g.seen).length}/${sights.length} · ${JT.sightsSub}` })),
+      el('div', { class: 'guide-grid' }, sights.map((g) => el('button', {
+        type: 'button',
+        class: `guide-card is-gold${g.seen ? ' is-seen' : ' is-locked'}${selectedWild === `sight:${g.id}` ? ' is-sel' : ''}`,
+        'aria-label': g.seen ? `${g.name}, a Great Sight` : `Unseen Great Sight, ${g.where}`,
+        onclick: () => { selectedWild = `sight:${g.id}`; audio.play('cursor'); rerender(); },
+      },
+      el('span', { class: 'dex-no gold', text: '★' }),
+      el('span', { class: 'guide-emo', 'aria-hidden': 'true', text: g.icon }),
+      el('span', { class: 'dex-name', text: g.seen ? g.name : '???' }))))) : null;
+    const groups = el('div', { class: 'guide-groups' }, sightGroup, regions.map((r) => {
       const list = wild.filter((w) => w.region === r);
       const have = list.filter((w) => logs.get(w.id)).length;
       return el('section', { class: 'guide-group' },
@@ -558,7 +584,14 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
 
     const w = wild.find((x) => x.id === selectedWild);
     const log = w ? logs.get(w.id) : null;
-    const detail = !w ? el('div') : el('aside', { class: `dex-detail guide-detail${log ? '' : ' is-locked'}`, 'aria-live': 'polite' },
+    const detail = sightSel ? el('aside', { class: `dex-detail guide-detail is-gold${sightSel.seen ? '' : ' is-locked'}`, 'aria-live': 'polite' },
+      el('div', { class: 'guide-detail-art' }, el('span', { class: 'guide-big', 'aria-hidden': 'true', text: sightSel.icon })),
+      el('div', { class: 'dex-detail-head' },
+        el('h3', { class: 'px', text: sightSel.seen ? sightSel.name : '???' }),
+        el('span', { class: `tag ${sightSel.seen ? 'gold' : 'cyan'}`, text: sightSel.seen ? `★ ${JT.sightsHead.replace(/S$/, '')}` : JT.sightsSub.toUpperCase() })),
+      el('div', { class: 'muted', text: sightSel.where }),
+      el('p', { class: 'dex-memory', text: sightSel.seen ? String(POSTGAME_STORY_TEXT.sights[sightSel.id] || '').replace(/^NARRATOR: /, '') : `CLUE: ${sightSel.clue}` }))
+      : !w ? el('div') : el('aside', { class: `dex-detail guide-detail${log ? '' : ' is-locked'}`, 'aria-live': 'polite' },
       el('div', { class: 'guide-detail-art' }, el('span', { class: 'guide-big', 'aria-hidden': 'true', text: w.emoji })),
       el('div', { class: 'dex-detail-head' },
         el('h3', { class: 'px', text: log ? w.name : '???' }),
@@ -605,7 +638,8 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
       el('div', { class: 'muted', text: show ? `${s.country} · ${REGION_LABEL[s.region]} · ${s.area}` : `${REGION_LABEL[s.region]} · ${s.area}` }),
       show && s.quest ? el('div', { class: 'dex-quest', text: `☞ ${s.quest}` }) : null,
       show ? el('p', { class: 'dex-memory', text: memory }) : el('p', { class: 'dex-memory', text: `CLUE: ${s.clue}` }),
-      got ? el('div', { class: 'gold small', text: '★ Collected — in the Stickerdex' })
+      got ? el('div', { class: 'gold small', text: '★ On the fridge' })
+        : state.isStolen?.(s.id) ? el('div', { class: 'small hint', text: DEX_STOLEN_TEXT })
         : locked ? el('div', { class: 'small hint', text: '🔒 Complete rehab & rebook for 2027 to collect this sticker' })
         : el('div', { class: 'small hint', text: dist === 0 ? 'It\'s right here!' : `Not collected yet · head ${compass(dx, dy)} · ~${plural(dist, 'tile')}` }),
       el('div', { class: 'dex-actions' },
@@ -877,22 +911,30 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
       : from.id === f.id || km < 30 ? el('span', { class: 'map-dist', text: '📍 You are near here' })
         : el('span', { class: 'map-dist', title: 'Real-world great-circle distance' }, '✈ ', el('b', { text: `${km.toLocaleString()} km` }), ` from ${from.name}`);
     const foesHere = duelistsAt(f.id);
+    const flyWhy = canFly(f);
     const mainLeft = (config.arcs || []).filter((a) => !isAct(a) && !arcProg(state, a).cleared).length;
     const info = el('div', { class: 'map-info' },
       el('div', { class: 'map-info-title' },
         el('span', { class: 'px', text: f.name.toUpperCase() }),
         el('span', { class: 'muted small', text: zone ? zone.sub : f.group })),
       dist,
-      arc ? el('div', { class: `small ${arcClass(arc)}`, style: { color: 'var(--arc)' }, text: `◆ ${arcLabel(arc)} · ${arc.name}${activeArcOf(state) === arc.id ? ' (active)' : ''}` })
-        : f.id === 'ottawa' ? el('div', { class: 'small muted', text: '⌂ Home base — every Arc starts and ends here' }) : null,
+      storyOn() ? (() => {
+        const rid = world.regionAt?.(f.x, f.y);
+        const m = journal.mastery().find((r) => r.id === rid);
+        return m ? el('div', { class: `small${m.complete ? ' gold' : ''}`, text: JT.mapRegion(REGION_NAMES[rid] || rid, m.have, m.total, m.complete) }) : null;
+      })()
+        : arc ? el('div', { class: `small ${arcClass(arc)}`, style: { color: 'var(--arc)' }, text: `◆ ${arcLabel(arc)} · ${arc.name}${activeArcOf(state) === arc.id ? ' (active)' : ''}` })
+          : f.id === 'ottawa' ? el('div', { class: 'small muted', text: '⌂ Home base — every Arc starts and ends here' }) : null,
       el('div', { class: 'small', text: st ? (state.has(st.id) ? '★ Sticker collected' : st.status === 'planned' ? plannedText : '★ Gold sticker waiting here') : 'No sticker — but worth a visit!' }),
-      foesHere.map((d) => (beaten.has(d.id)
+      storyOn() ? null : foesHere.map((d) => (beaten.has(d.id)
         ? el('div', { class: 'small green', text: `✓ ${d.name} defeated` })
         : el('div', { class: 'small gold', text: `⚔ ${d.name} awaits here!${d.role === 'boss' ? ' (Arc boss)' : d.role === 'midboss' ? ' (mid-boss)' : ''}` }))),
-      lockedHere ? el('div', { class: 'small hint', text: grandIds.has(f.id) && !act4
+      lockedHere && !storyOn() ? el('div', { class: 'small hint', text: grandIds.has(f.id) && !act4
         ? `🔒 Act IV — clear ${plural(mainLeft, 'more Arc')} to unlock`
         : '🔒 Complete rehab & rebook for 2027' }) : null,
-      el('button', { type: 'button', class: 'btn', onclick: () => { close(false); onFly(f); } }, ico('✈'), ` FLY TO ${f.name.toUpperCase()}`),
+      flyWhy === true
+        ? el('button', { type: 'button', class: 'btn', onclick: () => { close(false); onFly(f); } }, ico('✈'), ` FLY TO ${f.name.toUpperCase()}`)
+        : el('div', { class: 'small hint fly-locked', text: `🔒 ${flyWhy}` }),
     );
 
     const groups = el('div', { class: 'fly-list' }, ['CANADA', 'EUROPE', 'AFRICA'].map((g) => el('div', { class: 'fly-group' },
@@ -902,7 +944,7 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
         const foe = duelistsAt(x.id).some((d) => !beaten.has(d.id));
         return el('button', {
           type: 'button', class: `chip${x.id === selectedFly ? ' is-active' : ''}${s2 && state.has(s2.id) ? ' got' : ''}`,
-          text: `${isLocked(x.id) ? '🔒 ' : s2 ? (state.has(s2.id) ? '★ ' : s2.status === 'planned' ? '✦ ' : '☆ ') : '· '}${x.name}${foe ? ' ⚔' : ''}`,
+          text: `${isLocked(x.id) ? '🔒 ' : s2 ? (state.has(s2.id) ? '★ ' : s2.status === 'planned' ? '✦ ' : '☆ ') : '· '}${x.name}${foe ? ' ⚔' : ''}${canFly(x) === true ? '' : ' ·'}`,
           style: dimmed(arcOfFly.get(x.id)) && x.id !== selectedFly ? { opacity: '0.5' } : undefined,
           dataset: { flyChip: x.id },
           onclick: () => pickFly(x, `[data-fly-chip="${x.id}"]`),
@@ -942,7 +984,9 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
         rerender();
       },
     });
-    const filters = el('div', { class: 'map-filters', role: 'group', 'aria-label': 'Highlight a campaign arc' },
+    // story mode: no arc campaign to highlight
+    if (storyOn()) mapArc = 'ALL';
+    const filters = storyOn() ? null : el('div', { class: 'map-filters', role: 'group', 'aria-label': 'Highlight a campaign arc' },
       filterChip('ALL', 'ALL'),
       (config.arcs || []).map((a) => filterChip(a.id, arcLabel(a), arcClass(a), a.name)));
 
@@ -990,13 +1034,13 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
     const cleared = list.filter((q) => questCleared(state, q)).length;
     return el('section', { class: 'quest-section' },
       el('div', { class: 'quest-section-head' },
-        el('h3', { class: 'px', text: 'OVERWORLD QUESTS' }),
-        el('span', { class: 'small muted', text: `${cleared}/${list.length} cleared · track one to pin it on the HUD` })),
+        el('h3', { class: 'px', text: storyOn() ? JT.sideHead : 'OVERWORLD QUESTS' }),
+        el('span', { class: 'small muted', text: storyOn() ? JT.sideSub(cleared, list.length) : `${cleared}/${list.length} cleared · track one to pin it on the HUD` })),
       el('div', { class: 'quest-list' }, list.map((q) => {
         const total = q.steps.length;
         const done = questStepsDone(state, q);
         const isClear = questCleared(state, q);
-        const tracking = activeId === q.id;
+        const tracking = !storyOn() && activeId === q.id;
         return el('article', { class: `quest oq${q.story ? ' is-story' : ''}${isClear ? ' done' : ''}${tracking ? ' tracking' : ''}`, 'aria-label': q.name },
           el('div', { class: 'quest-sum oq-sum' },
             el('div', { class: 'quest-title' },
@@ -1021,7 +1065,7 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
                 el('span', { class: 'reward', text: `+${q.xp} XP` }),
                 q.titleReward ? el('span', { class: 'reward title', text: `🏆 Title: ${q.titleReward}` }) : null),
               isClear ? el('span', { class: 'green small px', text: '✓ COMPLETE' })
-                : el('button', {
+                : storyOn() ? null : el('button', {
                   type: 'button', class: `btn${tracking ? '' : ' ghost'} oq-track`,
                   'aria-pressed': tracking ? 'true' : 'false',
                   text: tracking ? '★ TRACKING' : 'TRACK ON HUD',
@@ -1030,12 +1074,109 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
       })));
   }
 
+  // ── NOTES: the curiosity log (js/game/curiosity.js). Found cards are
+  //    written down; faint LEAD cards are things someone pointed at. ──
+  function renderNotes() {
+    const notes = journal?.notes?.();
+    const board = notes ? notes.board() : [];
+    body.append(el('p', { class: 'notes-intro small muted', text: board.length ? NT.intro : NT.empty }));
+    for (const m of board) {
+      body.append(el('section', { class: `notes-thread${m.solved ? ' is-solved' : ''}`, 'aria-label': m.title },
+        el('header', { class: 'notes-head' },
+          el('h3', { class: 'px', text: m.title }),
+          m.solved ? el('span', { class: 'notes-stamp px', text: NT.solved })
+            : el('span', { class: 'notes-count small', text: NT.count(m.found, m.total) })),
+        m.solved ? el('p', { class: 'notes-solved', text: m.solvedText }) : el('p', { class: 'notes-teaser small muted', text: m.teaser }),
+        el('ol', { class: 'notes-cards' }, m.cards.map((c) => (c.state === 'found'
+          ? el('li', { class: `note-card${c.isNew ? ' is-new' : ''}` },
+            el('div', { class: 'note-top' },
+              el('span', { class: 'note-title', text: c.title }),
+              c.isNew ? el('span', { class: 'note-new px', text: NT.newBadge }) : null),
+            el('div', { class: 'note-place small', text: c.place }),
+            el('p', { class: 'note-text', text: c.text }))
+          : el('li', { class: 'note-card is-lead' },
+            el('div', { class: 'note-top' }, el('span', { class: 'note-lead px', text: `? ${NT.lead}` })),
+            el('p', { class: 'note-text', text: c.rumor })))))));
+      // reading a thread clears its NEW marks (next time it opens)
+      if (m.unread) notes.markRead(m.id);
+    }
+    syncNotesBadge();
+  }
+  function syncNotesBadge() {
+    const n = journal?.notes?.();
+    root.querySelector('[data-tab="notes"]')?.classList.toggle('has-new', !!n?.unread);
+  }
+
   function renderQuests() {
-    body.append(renderCampaign() || '', renderSideQuests() || '', el('section', { class: 'quest-section' },
+    body.append(storyOn() ? renderStory() : renderCampaign() || '', renderSideQuests() || '', el('section', { class: 'quest-section' },
       el('div', { class: 'quest-section-head' },
         el('h3', { class: 'px', text: 'TRAVEL CHRONICLES' }),
         el('span', { class: 'small muted', text: "Youssef's real-life trips — the stories behind every sticker" })),
       renderChronicles()));
+  }
+
+  // ═══ 3s. THE STORY (story mode) — chapters, what's next, mastery stars ═══
+  function renderStory() {
+    const chapters = journal.chapters();
+    const t = journal.tracker();
+    const list = el('div', { class: 'quest-obj', role: 'list', 'aria-label': JT.storyHead },
+      chapters.map((c) => el('div', { class: `obj${c.state === 'done' ? ' done' : ''}`, role: 'listitem' },
+        el('span', { class: 'obj-box', 'aria-hidden': 'true', text: c.state === 'done' ? '✓' : c.state === 'current' ? '★' : '○' }),
+        el('span', { class: c.state === 'current' ? 'gold' : c.state === 'done' ? '' : 'muted', text: c.title }),
+        el('span', { class: 'sr-only', text: c.state === 'done' ? ` ${JT.done}` : c.state === 'current' ? ` ${JT.current}` : ` ${JT.ahead}` }))));
+    const story = el('article', { class: 'quest oq is-story', 'aria-label': JT.storyHead },
+      el('div', { class: 'quest-sum oq-sum' },
+        el('div', { class: 'quest-title' },
+          el('span', { class: 'qtag active', text: t?.title ? String(t.title).toUpperCase() : JT.current }),
+          el('span', { class: 'quest-name', text: JT.storyHead }),
+          t?.text ? el('span', { class: 'quest-loc', text: `${JT.next}: ${t.text}` }) : null)),
+      el('div', { class: 'quest-body' }, list));
+    const regions = journal.mastery();
+    const stars = el('div', { class: 'quest-obj', role: 'list', 'aria-label': JT.regionsHead }, regions.map((r) => {
+      const name = REGION_NAMES[r.id] || r.id.toUpperCase();
+      const sealed = r.state === 'sealed';
+      const text = sealed ? `${name} · ${JT.regionSealed}` : !r.total ? `${name} · ${JT.regionNone}` : r.complete ? `${name} · ${r.have}/${r.total}` : `${name} · ${r.have}/${r.total} · ${JT.left(r.missing.photos, r.missing.travellers, r.missing.wild)}`;
+      return el('div', { class: `obj${r.complete ? ' done' : ''}`, role: 'listitem' },
+        el('span', { class: `obj-box${r.complete ? ' gold' : ''}`, 'aria-hidden': 'true', text: r.complete ? '★' : sealed ? '🔒' : '☆' }),
+        el('span', { class: sealed ? 'muted' : '', text }));
+    }));
+    return el('section', { class: 'quest-section' },
+      el('div', { class: 'quest-section-head' },
+        el('h3', { class: 'px', text: JT.storyHead }),
+        el('span', { class: 'small muted', text: JT.storySub })),
+      el('div', { class: 'quest-list' }, story),
+      el('div', { class: 'quest-section-head' },
+        el('h3', { class: 'px', text: JT.regionsHead }),
+        el('span', { class: 'small muted', text: JT.regionsSub })),
+      el('div', { class: 'quest-list' }, el('article', { class: 'quest oq', 'aria-label': JT.regionsHead }, el('div', { class: 'quest-body' }, stars))));
+  }
+
+  /** The carry-on (story mode): Travel Style, the forged synergy, the four packed moves. */
+  function renderCarryOn() {
+    const co = journal.carryOn();
+    const syn = journal.synergy();
+    // the pre-story campaign labelled moves by arc ("Arc #2 (Atlantic)"); the story has no arcs
+    const noArc = (m) => (m && /\barc\b/i.test(String(m.src || m.source || m.from || m.origin || m.unlock || m.earned || '')) ? { ...m, src: '', source: '', from: '', origin: '', unlock: '', earned: '' } : m);
+    const lo = { moves: (co?.moves || []).map(noArc), passive: co?.passive || null, synergy: null, order: [] };
+    const box = renderLoadout(lo, { compact: true });
+    const banner = box.querySelector('.synergy-banner');
+    if (banner) {
+      clear(banner);
+      banner.append(
+        el('span', { class: 'synergy-kicker', text: syn ? JT.synergyKicker : JT.styleKicker }),
+        el('span', { class: 'synergy-name', text: syn ? syn.move : (co?.passive?.name || '') }),
+        el('p', { class: 'synergy-desc', text: syn ? JT.synergyWhy(syn.style, syn.move) : JT.noSynergy }));
+    }
+    const head = box.querySelector('.loadout-head h4');
+    if (head) head.textContent = JT.movesHead;
+    // the Kit (binder, pack, foe pages) opens over the menu, look-only
+    if (journal?.openKit) {
+      const fresh = journal.kitNew?.() || 0;
+      box.append(el('div', { class: 'kit-open-row' },
+        el('button', { type: 'button', class: 'btn', text: KT.openKit, onclick: () => { audio.play('select'); journal.openKit(); } }),
+        fresh ? el('span', { class: 'small gold', text: KT.menuNew.replace('{n}', String(fresh)) }) : null));
+    }
+    return box;
   }
 
   // ═══ 3a. MAIN CAMPAIGN — playable arcs, adaptive loadout, badges ═══
@@ -1187,6 +1328,17 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
       renderLoadout(loadoutOf()));
   }
 
+  /** The eight passport stamps (story mode) in the badge case's slots. */
+  function renderStampCase() {
+    return el('div', { class: 'badge-case', role: 'group', 'aria-label': JT.stampsHead }, journal.stamps().map((s) => el('div', {
+      class: `badge-slot${s.has ? ' got' : ''}`, role: 'img',
+      'aria-label': s.has ? `${s.name}: ${s.keeper}, ${s.town}` : `Stamp ${s.n}: not earned yet`,
+      title: s.has ? `${s.name} · ${s.keeper} · ${s.town}` : `#${s.n} · ???`,
+    },
+    el('span', { class: 'badge-ico', 'aria-hidden': 'true', text: s.has ? '🛂' : '·' }),
+    el('span', { class: 'badge-name', text: s.has ? s.name : `#${s.n}` }))));
+  }
+
   function renderBadgeCase() {
     const arcs = config.arcs || [];
     if (!arcs.length) return null;
@@ -1299,14 +1451,14 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
             onclick: () => { state.deletePhoto(p.id); audio.play('back'); rerender(); },
           }) : null);
       }))
-      : el('p', { class: 'album-empty muted small', text: 'No candid shots yet — press C anywhere: a beach, a ferry, a wild marmot…' });
+      : el('p', { class: 'album-empty muted small', text: 'No candid shots yet. Use the camera anywhere: a beach, a ferry, a marmot…' });
 
     body.append(
       el('div', { class: 'album-top' },
         el('div', { class: 'dex-summary' },
           el('span', { class: 'dex-count px', text: `★ ${snapped}/${spots.length} Iconic Spots` }),
           el('span', { class: 'cyan', text: `✦ ${plural(candid.length, 'Candid Shot')}` })),
-        el('span', { class: 'small hint', text: 'Press C anywhere in the world to snap a postcard!' })),
+        el('span', { class: 'small hint', text: 'Use the camera anywhere in the world to snap a postcard.' })),
       el('section', { class: 'album-sec' },
         el('h3', { class: 'album-h px', text: 'ICONIC VIEWPOINTS' }), iconic),
       el('section', { class: 'album-sec' },
@@ -1357,8 +1509,8 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
         bar('HP', hp, maxHp, 'hp'),
         bar('STA', sta, maxSta, 'sta')),
       el('div', { class: 'tc-badges' },
-        el('div', { class: 'tc-big px' }, ico('★'), ` ${state.collectedCount}/${state.total}`),
-        el('div', { class: 'small muted', text: 'STICKERS' }),
+        el('div', { class: 'tc-big px' }, ico('★'), storyOn() ? ` ${journal.magnets().have}/${journal.magnets().total}` : ` ${state.collectedCount}/${state.total}`),
+        el('div', { class: 'small muted', text: storyOn() ? JT.magnets : 'STICKERS' }),
         el('div', { class: 'small', text: `${plural(state.data.steps || 0, 'step')} · ${plural(state.data.discovered?.length || 0, 'place')} · ${plural(state.data.encounters?.length || 0, 'encounter')}` })),
     );
 
@@ -1417,7 +1569,8 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
 
     const citiesVisited = config.cities.filter((x) => x.status === 'visited').length;
     const stats = config.travelStats.map((s) => (s.label === 'Cities Visited' ? { ...s, value: String(citiesVisited) } : s));
-    stats.push({ label: 'Stickers Collected', value: `${state.collectedCount}/${state.total}` });
+    if (storyOn()) stats.push({ label: JT.magnetsStat, value: `${journal.magnets().have}/${journal.magnets().total}` });
+    else stats.push({ label: 'Stickers Collected', value: `${state.collectedCount}/${state.total}` });
     stats.push({ label: 'Postcards Snapped', value: String(photos.length) });
     if (side.length) stats.push({ label: 'Quests Cleared', value: `${questsCleared}/${side.length}` });
     const statList = el('div', { class: 'tstats' }, stats.map((s) => el('div', { class: 'tstat' }, el('span', { class: 'muted', text: s.label }), el('span', { class: 'gold', text: s.value }))));
@@ -1429,10 +1582,11 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
         el('div', { class: 'skill-bar', 'aria-label': `${s.level} of ${s.maxLevel}`, text: '▰'.repeat(s.level) + '▱'.repeat(Math.max(0, s.maxLevel - s.level)) }),
         el('div', { class: 'muted small', text: s.desc })))));
 
-    const feats = state.feats();
+    const feats = storyOn() ? journal.feats() : state.feats();
+    const owner = storyOn() ? withGameAchievements(config.achievements, journal.achievements(), JT.achievementInGame, ACHIEVEMENT_ICONS) : config.achievements;
     const achList = [
       ...feats.map((f) => ({ icon: f.unlocked ? f.icon : '🔒', name: f.name, description: f.description, locked: !f.unlocked, date: f.unlocked ? 'Unlocked in-game' : '', game: true })),
-      ...config.achievements,
+      ...owner,
     ];
     const achievements = el('div', { class: 'ach-grid' }, achList.map((a) => el('div', { class: `ach${a.locked ? ' locked' : ''}${a.game ? ' game' : ''}` },
       el('span', { class: 'ach-ico', 'aria-hidden': 'true', text: a.icon }),
@@ -1468,10 +1622,11 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
     paintSave();
 
     const section = (title, ...kids) => el('section', { class: 'tc-sec' }, el('h4', { class: 'px', text: title }), ...kids);
-    const badgeCase = renderBadgeCase();
+    const badgeCase = storyOn() ? renderStampCase() : renderBadgeCase();
     body.append(card,
-      badgeCase ? section('TRAVEL BADGES', badgeCase) : null,
-      (config.arcs || []).length ? section('ACTIVE BATTLE STYLE & MOVES', renderLoadout(loadoutOf(), { compact: true })) : null,
+      badgeCase ? section(storyOn() ? JT.stampsHead : 'TRAVEL BADGES', badgeCase) : null,
+      storyOn() ? section(JT.movesHead, renderCarryOn())
+        : (config.arcs || []).length ? section('ACTIVE BATTLE STYLE & MOVES', renderLoadout(loadoutOf(), { compact: true })) : null,
       titleRow ? section('TITLES', titleRow) : null, el('div', { class: 'tc-cols' },
       el('div', {},
         section('EQUIPMENT', equip),
@@ -1485,20 +1640,31 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
         section('SAVE DATA', resetWrap))));
   }
 
+  // Open / close: the panel fades in, and steps out in 140 ms (css .menu.is-closing)
+  // rather than vanishing; a re-open during the exit takes the menu straight back.
+  let isOpen = false;
+  let closeTimer = 0;
   function open(which = tab) {
     lastFocus = document.activeElement;
+    clearTimeout(closeTimer);
+    root.classList.remove('is-closing');
+    isOpen = true;
     root.hidden = false;
-    requestAnimationFrame(() => root.classList.add('is-open'));
+    requestAnimationFrame(() => { if (isOpen) root.classList.add('is-open'); });
     audio.play('select');
     lastPick = { id: null, at: 0 };
     select(which, { entering: true });
     root.querySelector(`[data-tab="${which}"]`)?.focus({ preventScroll: true });
+    syncNotesBadge();
   }
 
   function close(sound = true) {
-    if (root.hidden) return;
+    if (!isOpen) return;
+    isOpen = false;
     root.classList.remove('is-open');
-    root.hidden = true;
+    root.classList.add('is-closing');
+    clearTimeout(closeTimer);
+    closeTimer = setTimeout(() => { if (!isOpen) { root.hidden = true; root.classList.remove('is-closing'); } }, 140);
     mapObserver?.disconnect();
     mapObserver = null;
     tooltip.hidden = true;
@@ -1520,7 +1686,7 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
   }
 
   return {
-    get open() { return !root.hidden; },
+    get open() { return isOpen; },
     get tab() { return tab; },
     show: open,
     close,
@@ -1533,7 +1699,7 @@ export function createMenu({ root, config, stickers, state, world, terrain, audi
       if (e.code === 'Escape' || e.code === 'KeyX') { e.preventDefault(); close(); return true; }
       if (e.code === 'KeyM') { e.preventDefault(); if (tab === 'map') close(); else select('map'); return true; }
       if (e.code === 'KeyQ') { e.preventDefault(); if (tab === 'quests') close(); else select('quests'); return true; }
-      if (/^Digit[1-5]$/.test(e.code)) { e.preventDefault(); select(TABS[Number(e.code.slice(5)) - 1].id); return true; }
+      if (/^Digit[1-6]$/.test(e.code)) { e.preventDefault(); select(TABS[Number(e.code.slice(5)) - 1].id); return true; }
       return false;
     },
   };

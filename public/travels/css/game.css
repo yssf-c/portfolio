@@ -657,6 +657,78 @@ body[data-mode]:not([data-mode="play"]) .quest-tracker { opacity: 0; pointer-eve
 .fly-clouds i:nth-child(2) { top: 38%; left: 110%; animation-delay: 0.15s; }
 .fly-clouds i:nth-child(3) { top: 70%; left: 95%; animation-delay: 0.3s; }
 .is-sea .fly-clouds i:nth-child(3) { display: none; }
+/* Road trip: autumn hills + a two-lane road scroll past the bobbing hatchback */
+.fly.is-road { background: linear-gradient(#f2a868, #f8cc94 40%, #fbe2b8 62%); }
+[data-theme="night"] .fly.is-road { background: linear-gradient(#141430, #3a2c50 45%, #6a4058 62%); }
+.fly-road i {
+  position: absolute; left: 0; width: 300%;
+  background-repeat: repeat-x; image-rendering: pixelated;
+  animation: roadScroll 1.4s linear forwards;
+}
+/* far rust-and-plum ridges */
+.fly-road i:nth-child(1) {
+  bottom: 34%; height: 20%; animation-duration: 3.2s;
+  background-image: radial-gradient(ellipse 50% 100% at 50% 100%, #b4583a 0 98%, transparent 100%),
+    radial-gradient(ellipse 50% 100% at 50% 100%, #8a4a4a 0 98%, transparent 100%);
+  background-size: 260px 80%, 170px 100%; background-position: 0 100%, 90px 100%;
+}
+/* maple treeline: red, orange and gold crowns */
+.fly-road i:nth-child(2) {
+  bottom: 30%; height: 9%; animation-duration: 1.9s;
+  background-image: radial-gradient(circle 15px at 50% 100%, #f2b43a 0 98%, transparent 100%),
+    radial-gradient(circle 19px at 50% 100%, #e8702a 0 98%, transparent 100%),
+    radial-gradient(circle 23px at 50% 100%, #c83a2a 0 98%, transparent 100%),
+    linear-gradient(#8e2420, #8e2420);
+  background-size: 74px 100%, 52px 100%, 38px 100%, 100% 8px;
+  background-position: 11px 100%, 29px 100%, 0 100%, 0 100%;
+}
+/* verge, tarmac with a dashed yellow centre line, gravel shoulder */
+.fly-road i:nth-child(3) {
+  bottom: 0; height: 30%;
+  background-image: repeating-linear-gradient(90deg, #f2c23e 0 36px, transparent 36px 80px),
+    linear-gradient(#6a8a3a 0 14%, #b4a88e 14% 20%, #5a5c64 20% 92%, #b4a88e 92%);
+  background-size: 100% 6px, 100% 100%; background-position: 0 58%, 0 0;
+}
+[data-theme="night"] .fly-road i:nth-child(1), [data-theme="night"] .fly-road i:nth-child(2) { filter: brightness(0.55) saturate(0.8); }
+[data-theme="night"] .fly-road i:nth-child(3) { filter: brightness(0.7); }
+.is-road .fly-label { bottom: auto; top: 18%; }
+.fly-plane.is-car {
+  top: auto; bottom: 10%;
+  animation: drive 1.3s cubic-bezier(.3,.1,.4,1) forwards, carBob 0.24s steps(2) infinite;
+}
+/* Chapter 4: the coastal train — golden-hour sky, olive hills, the sea and the rails */
+.fly.is-rail { background: linear-gradient(#f4a85a, #f8c884 42%, #fce4b4 64%); }
+[data-theme="night"] .fly.is-rail { background: linear-gradient(#1a1838, #4a3050 45%, #8a5a58 64%); }
+.is-rail .fly-road i:nth-child(1) {
+  background-image: radial-gradient(ellipse 50% 100% at 50% 100%, #c8944a 0 98%, transparent 100%),
+    radial-gradient(ellipse 50% 100% at 50% 100%, #a8763a 0 98%, transparent 100%);
+}
+.is-rail .fly-road i:nth-child(2) {
+  background-image: radial-gradient(circle 9px at 50% 100%, #6a8a3a 0 98%, transparent 100%),
+    radial-gradient(circle 12px at 50% 100%, #5a7a32 0 98%, transparent 100%),
+    linear-gradient(#3a8ad0, #3a8ad0);
+  background-size: 46px 100%, 70px 100%, 100% 6px;
+  background-position: 7px 100%, 25px 100%, 0 100%;
+}
+.is-rail .fly-road i:nth-child(3) {
+  background-image: repeating-linear-gradient(90deg, #6a4a2a 0 6px, transparent 6px 18px),
+    linear-gradient(#c8b080 0 30%, #8a8e9a 30% 36%, #c8b080 36% 70%, #8a8e9a 70% 76%, #b4a07a 76%);
+  background-size: 100% 40%, 100% 100%; background-position: 0 30%, 0 0;
+}
+.fly-plane.is-train { width: 192px; height: 64px; animation-duration: 1.5s, 0.3s; }
+@keyframes roadScroll { to { transform: translateX(-66.66%); } }
+@keyframes drive {
+  0% { transform: translateX(0); }
+  50% { transform: translateX(calc(50vw + 60px)); }
+  100% { transform: translateX(calc(100vw + 260px)); }
+}
+@keyframes carBob { 50% { translate: 0 -3px; } }
+@media (prefers-reduced-motion: reduce) {
+  /* Road trip: no scrolling or bobbing — the car parked mid-screen on a still road */
+  .fly-road i, .fly-plane.is-car { animation: none; }
+  .fly-plane.is-car { left: calc(50% - 48px); }
+  .fly-plane.is-train { left: calc(50% - 96px); }
+}
 
 /* ── Touch controls ── */
 .touch { display: none; }
@@ -728,6 +800,23 @@ body[data-mode]:not([data-mode="play"]) .quest-tracker { opacity: 0; pointer-eve
   .pill-status { position: absolute; top: -6px; right: 6px; margin: 0; z-index: 1; }
   /* Quests stay 1 tap away in MENU; the 3-band layout stays overlap-free */
   .quest-tracker { display: none !important; }
+  /* …except the story's NEXT line: one compact row under the trainer pill,
+     so phones always know what's next (the chapter name lives in Quests) */
+  .quest-tracker.is-story:not([hidden]) {
+    display: grid !important;
+    margin-top: 6px; min-width: 0; gap: 3px 6px; padding: 5px 8px 6px 7px;
+    max-width: calc(100vw - 136px - 16px - var(--gut-l) - var(--gut-r) - 12px);
+    border-left-width: 4px;
+  }
+  .quest-tracker.is-story .qt-arc { display: none; }
+  /* the NEXT line reaches a little below the radar: banner + toasts step down */
+  .hud-tl:has(> .quest-tracker.is-story:not([hidden])) .zone-banner { top: calc(var(--row3) - var(--row2) + 24px); }
+  .stage:has(.quest-tracker.is-story:not([hidden])) .toast { top: calc(var(--row3) + 88px); }
+  .quest-tracker.is-story .qt-name {
+    font-size: 11px; line-height: 1.3; white-space: normal;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  }
+  .quest-tracker.is-story .qt-dir { font-size: 8.5px; padding: 2px 5px 1px; }
   .trainer-pill { padding: 5px 10px 5px 6px; max-width: calc(100vw - 136px - 16px - var(--gut-l) - var(--gut-r) - 12px); }
 
   /* Banner leaves the pill's column: centred under row 2, never on top of it */
@@ -855,6 +944,13 @@ body[data-mode]:not([data-mode="play"]) .quest-tracker { opacity: 0; pointer-eve
     linear-gradient(180deg, var(--duel-sky-a) 0, var(--duel-sky-b) 40%, transparent 40%),
     repeating-linear-gradient(0deg, var(--duel-ground-a) 0 8px, var(--duel-ground-b) 8px 16px);
 }
+.duel-bg {
+  display: block; width: 100%; height: 100%;
+  image-rendering: pixelated; image-rendering: crisp-edges;
+}
+.duel-arena.has-pixel-bg .duel-sky::before,
+.duel-arena.has-pixel-bg .duel-sky::after,
+.duel-arena.has-pixel-bg .duel-plat { display: none; }
 .duel-sky::before { /* pixel horizon ridge */
   content: ''; position: absolute; left: 0; right: 0; top: calc(40% - 6px); height: 6px;
   background: repeating-linear-gradient(90deg, var(--duel-ground-b) 0 12px, transparent 12px 20px, var(--duel-ground-b) 20px 28px, transparent 28px 44px);
@@ -974,6 +1070,9 @@ body[data-mode]:not([data-mode="play"]) .quest-tracker { opacity: 0; pointer-eve
   border: 2px solid transparent; border-radius: 5px;
 }
 .duel-move:hover, .duel-move.is-active { border-color: var(--dlg-border); background: rgba(44,58,106,0.08); }
+/* Chapter 6: LUCID, a slim fifth button under the 2×2 grid */
+.duel-move.is-lucid { grid-column: 1 / -1; min-height: 32px; grid-template-rows: auto; }
+.duel-move.is-lucid .duel-move-lbl { color: #6a4ab8; letter-spacing: 1px; }
 .duel-move.is-active { box-shadow: inset 0 0 0 1px var(--dlg-inner); }
 .duel-move:focus { outline: none; }
 .duel-move:focus-visible { outline: 2px solid var(--capsule-cyan); outline-offset: 1px; }
@@ -1014,6 +1113,27 @@ body[data-mode]:not([data-mode="play"]) .quest-tracker { opacity: 0; pointer-eve
 .t-sand { --type: #b07a2a; }
 .t-height { --type: #3a6a8a; }
 .t-glass { --type: #3a8aa8; }
+/* battle.js canonical types (WAVE GRIT GEAR SPEED GRAPH above) */
+.t-delay { --type: #5a6a8a; }
+.t-soul { --type: #2f8a4a; }
+.t-fate { --type: #5a3a8a; }
+.t-mixed { --type: #7a6a5a; }
+
+/* Type effectiveness vs the current foe: ▲ STRONG / ▼ WEAK beside the type pill */
+.duel-move-eff {
+  font-size: 6px; line-height: 1; padding: 3px 4px 2px; border-radius: 2px; white-space: nowrap;
+}
+.duel-move-eff.is-strong { background: #2f8a4a; color: #fff; }
+.duel-move-eff.is-weak { background: rgba(44, 58, 106, 0.16); color: var(--duel-menu-fg); }
+.duel-move.is-taped { opacity: 0.5; }
+.duel-move.is-taped .duel-move-lbl { text-decoration: line-through; text-decoration-color: #c8483c; }
+
+/* Foe HUD type pill (sits on the sub line beside the title) */
+.duel-hud-sub { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.duel-hud-type {
+  flex: none; font-size: 6px; line-height: 1; padding: 2px 4px 1px; border-radius: 2px;
+  background: var(--type, #2c3a6a); color: #fff; letter-spacing: 0.04em;
+}
 
 /* Limited-use (PP) moves: a tiny counter pill beside the type, greyed out once spent */
 .duel-move-meta { display: flex; align-items: center; gap: 4px; min-width: 0; }
@@ -1052,10 +1172,43 @@ body[data-mode]:not([data-mode="play"]) .quest-tracker { opacity: 0; pointer-eve
 .duel-status[data-kind="buff"] { background: #d08a1c; color: #fff8e0; }
 .duel-status[data-kind="guard"] { background: #1f8fa0; color: #fff; }
 .duel-status[data-kind="daze"] { background: #7a5ab8; color: #fff; }
+.duel-status[data-kind="delayed"] { background: #5a6a8a; color: #fff; }
+.duel-status[data-kind="jetlag"] { background: #2a3a7a; color: #fff; }
+.duel-status[data-kind="redtape"] { background: #c8483c; color: #fff; }
+.duel-status[data-kind="regen"] { background: #2f8a4a; color: #fff; }
+
+/* Phase change: a gold banner across the arena */
+.duel-banner {
+  position: absolute; left: 0; right: 0; top: 42%; z-index: 4; pointer-events: none;
+  padding: 6px 8px 5px; text-align: center; font-size: 9px; letter-spacing: 0.08em;
+  background: linear-gradient(90deg, transparent, #1a1408 12%, #1a1408 88%, transparent);
+  color: #f2c23e; border-top: 2px solid #c8aa76; border-bottom: 2px solid #c8aa76;
+}
+.duel-banner.is-on { animation: duelBanner 1.8s steps(9) both; }
+/* A countdown on a visible clock (Chapter 5 Standby; Chapter 7 reuses it) */
+.duel-clock {
+  position: absolute; left: 3%; top: 31%; z-index: 3; pointer-events: none;
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+  padding: 5px 8px 4px; background: #120c0a; border: 2px solid #5a4636; border-radius: 3px;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.45);
+}
+.duel-clock-n { font-weight: normal; font-size: 18px; line-height: 1; color: #ff5a3c; text-shadow: 0 0 6px rgba(255, 90, 60, 0.55); }
+.duel-clock-l { font-size: 6px; letter-spacing: 0.08em; color: #c8aa76; }
+.duel-clock.is-last { border-color: #ff5a3c; }
+.duel-clock.is-last .duel-clock-n { animation: blink 0.8s steps(2) infinite; }
+.duel-clock.is-tick { animation: duelClockTick 0.5s steps(4); }
+@keyframes duelClockTick { 30% { transform: scale(1.12); } }
+@media (prefers-reduced-motion: reduce) { .duel-clock.is-tick, .duel-clock.is-last .duel-clock-n { animation: none; } }
+.duel-arena.is-phase { animation: duelShake 0.56s steps(8); }
+@keyframes duelBanner { 0% { transform: scaleX(0); } 15%, 85% { transform: scaleX(1); opacity: 1; } 100% { transform: scaleX(1); opacity: 0; } }
 
 /* Heal (green), buff (gold) and guard (cyan) shimmers — one-shot, replayed from JS */
 .duel-arena .duel-mon.duel-hit-heal { animation: duelHealGlow 0.8s steps(4); }
 .duel-arena .duel-mon.duel-buff { animation: duelBuffGlow 0.9s steps(6); }
+/* MIRAGE VEIL (Chapter 4): a heat-shimmer double either side of the foe */
+.duel-arena .duel-mon.is-veiled { filter: drop-shadow(10px 0 0 rgba(244, 180, 42, 0.45)) drop-shadow(-10px 0 0 rgba(84, 66, 176, 0.45)); animation: veilShimmer 1.2s steps(4) infinite; }
+@keyframes veilShimmer { 50% { opacity: 0.78; } }
+@media (prefers-reduced-motion: reduce) { .duel-arena .duel-mon.is-veiled { animation: none; } }
 .duel-arena .duel-mon.duel-shield { animation: duelShieldGlow 0.9s steps(4); }
 .duel-arena .duel-hud.duel-hit-heal { animation: duelHudHeal 0.8s steps(4); }
 .duel-mon.foe.is-faint { transition: transform 0.6s steps(6), opacity 0.6s steps(6); transform: translateY(45%); opacity: 0; }
@@ -1207,10 +1360,292 @@ body[data-mode]:not([data-mode="play"]) .quest-tracker { opacity: 0; pointer-eve
   .duel-arena.is-crit .duel-redflash { animation: none; opacity: 0.18; }
   .duel-mon.is-flash .duel-sprite { animation: none; opacity: 0.6; }
   .duel-blackout { transition: none; }
+  .duel-banner.is-on, .duel-arena.is-phase { animation: none; }
   /* Heal / buff / guard: a calm static glow instead of a flicker */
   .duel-arena .duel-mon.duel-hit-heal, .duel-arena .duel-mon.duel-buff, .duel-arena .duel-mon.duel-shield,
   .duel-arena .duel-hud.duel-hit-heal { animation: none; }
   .duel-arena .duel-mon.duel-hit-heal { filter: drop-shadow(0 0 4px #5fe07a); }
   .duel-arena .duel-mon.duel-buff { filter: drop-shadow(0 0 4px #f2c23e); }
   .duel-arena .duel-mon.duel-shield { filter: drop-shadow(0 0 4px #4cd2e4); }
+}
+
+/* Interlude: Lt. Final Call on the departures screen — sits above the
+   world, under the dialogue box (71), centred in the upper half. */
+.final-call {
+  position: fixed; z-index: 70; pointer-events: none;
+  left: 50%; top: 18%;
+  transform: translateX(-50%);
+  padding: 8px; background: #111522;
+  border: 3px solid #2a3148; box-shadow: 0 0 0 3px #0a0c14, 0 10px 30px rgba(0, 0, 0, 0.55);
+}
+.final-call__screen {
+  display: block; width: min(384px, 72vw); height: auto;
+  image-rendering: pixelated;
+}
+
+/* Set piece HUD (js/ui/setpiece.js): title, a draining meter, a count */
+.setpiece {
+  position: absolute; z-index: 21; left: 50%; transform: translateX(-50%);
+  top: calc(max(12px, env(safe-area-inset-top)) + 104px); /* below the toast line */
+  display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; align-items: center;
+  min-width: 200px; max-width: min(320px, calc(100vw - 24px));
+  padding: 6px 10px 7px;
+  background: var(--hud-bg); color: var(--hud-fg);
+  border: 2px solid var(--hud-border); border-left: 5px solid #5aa8e8;
+  box-shadow: inset 0 0 0 2px var(--hud-inner), 0 3px 0 var(--hud-shadow);
+  border-radius: 6px; pointer-events: none;
+}
+.setpiece[hidden] { display: none; }
+/* Phones: the top is full (pill, radar, NEXT line); sit just above the d-pad instead */
+@media (max-width: 720px) {
+  .setpiece { top: auto; bottom: calc(max(14px, env(safe-area-inset-bottom)) + 152px); }
+}
+.sp-title { font-size: 8px; grid-column: 1 / -1; letter-spacing: 0.04em; }
+.sp-meter { height: 8px; border-radius: 2px; background: rgba(0,0,0,0.25); overflow: hidden; box-shadow: inset 0 0 0 1px var(--hud-border); }
+.sp-meter i { display: block; height: 100%; width: 100%; background: #5aa8e8; transition: width 0.12s linear; }
+.sp-info { font-size: 12px; font-weight: 700; white-space: nowrap; }
+.setpiece.is-pop { animation: sp-pop 0.35s steps(3); border-left-color: #f0c05a; }
+@keyframes sp-pop { 0% { transform: translateX(-50%) scale(1.08); } 100% { transform: translateX(-50%) scale(1); } }
+@media (prefers-reduced-motion: reduce) { .sp-meter i { transition: none; } .setpiece.is-pop { animation: none; } }
+/* Shot-clock rooms (the arena tunnels): red digits on black, red meter */
+.setpiece.is-shotclock { border-left-color: #ff5a3c; }
+.setpiece.is-shotclock .sp-meter i { background: #ff5a3c; }
+.setpiece.is-shotclock .sp-info { font-family: 'Press Start 2P', monospace; font-size: 10px; font-weight: normal; color: #ff7a5c; }
+.setpiece.is-shotclock.is-late .sp-info { color: #ff3a2a; animation: blink 0.8s steps(2) infinite; }
+@media (prefers-reduced-motion: reduce) { .setpiece.is-shotclock.is-late .sp-info { animation: none; } }
+
+
+/* Keep the playing surface continuous through the two Fate encounters. */
+.duel-arena.court .duel-sky {
+  background:
+    linear-gradient(#181a32 0 35%, #392940 35% 38%, transparent 38%),
+    linear-gradient(90deg, transparent 49.6%, #f4f0e8 49.6% 50.4%, transparent 50.4%),
+    repeating-linear-gradient(0deg,#805139 0 2px,#bc804d 2px 14px,#daaa70 14px 16px,#bd8859 16px 30px);
+  filter: brightness(.64);
+}
+.duel-arena.court .duel-sky::before, .duel-arena.summit .duel-sky::before {
+  inset: 0; width: auto; height: auto; clip-path: none; box-shadow: none;
+  background: repeating-linear-gradient(90deg,#302945 0 12px,transparent 12px 16px) 0 22% / 100% 6% no-repeat;
+}
+.duel-arena.summit .duel-sky {
+  background: linear-gradient(#576896,#bacce6 40%,#f4f6ff 40% 43%,#c2d4ed 43% 69%,#dce7f4 69%);
+}
+.duel-arena.summit .duel-sky::before {
+  background: #859abe;
+  clip-path: polygon(0 24%,12% 36%,26% 13%,41% 35%,48% 28%,58% 39%,74% 18%,89% 33%,100% 17%,100% 40%,0 40%);
+}
+.duel-arena.court .duel-sky::after { display: none; }
+.duel-arena.court .duel-plat, .duel-arena.summit .duel-plat {
+  background: radial-gradient(ellipse,#39294088 0 42%,transparent 43%);
+}
+/* toasts wait (js/ui/toast.js setToastHeld) under scenes; the START menu and the fridge still show them */
+body.overlay-focus .toast, body:not([data-mode="play"]):not([data-mode="menu"]):not([data-mode="fridge"]) .toast { visibility: hidden; }
+/* an arrival: the zone banner plays over the travel theater's fade-out and the establishing shot */
+body[data-mode="fly"] #zone-banner, body[data-mode="arrive"] #zone-banner { visibility: visible; }
+/* the HUD eases out and back in (no pop around every line of dialogue): opacity
+   fades, visibility flips after the fade-out and at once on the way back */
+.hud { transition: opacity 0.16s steps(4, end), visibility 0s linear 0s; }
+body.field-focus .hud, body:not([data-mode="play"]) .hud { visibility: hidden; opacity: 0; transition: opacity 0.12s steps(3, end), visibility 0s linear 0.12s; }
+@media (prefers-reduced-motion: reduce) { .hud, body.field-focus .hud, body:not([data-mode="play"]) .hud { transition: none; } }
+/* the doorway iris covers the HUD as it closes and uncovers it as it opens: no pop out / back in
+   (after the rule above: same specificity, so order decides) */
+body[data-mode="wipe"]:not(.field-focus) .hud { visibility: visible; opacity: 1; transition: none; }
+/* a child can't outshine a faded parent (opacity 0): the bar a shown control
+   lives in stays up, and everything else in it steps out instead */
+body.field-camera[data-mode="play"] .hud-tr { visibility: visible; opacity: 1; transition: none; }
+body.field-camera[data-mode="play"] .hud-tr > :not(#btn-camera) { visibility: hidden; }
+body.field-camera[data-mode="play"] #btn-camera { visibility: visible; }
+body[data-mode="fly"] .hud-tl, body[data-mode="arrive"] .hud-tl { visibility: visible; opacity: 1; transition: none; }
+body[data-mode="fly"] .hud-tl > :not(#zone-banner), body[data-mode="arrive"] .hud-tl > :not(#zone-banner) { visibility: hidden; }
+
+@media (max-width: 700px) {
+  .stage .hud-br { display: none; }
+  .stage .hud-tr { left: auto; right: 8px; gap: 4px; flex-wrap: nowrap; }
+  .stage .hud-tl { top: max(10px, env(safe-area-inset-top)); left: 8px; }
+  .stage .trainer-pill { min-height: 44px; max-width: calc(100vw - 180px); }
+  .stage .quest-tracker.is-story:not([hidden]) { max-width: calc(100vw - 16px); min-height: 44px; }
+  .stage .quest-tracker.is-story .qt-name { font-size: 14px; }
+  #stage .hud-btn { min-width: 44px; min-height: 44px; padding: 0 6px; }
+  .stage #btn-camera { position: fixed; right: 12px; bottom: calc(140px + env(safe-area-inset-bottom)); }
+  .menu-head .hud-btn { width: 44px; height: 44px; padding: 0; justify-content: center; }
+  .menu-head .menu-title, .menu-head .hb-lbl { display: none; }
+}
+.field-focus .setpiece { top: max(12px, env(safe-area-inset-top)); bottom: auto; }
+.field-focus .sp-info { white-space: normal; font-size: 14px; }
+@media (prefers-reduced-motion: reduce) {
+  .duel-arena.is-shake, .duel-arena.is-phase, .duel-arena.is-crit .duel-redflash,
+  .duel-sky::after, .setpiece.is-shotclock.is-late .sp-info { animation: none; }
+}
+@media (min-height: 650px) {
+  .duel-moves .duel-desc { font-size: 14px; line-height: 1.35; }
+}
+
+/* ═══ PIXEL CUTSCENE THEATER & IRIS WIPE ═══ */
+.cutscene {
+  position: fixed; inset: 0; z-index: 65;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(8, 10, 18, 0.88);
+  padding: 16px;
+  cursor: pointer;
+}
+.cutscene[hidden] { display: none; }
+.cutscene.is-wipe {
+  background: transparent;
+  padding: 0;
+  pointer-events: none;
+  cursor: default;
+}
+.cutscene.is-wipe .cutscene-canvas {
+  width: 100vw; height: 100dvh;
+  object-fit: fill;
+  border: 0; box-shadow: none; border-radius: 0;
+}
+.cutscene-stage {
+  position: relative;
+  width: min(860px, 94vw);
+  background: #14182a;
+  border: 4px solid #f2c23e;
+  box-shadow: 0 0 0 3px #0c101e, 0 12px 36px rgba(0, 0, 0, 0.65);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.cutscene-stage.is-vs {
+  width: min(760px, 94vw);
+  border-color: #fff4c4;
+}
+.cutscene-canvas {
+  display: block;
+  width: 100%; height: auto;
+  aspect-ratio: 16 / 10;
+  image-rendering: pixelated; image-rendering: crisp-edges;
+}
+.cutscene-caption {
+  padding: 10px 14px;
+  background: #1a2448;
+  border-top: 3px solid #f2c23e;
+  color: #fff8e0;
+  font-size: clamp(9px, 1.4vw, 12px);
+  line-height: 1.5;
+  letter-spacing: 0.04em;
+  text-align: center;
+  min-height: 36px;
+}
+.cutscene-stage.is-vs .cutscene-caption { display: none; }
+.cutscene-skip {
+  position: absolute; right: 10px; top: 8px;
+  padding: 4px 7px;
+  background: rgba(12, 16, 30, 0.8);
+  border: 2px solid rgba(242, 194, 62, 0.7);
+  color: #ffe48a;
+  font-size: 7px;
+  letter-spacing: 0.06em;
+  pointer-events: none;
+}
+
+/* Full-bleed pixel travel scene inside #fly */
+.fly-scene {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%;
+  object-fit: cover;
+  image-rendering: pixelated; image-rendering: crisp-edges;
+  z-index: 0;
+}
+.fly.has-pixel-scene .fly-clouds,
+.fly.has-pixel-scene .fly-road,
+.fly.has-pixel-scene .fly-plane { opacity: 0; pointer-events: none; }
+.fly.has-pixel-scene .fly-label {
+  position: absolute; left: 50%; bottom: 11%; transform: translateX(-50%); z-index: 2;
+  width: max-content; max-width: 90vw;
+  background: rgba(16, 22, 42, 0.9);
+  border: 3px solid #f2c23e;
+  box-shadow: 0 0 0 2px #0c101e, 0 6px 18px rgba(0, 0, 0, 0.45);
+  padding: 10px 18px;
+  border-radius: 4px;
+}
+
+@media (max-width: 600px) {
+  .cutscene { padding: 8px; }
+  .cutscene-caption { padding: 8px 10px; font-size: 8px; }
+  .cutscene-skip { font-size: 6px; padding: 3px 5px; }
+}
+
+/* Cinematic letterbox bars for directed in-world story scenes */
+.letterbox {
+  position: absolute; left: 0; right: 0; height: 42px;
+  background: #080a12;
+  z-index: 48;
+  pointer-events: none;
+  transition: transform 0.45s cubic-bezier(0.22, 0.8, 0.26, 1);
+}
+.letterbox-top { top: 0; border-bottom: 2px solid rgba(242, 194, 62, 0.45); transform: translateY(-100%); }
+.letterbox-bot { bottom: 0; border-top: 2px solid rgba(242, 194, 62, 0.45); transform: translateY(100%); }
+.stage.has-letterbox .letterbox-top,
+.stage.has-letterbox .letterbox-bot { transform: translateY(0); }
+.stage.has-letterbox .hud { opacity: 0; pointer-events: none; transition: opacity 0.3s ease; }
+@media (max-width: 600px) {
+  .letterbox { height: 28px; }
+}
+
+/* ═══ TRANSITIONS — js/ui/veil.js · js/ui/transitions.js · main.js beats ═══
+   Flat black only: one fill, two shutter bars, one sweep panel. The veil sits
+   over the canvas, HUD and letterbox and under the dialogue (a line can be read
+   on black), the cutscene theater (65) and the duel (78). */
+.veil { position: fixed; inset: 0; z-index: 64; pointer-events: none; overflow: hidden; }
+.veil.is-on { pointer-events: auto; } /* no tap falls through to the map mid-transition */
+/* the phone's controls stay above a fade: a thumb can rest on the d-pad, ready for a run's GO */
+body:has(.veil.is-on) .touch { z-index: 65; }
+.veil-fill { position: absolute; inset: 0; background: #000; opacity: 0; }
+.veil-fill.is-on { opacity: 1; }
+.veil-bar { position: absolute; left: 0; right: 0; height: 50.5%; background: #000; }
+.veil-bar.is-top { top: 0; transform: translateY(-101%); }
+.veil-bar.is-bot { bottom: 0; transform: translateY(101%); }
+.veil-bar.is-on { transform: translateY(0); }
+.veil-sweep { position: absolute; inset: 0; background: #000; transform: translateX(-101%); visibility: hidden; }
+.veil-sweep.is-left { transform: translateX(-101%); visibility: visible; }
+.veil-sweep.is-cover { transform: translateX(0); visibility: visible; }
+.veil-sweep.is-right { transform: translateX(101%); visibility: visible; }
+
+/* Chapter cards: in the letterbox frame, a flat plate with the letterbox's own rule lines */
+.chapter-card {
+  /* the upper third: Youssef (the frame's centre) stays in shot under the title */
+  position: absolute; left: 50%; top: 31%; z-index: 49;
+  transform: translate(-50%, calc(-50% + 6px));
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
+  width: max-content; max-width: calc(100vw - 32px);
+  padding: 16px 28px 14px;
+  background: #080a12; color: #f4ecd8; text-align: center;
+  border-top: 2px solid rgba(242, 194, 62, 0.45);
+  border-bottom: 2px solid rgba(242, 194, 62, 0.45);
+  opacity: 0; pointer-events: none;
+  transition: opacity 0.26s linear, transform 0.26s steps(3, end);
+}
+.chapter-card[hidden] { display: none; }
+.chapter-card.is-on { opacity: 1; transform: translate(-50%, -50%); }
+.cc-name { font-size: 14px; line-height: 1.6; }
+.cc-sub { font-family: 'Roboto Mono', monospace; font-size: 11px; letter-spacing: 0.22em; color: #e8c86a; }
+.chapter-card.is-complete .cc-name { font-size: 11px; color: #cfc6b4; }
+.chapter-card.is-complete .cc-sub { letter-spacing: 0.42em; }
+@media (max-width: 600px) {
+  .chapter-card { padding: 12px 16px 10px; gap: 8px; }
+  .cc-name { font-size: 11px; }
+  .chapter-card.is-complete .cc-name { font-size: 9px; }
+  .cc-sub { font-size: 9px; }
+}
+
+/* Exits: the dialogue box steps out in 140 ms (a following line reuses it instead) */
+.dialogue.is-closing { pointer-events: none; }
+.dialogue.is-closing .dlg-box, .dialogue.is-closing .dlg-choices { animation: dlgOut 0.14s ease-in forwards; }
+.dialogue.is-reused .dlg-box { animation: none; }
+@keyframes dlgOut { to { transform: translateY(8px); opacity: 0; } }
+/* the START menu fades out with its panel settling, in 140 ms */
+.menu.is-closing { opacity: 0; transition: opacity 0.14s linear; pointer-events: none; }
+.menu.is-closing .menu-panel { animation: menuOut 0.14s ease-in forwards; }
+@keyframes menuOut { to { transform: translateY(8px) scale(0.985); opacity: 0; } }
+@keyframes fadeOutOnly { to { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .chapter-card { transition: opacity 0.2s linear; transform: translate(-50%, -50%); }
+  .dialogue.is-closing .dlg-box, .dialogue.is-closing .dlg-choices,
+  .menu.is-closing .menu-panel { animation: fadeOutOnly 0.12s linear forwards; }
+  .veil-bar, .veil-sweep { display: none; }
 }

@@ -168,6 +168,8 @@
 }
 .guide-card:hover { transform: translateY(-2px); border-color: var(--gold-dim); }
 .guide-card.is-sel { border-color: var(--gold); box-shadow: 0 0 0 2px rgba(200,170,118,0.25); }
+/* Phase 6: a Great Sight page is gold (functional marker; the look is the director's) */
+.guide-card.is-gold { border-color: var(--gold); }
 .guide-emo { font-size: 30px; line-height: 1.1; font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', system-ui, sans-serif; }
 .guide-card.is-locked .guide-emo, .guide-detail.is-locked .guide-big { filter: brightness(0) opacity(0.45); }
 [data-theme="night"] .guide-card.is-locked .guide-emo, [data-theme="night"] .guide-detail.is-locked .guide-big { filter: brightness(0) invert(0.22) opacity(0.9); }
@@ -763,3 +765,27 @@ button.badge-slot:hover { border-color: var(--gold-dim); }
   .badge-name { font-size: 5px; }
   .loadout-name { font-size: 7px; }
 }
+
+/* ── NOTES: the curiosity log. Flat paper cards; a LEAD is a dashed,
+   faint card; NEW is a small solid tag; SOLVED a flat stamp. ── */
+.menu-tab.has-new::after { content: ''; display: inline-block; width: 6px; height: 6px; margin-left: 6px; background: var(--gold); vertical-align: middle; }
+.notes-intro { margin: 0 0 14px; }
+.notes-thread { margin: 0 0 18px; padding: 12px 14px 14px; background: var(--panel); border: 1px solid var(--panel-border); border-left: 3px solid var(--cyan); }
+.notes-thread.is-solved { border-left-color: var(--gold); }
+.notes-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding-bottom: 8px; margin-bottom: 8px; border-bottom: 2px dashed var(--panel-border); }
+.notes-head h3 { margin: 0; font-size: 10px; font-weight: 400; color: var(--gold); }
+.notes-count { color: var(--dim); font-variant-numeric: tabular-nums; }
+.notes-stamp { font-size: 8px; color: var(--gold); border: 2px solid var(--gold); padding: 3px 6px; transform: rotate(-3deg); }
+.notes-teaser, .notes-solved { margin: 0 0 10px; }
+.notes-solved { color: var(--cream); line-height: 1.55; }
+.notes-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.note-card { padding: 9px 10px 10px; background: var(--bg); border: 1px solid var(--panel-border); }
+.note-card.is-lead { background: transparent; border-style: dashed; color: var(--dim); }
+.note-card.is-new { border-color: var(--gold-dim); }
+.note-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.note-title { font-weight: 700; color: var(--text); }
+.note-new { font-size: 7px; color: var(--bg); background: var(--gold); padding: 2px 4px; }
+.note-lead { font-size: 7px; color: var(--cyan); }
+.note-place { margin-top: 2px; color: var(--cyan); }
+.note-text { margin: 6px 0 0; line-height: 1.5; }
+@media (max-width: 560px) { .notes-cards { grid-template-columns: 1fr; } }

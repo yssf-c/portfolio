@@ -102,7 +102,7 @@ export function createEncounter(root, audio) {
       el('span', { class: 'enc-emoji', text: creature?.emoji || '❔' })),
     el('h2', { class: 'enc-name px', id: titleId, text: name }),
     creature?.intro ? el('p', { class: 'enc-intro', text: creature.intro }) : null,
-    el('div', { class: 'enc-choices', role: 'radiogroup', 'aria-label': `What will YOUSSEF do?` }, btns),
+    el('div', { class: 'enc-choices', role: 'radiogroup', 'aria-label': `YOUSSEF's move` }, btns),
     el('div', { class: 'enc-hint px', text: '◀ ▶ choose · SPACE pick · ESC wave' }));
 
     root.append(card);
