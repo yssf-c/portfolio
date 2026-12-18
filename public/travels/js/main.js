@@ -165,14 +165,15 @@ if (!story.legacy && !warp && state.data.introSeen && !story.flag('story:begun')
   state.adoptLegacy({ pos: { x: 2, y: 3, dir: 'down', map: 'house' } });
   adoptedLegacy = true;
 }
-// A save made on a tile the story opened (inside the Cox Bay passage): the
-// bare map calls it solid, so load() held it back; the story vouches for it
+// A save made where the bare map says solid but Youssef could stand: a tile
+// the story opened (inside the Cox Bay passage), water while surfing, a
+// ladder, an opened gate. load() held it back; the walker the game will
+// really use (abilities, story opens and blocks) vouches for it
 if (!adoptedLegacy && !warp) {
   state.reclaimPos((x, y, m) => {
     const map = mapOf(m);
     if (!map || !map.inBounds(x, y)) return false;
-    const at = (t) => t.x === x && t.y === y;
-    return story.tilesFor('openTiles', m).some(at) && !story.tilesFor('blockTiles', m).some(at);
+    return !createWalker(map, story.walkerOptions(map)).isSolid(x, y);
   });
 }
 // Abilities, region seals, story actors (solid) and hidden world people

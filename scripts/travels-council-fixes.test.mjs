@@ -387,3 +387,11 @@ describe("round 5: reset, the epilogue's doormat, missing sounds", async () => {
     for (const k of ["confirm", "open"]) assert.match(AUDIO, new RegExp(`\\n  ${k}: \\(\\) =>`), k);
   });
 });
+
+describe("a held position is judged by the game's real walker", async () => {
+  const { readFileSync } = await import("node:fs");
+  test("abilities (SURF, ladders, gates) and story opens both count: main.js reclaims with createWalker(story.walkerOptions)", () => {
+    const MAIN = readFileSync(new URL("../public/travels/js/main.js", import.meta.url), "utf8");
+    assert.match(MAIN, /state\.reclaimPos\([\s\S]{0,200}!createWalker\(map, story\.walkerOptions\(map\)\)\.isSolid\(x, y\)/);
+  });
+});
