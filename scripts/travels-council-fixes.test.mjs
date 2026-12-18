@@ -112,6 +112,23 @@ describe("save: old packs, snacks, a held position", () => {
     assert.deepEqual(back.carryOn.slots, ["a7iii_flash", "trail_dash"]);
   });
 
+  test("in the walking boot after physio (c6:cap 80), a reload keeps 80 stamina (no early 40 clamp)", () => {
+    const storage = saveOf({});
+    const raw = JSON.parse(storage.getItem(STORAGE_KEY));
+    raw.injuryStage = "boot";
+    raw.stamina = 80;
+    raw.story = { ...(raw.story || {}), flags: { ...(raw.story?.flags || {}), "c6:cap": 80 } };
+    storage.setItem(STORAGE_KEY, JSON.stringify(raw));
+    const back = fresh(storage);
+    back.load();
+    assert.equal(back.data.stamina, 80);
+    raw.stamina = 95;
+    storage.setItem(STORAGE_KEY, JSON.stringify(raw));
+    const again = fresh(storage);
+    again.load();
+    assert.equal(again.data.stamina, 80, "still capped by the physio cap");
+  });
+
   test("a v2 save that chose no snack keeps it that way", () => {
     const storage = saveOf({});
     const raw = JSON.parse(storage.getItem(STORAGE_KEY));

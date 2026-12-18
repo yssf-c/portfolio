@@ -338,7 +338,6 @@ export function createGameState({
     for (const ph of out.photos) if (!ph.spotId) out.candidZones.push(candidZoneKey(ph.zone));
     out.candidZones = [...new Set(out.candidZones)];
     out.injuryStage = INJURY_STAGES.includes(raw.injuryStage) ? raw.injuryStage : 'none';
-    if (out.injuryStage === 'boot') out.stamina = Math.min(out.stamina, BOOT_MAX_STAMINA);
 
     out.sightings = {};
     if (raw.sightings && typeof raw.sightings === 'object') {
@@ -374,6 +373,7 @@ export function createGameState({
       ? raw.activeQuestId : null;
     out.activeQuestId = active;
     sanitizeV2(raw, out);
+    // (the one boot clamp: after physio the cap rises, so it waits for the story flags)
     if (out.injuryStage === 'boot') out.stamina = Math.min(out.stamina, bootStaminaCap(out.story?.flags));
     return out;
   }
