@@ -469,8 +469,16 @@ describe("round 9 (Astra): leaving mid-day, the boot beat, Fate's exchange", asy
     assert.ok(r, "the exchange plays again");
     await r;
     assert.ok(!calls.some(([k]) => k === "fight"), "no rematch");
+    const ix = (k) => calls.findIndex(([n]) => n === k);
+    assert.ok(ix("refresh") >= 0 && ix("refresh") < ix("ask"), "Fate is hooded again before the question");
     assert.equal(story.flag("c7:fate"), true);
     assert.equal(story.flag("c7:down"), true);
+  });
+
+  test("a doormat stepped in the boot beat: the arrival stays unset (no scene on the wrong map)", async () => {
+    const { story } = rig({ "c7:como": true }, { map: "world", pos: { x: 368, y: 110 } });
+    await story.resume({ savedAt: { map: "cinque", x: CINQUE_START.x, y: CINQUE_START.y } });
+    assert.ok(!story.flag("c7:spezia"));
   });
 
   test("the duel marks c7:fate_won the moment it is won", async () => {

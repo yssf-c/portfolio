@@ -777,7 +777,8 @@ export default {
     const pos = c.state.data?.pos || {};
     // the saved tile (c.savedAt), not the live one: the world runs a beat before this
     const was = c.savedAt || { map, ...pos };
-    const landed = (d) => was.map === d.map && was.x === d.x && was.y === d.y;
+    // (and still on that map: a doormat stepped in the boot beat leaves the arrival unset)
+    const landed = (d) => map === d.map && was.map === d.map && was.x === d.x && was.y === d.y;
     for (const tr of Object.values(TRAINS)) if (tr.ready(c) && landed(tr.dest())) return play(c, (ui) => tr.then(ui, c));
     if (map === 'jungfrau' && f(c, 'c7:alps') && !f(c, 'c7:jungfrau')) {
       return play(c, async (ui) => { c.setFlag('c7:jungfrau'); ui.respawn({ map: 'jungfrau', ...JUNGFRAU_START, town: 'interlaken' }); });
@@ -812,7 +813,8 @@ export default {
       // won, but the exchange never finished (a reload mid-scene): it plays again
       // from the question, without the duel (c7:fate_won)
       if (f(c, 'c7:hood') && !f(c, 'c7:fate')) { c.setFlag('c7:hood', false); }
-      if (f(c, 'c7:fate_won') && !f(c, 'c7:fate')) return play(c, fateScene);
+      // (the actors refreshed first: the boot spawned the unhooded Fate if c7:hood was saved)
+      if (f(c, 'c7:fate_won') && !f(c, 'c7:fate')) return play(c, async (ui) => { ui.refresh?.(); await fateScene(ui, c); });
     }
     if (c.flag('c7:bridge_on')) { c.setFlag('c7:bridge_on', false); return play(c, async (ui) => ui.pace?.(0)); }
     // the RABAT magnet taken but the last photo never shot (a reload mid-scene): finish it
