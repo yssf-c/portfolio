@@ -41,6 +41,18 @@ const knowledge = buildKnowledge({ roles, degrees, projects, notes, pages });
 const ids = knowledge.sources.map((s) => s.id);
 const CHESS = "note/llm-evals-building-a-chess-benchmark";
 
+test("an older homepage cannot reintroduce the location or university email into the guide", () => {
+  const oldHome = HOME.replace("me@example.com", "student@uottawa.ca")
+    .replace("Based in Ottawa</p>", "Based in Ottawa</p><p>Currently pursuing a Master’s in Computer Science.</p>");
+  const stale = buildKnowledge({ roles, degrees, projects, notes, pages: new Map([["/", pageBlocks(oldHome)]]) });
+  const { prompt } = buildGuidePrompt(stale, { query: "Where does he live?", today: new Date() });
+  assert.doesNotMatch(prompt, /based in Ottawa|@uottawa\.ca|Ottawa, ON/i);
+  assert.doesNotMatch(prompt, /pursuing a master/i);
+  assert.match(stale.sources.find((source) => source.id === "education/msc").text, /Conferred December 15, 2026/);
+  assert.match(prompt, /Teaching Assistant at University of Ottawa/);
+  assert.match(prompt, /Never state, infer, or confirm where Youssef lives/);
+});
+
 test("every source has a unique id and a site path", () => {
   assert.equal(new Set(ids).size, ids.length);
   for (const source of knowledge.sources) assert.match(source.href, /^\/[^\s]*$/, source.id);

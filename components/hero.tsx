@@ -2,7 +2,6 @@
 
 import { useCallback, useState, type CSSProperties } from "react";
 import { HeroMesh, type MeshStats } from "@/components/hero-mesh";
-import { LocalTime } from "@/components/local-time";
 
 export function Hero() {
   const [stats, setStats] = useState<MeshStats | null>(null);
@@ -61,16 +60,6 @@ export function Hero() {
           <p className="mt-1">
             A Delaunay triangulation of my initials. Move to add a vertex, click to keep it.
           </p>
-        </div>
-
-        <div
-          className="hero-caption hero-enter pointer-events-none absolute bottom-8 right-6 hidden text-right font-mono text-[11px] leading-relaxed text-[hsl(var(--foreground-subtle))] lg:right-10 lg:block xl:right-12"
-          data-guide-skip
-        >
-          <p className="text-[hsl(var(--foreground-muted))]">
-            Ottawa <LocalTime />
-          </p>
-          <p className="mt-1">45.42° N, 75.70° W</p>
         </div>
       </div>
     </section>

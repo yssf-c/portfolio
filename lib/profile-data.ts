@@ -14,7 +14,6 @@ export type Role = {
   company: string;
   short: string;
   url: string;
-  location?: string;
   period: string;
   start: YearMonth;
   end: YearMonth | null; // null = present
@@ -44,7 +43,6 @@ export const roles: Role[] = [
     company: "TrendMicro / TrendAI",
     short: "TrendAI",
     url: "https://www.trendmicro.com/",
-    location: "Ottawa, ON",
     period: "Jan 2026 – Aug 2026",
     start: [2026, 0],
     end: [2026, 8],
@@ -68,7 +66,6 @@ export const roles: Role[] = [
     company: "National Research Council",
     short: "NRC",
     url: "https://nrc.canada.ca/en",
-    location: "Ottawa, ON",
     period: "May 2024 – Nov 2026",
     start: [2024, 4],
     end: [2026, 11],
@@ -100,7 +97,6 @@ export const roles: Role[] = [
     company: "University of Ottawa",
     short: "uOttawa · TA",
     url: "https://www.uottawa.ca/en",
-    location: "Ottawa, ON",
     period: "Sept 2023 – Present",
     start: [2023, 8],
     end: null,
@@ -121,7 +117,6 @@ export const roles: Role[] = [
     company: "Wind River Systems",
     short: "Wind River",
     url: "https://www.windriver.com/",
-    location: "Ottawa, ON",
     period: "Sept 2022 – Aug 2023",
     start: [2022, 8],
     end: [2023, 8],
@@ -143,7 +138,6 @@ export const roles: Role[] = [
     company: "University of Ottawa",
     short: "uOttawa · Dev",
     url: "https://www.uottawa.ca/en",
-    location: "Ottawa, ON",
     period: "May 2022 – Apr 2024",
     start: [2022, 4],
     end: [2024, 4],
@@ -169,7 +163,7 @@ export type Degree = {
   title: [string, string];
   institution: string;
   period: string;
-  status: string;
+  conferred: string;
   start: YearMonth;
   end: YearMonth; // exclusive
   thesis?: string;
@@ -187,7 +181,7 @@ export const degrees: Degree[] = [
     title: ["Bachelor of", "Applied Science"],
     institution: "University of Ottawa",
     period: "Sept 2020 — Dec 2024",
-    status: "Conferred",
+    conferred: "December 2024",
     start: [2020, 8],
     end: [2025, 0],
     gpa: "9.0 / 10",
@@ -207,7 +201,7 @@ export const degrees: Degree[] = [
     title: ["Master of", "Computer Science"],
     institution: "University of Ottawa",
     period: "Jan 2025 — Dec 2026",
-    status: "In progress, expected Dec 2026",
+    conferred: "December 15, 2026",
     start: [2025, 0],
     end: [2027, 0],
     thesis: "Minimum Feature Size in Proper Triangulations: A tight logarithmic bound",

@@ -1,7 +1,6 @@
 # Ramelli portfolio screenshots
 
-Captured from the live site at https://ramelli.chat/chat on October 12, 2026
-(America/Toronto), in light and dark appearance:
+Captured from the live site at https://ramelli.chat/chat on October 12, 2026, in light and dark appearance:
 
 - `macbook-{light,dark}.png`: current desktop workspace, 1470 × 915.
 - `ipad-{light,dark}.png`: a sample conversation explaining retrieval-augmented

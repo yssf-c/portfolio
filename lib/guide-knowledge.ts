@@ -107,7 +107,11 @@ export function buildKnowledge(input: KnowledgeInput): SiteKnowledge {
     kind: "profile",
     title: "About Youssef",
     href: "/#about",
-    text: lines(about?.text, footer && `From the site footer:\n${footer.text}`),
+    // A preview can read an older production homepage until the release goes live.
+    text: lines(about?.text, footer && `From the site footer:\n${footer.text}`)
+      .split("\n")
+      .filter((line) => !/^based in\s|@uottawa\.ca\b|pursuing a master[’']s/i.test(line))
+      .join("\n"),
   });
 
   for (const role of input.roles)
@@ -118,7 +122,7 @@ export function buildKnowledge(input: KnowledgeInput): SiteKnowledge {
       context: role.role,
       href: `/#xp-${role.id}`,
       text: lines(
-        `${role.role} at ${[role.company, role.location].filter(Boolean).join(", ")}, ${role.period}.`,
+        `${role.role} at ${role.company}, ${role.period}.`,
         role.summary,
         role.metric && `Headline result: ${role.metric.value} ${role.metric.label}.`,
         role.stack.length > 0 && `Stack: ${role.stack.join(", ")}.`,
@@ -137,7 +141,7 @@ export function buildKnowledge(input: KnowledgeInput): SiteKnowledge {
       context: degree.institution,
       href: `/#education-${degree.id}`,
       text: lines(
-        `${degree.title.join(" ")} (${degree.short}, ${degree.field}), ${degree.institution}, ${degree.period}. ${degree.status}.`,
+        `${degree.title.join(" ")} (${degree.short}, ${degree.field}), ${degree.institution}, ${degree.period}. Conferred ${degree.conferred}.`,
         degree.thesis && `Thesis: ${degree.thesis}.`,
         degree.supervisor && `Supervisor: ${degree.supervisor}.`,
         degree.funding && `Funding: ${degree.funding.amount} ${degree.funding.label}.`,
@@ -358,6 +362,8 @@ export function buildGuidePrompt(
     "",
     "How to answer:",
     "- Use only the sources below and the conversation. If they don’t cover something, say you don’t have that information.",
+    "- Never state, infer, or confirm where Youssef lives or is currently located. His university, employers and past trips do not establish his current location.",
+    "- You may name his university, but never share, guess, or confirm his university email address. For contact requests, use the public contact information in the footer.",
     "- Keep answers SHORT and direct: two or three sentences for simple questions. Avoid bullet points and long lists unless asked.",
     `- Today is ${monthYear(today)}. Roles marked “Present” are current.`,
     "",
