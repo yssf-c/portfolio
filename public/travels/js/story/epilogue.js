@@ -296,6 +296,13 @@ export default {
     return null;
   },
 
+  // a reload while the crew walked in: they go back off the mat (both door
+  // tiles free), and the fridge knocks them in again
+  repair(c) {
+    if (!inEp(c) || !f(c, 'ep:door') || f(c, 'ep:knock')) return;
+    for (const k of ['ep:door', 'ep:in1', 'ep:in2']) c.setFlag(k, false);
+  },
+
   hooks: {
     prop(c, ref) {
       if (!inEp(c)) return false;

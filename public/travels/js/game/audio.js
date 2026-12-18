@@ -229,6 +229,9 @@ const SOUNDS = {
   tick: () => tone(NOTE(84), ctx.currentTime, 0.025, { type: 'square', vol: 0.03 }),
   cursor: () => tone(NOTE(88), ctx.currentTime, 0.04, { type: 'square', vol: 0.05 }),
   select: () => { tone(NOTE(79), ctx.currentTime, 0.05, { vol: 0.06 }); tone(NOTE(86), ctx.currentTime + 0.05, 0.07, { vol: 0.06 }); },
+  // a hit / success in a minigame, a panel opening (the select chime, softer)
+  confirm: () => { tone(NOTE(84), ctx.currentTime, 0.04, { vol: 0.05 }); tone(NOTE(91), ctx.currentTime + 0.04, 0.06, { vol: 0.05 }); },
+  open: () => tone(NOTE(76), ctx.currentTime, 0.06, { type: 'triangle', vol: 0.05 }),
   back: () => { tone(NOTE(81), ctx.currentTime, 0.05, { vol: 0.05 }); tone(NOTE(74), ctx.currentTime + 0.05, 0.07, { vol: 0.05 }); },
   fly: () => {
     const t = ctx.currentTime;

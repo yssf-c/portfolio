@@ -228,6 +228,7 @@ if (startMap !== world) minimap.setWorld?.(startMap);
 // shot over a town seen for the first time) or 'beat' (a chapter card).
 let beatMode = null;
 let beatSkip = null;
+let resetting = false; // Reset Progress (story mode) is reloading the page
 const SKIP_KEYS = new Set(['Space', 'Enter', 'NumpadEnter', 'KeyZ', 'KeyE', 'Escape', 'KeyX']);
 const beatLayer = {
   confirm() { beatSkip?.(); },
@@ -750,7 +751,8 @@ const menu = createMenu({
   onReset: () => {
     state.reset();
     // story mode: a fresh save starts with the Prologue, which only a fresh boot runs
-    if (!story.legacy) { state.save({ force: true }); audio.play('back'); setTimeout(() => location.reload(), 300); return; }
+    // (resetting: the unload / autosave persist must not write the old map and tile back over it)
+    if (!story.legacy) { resetting = true; state.save({ force: true }); audio.play('back'); setTimeout(() => location.reload(), 300); return; }
     fx.dip(() => moveTo(world, world.spawn.x, world.spawn.y, 'down'), { out: 260, hold: 120, in: 520 });
     renderer.setFound?.(new Set());
     audio.play('back');
@@ -3072,7 +3074,10 @@ window.addEventListener('resize', () => {
   cancelAnimationFrame(resizeRaf);
   resizeRaf = requestAnimationFrame(() => renderer.resize());
 });
-const persist = () => { const p = engine.player; state.setPos(p.x, p.y, p.dir, engine.world.id); state.save(); };
+const persist = () => {
+  if (resetting) return; // a fresh save is on disk and the page is reloading into it
+  const p = engine.player; state.setPos(p.x, p.y, p.dir, engine.world.id); state.save();
+};
 setInterval(persist, 8000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') persist(); });
 window.addEventListener('pagehide', persist);

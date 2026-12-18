@@ -360,3 +360,30 @@ describe("round 3 sweep: reloads mid-scene in Interlude 2, Chapter 4 and Chapter
     assert.ok(!story.flag("c7:como"));
   });
 });
+
+describe("round 5: reset, the epilogue's doormat, missing sounds", async () => {
+  const { readFileSync } = await import("node:fs");
+  const read = (p) => readFileSync(new URL(`../public/travels/${p}`, import.meta.url), "utf8");
+
+  test("Reset Progress: no persist writes the old map / tile over the fresh save while the page reloads", () => {
+    const MAIN = read("js/main.js");
+    assert.match(MAIN, /resetting = true; state\.save\(\{ force: true \}\)/);
+    assert.match(MAIN, /const persist = \(\) => \{\s*if \(resetting\) return;/);
+  });
+
+  test("Epilogue: a reload while the crew walked in clears the doormat (the fridge knocks again)", () => {
+    const state = { data: { pos: { x: 2, y: 3, map: "house" } }, get story() { return this.data.story; }, touch() {}, injuryStage: "recovered", learnedMoveIds: [], map: "house" };
+    const story = createStory({ state, modules: CHAPTER_MODULES, frontier: FRONTIER, layers: [CURIOSITY] });
+    story.setRuntime(new Proxy({}, { get: () => () => Promise.resolve() }));
+    story.setFlag("story:begun", true);
+    story.jumpTo("epilogue");
+    for (const k of ["ep:start", "ep:bench", "ep:credits", "ep:fridge", "ep:door", "ep:in1"]) story.setFlag(k, true);
+    story.resume();
+    for (const k of ["ep:door", "ep:in1", "ep:in2"]) assert.ok(!story.flag(k), k);
+  });
+
+  test("every SFX name the minigames and the fridge play exists", () => {
+    const AUDIO = read("js/game/audio.js");
+    for (const k of ["confirm", "open"]) assert.match(AUDIO, new RegExp(`\\n  ${k}: \\(\\) =>`), k);
+  });
+});
