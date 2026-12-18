@@ -93,6 +93,8 @@ export function createEngine({ world, state, renderer, particles, input, audio, 
     px: start.x * TILE, py: start.y * TILE,
     moving: false, fromX: 0, fromY: 0, toX: 0, toY: 0, t: 0, dur: WALK_MS,
     frame: 0, parity: false, running: false, sliding: false, hidden: false,
+    // a save reloaded on water (SURF): on the board from the first frame, as arrive() / teleport() would
+    surfing: world.groundAt(start.x, start.y) === G.WATER,
     alpha: 1,                 // eased toward hidden ? 0 : 1 (cinema shots fade him out and in)
     face: null, blink: false, // idle life (render only): a glance aside, a blink
   };

@@ -395,3 +395,29 @@ describe("a held position is judged by the game's real walker", async () => {
     assert.match(MAIN, /state\.reclaimPos\([\s\S]{0,200}!createWalker\(map, story\.walkerOptions\(map\)\)\.isSolid\(x, y\)/);
   });
 });
+
+describe("a reload on water starts on the board", async () => {
+  const { G } = await import("../public/travels/js/game/tiles.js");
+  const { createEngine } = await import("../public/travels/js/game/engine.js");
+  const boot = (ground) => {
+    globalThis.document ??= { addEventListener() {}, visibilityState: "hidden" };
+    const world = {
+      id: "sea", w: 20, h: 20, npcs: [], duelists: [], travellers: [], stickers: [], buildings: [], signs: [], ferries: [],
+      groundAt: () => ground, objectAt: () => 0, entityAt: () => null,
+      inBounds: (x, y) => x >= 0 && y >= 0 && x < 20 && y < 20, isSolid: () => false,
+      cityZoneAt: () => null, regionZoneAt: () => null,
+    };
+    const noop = () => {};
+    return createEngine({
+      world,
+      state: { data: { pos: { x: 5, y: 5, dir: "down" } }, snappedPhotosSet: new Set(), collectedSet: new Set(), has: () => false, setting: () => false, setPos() {}, step() {} },
+      renderer: { cam: { x: 0, y: 0, vw: 200, vh: 120 }, camTarget: () => ({ x: 0, y: 0 }), follow: noop, setCam: noop, render: noop, view: () => ({ x: 0, y: 0, w: 200, h: 120 }) },
+      input: { clear: noop, suspend: noop, resume: noop, waiting: false, current: () => null, anyHeld: () => false, running: false },
+      particles: new Proxy({}, { get: () => noop }), audio: { play: noop }, hooks: {},
+    });
+  };
+  test("player.surfing is set from the tile at boot", () => {
+    assert.equal(boot(G.WATER).player.surfing, true);
+    assert.equal(boot(G.GRASS).player.surfing, false);
+  });
+});
