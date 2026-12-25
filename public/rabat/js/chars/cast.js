@@ -69,6 +69,7 @@ LOOKS.youssefRest = { ...LOOKS.youssef, boot: 'R', pack: null, camera: false, ha
 LOOKS.youssefHome = { ...LOOKS.youssef, pack: null, camera: false, hat: null };
 LOOKS.youssefWinter = { ...LOOKS.youssef, boot: 'R', camera: false, pack: null, top: { color: '#f1ece0' }, bare: 0, jacket: { color: '#4d5f7c', sleeves: true, open: 0, collar: true, e: 0.03 }, scarf: '#c8483c', hat: { kind: 'beanie', color: '#2f62b8', pom: '#f2c23e' } };
 LOOKS.youssefBootWinter = { ...LOOKS.youssefWinter, boot: 'R' };
+LOOKS.youssefStayed = { ...LOOKS.youssef, boot: 'R', pack: null, camera: false, hat: null, top: { color: '#1d1828' }, jacket: { color: '#1d1828', sleeves: true, long: 0.4, open: 0.02, collar: true, e: 0.03 }, sash: '#c79a36' };
 LOOKS.youssefSummit = { ...LOOKS.youssef, top: { color: '#f1ece0' }, bare: 0, jacket: { color: '#c0913f', sleeves: true, open: 0.02, collar: true, e: 0.028 }, scarf: '#2f62b8' };
 LOOKS.youssefSwim = { ...LOOKS.youssef, pack: null, camera: false, jacket: { color: '#22313d', open: 0, e: 0.01 }, top: { color: '#2c3f4e' }, bare: 0, pants: { color: '#22313d' }, shoes: { color: '#d09468', sole: '#d09468' }, hat: null, belt: null };
 
