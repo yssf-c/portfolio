@@ -40,7 +40,7 @@ vec3 kar(vec3 c){ return uFirst>0.?c/(1.+max(c.r,max(c.g,c.b))*.35):c; }
 void main(){ vec3 a=s(-1.,-1.),b=s(1.,-1.),c=s(-1.,1.),d=s(1.,1.); vec3 e=s(-2.,0.)+s(2.,0.)+s(0.,-2.)+s(0.,2.),f=s(-2.,-2.)+s(2.,-2.)+s(-2.,2.)+s(2.,2.),m=s(0.,0.); vec3 r=(kar(a)+kar(b)+kar(c)+kar(d))*.125+kar(e*.25)*.25+kar(f*.25)*.125+kar(m)*.125; if(uFirst>0.){ float l=max(r.r,max(r.g,r.b)); r*=smoothstep(uThr*.6,uThr*1.6,l); } o=vec4(r,1.); }`;
 const UP = HEAD + /* glsl */`uniform sampler2D tIn; uniform vec2 uTexel; uniform float uK; void main(){ vec3 s=vec3(0); for(int x=-1;x<=1;x++) for(int y=-1;y<=1;y++){ float w=float((2-abs(x))*(2-abs(y))); s+=texture(tIn,vUv+vec2(x,y)*uTexel).rgb*w; } o=vec4(s/16.*uK,1.); }`;
 
-const DOF = HEAD + DEPTH + /* glsl */`uniform sampler2D tIn; uniform vec2 uTexel; uniform vec4 uDof; float coc(float z){ return clamp((z-uDof.x)/max(z,.1)*uDof.y,-1.,1.)*uDof.z; }
+const DOF = HEAD + DEPTH + /* glsl */`uniform sampler2D tIn; uniform vec2 uTexel; uniform vec4 uDof; float coc(float z){ float e=z-uDof.x; e=sign(e)*max(abs(e)-uDof.w,0.); return clamp(e/max(z,.1)*uDof.y,-1.,1.)*uDof.z; }
 void main(){ float z0=lin(textureLod(tDepth,vUv,0.).r); float c0=abs(coc(z0)); vec4 s=vec4(min(texture(tIn,vUv).rgb,vec3(24.)),1.); float a=ign(gl_FragCoord.xy)*6.2831; const float N=30.; for(float i=1.;i<=N;i++){ float r=sqrt(i/N); a+=2.39996; vec2 uv=vUv+vec2(cos(a),sin(a))*r*uDof.z*uTexel; float z=lin(textureLod(tDepth,uv,0.).r); float c=abs(coc(z)); if(z>z0) c=min(c,c0*2.); float w=smoothstep(r*uDof.z-1.5,r*uDof.z+1.5,c); s+=vec4(min(texture(tIn,uv).rgb,vec3(24.)),1.)*w; } o=vec4(s.rgb/s.a,c0/max(uDof.z,.01)); }`;
 
 const FINAL = HEAD + DEPTH + NOISE + SKYUV + /* glsl */`uniform sampler2D tIn,tAO,tVol,tBloom,tDof; uniform vec3 uSunCol,uSunDir; uniform vec2 uRes; uniform vec4 uGrade; uniform vec3 uShTint,uHiTint; uniform vec4 uFx; uniform vec4 uFx2; uniform float uTime,uAO,uVolK,uBloom,uDofOn; uniform vec4 uFade; uniform vec4 uDamage; uniform float uSharp;
@@ -102,7 +102,7 @@ export class Pipeline {
       u.uDens.value = look.vol * 0.01; u.uMax.value = look.volDist; u.uVFog.value.set(look.volY, look.volFall, look.volNoise, 0); u.uFrame.value = (u.uFrame.value + 1) % 8; u.uLampFog.value = look.lampFog; this.pass(m.vol, this.v1);
       m.blur.uniforms.tIn.value = this.v1.texture; m.blur.uniforms.uDir.value.set(1.3 / this.v1.width, 0); this.pass(m.blur, this.v2); m.blur.uniforms.tIn.value = this.v2.texture; m.blur.uniforms.uDir.value.set(0, 1.3 / this.v1.height); this.pass(m.blur, this.v1); f.tVol.value = this.v1.texture;
     } else f.tVol.value = this.zero;
-    if (look.dof > 0.01) { const u = m.dof.uniforms; u.tIn.value = this.main.texture; u.uTexel.value.set(1 / this.w, 1 / this.h); u.uDof.value.set(look.focus, look.aperture * Math.min(1, 4.5 / Math.max(look.focus, 0.5)), 14 * (this.h / 1080), 0); this.pass(m.dof, this.dof); f.tDof.value = this.dof.texture; }
+    if (look.dof > 0.01) { const u = m.dof.uniforms; u.tIn.value = this.main.texture; u.uTexel.value.set(1 / this.w, 1 / this.h); u.uDof.value.set(look.focus, look.aperture * Math.min(1, 4.5 / Math.max(look.focus, 0.5)), 14 * (this.h / 1080), look.depth); this.pass(m.dof, this.dof); f.tDof.value = this.dof.texture; }
     f.uDofOn.value = look.dof > 0.01 ? Math.min(1, look.dof) : 0;
     if (this.opts.bloom) {
       let src = this.main; m.down.uniforms.uThr.value = look.bloomThr; this.mips.forEach((t, i) => { m.down.uniforms.tIn.value = src.texture; m.down.uniforms.uFirst.value = i === 0 ? 1 : 0; m.down.uniforms.uTexel.value.set(1 / src.width, 1 / src.height); this.pass(m.down, t); src = t; });
@@ -115,4 +115,4 @@ export class Pipeline {
   }
 }
 
-export const LOOK = () => ({ ao: 0.9, vol: 0.6, volK: 1, volDist: 70, volY: 0, volFall: 0.05, volNoise: 0.6, lampFog: 0, dof: 0, focus: 4, aperture: 3, bloom: 0.06, bloomThr: 1.2, exposure: 1, contrast: 1.06, saturation: 1.08, warmth: 0, shadowTint: '#ffffff', highTint: '#ffffff', vignette: 0.3, grain: 0.022, chroma: 0.0, desat: 0, letterbox: 0, flash: 0, heat: 0, dream: 0, fade: 0, fadeCol: new THREE.Color(0, 0, 0), damage: 0 });
+export const LOOK = () => ({ ao: 0.9, vol: 0.6, volK: 1, volDist: 70, volY: 0, volFall: 0.05, volNoise: 0.6, lampFog: 0, dof: 0, focus: 4, depth: 0, aperture: 3, bloom: 0.06, bloomThr: 1.2, exposure: 1, contrast: 1.06, saturation: 1.08, warmth: 0, shadowTint: '#ffffff', highTint: '#ffffff', vignette: 0.3, grain: 0.022, chroma: 0.0, desat: 0, letterbox: 0, flash: 0, heat: 0, dream: 0, fade: 0, fadeCol: new THREE.Color(0, 0, 0), damage: 0 });

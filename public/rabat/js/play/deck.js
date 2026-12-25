@@ -12,7 +12,7 @@ export function deck(g, { root, y, rect, blocks = [], step = null, at = [0, 0, 0
   L.ride = (a, x, z, h, ry) => { a.fixed = true; L.riders.push({ a, x, z, h, y: ry }); put(); return a; };
   L.sit = (s) => { L.seat = s; L.x = s.x; L.z = s.z; L.h = s.h; L.vx = L.vz = 0; me.pose('sit'); L._st = 0; put(); };
   L.stand = () => { if (!L.seat) return; const s = L.seat; L.seat = null; me.pose(null); L.x = s.x + Math.sin(s.h) * 0.55; L.z = s.z + Math.cos(s.h) * 0.55; };
-  L.walkTo = (x, z, h = null, sp = 1.6) => new Promise((ok) => { L.auto = { x, z, h, sp, ok, t: 0 }; });
+  L.walkTo = (x, z, h = null, sp = 1.6) => new Promise((ok) => { L.stand(); L.auto = { x, z, h, sp, ok, t: 0 }; });
   L.yaw = yaw; L.put = put; L.world = (x, yy, z) => root.localToWorld(new THREE.Vector3(x, yy, z));
   me.mode = 'custom'; me.noSwim = true; me.vel.set(0, 0, 0); me.custom = (dt, input, act) => { step?.(dt); const Y = yaw(); me.aiming = act && me.can.camera && input.down('aim') && !g.noAim; const mv = act ? input.mv : { x: 0, y: 0 }; const cy = g.cam.flat; let wx = Math.sin(cy) * mv.y - Math.cos(cy) * mv.x, wz = Math.cos(cy) * mv.y + Math.sin(cy) * mv.x; const c = Math.cos(Y), s = Math.sin(Y); let lx = wx * c - wz * s, lz = wx * s + wz * c; let m = Math.min(1, Math.hypot(lx, lz)), top = me.aiming ? 1.2 : input.down('dash') ? 3.4 : 2.2;
     if (L.seat) { L._st += dt; if (act && m > 0.5 && L._st > 0.6 && !L.stay) L.stand(); else { me.vel.set(0, 0, 0); me.deckV = 0; if (me.aiming) me.anim.pose('camera', { pitch: -g.cam.pitch }); else me.anim.pose(L.seat.pose || 'sit'); put(); return; } }
