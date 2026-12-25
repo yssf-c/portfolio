@@ -14,7 +14,7 @@ export default async function (canvas, q) {
   const m = b.mesh(); m.userData.static = true; w.scene.add(m);
   const presets = {
     day: [{ sunAz: 3.6, sunEl: 0.75, sun: '#fff2dc', sunInt: 3.6, haze: 0.0009, clouds: 0.5, fogH: 0.0015, sky: { cover: 0.5, cirrus: 0.4 } }, {}],
-    gold: [{ sunAz: 3.35, sunEl: 0.16, sun: '#ffb066', sunInt: 4.4, haze: 0.0016, fogH: 0.004, fogFall: 0.12, sky: { cover: 0.42, cirrus: 0.7, cloudDark: '#6f6a86' } }, { vol: 1.2 }],
+    gold: [{ sunAz: 3.35, sunEl: 0.11, sun: '#ff9a52', sunInt: 3.4, haze: 0.0011, fogH: 0.003, fogFall: 0.12, sky: { art: 0.8, rayleigh: 1, mie: 0.5, horizon: '#f29a5e', zenith: '#4a5f9c', cover: 0.46, cirrus: 0.8, cloudLight: 0.8, cloudDark: '#6a5f86', cloudCol: '#ffe2c8', exposure: 0.8 } }, { vol: 0.8, exposure: 0.95 }],
     night: [{ sunAz: 0.8, sunEl: 0.6, sun: '#9db8ff', sunInt: 0.35, haze: 0.001, stars: 1, moon: 1, disc: 0, amb: 1.2, sky: { rayleigh: 0, mie: 0, night: '#0a1428', cover: 0.15, cloudLight: 0.12, cloudDark: '#0d1420', cirrus: 0 } }, { exposure: 1.5 }],
   }; const P = presets[q.get('e') || 'day']; await w.setEnv(...P); w.bakeFar(150);
   const cam = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.15, 4000); const c = (q.get('c') || '14,3.2,22,30,3,-6').split(',').map(Number); cam.position.set(c[0], c[1], c[2]); cam.lookAt(c[3], c[4], c[5]); cam.updateMatrixWorld();

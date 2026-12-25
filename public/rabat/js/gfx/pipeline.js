@@ -56,7 +56,7 @@ void main(){ vec2 uv=vUv; if(uFx2.z>0.){ uv+=vec2(vn2(vec2(uv.y*30.,uTime*2.2))-
   vec4 vol=texture(tVol,uv); c+=(uSunCol*vol.a+vol.rgb)*uVolK; c+=texture(tBloom,uv).rgb*uBloom;
   c*=uGrade.x; c*=mix(vec3(1.),vec3(1.06,1.,.93),uGrade.w); float l=dot(c,vec3(.2126,.7152,.0722)); c=mix(vec3(l),c,uGrade.z*(1.-uFx.w)); c=max(c,vec3(0)); c=pow(c/.18,vec3(uGrade.y))*.18; float k=smoothstep(0.,.6,l*uGrade.x); c*=mix(uShTint,uHiTint,k);
   vec2 q=(vUv-.5)*vec2(min(uRes.x/uRes.y,1.8)/1.6,1.); float vg=1.-uFx.x*smoothstep(.25,1.05,dot(q,q)*2.2); c*=vg; if(uDamage.w>0.) c=mix(c,uDamage.rgb*(.3+l),uDamage.w*smoothstep(.12,.6,dot(q,q)*1.6));
-  c=gt(c); c=srgb(c); c+=(h21(gl_FragCoord.xy+fract(uTime)*71.)-.5)*uFx.y*(1.-l*.4); c=mix(c,vec3(1.),uFx2.y); c=mix(c,uFade.rgb,uFade.w);
+  { float pk=max(c.r,max(c.g,c.b)); vec3 a=gt(c); float gp=gt(vec3(pk)).r; vec3 h=c/max(pk,1e-4)*gp; h=mix(h,vec3(gp),smoothstep(1.2,14.,pk)*.75); c=mix(a,h,.62); } c=srgb(c); c+=(h21(gl_FragCoord.xy+fract(uTime)*71.)-.5)*uFx.y*(1.-min(l,1.)*.6); c=mix(c,vec3(1.),uFx2.y); c=mix(c,uFade.rgb,uFade.w);
   if(uFx2.x>0.){ float bar=uFx2.x*.115; if(vUv.y<bar||vUv.y>1.-bar) c=vec3(.02,.02,.024); }
   o=vec4(c,1.); }`;
 
