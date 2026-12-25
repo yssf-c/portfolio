@@ -52,7 +52,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
 /* menus */
 .menu{inset:0;pointer-events:auto;display:grid;align-content:center;padding:1em 7vw 4.4em;transition:opacity .3s}.menu.dim{background:rgba(12,12,14,.82)}
 #title h1{font-weight:820;font-stretch:112%;font-size:clamp(2.5rem,6.4vw,6.4rem);line-height:.94;letter-spacing:-.022em;max-width:7em;color:var(--paper)}#title .ar{width:max-content;font-family:Ruqaa,serif;font-size:clamp(1.5rem,3vw,2.9rem);color:var(--sign);line-height:1.5;margin-bottom:.1em}#title .list{margin-top:2.2em}
-.list{display:grid;gap:.22em;justify-items:start;max-width:30em}.list button{padding:.42em .85em;font-weight:620;font-size:1.22em;min-width:13em;display:flex;justify-content:space-between;gap:1.4em;align-items:center}.list button.sel{background:var(--sign);color:var(--ink)}.list button small{font:500 .7em var(--mono);opacity:.8}.list button:disabled{opacity:.38}
+.list{display:grid;gap:.22em;width:max-content;max-width:100%}.list button{padding:.42em .85em;font-weight:620;font-size:1.22em;min-width:13em;display:flex;justify-content:space-between;gap:1.4em;align-items:center}.list button.sel{background:var(--sign);color:var(--ink)}.list button small{font:500 .7em var(--mono);opacity:.8}.list button:disabled{opacity:.38}
 .menu h2{font-weight:780;font-stretch:112%;font-size:clamp(1.8rem,3.6vw,3.2rem);letter-spacing:-.015em;margin-bottom:.6em}
 .foot{position:absolute;left:7vw;right:7vw;bottom:2.4em;display:flex;gap:1.6em;font-size:.86em;color:var(--paper);opacity:.85;flex-wrap:wrap}.foot span{display:inline-flex;gap:.5em;align-items:center}
 .bar{display:flex;gap:3px}.bar i{width:.72em;height:1em;background:currentColor;opacity:.24}.bar i.on{opacity:1}
@@ -79,3 +79,4 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
 @media (max-width:760px),(max-aspect-ratio:1/1){#credits{grid-template-columns:1fr;gap:2em;align-content:center}}
 @media (prefers-reduced-motion:reduce){#credits figure{animation:none}}
 #final{inset:0;background:#0c0c0e;display:grid;place-items:center;opacity:0;transition:opacity 1.8s;text-align:center}#final.on{opacity:1}#final b{font-weight:700;font-stretch:110%;font-size:clamp(1.6rem,3.8vw,3.6rem);letter-spacing:-.012em;padding:0 8vw;text-wrap:balance}
+@media (max-height:600px){#title h1{font-size:13vh}}
