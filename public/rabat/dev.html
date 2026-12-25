@@ -1,0 +1,6 @@
+<!doctype html><meta charset="utf-8"><style>html,body{margin:0;background:#000;overflow:hidden}canvas{display:block;width:100vw;height:100vh}</style><canvas id="c"></canvas>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three-mesh-bvh":"./vendor/three-mesh-bvh.js"}}</script>
+<script type="module">
+const q=new URLSearchParams(location.search); window.errs=[]; addEventListener('error',e=>errs.push(e.message)); addEventListener('unhandledrejection',e=>errs.push(String(e.reason?.stack||e.reason)));
+const m=await import('./dev/'+q.get('s')+'.js'); await m.default(document.getElementById('c'),q); window.READY=1;
+</script>
