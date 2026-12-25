@@ -6,4 +6,5 @@ import como from './ch7_como.js';
 import cinque from './ch7_cinque.js';
 import jungfrau from './ch7_alps.js';
 import lucerne from './ch7_lucerne.js';
-export default [term, paris, milan, como, cinque, jungfrau, lucerne];
+import { larache, south, rabat } from './ch7_rabat.js';
+export default [term, paris, milan, como, cinque, jungfrau, lucerne, larache, south, rabat];

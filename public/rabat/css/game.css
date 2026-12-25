@@ -67,3 +67,14 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
 @media (max-width:760px){#say{bottom:3%;min-height:4.4em}body[data-dev=touch] #hearts{bottom:auto;top:4.6em}#fridge .grid{grid-template-columns:repeat(6,1fr)}#title .list{margin-top:1.2em}}
 @media (max-height:480px){#title h1{font-size:13vh}.menu h2{margin-bottom:.25em}.list button{padding:.26em .8em}.foot{bottom:.9em}}
 @media (prefers-reduced-motion:reduce){.flap.f,#say.done .nx,.card{animation:none}}
+/* credits: a pile of postcards */
+#credits{inset:0;background:#0c0c0e;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:center;gap:5vw;padding:0 7vw;opacity:0;transition:opacity .8s}#credits.on{opacity:1}
+#credits .pile{position:relative;aspect-ratio:3/2.24;width:100%;max-height:74vh}
+#credits figure{position:absolute;inset:0;background:var(--paper);padding:.9em .9em 0;display:grid;grid-template-rows:1fr auto;transform:translateX(var(--x)) rotate(var(--r));animation:drop .55s cubic-bezier(.2,.8,.25,1);box-shadow:0 .2em .8em rgba(0,0,0,.4)}#credits img{width:100%;height:100%;object-fit:cover;min-height:0;display:block}
+#credits figcaption{display:flex;justify-content:space-between;gap:1em;color:var(--ink);font:500 .92em/1 var(--mono);padding:.85em .1em .95em}#credits figcaption i{font-style:normal;color:#8a877e}
+#credits .tx{opacity:0;transform:translateY(.5em);transition:opacity .35s,transform .35s}#credits.say .tx{opacity:1;transform:none}#credits .tx b{display:block;font-weight:740;font-stretch:112%;font-size:clamp(1.5rem,3.1vw,3.1rem);line-height:1.08;letter-spacing:-.012em;text-wrap:balance}#credits .tx small{display:block;margin-top:.8em;font-size:1.25em;line-height:1.4;color:var(--mute);text-wrap:balance}#credits.solo{grid-template-columns:1fr;text-align:center}#credits.solo .pile{display:none}
+#credits .sk{position:absolute;left:0;bottom:0;height:.3em;width:0;background:var(--sign)}
+@keyframes drop{from{transform:translate(calc(var(--x) + 2em),-7vh) rotate(calc(var(--r)*-2));opacity:0}}
+@media (max-width:760px),(max-aspect-ratio:1/1){#credits{grid-template-columns:1fr;gap:2em;align-content:center}}
+@media (prefers-reduced-motion:reduce){#credits figure{animation:none}}
+#final{inset:0;background:#0c0c0e;display:grid;place-items:center;opacity:0;transition:opacity 1.8s;text-align:center}#final.on{opacity:1}#final b{font-weight:700;font-stretch:110%;font-size:clamp(1.6rem,3.8vw,3.6rem);letter-spacing:-.012em;padding:0 8vw;text-wrap:balance}

@@ -4,6 +4,7 @@ import { Runner } from './story/run.js';
 import { save, settings, photos } from './game/store.js';
 import { $, esc } from './ui/ui.js';
 import { SCENES, CHAPTERS, MAGNETS } from './story/index.js';
+import { together } from './story/epilogue.js';
 
 const q = new URLSearchParams(location.search); const canvas = document.getElementById('c');
 let g;
@@ -29,7 +30,7 @@ async function begin(i, fresh) {
 
 async function title(first) {
   R.stop(); g.goalPos = null; g.ui.goal(null); g.ui.tip(null); g.ui.prompt(null); g.ui.anchorAt(null); g.ui.endLine(); g.ui.shutter(null); g.ui.duel(null); g.ui.clock(null); g.ui.score(null); g.ui.count(null); g.ui.meter(false); g.ui.vf(false); g.bars = false; g.paused = false; g.dueling = false; g.audio.muffle(false); g.player.auto = null; g.player.held = null;
-  if (first) bar(0.5); await g.load('rabat', { title: true }); if (first) bar(1); g.photosOn = false; g.playing = false; g.player.hidden = true; g.level.titleCam?.(g); g.onTitle = true; g.audio.play('title', { level: 0.9, fade: 2 }); await wait(first ? 350 : 60); loadE.style.opacity = 0; setTimeout(() => { loadE.style.display = 'none'; }, 500); g.fadeTo(0, 1.4); titleMenu();
+  if (first) bar(0.5); await g.load('rabat', { title: true }); if (save.load()?.done) together(g.st); if (first) bar(1); g.photosOn = false; g.playing = false; g.player.hidden = true; g.level.titleCam?.(g); g.onTitle = true; g.audio.play('title', { level: 0.9, fade: 2 }); await wait(first ? 350 : 60); loadE.style.opacity = 0; setTimeout(() => { loadE.style.display = 'none'; }, 500); g.fadeTo(0, 1.4); titleMenu();
 }
 function titleMenu() {
   const d = save.load(); const has = d?.scene && SCENES.some((s) => s.id === d.scene); const it = [];

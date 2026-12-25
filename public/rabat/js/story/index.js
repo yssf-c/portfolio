@@ -10,6 +10,7 @@ import int3 from './int3.js';
 import ch5 from './ch5.js';
 import ch6 from './ch6.js';
 import ch7 from './ch7.js';
+import epilogue from './epilogue.js';
 
 export const CHAPTERS = [
   { name: '47 items', short: 'Prologue', sub: 'Ottawa' },
@@ -19,8 +20,8 @@ export const CHAPTERS = [
   { name: 'Gold coast to the blue gate', short: 'Chapter 4', sub: 'Barcelona to Tangier' },
   { name: 'Ground stop', short: 'Chapter 5', sub: 'New York' },
   { name: 'Weight-bearing', short: 'Chapter 6', sub: 'Ottawa, four seasons' },
-  { name: 'The grand continental', short: 'Chapter 7', sub: 'Paris to Lucerne' },
-  { name: 'A year late', short: 'Epilogue', sub: 'Rabat' },
+  { name: 'The grand continental', short: 'Chapter 7', sub: 'Paris to Rabat' },
+  { name: 'A year late', short: 'Epilogue', sub: 'Rabat, then home' },
 ];
 export { MAGNETS } from './magnets.js';
-export const SCENES = [...prologue, ...ch1, ...int1, ...ch2, ...int2, ...ch3, ...ch4, ...int3, ...ch5, ...ch6, ...ch7];
+export const SCENES = [...prologue, ...ch1, ...int1, ...ch2, ...int2, ...ch3, ...ch4, ...int3, ...ch5, ...ch6, ...ch7, ...epilogue];
