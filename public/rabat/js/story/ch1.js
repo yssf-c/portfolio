@@ -1,6 +1,7 @@
 // Chapter 1: the Pacific crossing. Surfboards, a sign, and a fire.
 import { surf } from '../play/surf.js';
 import { wax } from '../play/wax.js';
+import van from './ch1_van.js';
 import { GOLD, NIGHT, ROCK, BAR, FIRE, SIGN, PATH } from '../levels/coxbay.js';
 
 /** A cartoon breaker with a gap in it. */
@@ -63,4 +64,4 @@ const bonfire = {
     s.goal('Take the picture'); s.tip(['aim', 'Raise the camera'], ['snap', 'Shutter']); me.pose(null); const p = await s.photo('bonfire', [FIRE[0], y + 1, FIRE[1]], 'Cox Bay, nobody mentions the sign', { far: 40, thru: true, wide: 1.6 }); void p; s.tip(null); s.goal(null); await s.wait(1.2); await s.talk(c1, `crew: Flight home leaves in the morning. Window seat. You earned it.
       me: Ace is going to be furious.`, { turn: false }); await g.fadeTo(1, 1.4);
   } };
-export default [coxbay, bonfire]; void NIGHT; void ROCK; void PATH;
+export default [van, coxbay, bonfire]; void NIGHT; void ROCK; void PATH;

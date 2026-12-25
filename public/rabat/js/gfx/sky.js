@@ -74,7 +74,7 @@ void main(){ vec3 d=normalize(vD); vec2 uv=skyUV(d); vec3 c=mix(textureLod(uSky,
 const quadVert = 'out vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }';
 
 export const SKY_DEFAULT = {
-  sunAz: 0.6, sunEl: 0.6, rayleigh: 1, mie: 1, art: 0, zenith: '#2a62b8', horizon: '#b8d4ea', tint: '#ffffff', ground: '#5a5648', night: '#000000', exposure: 1,
+  sunAz: 0.6, sunEl: 0.6, rayleigh: 1, mie: 1, art: 0.6, zenith: '#3570ba', horizon: '#cbdeea', tint: '#ffffff', ground: '#5a5648', night: '#000000', exposure: 1,
   cover: 0.45, density: 1, cloudBase: 1.6, cloudThick: 1.5, cloudScale: 0.55, seed: 1, cirrus: 0.25, cloudLight: 1, cloudCol: '#ffffff', cloudDark: '#7d8ca3', sun: '#fff1dc',
 };
 

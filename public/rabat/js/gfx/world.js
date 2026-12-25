@@ -13,7 +13,7 @@ export class World {
   constructor(gfx) {
     this.gfx = gfx; this.scene = new THREE.Scene(); this.scene.matrixWorldAutoUpdate = true; this.env = { ...ENV }; this.look = LOOK(); this.skyP = { ...SKY_DEFAULT };
     this.sun = new THREE.DirectionalLight(0xffffff, 3); this.sun.castShadow = true; const q = gfx.q; this.sun.shadow.mapSize.set(q.shadow, q.shadow); this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.035; this.sun.shadow.radius = 2.2; this.shadowR = 34; this.scene.add(this.sun, this.sun.target);
-    this.scene.add(gfx.sky.dome); gfx.sky.target = this.scene; this.scene.environment = gfx.sky.env?.texture || null; this.tween = null; this.water = null; this.waters = []; lamps.clear();
+    this.scene.add(gfx.sky.dome); gfx.sky.target = this.scene; this.scene.environment = gfx.sky.env?.texture || null; this.tween = null; this.water = null; this.waters = []; lamps.clear(); this.apply();
   }
   /** Apply env values at once. */
   apply() {

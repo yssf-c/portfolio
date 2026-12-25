@@ -1,0 +1,32 @@
+// Red tape, as a flow network. Snip the fewest strips that leave no way across
+// and the whole thing drops off the doors.
+import * as THREE from 'three';
+import { Build } from '../gfx/build.js';
+import { clamp, damp } from '../core/math.js';
+
+/** Can you still walk the tape from a to b? */
+function connected(net, cut) { const seen = new Set([0]); const q = [0]; while (q.length) { const a = q.pop(); if (a === net.t) return true; net.e.forEach(([x, y], i) => { if (cut.has(i)) return; const b = x === a ? y : y === a ? x : -1; if (b >= 0 && !seen.has(b)) { seen.add(b); q.push(b); } }); } return false; }
+export const NETS = [
+  { n: [[-1, 0], [-0.45, 0.62], [-0.45, -0.55], [0.1, 0.05], [0.55, 0.6], [0.55, -0.5], [1, 0]], t: 6, e: [[0, 1], [0, 2], [1, 3], [2, 3], [3, 4], [3, 5], [4, 6], [5, 6], [1, 2], [4, 5]], k: 2 },
+  { n: [[-1, 0], [-0.62, 0.7], [-0.62, 0], [-0.62, -0.7], [-0.12, 0.5], [-0.12, -0.45], [0.3, 0.72], [0.34, 0.05], [0.3, -0.7], [0.7, 0.4], [0.7, -0.4], [1, 0]], t: 11, e: [[0, 1], [0, 2], [0, 3], [1, 2], [2, 3], [1, 4], [2, 4], [2, 5], [3, 5], [4, 5], [4, 7], [5, 7], [5, 8], [6, 7], [7, 8], [6, 9], [7, 9], [7, 10], [8, 10], [9, 10], [9, 11], [10, 11], [4, 6]], k: 2, k2: 0 },
+];
+export async function mincut(s, { at, ry = 0, w = 7, h = 3.4, net = NETS[0], hint = null }) {
+  const g = s.g, st = s.st; const grp = new THREE.Group(); grp.position.set(...at); grp.rotation.y = ry; st.scene.add(grp); const P = net.n.map(([x, y]) => new THREE.Vector3((x * w) / 2, h / 2 + (y * h) / 2, 0)); const edges = net.e.map(([a, b], i) => { const A = P[a], B = P[b]; const L = A.distanceTo(B); const m = new THREE.Mesh(new THREE.BoxGeometry(L, 0.13, 0.012), new THREE.MeshStandardMaterial({ color: '#d22f27', roughness: 0.5, side: THREE.DoubleSide })); m.position.copy(A).lerp(B, 0.5); m.position.z = 0.02 + (i % 3) * 0.012; m.rotation.z = Math.atan2(B.y - A.y, B.x - A.x); m.castShadow = true; grp.add(m); return { m, a, b, i, L, mid: m.position.clone() }; });
+  const kb = new Build(2); P.forEach((p, i) => { const end = i === 0 || i === net.t; kb.cyl(end ? 0.2 : 0.11, end ? 0.2 : 0.11, 0.05, { at: [p.x, p.y, 0.05], rx: Math.PI / 2, mid: true, color: end ? '#f6c700' : '#f4f1ea', rough: 0.4, solid: false }); }); grp.add(kb.mesh()); const cur = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.022, 8, 32), new THREE.MeshBasicMaterial({ color: '#f6c700' })); cur.position.set(0, h / 2, 0.16); grp.add(cur); const cut = new Set(); const nrm = new THREE.Vector3(Math.sin(ry), 0, Math.cos(ry)); const c = new THREE.Vector3(at[0], at[1] + h / 2, at[2]);
+  s.depth++; g.control(false); g.noUse = true; g.cam.shot({ p: c.clone().addScaledVector(nrm, w * 0.98).setY(at[1] + h * 0.52), l: c, f: 44 }, null, 30, { cut: false, sway: 0.25 }); g.dofOn = 0; const say = () => g.ui.count(`Snips ${cut.size} of ${net.k}`); say(); s.tip(['move', 'Aim'], ['act', 'Snip']); const v = { x: 0, y: h / 2 }; let sel = null, tries = 0; const falling = [];
+  const drop = (e, vy = 0) => { falling.push({ m: e.m, v: new THREE.Vector3((Math.random() - 0.5) * 1.2, vy + 0.5, 0.6 + Math.random()), r: (Math.random() - 0.5) * 6 }); };
+  const tick = st.tick((dt) => { for (const f of falling) { f.v.y -= 7 * dt; f.m.position.addScaledVector(f.v, dt); f.m.rotation.z += f.r * dt; f.m.rotation.x += f.r * 0.7 * dt; if (f.m.position.y < 0.05) { f.m.position.y = 0.05; f.v.set(0, 0, 0); f.r = 0; f.m.rotation.x = Math.PI / 2; } } });
+  g._auto = (I, press) => { const want = AUTO(net).find((i) => !cut.has(i)); if (want === undefined) return; const m = edges[want].mid; v.x = m.x; v.y = m.y; if (sel?.i === want && Math.random() < 0.03) press('act'); };
+  try {
+    for (;;) {
+      const r = await s.until((dt) => { const I = g.input; const sp = 4.2; v.x = clamp(v.x + (I.mv.x * sp * dt) + I.look.x * 2.4, -w / 2 - 0.3, w / 2 + 0.3); v.y = clamp(v.y + I.mv.y * sp * dt - I.look.y * 2.4, 0, h + 0.2); cur.position.x = damp(cur.position.x, v.x, 20, dt); cur.position.y = damp(cur.position.y, v.y, 20, dt); let best = null, bd = 0.7; for (const e of edges) { if (cut.has(e.i)) continue; const A = P[e.a], B = P[e.b]; const dx = B.x - A.x, dy = B.y - A.y; const t = clamp(((v.x - A.x) * dx + (v.y - A.y) * dy) / (dx * dx + dy * dy), 0.12, 0.88); const d = Math.hypot(v.x - A.x - dx * t, v.y - A.y - dy * t); if (d < bd) { bd = d; best = e; } } if (best !== sel) { sel = best; if (sel) g.audio.sfx('ui', { v: 0.4 }); } for (const e of edges) { const on = e === sel; e.m.material.emissive.set(on ? '#f6c700' : '#000'); e.m.material.emissiveIntensity = on ? 0.55 : 0; e.m.scale.y = damp(e.m.scale.y, on ? 1.6 : 1, 16, dt); } return sel && (I.hit('act') || I.hit('jump') || I.hit('snap')); }); void r;
+      const e = sel; cut.add(e.i); g.audio.sfx('snap'); g.cam.shake(0.12); g.input.rumble(0.3, 0.6, 60); e.m.material.emissiveIntensity = 0; drop(e); say(); await s.wait(0.25);
+      if (!connected(net, cut)) { g.audio.sfx('perfect'); g.slowmo(0.4, 0.5); for (const q of edges) if (!cut.has(q.i)) { drop(q, Math.random() * 1.5); await s.wait(0.05); } g.fx.confetti({ x: c.x, y: c.y + 1, z: c.z }, 40, ['#d22f27', '#f4f1ea', '#f6c700']); await s.wait(1); break; }
+      if (cut.size >= net.k) { tries++; g.audio.sfx('miss'); await s.wait(0.5); await s.lines(tries < 2 ? 'lab: Still a path from post to post. Tape it back. Look for the narrow bit.' : (hint || 'lab: Everything has to squeeze through somewhere. Cut there, not at the ends.')); falling.length = 0; for (const q of edges) if (cut.has(q.i)) { q.m.position.copy(q.mid); q.m.rotation.set(0, 0, Math.atan2(P[q.b].y - P[q.a].y, P[q.b].x - P[q.a].x)); } cut.clear(); say(); g.audio.sfx('swish'); }
+    }
+  } finally { g._auto = null; s.depth--; g.ui.count(null); s.tip(null); g.noUse = false; g.dofOn = undefined; const T = st.ticks; const i = T.indexOf(tick); s.wait(4).then(() => { if (i >= 0) T.splice(T.indexOf(tick), 1); }, () => {}); cur.removeFromParent(); grp.children.filter((m) => !m.isMesh || m.geometry.type === 'BufferGeometry').forEach((m) => { m.visible = false; }); }
+  return { tries, grp };
+}
+/** Smallest cut, by trying (the nets are tiny). */
+function AUTO(net) { const E = net.e.length; for (let i = 0; i < E; i++) if (!connected(net, new Set([i]))) return [i]; for (let i = 0; i < E; i++) for (let j = i + 1; j < E; j++) if (!connected(net, new Set([i, j]))) return [i, j]; for (let i = 0; i < E; i++) for (let j = i + 1; j < E; j++) for (let k = j + 1; k < E; k++) if (!connected(net, new Set([i, j, k]))) return [i, j, k]; return []; }
+export const minimum = (net) => AUTO(net).length;

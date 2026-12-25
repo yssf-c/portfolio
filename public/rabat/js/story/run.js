@@ -51,6 +51,7 @@ export class Script {
   /** Wait for the player to use something. */
   use(p, label, o = {}) { return new Promise((ok, no) => { const u = this.st.use(p, label, () => { u.on = false; done = true; }, o); let done = false; this.until(() => done).then(() => ok(u), no); }); }
   async meet(npc, label = 'Talk', goal, sub) { if (goal) this.goal(goal, npc, sub); await this.use(npc, label, { r: 2.6 }); this.goal(null); }
+  async meetAt(pos, label, goal, o = {}) { if (goal) this.goal(goal, pos); await this.use(pos, label, o); this.goal(null); }
   /** Wait for a photograph of something. */
   photo(key, pos, name, o = {}) { const sub = this.st.subject(key, pos, name, o); let got = null; sub.fn = (p) => { got = p; }; return this.until(() => got).then((p) => { sub.off = true; return p; }); }
   tip(...a) { this.ui.tip(...a); } can(o) { Object.assign(this.me.can, o); }
