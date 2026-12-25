@@ -10,12 +10,14 @@ export const G = {
   uPL: { value: Array.from({ length: 24 }, () => new THREE.Vector4(0, -999, 0, 1)) }, uPC: { value: Array.from({ length: 24 }, () => new THREE.Vector4()) }, uPN: { value: 0 },
   // rain wetness, snow cover, wind strength, night window glow
   uWeather: { value: new THREE.Vector4(0, 0, 1, 0) },
+  // a dry, snowless box (x0, z0, x1, z1) for rooms with weather outside
+  uIn: { value: new THREE.Vector4(0, 0, 0, 0) },
   uWindDir: { value: new THREE.Vector2(0.8, 0.6) },
   uTrail: { value: blackTex }, uTrailRect: { value: new THREE.Vector4(0, 0, 1, 0) },
   uHero: { value: new THREE.Vector4(0, -999, 0, 0.6) },
 };
 export const pick = (...names) => Object.fromEntries(names.map((n) => [n, G[n]]));
-export const COMMON = ['uTime', 'uSunDir', 'uSunCol', 'uCam', 'uSky', 'uSkyGain', 'uFog', 'uFog2', 'uFogTint', 'uFarMap', 'uFarMat', 'uFarInfo', 'uCloudSh', 'uPL', 'uPC', 'uPN', 'uWeather'];
+export const COMMON = ['uTime', 'uSunDir', 'uSunCol', 'uCam', 'uSky', 'uSkyGain', 'uFog', 'uFog2', 'uFogTint', 'uFarMap', 'uFarMat', 'uFarInfo', 'uCloudSh', 'uPL', 'uPC', 'uPN', 'uWeather', 'uIn'];
 export const commonUniforms = () => pick(...COMMON);
 
 /** Small unshadowed lamps (lanterns, bonfires, windows): cheap, 24 at most, nearest win. */

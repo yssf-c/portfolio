@@ -98,7 +98,7 @@ export function hook(mat, o = {}) {
           gH=0.; px(vL); pattern(id,vL,ln,cc,roughnessFactor,metalnessFactor,emX,vData.z); diffuseColor.rgb=cc; if(gH!=0.) normal=bumpN(-vViewPosition,normal,gH,1.); wN=normalize((vec4(normal,0.)*viewMatrix).xyz); }`}
         ${o.fSurface || ''}
         #ifndef NO_WEATHER
-        if(uWeather.y>0.){ float sn=smoothstep(.45,.8,wN.y+(vn2(vW.xz*2.1)-.5)*.35)*uWeather.y*smoothstep(-.1,.2,uWeather.y-vn2(vW.xz*.6)*.6); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.86,.90,.97),sn); roughnessFactor=mix(roughnessFactor,.75,sn); emX*=1.-sn; metalnessFactor*=1.-sn; }
+        if(uWeather.y>0.){ float sn=smoothstep(.45,.8,wN.y+(vn2(vW.xz*2.1)-.5)*.35)*uWeather.y*smoothstep(-.1,.2,uWeather.y-vn2(vW.xz*.6)*.6)*outside(vW); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.86,.90,.97),sn); roughnessFactor=mix(roughnessFactor,.75,sn); emX*=1.-sn; metalnessFactor*=1.-sn; }
         if(uWeather.x>0.){ float pd=smoothstep(.93,.995,wN.y)*smoothstep(.45,.62,fbm2(vW.xz*.45))*uWeather.x; wetK=uWeather.x*smoothstep(-.2,.5,wN.y); diffuseColor.rgb*=1.-.42*wetK; roughnessFactor=mix(roughnessFactor,mix(.42,.04,pd),wetK*.8); normal=normalize(mix(normal,normalize(vNormal)*(gl_FrontFacing?1.:-1.),pd*.9)); }
         #endif`)
       .replace('#include <lights_fragment_begin>', LIGHTS)

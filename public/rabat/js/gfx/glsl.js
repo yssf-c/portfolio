@@ -23,7 +23,7 @@ export const GLOBALS = /* glsl */`
 uniform float uTime; uniform vec3 uSunDir; uniform vec3 uSunCol; uniform vec3 uCam;
 uniform sampler2D uSky; uniform vec4 uFog; uniform vec4 uFog2; uniform vec3 uFogTint; uniform float uSkyGain;
 uniform sampler2D uFarMap; uniform mat4 uFarMat; uniform vec4 uFarInfo; uniform vec4 uCloudSh;
-uniform vec4 uPL[24]; uniform vec4 uPC[24]; uniform int uPN; uniform vec4 uWeather;
+uniform vec4 uPL[24]; uniform vec4 uPC[24]; uniform int uPN; uniform vec4 uWeather; uniform vec4 uIn; float outside(vec3 p){ return 1.-step(uIn.x,p.x)*step(p.x,uIn.z)*step(uIn.y,p.z)*step(p.z,uIn.w)*step(p.y,3.2); }
 `;
 
 // uFog: density, height falloff, base height, start distance

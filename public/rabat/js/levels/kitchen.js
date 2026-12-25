@@ -1,4 +1,5 @@
 // Home: one bright room, a fridge, and everything you pack.
+import { G } from '../gfx/globals.js';
 import { K, Build, THREE, NS, texMat, textTex, sign, lerp } from './kit.js';
 
 export const ORDER = ['vancouver', 'nanaimo', 'tofino', 'montreal', 'quebec_city', 'moncton', 'halifax', 'amsterdam', 'cannes', 'nice', 'monaco', 'barcelona', 'malaga', 'nerja', 'larache', 'new_york', 'paris', 'milan', 'lake_como', 'la_spezia', 'interlaken', 'lucerne', 'rabat', 'ottawa'];
@@ -9,7 +10,7 @@ export const LIGHT = {
   winter: [{ sunAz: 2.85, sunEl: 0.26, sun: '#dfeaff', sunInt: 2.8, haze: 0.003, hazeStart: 12, amb: 0.95, snow: 1, clouds: 0, sky: { cover: 0.85, cirrus: 0.4, horizon: '#d5dde6', zenith: '#8ea3ba' } }, { vol: 0.8, exposure: 1.05, ao: 1.2, saturation: 0.95 }],
 };
 export default async function (st, opt) {
-  const g = st.g; const E = LIGHT[opt.time || 'morning']; const W = 4.8, D = 3.7, H = 2.9; const snow = opt.time === 'winter';
+  G.uIn.value.set(-5, -3.9, 5, 3.9); const g = st.g; const E = LIGHT[opt.time || 'morning']; const W = 4.8, D = 3.7, H = 2.9; const snow = opt.time === 'winter';
   st.terrain({ size: 90, res: 48, cx: -10, cz: 0, height: (x, z) => (Math.abs(x) < W + 0.6 && Math.abs(z) < D + 0.6 ? -0.4 : -0.35), far: 4, farRes: 20, layers: [snow ? { pat: 'snow', a: '#eef3f8', b: '#dfe8f2' } : { pat: 'felt', a: '#6f8a3c', b: '#5c7a34', scale: 0.1 }] });
   st.plant('broad', { h: 9, r: 3.4, leaf: 'maple', color: opt.time === 'autumn' ? '#d9702a' : '#6f9440', dens: snow ? 0.02 : 1 }, [{ x: -15, z: -3 }, { x: -18, z: 5 }, { x: -12.5, z: 8 }], { trunk: 0.2 });
   st.build(2, (b) => { b.at({ at: [-30, -0.35, 2], ry: Math.PI / 2 }, () => K.house(b, { w: 9, d: 8, floors: 2, color: '#a8553c', pat: 'brick', roof: 'gable', roofC: '#4a4448', roofPat: 'shingle', roofH: 2.6 })); b.at({ at: [-30, -0.35, -11], ry: Math.PI / 2 }, () => K.house(b, { w: 9, d: 8, floors: 2, color: '#d8cdb4', pat: 'boardsH', roof: 'gable', roofC: '#5a4a40', roofPat: 'shingle', roofH: 2.6 })); });
