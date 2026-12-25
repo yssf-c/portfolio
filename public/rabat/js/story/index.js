@@ -2,6 +2,7 @@
 import prologue from './prologue.js';
 import ch1 from './ch1.js';
 import int1 from './int1.js';
+import ch2 from './ch2.js';
 
 export const CHAPTERS = [
   { name: '47 items', short: 'Prologue', sub: 'Ottawa' },
@@ -15,4 +16,4 @@ export const CHAPTERS = [
   { name: 'A year late', short: 'Epilogue', sub: 'Rabat' },
 ];
 export { MAGNETS } from './magnets.js';
-export const SCENES = [...prologue, ...ch1, ...int1];
+export const SCENES = [...prologue, ...ch1, ...int1, ...ch2];
