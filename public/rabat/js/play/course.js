@@ -9,7 +9,7 @@ export function marker(s) {
   return { grp, put(x, y, z, r = 2.6) { grp.position.set(x, y, z); ring.scale.setScalar(r); ring.position.y = 0.09; ty = 2.9; grp.visible = true; }, update() { m.position.y = ty + Math.sin(g.time * 4) * 0.16; m.rotation.y = g.time * 2.2; }, off() { grp.removeFromParent(); } };
 }
 export async function course(s, { start, pts, r = 3.2, time = 40, label = 'Run', sub = '', bike = null, tip = null, each = null, fail = null, onGate = null, count = true, skipAfter = 3, skipLabel = ['One more try', 'Skip the run'], skipLines = null, level = true, boost = 0, onStart = null, cam = null, y = null } = {}) {
-  const g = s.g, me = s.me; const mk = marker(s); const gy = (x, z) => (y ? y(x, z) : g.phys.ground(x, me.pos.y + 6, z, 0, 60).y); let tries = 0;
+  const g = s.g, me = s.me; const mk = marker(s); g._run = true; const gy = (x, z) => (y ? y(x, z) : g.phys.ground(x, me.pos.y + 6, z, 0, 60).y); let tries = 0;
   try {
     for (;;) {
       await g.fadeTo(1, 0.25); if (me.mode === 'bike' && !bike) me.dismount(); me.place(start[0], start.length > 3 ? start[1] : gy(start[0], start[start.length > 3 ? 2 : 1]), start[start.length > 3 ? 2 : 1], start[start.length - 1]); if (bike) { if (me.mode !== 'bike') me.mount(bike); me.bk.v = 0; } if (cam) g.cam.preset = { ...g.cam.preset, ...cam }; g.cam.follow(0); g.cam.behind(start[start.length - 1]); let i = 0, t = time; const put = () => { const p = pts[i]; const q = p.length > 2 ? p[1] : gy(p[0], p[1]); mk.put(p[0], q, p[p.length - 1], p.r || r); s.goal(label, [p[0], q + 1, p[p.length - 1]], sub); }; g.goalPos = null; await onStart?.(tries); put(); g.control(false); g.playing = false; await g.fadeTo(0, 0.25); if (tip) s.tip(...tip); g.audio.intensity(1.6);
@@ -18,5 +18,5 @@ export async function course(s, { start, pts, r = 3.2, time = 40, label = 'Run',
       g.ui.clock(null); g.audio.intensity(1); s.tip(null); if (ok === 'won') { s.goal(null); g.ui.call('Made it', '#f6c700'); g.audio.sfx('perfect'); g.fx.confetti({ x: me.pos.x, y: me.pos.y + 1.6, z: me.pos.z }, 40); return { won: true, left: t, tries }; }
       tries++; g.ui.call(ok === 'late' ? 'Too late' : 'Caught', '#f4f1ea'); g.audio.sfx('miss'); g.control(false); await s.wait(0.6); s.goal(null); const l = typeof lost === 'string' ? lost : Array.isArray(fail) ? fail[(tries - 1) % fail.length] : fail; if (l) await s.lines(l); if (tries >= skipAfter) { const c = await s.choice(null, skipLabel); if (c === 1) { if (skipLines) await s.lines(skipLines); return { won: false, tries }; } }
     }
-  } finally { mk.off(); g.ui.clock(null); }
+  } finally { g._run = false; mk.off(); g.ui.clock(null); }
 }

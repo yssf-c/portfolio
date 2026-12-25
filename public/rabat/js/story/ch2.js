@@ -1,3 +1,4 @@
 // Chapter 2, in order.
 import drive from './ch2_drive.js';
-export default [drive];
+import hopewell from './ch2_hopewell.js';
+export default [drive, hopewell];
