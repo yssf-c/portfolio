@@ -2,4 +2,6 @@
 import ams from './ch3_ams.js';
 import paris from './ch3_paris.js';
 import { cannes, nice, cove } from './ch3_riviera.js';
-export default [ams, paris, cannes, nice, cove];
+import { square, heist } from './ch3_monaco.js';
+import ride from './ch3_ride.js';
+export default [ams, paris, cannes, nice, cove, square, heist, ride];
