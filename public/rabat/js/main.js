@@ -57,6 +57,6 @@ g.photosAll = () => photos.load();
 
 (async () => {
   try {
-    bar(0.15); await document.fonts?.ready; const sc = q.get('scene'); if (sc) { save.load(); g.mags = save.data?.mags || []; bar(1); loadE.style.display = 'none'; g.testing = true; await R.run(R.index[sc] ?? 0); return; } await title(true);
+    bar(0.15); await document.fonts?.ready; const lv = q.get('level'); if (lv) { g.testing = true; await g.load(lv, JSON.parse(q.get('o') || '{}')); bar(1); loadE.style.display = 'none'; g.warm(); g.fadeTo(0, 0.1); g.control(true); window.levelUp = true; return; } const sc = q.get('scene'); if (sc) { save.load(); g.mags = save.data?.mags || []; bar(1); loadE.style.display = 'none'; g.testing = true; await R.run(R.index[sc] ?? 0); return; } await title(true);
   } catch (e) { console.error(e); window.bootErr = e; oops('The game couldn\u2019t start.'); }
 })();
