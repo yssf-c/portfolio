@@ -1,0 +1,19 @@
+// Rub wax into a surfboard. The wax goes where your hand goes; lean on one spot
+// and it goes on in a blob.
+import * as THREE from 'three';
+import { Build } from '../gfx/build.js';
+import { texMat } from '../levels/kit.js';
+import { clamp, damp, rng } from '../core/math.js';
+
+export async function wax(s, { at, ry = 0, len = 2, wid = 0.46, y = 0.1 }) {
+  const g = s.g, P = s.me, R = rng(9); const W = 128, H = 512; const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const x = cv.getContext('2d'); const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; const m = new THREE.Mesh(new THREE.PlaneGeometry(wid, len).rotateX(-Math.PI / 2), texMat(tex, { rough: 0.95, transparent: true })); m.material.alphaTest = 0; m.material.depthWrite = false; const root = new THREE.Group(); root.position.set(at[0], at[1] + y, at[2]); root.rotation.y = ry; root.add(m); m.renderOrder = 5; s.st.scene.add(root);
+  const puck = new Build(2); puck.cyl(0.055, 0.052, 0.035, { color: '#f7f0dc', seg: 20, rough: 0.6 }); const pm = puck.mesh(); root.add(pm); const nx = 7, nz = 26; const grid = new Float32Array(nx * nz); const inB = (i, j) => { const v = (j + 0.5) / nz, u = ((i + 0.5) / nx) * 2 - 1; return Math.abs(u) < Math.sin(clamp(0.08 + v * 0.9) * Math.PI) ** 0.6 * 1.02; }; let cells = 0; for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) if (inB(i, j)) cells++;
+  const hand = { x: 0, z: 0.5, vx: 0, vz: 0 }; let cov = 0, blobs = 0, still = 0, tick = 0; g.control(false); g.noUse = true; const p0 = root.localToWorld(new THREE.Vector3(-1.05, 1.95, 0.35)), l0 = root.localToWorld(new THREE.Vector3(0.12, 0, 0)); g.cam.shot({ p: p0, l: l0, f: 40 }, null, 60, { cut: false, sway: 0.2 }); g.dofOn = 0.15; s.tip(['look', 'Rub in circles'], 'Cover the whole deck, no blobs');
+  await s.until((dt) => {
+    const inp = g.input; const kx = inp.look.x * 0.42 + inp.mv.x * dt * 0.75, ky = inp.look.y * 0.42 - inp.mv.y * dt * 1.05; hand.vx = damp(hand.vx, kx / Math.max(dt, 1e-3), 22, dt); hand.vz = damp(hand.vz, ky / Math.max(dt, 1e-3), 22, dt); const ox = hand.x, oz = hand.z; hand.x = clamp(hand.x + hand.vx * dt, -wid * 0.48, wid * 0.48); hand.z = clamp(hand.z + hand.vz * dt, -len * 0.48, len * 0.48); const d = Math.hypot(hand.x - ox, hand.z - oz); pm.position.set(hand.x, 0.02, hand.z); pm.rotation.y += d * 9;
+    if (d > 0.0015) { still = 0; const n = Math.ceil(d / 0.012); for (let k = 0; k < n; k++) { const u = ((ox + ((hand.x - ox) * k) / n) / wid + 0.5) * W, v = ((oz + ((hand.z - oz) * k) / n) / len + 0.5) * H; for (let q = 0; q < 9; q++) { const a = R() * 6.28, rr = Math.sqrt(R()) * 15; x.fillStyle = `rgba(250,246,232,${0.16 + R() * 0.24})`; x.beginPath(); x.arc(u + Math.cos(a) * rr, v + Math.sin(a) * rr, 1 + R() * 2.2, 0, 6.3); x.fill(); } } tex.needsUpdate = true; tick += d; if (tick > 0.16) { tick = 0; g.audio.sfx('page', { v: 0.12 }); }
+      for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { if (!inB(i, j)) continue; const cx = (((i + 0.5) / nx) - 0.5) * wid, cz = (((j + 0.5) / nz) - 0.5) * len; const dd = Math.hypot(cx - hand.x, cz - hand.z); if (dd < 0.075) { const k = j * nx + i; const was = grid[k]; grid[k] = Math.min(1, was + d * 9); if (was < 0.5 && grid[k] >= 0.5) cov++; } } }
+    else { still += dt; if (still > 1.6 && cov > 4) { still = 0; blobs++; const u = (hand.x / wid + 0.5) * W, v = (hand.z / len + 0.5) * H; x.fillStyle = 'rgba(255,250,230,.95)'; for (let k = 0; k < 6; k++) { x.beginPath(); x.arc(u + R() * 8 - 4, v + R() * 8 - 4, 5 + R() * 4, 0, 6.3); x.fill(); } tex.needsUpdate = true; g.audio.sfx('miss', { v: 0.4 }); if (blobs === 1) s.bark('local1: Blob. Keep it moving.').catch(() => {}); } }
+    g.ui.count(`Deck ${Math.round((cov / cells) * 100)}%`); return cov / cells > 0.9; });
+  g.ui.count(null); s.tip(null); g.dofOn = undefined; pm.visible = false; g.audio.sfx('good'); g.noUse = false; void P; return { blobs, root };
+}

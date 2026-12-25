@@ -102,7 +102,7 @@ export class Pipeline {
       u.uDens.value = look.vol * 0.01; u.uMax.value = look.volDist; u.uVFog.value.set(look.volY, look.volFall, look.volNoise, 0); u.uFrame.value = (u.uFrame.value + 1) % 8; u.uLampFog.value = look.lampFog; this.pass(m.vol, this.v1);
       m.blur.uniforms.tIn.value = this.v1.texture; m.blur.uniforms.uDir.value.set(1.3 / this.v1.width, 0); this.pass(m.blur, this.v2); m.blur.uniforms.tIn.value = this.v2.texture; m.blur.uniforms.uDir.value.set(0, 1.3 / this.v1.height); this.pass(m.blur, this.v1); f.tVol.value = this.v1.texture;
     } else f.tVol.value = this.zero;
-    if (look.dof > 0.01) { const u = m.dof.uniforms; u.tIn.value = this.main.texture; u.uTexel.value.set(1 / this.w, 1 / this.h); u.uDof.value.set(look.focus, look.aperture, 14 * (this.h / 1080), 0); this.pass(m.dof, this.dof); f.tDof.value = this.dof.texture; }
+    if (look.dof > 0.01) { const u = m.dof.uniforms; u.tIn.value = this.main.texture; u.uTexel.value.set(1 / this.w, 1 / this.h); u.uDof.value.set(look.focus, look.aperture * Math.min(1, 4.5 / Math.max(look.focus, 0.5)), 14 * (this.h / 1080), 0); this.pass(m.dof, this.dof); f.tDof.value = this.dof.texture; }
     f.uDofOn.value = look.dof > 0.01 ? Math.min(1, look.dof) : 0;
     if (this.opts.bloom) {
       let src = this.main; m.down.uniforms.uThr.value = look.bloomThr; this.mips.forEach((t, i) => { m.down.uniforms.tIn.value = src.texture; m.down.uniforms.uFirst.value = i === 0 ? 1 : 0; m.down.uniforms.uTexel.value.set(1 / src.width, 1 / src.height); this.pass(m.down, t); src = t; });

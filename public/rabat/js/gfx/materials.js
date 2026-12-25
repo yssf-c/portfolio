@@ -13,7 +13,9 @@ export const PAT = {
 
 const PATTERNS = /* glsl */`
 vec2 gProj(vec3 p, vec3 n, out float up){ up=abs(n.y); if(up>.86) return p.xz; vec2 H=normalize(n.xz+1e-5); return vec2(dot(p.xz,vec2(-H.y,H.x)), p.y/sqrt(max(1.-n.y*n.y,.02))); }
-float lodf(vec2 q,float cell){ vec2 w=fwidth(q); return 1.-smoothstep(cell*.22,cell*.75,max(w.x,w.y)); }
+// footprint of a pixel in metres, taken once outside any branch (derivatives inside branches are undefined and turn to NaN)
+float gPx; void px(vec3 p){ vec3 w=fwidth(p); gPx=max(w.x,max(w.y,w.z)); }
+float lodf(vec2 q,float cell){ return 1.-smoothstep(cell*.22,cell*.75,gPx); }
 float cellEdge(vec2 f,vec2 s,float g){ vec2 d=min(f,1.-f)*s; return smoothstep(0.,g,min(d.x,d.y)); }
 // h in metres of relief; returns via globals
 float gH; float gBump;
@@ -26,7 +28,7 @@ void pattern(int id, vec3 p, vec3 n, inout vec3 col, inout float ro, inout float
   else if(id==6){ vec2 s=vec2(.24,.36); vec2 g=q/s; vec2 c=floor(g),f=fract(g); float l=lodf(q,.24); float ro_=sin(f.x*3.14159); float st=f.y; float h=h21(c); col*=mix(1.,mix(.72,1.2,h),.35+.65*l); col*=mix(1.,mix(.5,1.05,pow(ro_,.6))*mix(1.05,.72,smoothstep(.0,.16,1.-st)*0.+smoothstep(.84,1.,st)),l); gH=(ro_*.045+(1.-st)*.02)*l; col*=mix(.88,1.05,fbm2(q*.6)); }
   else if(id==7){ vec2 g=q*vec2(5.2,6.4); float r=floor(g.y); g.x+=.5*mod(r,2.); vec2 i=floor(g),f=fract(g); vec2 o_=(h22(i)-.5)*.16; vec2 d=(f-.5+o_)*vec2(.95,1.); float rr=pow(pow(abs(d.x),3.)+pow(abs(d.y),3.),.3333); float l=lodf(q,.19); float m=smoothstep(.5,.36,rr); float h=h21(i); col*=mix(1.,mix(.72,1.18,h),.3+.7*l); col=mix(col,col*mix(.42,1.,m),l); gH=(sqrt(max(0.,1.-rr*rr*3.6))*.022*m+vn2(q*30.)*.001)*l; ro=mix(ro,ro*.78,m*l); }
   else if(id==8){ float a=fbm2(q*.7),b=vn2(q*22.); vec2 f=fract(q/vec2(2.4,1.2)); float l=lodf(q,.3); float e=cellEdge(f,vec2(2.4,1.2),.012); col*=mix(.84,1.08,a)*mix(1.,.96+.06*b,l); col*=mix(1.,mix(.7,1.,e),l); gH=(e*.006+b*.0012)*l; }
-  else if(id==9){ float l=1.-smoothstep(.12,.7,max(fwidth(q).x,fwidth(q).y)); float a=fbm3(p*vec3(.55,1.1,.55)); float st=vn2(vec2(p.y*2.3+a*3.2,a*2.)); float cr=abs(fbm3(p*1.1+a)-.5)*2.; float g3=vn3(p*7.),g4=vn3(p*19.); col*=mix(.66,1.22,a)*mix(.86,1.1,st)*mix(1.,mix(.86,1.1,g3*.6+g4*.4),l); col*=mix(1.,mix(.55,1.,smoothstep(.0,.05,cr)),l*.7); gH=(a*.06+g3*.022+g4*.009+smoothstep(0.,.06,cr)*.012)*l; }
+  else if(id==9){ float l=1.-smoothstep(.12,.7,gPx); float a=fbm3(p*vec3(.55,1.1,.55)); float st=vn2(vec2(p.y*2.3+a*3.2,a*2.)); float cr=abs(fbm3(p*1.1+a)-.5)*2.; float g3=vn3(p*7.),g4=vn3(p*19.); col*=mix(.66,1.22,a)*mix(.86,1.1,st)*mix(1.,mix(.86,1.1,g3*.6+g4*.4),l); col*=mix(1.,mix(.55,1.,smoothstep(.0,.05,cr)),l*.7); gH=(a*.06+g3*.022+g4*.009+smoothstep(0.,.06,cr)*.012)*l; }
   else if(id==10){ float l=lodf(q,.012); vec2 g=q*170.; col*=mix(1.,.93+.12*(.5+.5*sin(g.x))*(.5+.5*sin(g.y)),l)*mix(.94,1.05,vn2(q*7.)); gH=(sin(g.x)*sin(g.y))*.0004*l+vn2(q*11.)*.0016; }
   else if(id==11){ vec2 c=floor(p.xz*.7+floor(p.y*.45)*7.3); float h=h21(c+floor(p.y*.45)); float nt=uWeather.w; float lit=step(h,.62)*nt; vec3 warm=mix(vec3(1.,.62,.28),vec3(1.,.83,.55),h21(c+9.)); warm=mix(warm,vec3(.65,.82,1.),step(.93,h21(c+3.))); em+=warm*lit*ev*(.55+.45*vn2(q*vec2(1.3,.9)+c))*mix(1.,.35,smoothstep(.2,.9,vn2(q*3.+c*5.))); col*=mix(1.,.5,lit); ro=.07; }
   else if(id==12){ // zellige: eight-fold star lattice
@@ -43,7 +45,7 @@ void pattern(int id, vec3 p, vec3 n, inout vec3 col, inout float ro, inout float
   else if(id==23){ float a=fbm2(q*1.7); col*=mix(.93,1.05,a); float sc=smoothstep(.73,.8,fbm2(q*4.+3.)); col=mix(col,col*.62,sc*.5); ro=mix(ro,.8,sc); }
   else if(id==24){ float w=.075; float g=p.x/w; float c=floor(g); float r=h11(c); float y=p.z/1.1+r*7.; vec2 cc=vec2(c,floor(y)); float l=lodf(p.xz,w); float gr=vn2(vec2(p.x*70.,p.z*2.4+h21(cc)*50.)); col*=mix(1.,mix(.86,1.12,h21(cc)),.35+.65*l)*mix(1.,mix(.92,1.05,gr),l); float e=smoothstep(0.,.05,min(fract(g),1.-fract(g))); col*=mix(1.,mix(.8,1.,e),l); ro=.24+.1*gr; }
   else if(id==25){ float l=lodf(q,.03); float a=sin(q.x*120.+sin(q.y*60.)*2.),b=sin(q.y*120.); col*=mix(1.,.82+.24*a*b,l); gH=a*b*.0025*l; }
-  else if(id==26){ float an=atan(n.z,n.x); vec2 k=vec2(an*2.2+p.x*1.3,p.y*.55); float a=vn2(k*vec2(5.,1.6)),b=vn2(k*vec2(13.,3.2)); float l=1.-smoothstep(.05,.4,fwidth(p.y)); float rr=smoothstep(.2,.75,a*.65+b*.35); col*=mix(1.,mix(.5,1.22,rr),.35+.65*l)*mix(.85,1.1,vn3(p*.9)); gH=rr*.05*l; }
+  else if(id==26){ float an=atan(n.z,n.x); vec2 k=vec2(an*2.2+p.x*1.3,p.y*.55); float a=vn2(k*vec2(5.,1.6)),b=vn2(k*vec2(13.,3.2)); float l=1.-smoothstep(.05,.4,gPx); float rr=smoothstep(.2,.75,a*.65+b*.35); col*=mix(1.,mix(.5,1.22,rr),.35+.65*l)*mix(.85,1.1,vn3(p*.9)); gH=rr*.05*l; }
   else if(id==27){ float s=step(.5,fract(q.x*1.7)); col=mix(col,vec3(.93,.90,.83),s); gH=vn2(q*20.)*.001; }
   else if(id==28){ float c=floor(q.x*26.); float h=h11(c); vec3 b=.5+.5*cos(6.28*(h+vec3(0,.33,.6))); col=mix(col,b*.42+.08,.75)*mix(.55,1.,smoothstep(0.,.12,min(fract(q.x*26.),1.-fract(q.x*26.)))); }
   else if(id==30){ float a=fbm3(p*3.); col=mix(col,vec3(.36,.15,.06),smoothstep(.42,.62,a)); ro=mix(ro,.95,smoothstep(.42,.62,a)); me*=1.-smoothstep(.42,.62,a); gH=a*.004; }
@@ -92,7 +94,7 @@ export function hook(mat, o = {}) {
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         vec3 wN=normalize((vec4(normal,0.)*viewMatrix).xyz);
         ${o.pattern === false || o.pattern === 'only' ? '' : `{ vec3 lx=dFdx(vL),ly=dFdy(vL); vec3 ln=normalize(cross(lx,ly)+vec3(0,1e-9,0)); roughnessFactor=vData.x; metalnessFactor=vData.y; int id=int(vData.w+.5); vec3 cc=diffuseColor.rgb; emX=cc*vData.z*(id==11?0.:1.);
-          gH=0.; pattern(id,vL,ln,cc,roughnessFactor,metalnessFactor,emX,vData.z); diffuseColor.rgb=cc; if(gH!=0.) normal=bumpN(-vViewPosition,normal,gH,1.); wN=normalize((vec4(normal,0.)*viewMatrix).xyz); }`}
+          gH=0.; px(vL); pattern(id,vL,ln,cc,roughnessFactor,metalnessFactor,emX,vData.z); diffuseColor.rgb=cc; if(gH!=0.) normal=bumpN(-vViewPosition,normal,gH,1.); wN=normalize((vec4(normal,0.)*viewMatrix).xyz); }`}
         ${o.fSurface || ''}
         #ifndef NO_WEATHER
         if(uWeather.y>0.){ float sn=smoothstep(.45,.8,wN.y+(vn2(vW.xz*2.1)-.5)*.35)*uWeather.y*smoothstep(-.1,.2,uWeather.y-vn2(vW.xz*.6)*.6); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.86,.90,.97),sn); roughnessFactor=mix(roughnessFactor,.75,sn); emX*=1.-sn; metalnessFactor*=1.-sn; }

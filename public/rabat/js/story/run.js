@@ -44,7 +44,7 @@ export class Script {
   _warp(who, pts) { const p = Array.isArray(pts[0]) ? pts[pts.length - 1] : pts; const x = p[0], z = p[p.length - 1]; const y = this.g.phys.ground(x, who.pos.y + 1, z).y; if (who === this.me) { who.auto = null; who.pos.set(x, y, z); who.visY = y; } else { who.path = null; who.at(x, y, z); } }
   async fade(on, t = 0.6, col) { if (this.skip) { if (!on) return; return; } let ok = false; this.g.fadeTo(on ? 1 : 0, t, col).then(() => { ok = true; }); return this.until(() => ok || this.skip); }
   title(a, b, status, hold = 3.6) { if (this.skip) return; const rows = [[a], [b, 'sub']]; if (status) rows.push([status, status === 'ON TIME' ? 'sub go' : 'sub stop']); this.ui.board(rows, { hold }); }
-  goal(t, p = null, sub = '') { this.ui.goal(t, sub); this.g.goalPos = p ? (p.pos ? p : P3(p)) : null; }
+  goal(t, p = null, sub = '') { if (t && !this.depth) { if (this.cam.mode !== 'follow') this.cam.follow(0.9); if (!this.g.playing) this.g.control(true); } this.ui.goal(t, sub); this.g.goalPos = p ? (p.pos ? p : P3(p)) : null; }
   /** Wait until the player gets somewhere. */
   reach(p, r = 3, y = 4) { const t = p.pos ? p : { pos: P3(p) }; return this.until(() => { const q = t.pos; return Math.hypot(q.x - this.me.pos.x, q.z - this.me.pos.z) < r && Math.abs(q.y - this.me.pos.y) < y && this.g.playing; }); }
   async go(t, p, r = 3, sub) { this.goal(t, p, sub); await this.reach(p, r); this.goal(null); }
@@ -59,7 +59,7 @@ export class Script {
   music(n, o) { this.audio.play(n, o); }
   look(who, at) { if (who === this.me) who.lookAt = at; else who.lookAt = at; }
   /** Snap a memory automatically: it goes in the album and the credits. */
-  async memory(cap, key) { if (this.skip) { this.g.photo(cap, key); return this.wait(0); } this.audio.sfx('shutter'); this.g.pop(0.9); const p = await this.g.photo(cap, key); this.ui.photo(p.url, cap); }
+  async memory(cap, key, at = null) { if (this.skip) { this.g.photo(cap, key, at); return this.wait(0); } this.audio.sfx('shutter'); this.g.pop(0.9); const p = await this.g.photo(cap, key, at); this.ui.photo(p.url, cap); }
 }
 
 export class Runner {

@@ -30,9 +30,9 @@ export class Terrain {
     // chunked so the frustum can drop most of it
     const L = this._mat({ layers, rock, rockSlope, trail, trailColor, uvScale }); const C = Math.max(1, Math.round(res / 64)); const cs = res / C; const pA = new THREE.BufferAttribute(pos, 3), nA = new THREE.BufferAttribute(nor, 3);
     for (let cj = 0; cj < C; cj++) for (let ci = 0; ci < C; ci++) {
-      const ix = []; for (let j = cj * cs; j < (cj + 1) * cs; j++) for (let i = ci * cs; i < (ci + 1) * cs; i++) { const a = j * n + i, b = a + 1, c = a + n, d = c + 1; if ((i + j) & 1) ix.push(a, c, b, b, c, d); else ix.push(a, c, d, a, d, b); }
+      const ix = []; for (let j = Math.round(cj * cs); j < Math.round((cj + 1) * cs); j++) for (let i = Math.round(ci * cs); i < Math.round((ci + 1) * cs); i++) { const a = j * n + i, b = a + 1, c = a + n, d = c + 1; if ((i + j) & 1) ix.push(a, c, b, b, c, d); else ix.push(a, c, d, a, d, b); }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', pA); g.setAttribute('normal', nA); g.setIndex(ix); let lo = 1e9, hi = -1e9; for (const k of ix) { const y = pos[k * 3 + 1]; if (y < lo) lo = y; if (y > hi) hi = y; }
-      const x = this.x0 + (ci + 0.5) * cs * s, z = this.z0 + (cj + 0.5) * cs * s; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(x, (lo + hi) / 2, z), Math.hypot((cs * s) / Math.SQRT2, (hi - lo) / 2)); const m = new THREE.Mesh(g, L); m.receiveShadow = true; m.castShadow = true; this.group.add(m);
+      const x = this.x0 + (ci + 0.5) * cs * s, z = this.z0 + (cj + 0.5) * cs * s; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(x, (lo + hi) / 2, z), Math.hypot((cs * s) / Math.SQRT2 + s, (hi - lo) / 2)); const m = new THREE.Mesh(g, L); m.receiveShadow = true; m.castShadow = true; this.group.add(m);
     }
     if (far) this._far(far, farRes, L);
   }
@@ -51,7 +51,7 @@ export class Terrain {
       fHead: `uniform vec3 uLA[6],uLB[6]; uniform vec4 uLP[6]; uniform sampler2D uW; uniform vec4 uRect; uniform vec3 uRock; uniform sampler2D uTrail; uniform vec4 uTrailRect; uniform float uTrailK; uniform vec3 uTrailC;
         void layer(int k,float w,vec3 p,vec3 n,inout vec3 C,inout float R,inout float H,inout vec3 E){ if(w<.004) return; vec4 lp=uLP[k]; float nz=fbm2(p.xz*lp.w+float(k)*13.); vec3 c=mix(uLA[k],uLB[k],smoothstep(.3,.7,nz)); float ro=lp.y,me=0.; vec3 em=vec3(0); pattern(int(lp.x+.5),p,n,c,ro,me,em,0.); C+=c*w; R+=ro*w; H+=gH*lp.z*w; E+=em*w; }`,
       fSurface: `{ vec2 muv=(vW.xz-uRect.xy)*uRect.zw; vec4 w4=muv.x>0.&&muv.x<1.&&muv.y>0.&&muv.y<1.?texture(uW,muv):texture(uW,clamp(muv,.002,.998)); float j=(fbm2(vW.xz*1.3)-.5)*.55+(vn2(vW.xz*6.)-.5)*.2; w4=smoothstep(vec4(.32),vec4(.68),w4+j*step(vec4(.01),w4)*step(w4,vec4(.99))); float rk=uRock.x*(1.-smoothstep(uRock.y,uRock.z,wN.y+(fbm2(vW.xz*.4)-.5)*.16)); w4*=1.-rk; float used=0.; vec4 q=w4; q.b*=1.-q.a; q.g*=1.-max(q.b,q.a); q.r*=1.-max(max(q.g,q.b),q.a); float base=max(0.,1.-rk-q.r-q.g-q.b-q.a);
-        vec3 C=vec3(0),E=vec3(0); float R=0.,H=0.; layer(0,base,vW,wN,C,R,H,E); layer(1,q.r,vW,wN,C,R,H,E); layer(2,q.g,vW,wN,C,R,H,E); layer(3,q.b,vW,wN,C,R,H,E); layer(4,q.a,vW,wN,C,R,H,E); layer(5,rk,vW,wN,C,R,H,E);
+        px(vW); vec3 C=vec3(0),E=vec3(0); float R=0.,H=0.; layer(0,base,vW,wN,C,R,H,E); layer(1,q.r,vW,wN,C,R,H,E); layer(2,q.g,vW,wN,C,R,H,E); layer(3,q.b,vW,wN,C,R,H,E); layer(4,q.a,vW,wN,C,R,H,E); layer(5,rk,vW,wN,C,R,H,E);
         if(uTrailK>0.){ vec2 tu=(vW.xz-uTrailRect.xy)*uTrailRect.z; if(tu.x>.01&&tu.x<.99&&tu.y>.01&&tu.y<.99){ float t=texture(uTrail,tu).r; float k=uTrailK*smoothstep(.02,.1,min(min(tu.x,tu.y),min(1.-tu.x,1.-tu.y))); H-=t*.06*k; C=mix(C,C*uTrailC,smoothstep(.15,.9,t)*k); E*=1.-t; } }
         diffuseColor.rgb=C; roughnessFactor=R; emX=E; if(H!=0.) normal=bumpN(-vViewPosition,normal,H,1.); wN=normalize((vec4(normal,0.)*viewMatrix).xyz); }`,
       pattern: 'only',
