@@ -48,7 +48,10 @@ export class UI {
   hint(k) { this.show(this.skipE, k > 0); this.skipE.querySelector('u').style.width = clamp(k) * 100 + '%'; }
   /** Shutter ring closing on a point; k 1→0, good at 0. */
   shutter(p, k, near, col = '#f6c700') { this._sr = p ? { p, k, near, col } : null; }
+  /** Thumb buttons follow what the hands can do right now. */
+  touchable() { const g = this.g; if (g.input.device !== 'touch') return; const c = g.player.can, p = g.playing && !g.dueling; const k = this.M ? 'none' : g.bars ? 'cine' : ['on', p && !c.jump && 'nj', p && !c.dash && !c.run && 'nd', p && !c.camera && 'nc', p && !c.magnet && 'nm'].filter(Boolean).join(' '); if (k !== this._tk) { this._tk = k; this.touchE.className = k; } }
   update(dt) {
+    this.touchable();
     if (this.words && !this.lineDone) { this.wt += dt; while (this.wi < this.words.length && this.wt > 0) { this.wt -= this.wd[this.wi]; this.words[this.wi++].classList.add('on'); } if (this.wi >= this.words.length) this.finishLine(); }
     const x = this.rx; const s = this._sr; if (s || this._rd) { x.clearRect(0, 0, innerWidth, innerHeight); this._rd = false; } if (s) { this._rd = true; const q = _v.copy(s.p).project(this.g.cam.cam); if (q.z < 1) { const cx = (q.x * 0.5 + 0.5) * innerWidth, cy = (-q.y * 0.5 + 0.5) * innerHeight; const R0 = Math.min(innerWidth, innerHeight) * 0.075; const R = R0 + Math.max(0, s.k) * Math.min(innerWidth, innerHeight) * 0.24; const hot = Math.abs(s.k) < s.near; x.lineWidth = 3; x.strokeStyle = 'rgba(20,20,22,.8)'; x.beginPath(); x.arc(cx, cy, R0, 0, TAU); x.lineWidth = 9; x.stroke(); x.strokeStyle = hot ? '#fff' : '#f4f1ea'; x.lineWidth = 4; x.stroke(); x.strokeStyle = 'rgba(20,20,22,.6)'; x.lineWidth = 11; const n = 6; for (const [w, c2] of [[11, 'rgba(20,20,22,.55)'], [6, hot ? '#fff' : s.col]]) { x.lineWidth = w; x.strokeStyle = c2; for (let i = 0; i < n; i++) { const a = (i / n) * TAU + s.k * 1.6; x.beginPath(); x.arc(cx, cy, R, a, a + (TAU / n) * 0.72); x.stroke(); } } if (hot) { x.fillStyle = 'rgba(246,199,0,.22)'; x.beginPath(); x.arc(cx, cy, R0, 0, TAU); x.fill(); } } }
   }

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { texMat } from '../levels/kit.js';
 import { lerp } from '../core/math.js';
 
-const ST = { arena: ['ARENA', 100, 470, 0, 56], chelsea: ['CHELSEA', 280, 470, 0, 56], flatiron: ['FLATIRON', 460, 470, 0, 56], gramercy: ['GRAMERCY', 640, 470, 0, 56], murray: ['MURRAY HILL', 760, 370, 40, 8], midtown: ['MIDTOWN', 760, 250, 40, 8], park: ['PARK SOUTH', 760, 110, 40, 8], uptown: ['UPTOWN', 930, 180, 0, -44] };
+const ST = { arena: ['ARENA', 100, 470, 0, 56], chelsea: ['CHELSEA', 280, 470, 0, 56], flatiron: ['FLATIRON', 460, 470, 0, 56], gramercy: ['GRAMERCY', 640, 470, 0, 56], murray: ['MURRAY HILL', 760, 370, 40, 8], midtown: ['MIDTOWN', 760, 250, 40, 8], park: ['PARK SOUTH', 760, 110, 40, 8], uptown: ['UPTOWN', 930, 190, 40, 8] };
 const E = []; const add = (l, a, b, m, via) => E.push([l, a, b, m, via], [l, b, a, m, via && [...via].reverse()]); const B = ['arena', 'chelsea', 'flatiron', 'gramercy', 'murray', 'midtown', 'park']; for (let i = 0; i < 6; i++) add('blue', B[i], B[i + 1], 4); add('red', 'arena', 'midtown', 7, [[100, 560], [700, 560], [700, 290]]); add('red', 'midtown', 'uptown', 8); add('green', 'chelsea', 'park', 15, [[280, 60], [760, 60]]);
 const COL = { blue: '#3a8ad0', red: '#e04a3a', green: '#4ab85a' }, NM = { blue: 'Blue local', red: 'Red express', green: 'Green crosstown' };
 export const BUDGET = 40;

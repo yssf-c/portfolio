@@ -18,7 +18,7 @@ const ams = {
         shopkeeper{smile}: Take my bicycle. Mind the red lane. The red lane is not for you, but mind it.`); });
       await s.meetAt([SHOP[0] + 5.2, 0.9, sz + 15.4], 'Get on', 'Borrow the bicycle', { r: 2.2, h: 0.3 }); me.mount(bike); me.place(SHOP[0] + 5.2, 0, sz + 13.4, 1.7); g.cam.behind(1.7); } else { me.mount(bike); me.place(-54, 0, c1(-54) + 9, 1.7); g.fadeTo(0, 0.4); g.control(true); }
     if (q !== 'race') { s.tip(['up', 'Pedal'], ['dash', 'Pedal harder'], ['jump', 'Hop']); s.wait(8).then(() => s.tip(null), () => {}); s.goal('Cross every bridge exactly once', null, 'They go up behind you'); const tries = await bridges(s); s.goal(null); s.flags.euler = tries; await s.lines(tries === 0 ? 'The last drawbridge rises behind you. First try. Somewhere, a dead Swiss mathematician nods.' : 'The last drawbridge rises behind you. Somewhere by the lock, a bicycle bell rings.'); }
-    await s.go('The lock', [LOCK[0] - 5, 0, c2(LOCK[0]) - 8.4], 4.4); if (me.mode === 'bike') me.dismount(); await s.meet(racer, 'Talk', 'Find the Canal Racer'); await s.talk(racer, `racer: *TRING TRING!* Red lane is MY lane.
+    await s.go('The lock', [LOCK[0] - 5, 0, c2(LOCK[0]) - 8.4], 4.4); if (me.mode === 'bike') me.dismount(); await s.meet(racer, 'Talk', 'Find the Canal Racer'); await s.talk(racer, `racer: TRING TRING! Red lane is MY lane.
       me: It's a public...
       racer: You have the shopkeeper's bicycle. That bicycle has not gone above nine kilometres an hour since the guilder.
       me: I'm looking for a magnet. Amsterdam. The last one.

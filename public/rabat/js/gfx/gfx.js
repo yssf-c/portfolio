@@ -6,7 +6,7 @@ import { G } from './globals.js';
 import { clamp } from '../core/math.js';
 
 export const TIERS = {
-  low: { name: 'low', px: 0.62, shadow: 1024, far: 1024, msaa: 0, ao: false, vol: false, grass: 0.35, mirror: false, trees: 0.6 },
+  low: { name: 'low', px: 0.72, shadow: 1024, far: 1024, msaa: 2, ao: false, vol: false, grass: 0.35, mirror: false, trees: 0.6 },
   medium: { name: 'medium', px: 0.85, shadow: 2048, far: 2048, msaa: 2, ao: true, vol: true, grass: 0.65, mirror: true, trees: 0.85 },
   high: { name: 'high', px: 1, shadow: 2048, far: 2048, msaa: 4, ao: true, vol: true, grass: 1, mirror: true, trees: 1 },
   ultra: { name: 'ultra', px: 1.5, shadow: 4096, far: 4096, msaa: 4, ao: true, vol: true, grass: 1.4, mirror: true, trees: 1 },

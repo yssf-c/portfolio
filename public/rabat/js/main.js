@@ -16,7 +16,7 @@ const R = new Runner(g, SCENES); window.runner = R; const wait = (ms) => new Pro
 document.fonts?.load('700 40px Archivo'); document.fonts?.load('40px Ruqaa');
 
 // ── sound begins at the first touch ──
-let woke = false; const wake = () => { if (woke) return; woke = true; g.audio.start().then(() => { if (g.onTitle) g.audio.play('title', { level: 0.9, fade: 2 }); }); }; for (const e of ['pointerdown', 'keydown', 'touchstart']) addEventListener(e, wake, { capture: true });
+let woke = false; const wake = () => { if (woke) return; woke = true; g.audio.start(); if (g.onTitle) g.audio.play('title', { level: 0.9, fade: 2 }); }; for (const e of ['pointerdown', 'keydown', 'touchstart']) addEventListener(e, wake, { capture: true });
 let padWake = 0; const pw = () => { if (woke) return; if ((navigator.getGamepads?.() || []).some((p) => p?.buttons.some((b) => b.pressed))) wake(); else padWake = setTimeout(pw, 200); }; pw(); void padWake;
 
 const chapterOf = (id) => SCENES.find((s) => s.id === id)?.ch ?? 0;
