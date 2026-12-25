@@ -61,7 +61,7 @@ export class Player {
     // magnet
     if (act && this.can.magnet) { const a = g.anchorPick; if (a && input.hit('magnet', 0.12)) this._startZip(a); }
     // remember solid ground; a bad fall puts you back, no fuss
-    if (this.grounded && !steep) { this.safeT += dt; if (this.safeT > 0.5 && !g.noSafe) { this.safeT = 0; this.safe.copy(p); this.safeH = this.heading; } } if (p.y < (g.level?.killY ?? -30)) g.respawn(); if (g.level?.hazard?.(p) && this.grounded) g.respawn();
+    if (this.grounded && !steep) { this.safeT += dt; if (this.safeT > 0.5 && !g.noSafe) { this.safeT = 0; this.safe.copy(p); this.safeH = this.heading; } } if (p.y < (g.level?.killY ?? -30)) g.respawn(); if (g.level?.hazard?.(p) && (this.grounded || g.level.noSwim)) g.respawn();
     this._pose(); this._finish(dt, turn, s2 - sp);
   }
   _pose() { if (this.held) return; if (this.aiming) this.anim.pose('camera', { pitch: -this.g.cam.pitch }); else if (this.dashT > 0) this.anim.pose('dash', {}, 30); else if (this.carry) this.anim.pose(null); else this.anim.pose(null, {}, 11); }
