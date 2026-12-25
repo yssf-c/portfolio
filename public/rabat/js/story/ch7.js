@@ -4,4 +4,5 @@ import milan from './ch7_milan.js';
 import como from './ch7_como.js';
 import cinque from './ch7_cinque.js';
 import jungfrau from './ch7_alps.js';
-export default [milan, como, cinque, jungfrau];
+import lucerne from './ch7_lucerne.js';
+export default [milan, como, cinque, jungfrau, lucerne];
