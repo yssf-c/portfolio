@@ -9,7 +9,7 @@ import { clamp, lerp, smooth, damp, noise2 } from '../core/math.js';
 const OPEN = [[-6, -0.3], [-3.4, 0.1], [-1.7, 0.48], [-0.6, 0.88], [-0.05, 1], [0.32, 0.93], [0.62, 0.7], [0.92, 0.42], [1.4, 0.17], [2.4, 0.03], [4.2, -0.12]];
 const PITCH = [[-6, -0.3], [-3.3, 0.12], [-1.5, 0.55], [-0.35, 0.98], [0.35, 1.09], [1.02, 0.96], [1.22, 0.68], [0.5, 0.86], [0.12, 0.46], [0.62, 0.1], [4.0, -0.12]];
 const BROKE = [[-6, -0.3], [-3.2, 0.04], [-1.7, 0.16], [-0.7, 0.36], [0.1, 0.55], [0.8, 0.58], [1.35, 0.48], [1.8, 0.32], [2.15, 0.16], [2.6, 0.02], [4.2, -0.14]];
-const M = 11; const NS = 30, NZ = 120;
+const M = 11; const NS = 44, NZ = 132;
 const cr = (a, b, c, d, t) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
 function prof(c, i, out) { const k = Math.floor(i), t = i - k; const g = (P, j) => P[clamp(j, 0, M - 1)]; const at = (P, ax) => cr(g(P, k - 1)[ax], g(P, k)[ax], g(P, k + 1)[ax], g(P, k + 2)[ax], t); if (c <= 1) { const q = smooth(0.25, 1, c); out[0] = lerp(at(OPEN, 0), at(PITCH, 0), q); out[1] = lerp(at(OPEN, 1), at(PITCH, 1), q); } else { const q = smooth(1, 1.8, c); out[0] = lerp(at(PITCH, 0), at(BROKE, 0), q); out[1] = lerp(at(PITCH, 1), at(BROKE, 1), q); } return out; }
 

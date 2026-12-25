@@ -1,7 +1,7 @@
 // Geometry builder: stack transforms, stamp primitives, get one merged mesh.
 import * as THREE from 'three';
 import { solid, solid2, PAT } from './materials.js';
-import { rng, spline, TAU, fbm } from '../core/math.js';
+import { clamp, rng, spline, TAU, fbm } from '../core/math.js';
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color(), _n = new THREE.Matrix3();
 const colCache = new Map();
@@ -51,10 +51,11 @@ export class Build {
     const m = this.top.clone().multiply(_m.compose(_v.set(p[0], p[1], p[2]), _q.setFromEuler(_e), Array.isArray(s) ? _s.set(...s) : _s.set(s, s, s)));
     const pos = g.attributes.position, nor = g.attributes.normal, base = this.count; _n.getNormalMatrix(m); const flip = m.determinant() < 0;
     let [r, gg, b] = rgb(st.color); if (st.jitter) { const k = 1 + (this.r() - 0.5) * st.jitter; r *= k; gg *= k; b *= k; }
-    const pat = typeof st.pat === 'string' ? PAT[st.pat] : st.pat;
+    let pat = typeof st.pat === 'string' ? PAT[st.pat] : st.pat; let W = null; if (st.pat === 'window') { g.computeBoundingBox(); const q = g.boundingBox, x = q.max.x - q.min.x, y = q.max.y - q.min.y, z = q.max.z - q.min.z; /* a car is not a living room: solid glass, glass towers and church windows get their own look */ const deep = Math.min(x, z) > 0.9; pat = deep ? (y > 5 ? PAT.curtain : PAT.glass) : y > 4 ? (Math.max(x, z) > 7 ? PAT.curtain : PAT.lead) : pat; if (pat === PAT.window) { _v.set(0, 0, 0).applyMatrix4(m); W = { x: x >= z, a: x >= z ? q.min.x : q.min.z, w: Math.max(x, z, 1e-3), y: q.min.y, h: Math.max(y, 1e-3), k: (Math.abs(Math.round(_v.x * 7.3 + _v.y * 31.7 + _v.z * 13.1)) % 61) + (x * z >= 0 && Math.max(x, z) > 1.7 && y > 1.45 ? 64 : 0) }; } }
     for (let i = 0; i < pos.count; i++) {
       _v.fromBufferAttribute(pos, i); let cr = r, cg = gg, cb = b; if (colorFn) { const k = colorFn(_v.x, _v.y, _v.z, i); if (typeof k === 'number') { cr *= k; cg *= k; cb *= k; } else { cr = k[0]; cg = k[1]; cb = k[2]; } }
-      _v.applyMatrix4(m); this.p.push(_v.x, _v.y, _v.z); _v.fromBufferAttribute(nor, i).applyMatrix3(_n).normalize(); this.n.push(_v.x, _v.y, _v.z); this.c.push(cr, cg, cb); this.d.push(st.rough, st.metal, st.glow, pat);
+      let d0 = st.rough, d1 = st.metal; if (W) { d0 = W.k + 0.02 + 0.96 * clamp(((W.x ? _v.x : _v.z) - W.a) / W.w); d1 = (_v.y - W.y) / W.h; }
+      _v.applyMatrix4(m); this.p.push(_v.x, _v.y, _v.z); _v.fromBufferAttribute(nor, i).applyMatrix3(_n).normalize(); this.n.push(_v.x, _v.y, _v.z); this.c.push(cr, cg, cb); this.d.push(d0, d1, st.glow, pat);
     }
     const ix = g.index; const tri = ix ? ix.count : pos.count; const get = ix ? (k) => ix.getX(k) : (k) => k;
     for (let k = 0; k < tri; k += 3) { const a = base + get(k), b1 = base + get(k + 1), c1 = base + get(k + 2); if (flip) this.i.push(a, c1, b1); else this.i.push(a, b1, c1); }

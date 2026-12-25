@@ -6,7 +6,7 @@ import { yacht } from './riviera.js';
 
 export const T0 = 14, Q = 1.5, VALET = [9, -34], TABLE = [-11, -45], DOOR = [15.4, -58], PIERX = 24, BOW = [31, 47.6], HULL = [[12, 21], [20.5, 33], [28, 44.6]], SHADOW = [[30.6, 21], [30.6, 33], [30.6, 46.4]];
 export const COR = { x: 180, y: 1, z: -40, w: 6.4, L: 58, h: 4.2 }, VAULT = { x: 180, y: 1, z: 60, r: 13, h: 7.4 };
-export const INDOOR = [{ sunAz: 2.2, sunEl: 1.2, sun: '#ffd9a0', sunInt: 0, amb: 1.5, haze: 0.0012, fogH: 0, stars: 0, moon: 0, disc: 0, night: 1, clouds: 0, fogTint: '#c8a878', sky: { rayleigh: 0, mie: 0, art: 1, horizon: '#a88a5c', zenith: '#6a563c', cover: 0, cirrus: 0 } }, { vol: 0.8, exposure: 1.05, saturation: 1.05 }];
+export const INDOOR = [{ sunAz: 2.2, sunEl: 1.2, sun: '#ffd9a0', sunInt: 0, amb: 0.95, haze: 0.0012, fogH: 0, stars: 0, moon: 0, disc: 0, night: 1, clouds: 0, fogTint: '#c8a878', sky: { rayleigh: 0, mie: 0, art: 1, horizon: '#a88a5c', zenith: '#6a563c', cover: 0, cirrus: 0 } }, { vol: 0.8, exposure: 1.05, saturation: 1.05 }];
 export const NIGHT = [{ sunAz: 2.2, sunEl: 0.62, sun: '#9fb6ff', sunInt: 0.85, amb: 0.92, haze: 0.0009, fogH: 0.002, stars: 1, moon: 1, disc: 0, night: 1, clouds: 0, wind: 0.6, sky: { rayleigh: 0, mie: 0, night: '#0d1a44', horizon: '#2a3568', cover: 0.25, cloudLight: 0.12, cirrus: 0.2, art: 0.5, zenith: '#0a1230' } }, { vol: 0.5, exposure: 1.32, saturation: 1.06 }];
 const FAC = ['#f2e6cc', '#f0d8b0', '#e8c8a0', '#f4ede0', '#e6b890'];
 

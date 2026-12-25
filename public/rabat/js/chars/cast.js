@@ -66,6 +66,7 @@ export const LOOKS = {
 // story variants of the hero
 LOOKS.youssefBoot = { ...LOOKS.youssef, boot: 'R', pack: null, camera: false };
 LOOKS.youssefRest = { ...LOOKS.youssef, boot: 'R', pack: null, camera: false, hat: null };
+LOOKS.youssefBed = { ...LOOKS.youssef, boot: 'R', pack: null, camera: false, hat: null };
 LOOKS.youssefHome = { ...LOOKS.youssef, pack: null, camera: false, hat: null };
 LOOKS.youssefWinter = { ...LOOKS.youssef, boot: 'R', camera: false, pack: null, top: { color: '#f1ece0' }, bare: 0, jacket: { color: '#4d5f7c', sleeves: true, open: 0, collar: true, e: 0.03 }, scarf: '#c8483c', hat: { kind: 'beanie', color: '#2f62b8', pom: '#f2c23e' } };
 LOOKS.youssefBootWinter = { ...LOOKS.youssefWinter, boot: 'R' };
