@@ -8,6 +8,7 @@ import ch3 from './ch3.js';
 import ch4 from './ch4.js';
 import int3 from './int3.js';
 import ch5 from './ch5.js';
+import ch6 from './ch6.js';
 
 export const CHAPTERS = [
   { name: '47 items', short: 'Prologue', sub: 'Ottawa' },
@@ -21,4 +22,4 @@ export const CHAPTERS = [
   { name: 'A year late', short: 'Epilogue', sub: 'Rabat' },
 ];
 export { MAGNETS } from './magnets.js';
-export const SCENES = [...prologue, ...ch1, ...int1, ...ch2, ...int2, ...ch3, ...ch4, ...int3, ...ch5];
+export const SCENES = [...prologue, ...ch1, ...int1, ...ch2, ...int2, ...ch3, ...ch4, ...int3, ...ch5, ...ch6];
