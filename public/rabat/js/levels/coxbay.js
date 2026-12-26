@@ -6,7 +6,7 @@ export const PATH = [[128, 34], [116, 26], [104, 30], [92, 22], [80, 26], [68, 1
 export const ROCK = [2, -34], BAR = [-34, 8], FIRE = [30, -14], SIGN = [22.5, 5];
 export const DAY = [{ sunAz: 3.75, sunEl: 0.6, sun: '#ffeccf', sunInt: 3.3, haze: 0.0014, clouds: 0.5, fogH: 0.002, sky: { cover: 0.52, cirrus: 0.4 } }, { vol: 0.5, exposure: 1 }];
 export const GOLD = [{ sunAz: 3.35, sunEl: 0.13, sun: '#ff9a52', sunInt: 3.4, haze: 0.0011, clouds: 0.3, fogH: 0.003, fogFall: 0.12, sky: { art: 0.8, rayleigh: 1, mie: 0.5, horizon: '#f29a5e', zenith: '#4a5f9c', cover: 0.46, cirrus: 0.8, cloudLight: 0.8, cloudDark: '#6a5f86', cloudCol: '#ffe2c8', exposure: 0.8 } }, { vol: 0.8, exposure: 0.95 }];
-export const NIGHT = [{ sunAz: 0.8, sunEl: 0.6, sun: '#9db8ff', sunInt: 0.8, haze: 0.0008, stars: 1, moon: 1, disc: 0, night: 1, amb: 2.1, clouds: 0, sky: { rayleigh: 0, mie: 0, night: '#0c1a38', cover: 0, cloudLight: 0.1, cloudDark: '#0d1420', cirrus: 0 } }, { exposure: 1.45, vol: 0.4 }];
+export const NIGHT = [{ sunAz: 0.8, sunEl: 0.6, sun: '#9db8ff', sunInt: 0.62, haze: 0.0008, stars: 1, moon: 1, disc: 0, night: 1, amb: 1.5, clouds: 0, sky: { rayleigh: 0, mie: 0, night: '#0c1a38', cover: 0, cloudLight: 0.1, cloudDark: '#0d1420', cirrus: 0 } }, { exposure: 0.92, vol: 0.4 }];
 
 export default async function (st, opt) {
   const R = rng(4); const g = st.g; const night = opt.time === 'night';

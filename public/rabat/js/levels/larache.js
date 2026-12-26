@@ -3,7 +3,7 @@ import { K, Critter, gulls, sign, strollers, NS, TAU } from './kit.js';
 import { fbm, noise2, smooth, rng, lerp } from '../core/math.js';
 
 export const GRILL = [-9, 0, 4], TABLE = [2, 0, 9.5], TEA = [11.4, 0, 3.4], CAR = [-24, 0, 8.6], EDGE = 14;
-export const GOLD = [{ sunAz: 0.98, sunEl: 0.12, sun: '#ffb060', sunInt: 5.2, amb: 1.05, haze: 0.0006, fogH: 0.0012, fogFall: 0.05, clouds: 0.25, wind: 0.6, night: 0.2, sky: { art: 0.8, mie: 0.5, horizon: '#ffd196', zenith: '#3f7ab4', cover: 0.24, cirrus: 0.9, cloudCol: '#ffe2ba', cloudDark: '#a8789a', exposure: 0.92 } }, { vol: 0.55, exposure: 1.04, warmth: 0.03 }];
+export const GOLD = [{ sunAz: 0.98, sunEl: 0.12, sun: '#ffb876', sunInt: 4.6, amb: 1.05, haze: 0.0006, fogH: 0.0012, fogFall: 0.05, clouds: 0.25, wind: 0.6, night: 0.2, sky: { art: 0.8, mie: 0.5, horizon: '#ffd196', zenith: '#3f7ab4', cover: 0.24, cirrus: 0.9, cloudCol: '#ffe2ba', cloudDark: '#a8789a', exposure: 0.92 } }, { vol: 0.55, exposure: 1.04, warmth: 0.03 }];
 const W = ['#fbf6ea', '#f7f0e2', '#fdfaf2', '#f1e8d6'], B = '#2f6fc0';
 export default async function (st, opt) {
   const R = rng(77); const H = (x, z) => { let y = -9; const back = smooth(-3, -9, z); y = lerp(y, 0, smooth(EDGE + 1, EDGE - 1, z)); y += back * 0; y += smooth(-12, -52, z) * 17 + smooth(-60, -200, z) * 26 * (0.6 + 0.5 * fbm(x * 0.01, z * 0.01, 4)); y -= smooth(60, 90, x) * 9 * smooth(-30, 0, z); return y; };

@@ -33,7 +33,7 @@ float fogAmount(vec3 w){ vec3 r=w-uCam; float d=length(r); float dd=max(0.,d-uFo
   float k=uFog.y*(r.y); float hi=uFog2.x*exp(-uFog.y*max(uCam.y-uFog.z,-20.))*(abs(k)>1e-3?(1.-exp(-k))/k:1.)*dd;
   return min(uFog2.z, 1.-exp(-(uFog.x*dd+hi))); }
 vec3 fogColor(vec3 rd){ vec3 d=normalize(vec3(rd.x,max(rd.y,.015)+.02,rd.z)); vec3 c=textureLod(uSky,skyUV(d),uFog2.w).rgb*uSkyGain*uFogTint;
-  float m=max(dot(rd,uSunDir),0.); c+=uSunCol*(pow(m,6.)*.05+pow(m,32.)*.08)*uFog2.y; return c; }
+  float lm=max(c.r,max(c.g,c.b)); c*=min(1.,(.75+.35*lm)/max(lm,.001)); float m=max(dot(rd,uSunDir),0.); c+=uSunCol*(pow(m,6.)*.05+pow(m,32.)*.08)*uFog2.y; return c; }
 vec3 applyFog(vec3 c, vec3 w){ float f=fogAmount(w); return mix(c, fogColor(normalize(w-uCam)), f); }
 `;
 

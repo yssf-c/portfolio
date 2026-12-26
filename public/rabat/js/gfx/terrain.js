@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { hook, PAT } from './materials.js';
 import { G } from './globals.js';
-import { clamp, lerp } from '../core/math.js';
+import { clamp, lerp, ridge, smooth } from '../core/math.js';
 
 const half = THREE.DataUtils.toHalfFloat;
 
@@ -12,8 +12,8 @@ export class Terrain {
    * height(x,z) → y; paint(x,z,y,slope) → [r,g,b,a] weights of layers 1..4 over layer 0;
    * layers: [{pat, a, b, rough}] (a/b are two tones mixed by noise).
    */
-  constructor({ size = 240, res = 256, cx = 0, cz = 0, height, paint = null, layers, far = 0, farRes = 96, mapRes = 512, rock = null, rockSlope = [0.62, 0.8], trail = 0, trailColor = null, uvScale = 1 }) {
-    Object.assign(this, { size, res, cx, cz, fn: height }); const n = res + 1; this.n = n; this.step = size / res; this.x0 = cx - size / 2; this.z0 = cz - size / 2;
+  constructor({ size = 240, res = 256, cx = 0, cz = 0, height, paint = null, layers, far = 0, farRes = 96, mapRes = 512, rock = null, rockSlope = [0.62, 0.8], trail = 0, trailColor = null, uvScale = 1, crag = 1, wood = 1 }) {
+    Object.assign(this, { size, res, cx, cz, fn: height, crag, wood }); const n = res + 1; this.n = n; this.step = size / res; this.x0 = cx - size / 2; this.z0 = cz - size / 2;
     const H = (this.h = new Float32Array(n * n)); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) H[j * n + i] = height(this.x0 + i * this.step, this.z0 + j * this.step);
     this.group = new THREE.Group();
     // textures for the GPU side
@@ -36,30 +36,36 @@ export class Terrain {
     }
     if (far) this._far(far, farRes, L);
   }
-  _far(mult, fr, mat) {
-    const S = this.size * mult, st = S / fr, x0 = this.cx - S / 2, z0 = this.cz - S / 2, m = fr + 1; const pos = [], ix = []; const hs = this.size / 2 - st * 0.5;
-    for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) { const x = x0 + i * st, z = z0 + j * st; const inside = Math.abs(x - this.cx) < this.size / 2 && Math.abs(z - this.cz) < this.size / 2; pos.push(x, this.fn(x, z) - (inside ? 1.5 + st * 0.06 : 0), z); }
-    for (let j = 0; j < fr; j++) for (let i = 0; i < fr; i++) { const x = x0 + (i + 0.5) * st, z = z0 + (j + 0.5) * st; if (Math.abs(x - this.cx) < hs - st && Math.abs(z - this.cz) < hs - st) continue; const a = j * m + i; ix.push(a, a + m, a + m + 1, a, a + m + 1, a + 1); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(ix); g.computeVertexNormals(); const me = new THREE.Mesh(g, mat); me.receiveShadow = true; this.far = me; this.group.add(me);
+  /** Height beyond the walkable square: the level's own shape with gullies and spurs cut into the high ground. */
+  out(x, z) { const y = this.fn(x, z); if (!this.crag || y < 14) return y; const d = Math.max(Math.abs(x - this.cx), Math.abs(z - this.cz)) - this.size / 2; if (d <= 0) return y; const A = Math.min(75, (y - 14) * 0.42) * this.crag * smooth(0, 90, d); return y + (ridge(x * 0.0052 + 3.1, z * 0.0052 - 7.7, 6) - 0.36) * A * 1.7; }
+  _far(mult, fr0, mat) {
+    // rows bunch up around the middle, where the eye can tell
+    const S = (this.size * mult) / 2, fr = Math.min(380, Math.max(120, Math.round(fr0 * 2.4))), m = fr + 1, K = 0.42; const w = Float32Array.from({ length: m }, (_, i) => { const u = (i / fr) * 2 - 1; return S * (K * u + (1 - K) * u * u * u); }); const pos = new Float32Array(m * m * 3), ix = []; const hs = this.size / 2; const gap = (S * 2 * K) / fr;
+    for (let j = 0, o = 0; j < m; j++) for (let i = 0; i < m; i++, o += 3) { const x = this.cx + w[i], z = this.cz + w[j]; const inside = Math.abs(w[i]) < hs && Math.abs(w[j]) < hs; const deep = Math.max(Math.abs(w[i]), Math.abs(w[j])) < hs - gap * 4; pos[o] = x; pos[o + 1] = deep ? -50 : inside ? this.fn(x, z) - 1.5 - gap * 0.1 : this.out(x, z); pos[o + 2] = z; }
+    for (let j = 0; j < fr; j++) for (let i = 0; i < fr; i++) { const far = Math.max(Math.min(Math.abs(w[i]), Math.abs(w[i + 1])), Math.min(Math.abs(w[j]), Math.abs(w[j + 1]))); if (far < hs - gap * 2.5) continue; const a = j * m + i; if ((i + j) & 1) ix.push(a, a + m, a + 1, a + 1, a + m, a + m + 1); else ix.push(a, a + m, a + m + 1, a, a + m + 1, a + 1); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(ix); g.computeVertexNormals(); const me = new THREE.Mesh(g, mat); me.receiveShadow = true; this.far = me; this.group.add(me);
   }
   _mat({ layers, rock, rockSlope, trail, trailColor, uvScale }) {
-    const all = [...layers]; while (all.length < 5) all.push(layers[0]); if (rock) all.push(rock); else all.push(layers[0]); const col = (c) => new THREE.Color(c);
-    const u = { uLA: { value: all.map((l) => col(l.a)) }, uLB: { value: all.map((l) => col(l.b || l.a)) }, uLP: { value: all.map((l) => new THREE.Vector4(typeof l.pat === 'string' ? PAT[l.pat] : l.pat || 0, l.rough ?? 0.95, l.relief ?? 1, l.scale ?? 0.12)) }, uW: { value: this.wTex }, uHt: { value: this.hTex }, uRect: { value: this.rect }, uRock: { value: new THREE.Vector3(rock ? 1 : 0, rockSlope[0], rockSlope[1]) }, uTrail: G.uTrail, uTrailRect: G.uTrailRect, uTrailK: { value: trail }, uTrailC: { value: col(trailColor || '#000000') } };
+    const all = [...layers]; while (all.length < 5) all.push(layers[0]); if (rock) all.push(rock); else all.push(layers[0]); const col = (c) => new THREE.Color(c); /* 'felt' on open ground means turf, or fallen leaves when it is painted red */ const ground = (l) => { if (l.pat !== 'felt') return typeof l.pat === 'string' ? PAT[l.pat] : l.pat || 0; const h = {}; col(l.a).getHSL(h); return h.h < 0.09 ? PAT.litter : h.h < 0.145 ? PAT.meadow : PAT.lawn; };
+    const u = { uLA: { value: all.map((l) => col(l.a)) }, uLB: { value: all.map((l) => col(l.b || l.a)) }, uLP: { value: all.map((l) => new THREE.Vector4(ground(l), l.rough ?? 0.95, l.relief ?? 1, l.scale ?? 0.12)) }, uW: { value: this.wTex }, uHt: { value: this.hTex }, uRect: { value: this.rect }, uRock: { value: new THREE.Vector3(rock ? 1 : 0, rockSlope[0], rockSlope[1]) }, uTrail: G.uTrail, uTrailRect: G.uTrailRect, uTrailK: { value: trail }, uTrailC: { value: col(trailColor || '#000000') }, uWood: { value: this.wood ?? 1 } };
     this.uniforms = u;
     return hook(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }), {
       key: 'terrain', data: false, uniforms: u,
-      fHead: `uniform vec3 uLA[6],uLB[6]; uniform vec4 uLP[6]; uniform sampler2D uW; uniform vec4 uRect; uniform vec3 uRock; uniform sampler2D uTrail; uniform vec4 uTrailRect; uniform float uTrailK; uniform vec3 uTrailC;
-        void layer(int k,float w,vec3 p,vec3 n,inout vec3 C,inout float R,inout float H,inout vec3 E){ if(w<.004) return; vec4 lp=uLP[k]; float nz=fbm2(p.xz*lp.w+float(k)*13.); vec3 c=mix(uLA[k],uLB[k],smoothstep(.3,.7,nz)); float ro=lp.y,me=0.; vec3 em=vec3(0); pattern(int(lp.x+.5),p,n,c,ro,me,em,0.); C+=c*w; R+=ro*w; H+=gH*lp.z*w; E+=em*w; }`,
-      fSurface: `{ vec2 muv=(vW.xz-uRect.xy)*uRect.zw; vec4 w4=muv.x>0.&&muv.x<1.&&muv.y>0.&&muv.y<1.?texture(uW,muv):texture(uW,clamp(muv,.002,.998)); float j=(fbm2(vW.xz*1.3)-.5)*.55+(vn2(vW.xz*6.)-.5)*.2; w4=smoothstep(vec4(.32),vec4(.68),w4+j*step(vec4(.01),w4)*step(w4,vec4(.99))); float rk=uRock.x*(1.-smoothstep(uRock.y,uRock.z,wN.y+(fbm2(vW.xz*.4)-.5)*.16)); w4*=1.-rk; float used=0.; vec4 q=w4; q.b*=1.-q.a; q.g*=1.-max(q.b,q.a); q.r*=1.-max(max(q.g,q.b),q.a); float base=max(0.,1.-rk-q.r-q.g-q.b-q.a);
-        px(vW); vec3 C=vec3(0),E=vec3(0); float R=0.,H=0.; layer(0,base,vW,wN,C,R,H,E); layer(1,q.r,vW,wN,C,R,H,E); layer(2,q.g,vW,wN,C,R,H,E); layer(3,q.b,vW,wN,C,R,H,E); layer(4,q.a,vW,wN,C,R,H,E); layer(5,rk,vW,wN,C,R,H,E);
+      fHead: `uniform vec3 uLA[6],uLB[6]; uniform vec4 uLP[6]; uniform sampler2D uW; uniform vec4 uRect; uniform vec3 uRock; uniform sampler2D uTrail; uniform vec4 uTrailRect; uniform float uTrailK,uWood; uniform vec3 uTrailC;
+        vec2 tT; void layer(int k,float w,vec3 p,vec3 n,inout vec3 C,inout float R,inout float H,inout vec3 E){ if(w<.004) return; vec4 lp=uLP[k]; float nz=fbm2(p.xz*lp.w+float(k)*13.); vec3 c=mix(uLA[k],uLB[k],smoothstep(.3,.7,nz)); float ro=lp.y,me=0.; vec3 em=vec3(0); gT=vec2(0); vec3 tr=gTri; gTri=vec3(0); pattern(int(lp.x+.5),p,n,c,ro,me,em,0.); C+=c*w; R+=ro*w; H+=gH*lp.z*w; tT+=gT*w; gTri=tr+gTri*w; E+=em*w; }`,
+      fSurface: `{ vec2 muv=(vW.xz-uRect.xy)*uRect.zw; vec4 w4=muv.x>0.&&muv.x<1.&&muv.y>0.&&muv.y<1.?texture(uW,muv):texture(uW,clamp(muv,.002,.998)); px(vW); float j=((fbm2(vW.xz*1.3)-.5)*.55+(vn2(vW.xz*6.)-.5)*.2)*(1.-smoothstep(.15,.7,gPx))+(fbm2(vW.xz*.09)-.5)*.5*smoothstep(.15,.7,gPx); w4=smoothstep(vec4(.32),vec4(.68),w4+j*step(vec4(.01),w4)*step(w4,vec4(.99))); float rk=uRock.x*(1.-smoothstep(uRock.y,uRock.z,wN.y+(fbm2(vW.xz*mix(.4,.07,smoothstep(.4,1.6,gPx)))-.5)*.16)); w4*=1.-rk; float used=0.; vec4 q=w4; q.b*=1.-q.a; q.g*=1.-max(q.b,q.a); q.r*=1.-max(max(q.g,q.b),q.a); float base=max(0.,1.-rk-q.r-q.g-q.b-q.a);
+        vec3 uN=vec3(0,1,0); txStart(vW,vec3(0,1,0),wN); tT=vec2(0); vec3 C=vec3(0),E=vec3(0); vec3 tG=vec3(0); float R=0.,H=0.; float lw[6]=float[6](base,q.r,q.g,q.b,q.a,rk); for(int k=0;k<6;k++) layer(k,lw[k],vW,k==5?wN:uN,C,R,H,E);
         if(uTrailK>0.){ vec2 tu=(vW.xz-uTrailRect.xy)*uTrailRect.z; if(tu.x>.01&&tu.x<.99&&tu.y>.01&&tu.y<.99){ float t=texture(uTrail,tu).r; float k=uTrailK*smoothstep(.02,.1,min(min(tu.x,tu.y),min(1.-tu.x,1.-tu.y))); H-=t*.06*k; C=mix(C,C*uTrailC,smoothstep(.15,.9,t)*k); E*=1.-t; } }
-        diffuseColor.rgb=C; roughnessFactor=R; emX=E; if(H!=0.) normal=bumpN(-vViewPosition,normal,H,1.); wN=normalize((vec4(normal,0.)*viewMatrix).xyz); }`,
+        
+        // far slopes: a canopy of trees over the green, thinning out with height
+        float fd=smoothstep(110.,330.,distance(vW,uCam)); if(fd>0.&&uWood>0.){ float green=smoothstep(1.04,1.2,C.g/max(C.r,.001))*smoothstep(1.2,1.6,C.g/max(C.b,.001)); float hold=green*smoothstep(4.,14.,vW.y)*smoothstep(.34,.52,fbm2(vW.xz*.011)+.12*smoothstep(.95,.7,wN.y))*fd*uWood; if(hold>.01){ float l=1.-smoothstep(2.5,9.,gPx); vec2 tp=vW.xz*.19; vec2 ci=floor(tp),cf=fract(tp); float cd=9.,ch=0.; vec2 cv=vec2(0); for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){ vec2 g=vec2(i,j); vec2 o=h22(ci+g); float e=length(g+o-cf); if(e<cd){ cd=e; cv=cf-g-o; ch=h21(ci+g+7.); } } float dome=1.-min(cd*cd*1.2,1.); vec3 tc=mix(vec3(.030,.062,.024),vec3(.070,.112,.034),ch)*mix(.62,1.,mix(.6,.35+.75*dome,l)); C=mix(C,tc,hold*.92); tG=vec3(cv.x,0.,cv.y)*1.5*l*hold; R=mix(R,.95,hold); } }
+        diffuseColor.rgb=C; roughnessFactor=R; emX=E; if(H!=0.) normal=bumpN(-vViewPosition,normal,H,1.); gT=tT*(1.-smoothstep(.0,.6,length(tG))); gTri=gTri+tG; normal=reliefN(-vViewPosition,normal); wN=normalize((vec4(normal,0.)*viewMatrix).xyz); }`,
       pattern: 'only',
     });
   }
   /** Ground height, matching the rendered triangles closely. */
   at(x, z) {
-    const fx = (x - this.x0) / this.step, fz = (z - this.z0) / this.step; if (fx < 0 || fz < 0 || fx >= this.res || fz >= this.res) return this.fn(x, z);
+    const fx = (x - this.x0) / this.step, fz = (z - this.z0) / this.step; if (fx < 0 || fz < 0 || fx >= this.res || fz >= this.res) return this.out(x, z);
     const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, n = this.n, H = this.h; const a = H[j * n + i], b = H[j * n + i + 1], c = H[(j + 1) * n + i], d = H[(j + 1) * n + i + 1]; return lerp(lerp(a, b, u), lerp(c, d, u), v);
   }
   normal(x, z, out = new THREE.Vector3()) { const e = 0.35; return out.set(this.at(x - e, z) - this.at(x + e, z), 2 * e, this.at(x, z - e) - this.at(x, z + e)).normalize(); }

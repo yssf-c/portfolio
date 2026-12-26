@@ -4,7 +4,7 @@ import { K, Critter, gulls, sign, strollers, THREE, NS, TAU } from './kit.js';
 import { fbm, noise2, smooth, rng, lerp, clamp } from '../core/math.js';
 
 export const GATE = [0, 0, 30], HUB = [0, 0, 12], CAFE = [-15, 0, 44], LANE = [44, 0, 6], WALL = [44, 12.6, -54], MIRW = [2.45, 8.62, 30.95], STORM = 1;
-export const NOON = [{ sunAz: 2.1, sunEl: 0.94, sun: '#fff6e4', sunInt: 6.2, haze: 0.0011, fogH: 0.0012, clouds: 0.1, wind: 0.5, sky: { cover: 0.06, cirrus: 0.35, art: 0.72, horizon: '#dfeaf0', zenith: '#3a86cc', cloudCol: '#ffffff' } }, { vol: 0.25, exposure: 1.16 }];
+export const NOON = [{ sunAz: 2.1, sunEl: 0.94, sun: '#fff6e4', sunInt: 4.6, haze: 0.0011, fogH: 0.0012, clouds: 0.1, wind: 0.5, sky: { cover: 0.06, cirrus: 0.35, art: 0.72, horizon: '#dfeaf0', zenith: '#3a86cc', cloudCol: '#ffffff' } }, { vol: 0.25, exposure: 0.92 }];
 export const DUSK = [{ sunAz: 3.32, sunEl: 0.055, sun: '#ff8f52', sunInt: 3.0, amb: 1.15, haze: 0.00045, fogH: 0.0007, fogFall: 0.05, night: 0.75, stars: 0.4, clouds: 0.3, wind: 0.6, sky: { art: 0.9, mie: 0.42, horizon: '#f7976a', zenith: '#33408c', cover: 0.28, cirrus: 1, cloudCol: '#ffbfa0', cloudDark: '#5c4a7c', exposure: 0.76 } }, { vol: 0.6, exposure: 1.1, warmth: 0.02 }];
 const W = ['#fbf6ea', '#f6eddc', '#fdf9f0', '#efe4cf', '#f3e6d2'], BL = ['#2f7fa8', '#3f8a7a', '#2f62b8', '#7a4a2a'];
 export default async function (st, opt) {

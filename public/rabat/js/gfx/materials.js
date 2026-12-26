@@ -5,10 +5,12 @@
 import * as THREE from 'three';
 import { G, commonUniforms } from './globals.js';
 import { NOISE, SKYUV, GLOBALS, FOGFN, SHADOWFN } from './glsl.js';
+import { TEXFN, LI, texA, texN } from './tex.js';
 
 export const PAT = {
   none: 0, plaster: 1, brick: 2, ashlar: 3, boardsV: 4, boardsH: 5, tiles: 6, cobble: 7, concrete: 8, rock: 9, fabric: 10, window: 11, zellige: 12, snow: 13, asphalt: 14, deck: 15,
   marble: 16, shingle: 17, corrugated: 18, felt: 19, sand: 20, hair: 21, slabs: 22, paint: 23, court: 24, straw: 25, bark: 26, stripes: 27, book: 28, crowd: 29, rust: 30, ice: 31, curtain: 32, lead: 33, glass: 34,
+  lawn: 35, litter: 36, dirt: 37, rubble: 38, wood: 39, meadow: 40,
 };
 
 const PATTERNS = /* glsl */`
@@ -19,18 +21,23 @@ float lodf(vec2 q,float cell){ return 1.-smoothstep(cell*.22,cell*.75,gPx); }
 float fe(float w){ return 1.-smoothstep(w*.5,w*2.2,gPx); }
 float cellEdge(vec2 f,vec2 s,float g){ vec2 d=min(f,1.-f)*s; return smoothstep(0.,g,min(d.x,d.y)); }
 // h in metres of relief; returns via globals
-float gH; float gBump;
+float gH; float gBump; vec3 gPX,gPY,gWN;
+void txStart(vec3 p,vec3 n,vec3 wn){ float u_; vec2 q=gProj(p,n,u_); gQx=dFdx(q); gQy=dFdy(q); gPX=dFdx(vW); gPY=dFdy(vW); gWN=wn; gT=vec2(0); gTri=vec3(0); gTn=0.; gAlt=.5; float k=gPx*3.+1e-4; if(dot(gQx,gQx)+dot(gQy,gQy)>k*k*4.){ gQx=vec2(gPx,0.); gQy=vec2(0.,gPx); } }
 void pattern(int id, vec3 p, vec3 n, inout vec3 col, inout float ro, inout float me, inout vec3 em, float ev){
   float up; vec2 q=gProj(p,n,up); gH=0.; gBump=1.;
-  if(id==1){ float a=fbm2(q*.55), b=vn2(q*9.); float l=lodf(q,.2); col*=mix(.86,1.08,a)*mix(1.,mix(.95,1.03,b),l); gH=(vn2(q*14.)*.6+vn2(q*37.)*.4)*.0035*l; float st=smoothstep(.55,.9,vn2(vec2(q.x*3.1,q.y*.28))); col*=1.-.09*st; }
-  else if(id==2){ vec2 s=vec2(.23,.075); vec2 g=q/s; float r=floor(g.y); g.x+=.5*mod(r,2.); vec2 c=floor(g),f=fract(g); float l=lodf(q,.075); float e=cellEdge(f,s,.009); float h=h21(c); col*=mix(1.,mix(.78,1.16,h),.25+.75*l); col=mix(col,mix(col,vec3(.62,.58,.52),.75),(1.-e)*l); col*=mix(.9,1.06,vn2(q*3.)); gH=e*.008*l*fe(.012)+vn2(q*40.)*.002*l; ro=mix(ro,.95,1.-e); }
-  else if(id==3){ vec2 s=vec2(.72,.36); vec2 g=q/s; float r=floor(g.y); g.x+=.5*mod(r,2.)+.13*h11(r); vec2 c=floor(g),f=fract(g); float l=lodf(q,.3); float e=cellEdge(f,s,.018); float h=h21(c); col*=mix(1.,mix(.84,1.1,h),.4+.6*l)*mix(.9,1.07,fbm2(q*2.2)); col*=mix(1.,mix(.66,1.,e),l); gH=(e*.012*fe(.022)+vn2(q*13.)*.004+vn2(q*31.)*.002)*l; }
-  else if(id==4||id==5||id==15){ vec2 k=id==4?q.xy:q.yx; if(id==15) k=vec2(p.z,p.x); float w=id==15?.15:.14; float g=k.x/w; float c=floor(g),f=fract(g); float l=lodf(k.xx,w); float h=h11(c+3.); float e=smoothstep(0.,.06,min(f,1.-f)); float gr=vn2(vec2(k.x*46.,k.y*1.6+h*40.)); float gr2=vn2(vec2(k.x*11.,k.y*.5+h*90.)); col*=mix(1.,mix(.8,1.12,h),.3+.7*l)*mix(1.,mix(.86,1.06,gr*.6+gr2*.4),l); col*=mix(1.,mix(.42,1.,e),l); gH=(e*.01*fe(.012)+gr*.0016)*l; }
-  else if(id==6){ vec2 s=vec2(.24,.36); vec2 g=q/s; vec2 c=floor(g),f=fract(g); float l=lodf(q,.24); float ro_=sin(f.x*3.14159); float st=f.y; float h=h21(c); col*=mix(1.,mix(.72,1.2,h),.35+.65*l); col*=mix(1.,mix(.5,1.05,pow(ro_,.6))*mix(1.05,.72,smoothstep(.0,.16,1.-st)*0.+smoothstep(.84,1.,st)),l); gH=(ro_*.045+(1.-st)*.02)*l; col*=mix(.88,1.05,fbm2(q*.6)); }
-  else if(id==7){ vec2 g=q*vec2(5.2,6.4); float r=floor(g.y); g.x+=.5*mod(r,2.); vec2 i=floor(g),f=fract(g); vec2 o_=(h22(i)-.5)*.16; vec2 d=(f-.5+o_)*vec2(.95,1.); float rr=pow(pow(abs(d.x),3.)+pow(abs(d.y),3.),.3333); float l=lodf(q,.19); float m=smoothstep(.5,.36,rr); float h=h21(i); col*=mix(1.,mix(.72,1.18,h),.3+.7*l); col=mix(col,col*mix(.42,1.,m),l); gH=(sqrt(max(0.,1.-rr*rr*3.6))*.022*m*fe(.05)+vn2(q*30.)*.001)*l; ro=mix(ro,ro*.78,m*l); }
-  else if(id==8){ float a=fbm2(q*.7),b=vn2(q*22.); vec2 f=fract(q/vec2(2.4,1.2)); float l=lodf(q,.3); float e=cellEdge(f,vec2(2.4,1.2),.012); col*=mix(.84,1.08,a)*mix(1.,.96+.06*b,l); col*=mix(1.,mix(.7,1.,e),l); gH=(e*.006*fe(.014)+b*.0012)*l; }
-  else if(id==9){ float l=1.-smoothstep(.12,.7,gPx); float a=fbm3(p*vec3(.55,1.1,.55)); float st=vn2(vec2(p.y*2.3+a*3.2,a*2.)); float cr=abs(fbm3(p*.8+a*.7)-.5)*2.; float g3=vn3(p*7.),g4=vn3(p*19.); col*=mix(.66,1.22,a)*mix(.84,1.1,st)*mix(1.,mix(.86,1.1,g3*.6+g4*.4),l)*mix(.8,1.,smoothstep(0.,.2,cr)); gH=(a*.05+st*.016+g3*.013+g4*.004+smoothstep(0.,.3,cr)*.02)*l; }
-  else if(id==10){ float l=lodf(q,.012); vec2 g=q*170.; col*=mix(1.,.93+.12*(.5+.5*sin(g.x))*(.5+.5*sin(g.y)),l)*mix(.94,1.05,vn2(q*7.)); gH=(sin(g.x)*sin(g.y))*.0004*l+vn2(q*11.)*.0016; }
+  gQ=q; float mv=vn2(q*.37)*.6+vn2(q*1.1)*.4;
+  if(id==1){ float o=outside(vW); tx(${LI.plaster},1.9,mix(.16,.72,o),mix(.3,.75,o),col,ro); float a=fbm2(q*.55); col*=mix(1.,mix(.88,1.07,a),mix(.25,1.,o)); float st=smoothstep(.55,.95,vn2(vec2(q.x*3.1,q.y*.28))); col*=1.-.09*st*o; }
+  else if(id==2){ tx(${LI.brick},1.9,.95,.9,col,ro); col*=mix(.86,1.08,mv); }
+  else if(id==3){ tx(${LI.ashlar},2.7,.95,1.,col,ro); vec3 c2=vec3(1.); float r2=.5; tx(${LI.plaster},1.1,.8,.6,c2,r2); col*=c2*mix(.86,1.1,mv); }
+  else if(id==38){ tx(${LI.rubble},2.4,.95,1.,col,ro); col*=mix(.86,1.1,mv); }
+  else if(id==4){ tx(${LI.planks},1.05,.9,.9,col,ro); col*=mix(.88,1.08,mv); }
+  else if(id==5){ tx(${LI.siding},.95,.95,.95,col,ro); vec3 c2=vec3(1.); float r2=.5; gQ=q.yx; gQx=gQx.yx; gQy=gQy.yx; tx(${LI.wood},1.3,.45,.0,c2,r2); gQx=gQx.yx; gQy=gQy.yx; col*=c2*mix(.88,1.08,mv); }
+  else if(id==15){ gQ=vec2(p.x,p.z); tx(${LI.deck},1.5,.9,.9,col,ro); col*=mix(.88,1.08,mv); }
+  else if(id==6){ tx(${LI.tiles},2.1,.95,1.,col,ro); col*=mix(.82,1.1,mv); }
+  else if(id==7){ tx(${LI.cobble},1.75,.95,1.,col,ro); col*=mix(.82,1.12,mv); ro=mix(ro,ro*.82,gAlt); }
+  else if(id==8){ tx(${LI.concrete},2.3,.42,.7,col,ro); col*=mix(.86,1.08,mv); }
+  else if(id==9){ tri(${LI.rock},vW,gPX,gPY,gWN,2.6,.95,.95,col,ro); vec3 c2=vec3(1.); float r2=.5; tri(${LI.cliff},vW,gPX,gPY,gWN,17.,.8,.6,c2,r2); col*=c2; float a=vn3(p*.21); col*=mix(.84,1.14,a); float fr=smoothstep(.02,.16,gPx); if(fr>0.){ vec3 c3=vec3(1.); float r3=.5; tri(${LI.cliff},vW,gPX,gPY,gWN,88.,1.,1.,c3,r3); float st=vn2(vec2(vW.y*.16+vn2(vW.xz*.012)*7.,3.)); col*=mix(vec3(1.),c3*mix(vec3(.74,.73,.76),vec3(1.2,1.15,1.06),st),fr); } }
+  else if(id==10){ tx(${LI.linen},.34,.55,.35,col,ro); col*=mix(.95,1.05,vn2(q*7.)); }
   else if(id==11){ // glass: Build.add packs the pane into ro (hash + across) and me (up)
     float k=floor(ro),u=(fract(ro)-.02)/.96,v=clamp(me,0.,1.); float big=step(64.,k); float h=h11(k+3.7),h2=h11(k+8.3),h3=h11(k+17.1); float nt=uWeather.w; float lit=max(step(h,.6),big)*nt; ro=.07; me=0.;
     float cw=mix(.09,.27,h2),e=min(u,1.-u); float cur=(1.-smoothstep(cw-.012,cw+.004,e))*step(.28,h3)*step(h3,.78)*(1.-big); float fold=.8+.2*sin(u*(60.+30.*h2)); float bl=step(h3,.28)*step(mix(.1,.6,h2),v)*(1.-big); float sl=mix(.72,mix(.5,1.,smoothstep(.2,.45,abs(fract(v*17.)-.5)*2.)),1.-smoothstep(.01,.04,gPx));
@@ -41,19 +48,24 @@ void pattern(int id, vec3 p, vec3 n, inout vec3 col, inout float ro, inout float
     em+=lum*lit*ev*.8; col=mix(dayc*mix(vec3(1.),col*3.,.25),dayc*.3,lit); }
   else if(id==12){ // zellige: eight-fold star lattice
     vec2 g=q*2.6; vec2 f=fract(g)-.5; vec2 a=abs(f); float d1=max(a.x,a.y), d2=(a.x+a.y)*.7071; float star=min(d1,d2)-.24; float ring=abs(max(d1,d2)-.40); float l=lodf(q,.1); vec3 A=vec3(.055,.25,.42),B=vec3(.92,.88,.78),C=vec3(.10,.38,.27),D=vec3(.80,.48,.13); vec3 z=star<0.?A:(max(d1,d2)>.40?C:B); if(length(f)<.08) z=D; if(ring<.02) z=B*.9; float gr=smoothstep(.0,.018,abs(star)); z*=mix(.55,1.,gr); z*=mix(.86,1.12,h21(floor(g*4.))); col=mix(mix(vec3(.38,.45,.44),col,.2),z,.25+.75*l); ro=.22; gH=gr*.0015*l; }
-  else if(id==13){ float a=fbm2(p.xz*.35); float l=lodf(q,.05); col*=mix(.93,1.04,a); gH=fbm2(p.xz*1.4)*.05+vn2(q*60.)*.0018*l; float sp=h21(floor(q*190.)); em+=uSunCol*step(.9965,sp)*l*.22; }
-  else if(id==14){ float l=lodf(q,.02); float a=fbm2(q*.4); col*=mix(.82,1.1,a)*mix(1.,.8+.4*h21(floor(q*85.)),l); float cr=abs(fbm2(q*.8+9.)-.5); col*=mix(1.,.72,smoothstep(.012,.0,cr)); gH=vn2(q*80.)*.0022*l; }
+  else if(id==13){ txb(${LI.snow},2.2,.75,.8,col,ro); float a=fbm2(p.xz*.35); col*=mix(.93,1.04,a); float l=lodf(q,.05); float sp=h21(floor(q*190.)); em+=uSunCol*step(.9965,sp)*l*.22; }
+  else if(id==14){ txb(${LI.asphalt},2.,.9,.8,col,ro); float a=fbm2(q*.4); col*=mix(.84,1.1,a); }
   else if(id==16){ float a=fbm2(q*1.2+fbm2(q*2.1)*2.4); float v=smoothstep(.06,.0,abs(a-.5)); col*=mix(.94,1.03,a); col=mix(col,col*vec3(.72,.74,.78),v*.55); ro*=.8; }
-  else if(id==17){ vec2 s=vec2(.2,.16); vec2 g=q/s; float r=floor(g.y); g.x+=.5*mod(r,2.); vec2 c=floor(g),f=fract(g); float l=lodf(q,.16); float h=h21(c); col*=mix(1.,mix(.74,1.16,h),.3+.7*l); float e=smoothstep(0.,.1,min(f.x,1.-f.x)); col*=mix(1.,mix(.6,1.,e)*mix(1.,.66,smoothstep(.8,1.,f.y)),l); gH=((1.-f.y)*.012+e*.003)*l; }
+  else if(id==17){ tx(${LI.slate},2.6,.95,.95,col,ro); col*=mix(.84,1.1,mv); }
   else if(id==18){ float l=lodf(q.xx,.1); float s=sin(q.x*62.8); gH=s*.012*l; col*=mix(1.,.86+.14*s,l)*mix(.88,1.06,fbm2(q*.9)); }
   else if(id==19){ col*=mix(.88,1.1,vn2(q*5.))*mix(.95,1.05,vn2(q*60.)); gH=vn2(q*70.)*.002*lodf(q,.02); }
-  else if(id==20){ float l=lodf(q,.1); float a=fbm2(p.xz*.5); float rp=sin((p.x*.7+p.z*.4+a*2.2)*11.); col*=mix(.92,1.06,a)*mix(1.,.94+.12*h21(floor(q*150.)),l); gH=(rp*.007+vn2(q*50.)*.0015)*l; }
+  else if(id==20){ gQ=q; txb(${LI.sand},7.5,.8,.8,col,ro); vec3 c2=vec3(1.); float r2=.5; txb(${LI.grit},2.6,.75,.6,c2,r2); col*=c2*mix(.92,1.06,fbm2(p.xz*.5)); }
   else if(id==21){ float s=vn2(vec2(atan(p.z,p.x)*22.,p.y*6.)); col*=mix(.72,1.28,s); gH=s*.006; }
-  else if(id==22){ vec2 s=vec2(.9,.6); vec2 g=q/s; float r=floor(g.y); g.x+=.5*mod(r,2.); vec2 c=floor(g),f=fract(g); float l=lodf(q,.4); float e=cellEdge(f,s,.014); col*=mix(1.,mix(.86,1.09,h21(c)),.4+.6*l)*mix(.92,1.05,fbm2(q*1.3)); col*=mix(1.,mix(.58,1.,e),l); gH=(e*.007*fe(.018)+vn2(q*24.)*.0016)*l; }
+  else if(id==22){ txb(${LI.slabs},2.9,.95,.95,col,ro); col*=mix(.86,1.08,mv); }
   else if(id==23){ float a=fbm2(q*1.7); col*=mix(.93,1.05,a); float sc=smoothstep(.73,.8,fbm2(q*4.+3.)); col=mix(col,col*.62,sc*.5); ro=mix(ro,.8,sc); }
   else if(id==24){ float w=.075; float g=p.x/w; float c=floor(g); float r=h11(c); float y=p.z/1.1+r*7.; vec2 cc=vec2(c,floor(y)); float l=lodf(p.xz,w); float gr=vn2(vec2(p.x*70.,p.z*2.4+h21(cc)*50.)); col*=mix(1.,mix(.86,1.12,h21(cc)),.35+.65*l)*mix(1.,mix(.92,1.05,gr),l); float e=smoothstep(0.,.05,min(fract(g),1.-fract(g))); col*=mix(1.,mix(.8,1.,e),l); ro=.24+.1*gr; }
-  else if(id==25){ float l=lodf(q,.03); float a=sin(q.x*120.+sin(q.y*60.)*2.),b=sin(q.y*120.); col*=mix(1.,.82+.24*a*b,l); gH=a*b*.0025*l; }
-  else if(id==26){ float an=atan(n.z,n.x); vec2 k=vec2(an*2.2+p.x*1.3,p.y*.55); float a=vn2(k*vec2(5.,1.6)),b=vn2(k*vec2(13.,3.2)); float l=1.-smoothstep(.05,.4,gPx); float rr=smoothstep(.2,.75,a*.65+b*.35); col*=mix(1.,mix(.5,1.22,rr),.35+.65*l)*mix(.85,1.1,vn3(p*.9)); gH=rr*.05*l; }
+  else if(id==25){ tx(${LI.reed},1.1,.9,.9,col,ro); }
+  else if(id==26){ tri(${LI.bark},vW,gPX,gPY,gWN,1.05,.95,1.,col,ro); col*=mix(.82,1.12,vn3(p*.9)); }
+  else if(id==35){ txb(${LI.lawn},1.7,.85,.7,col,ro); col*=mix(.84,1.12,mv); }
+  else if(id==36){ txb(${LI.litter},1.7,.9,.9,col,ro); col*=mix(.84,1.12,mv); }
+  else if(id==37){ txb(${LI.dirt},2.1,.95,.95,col,ro); col*=mix(.84,1.12,mv); }
+  else if(id==39){ tx(${LI.wood},1.4,.9,.6,col,ro); col*=mix(.9,1.08,mv); }
+  else if(id==40){ txb(${LI.meadow},2.3,.8,.8,col,ro); col*=mix(.84,1.12,mv); }
   else if(id==27){ float s=step(.5,fract(q.x*1.7)); col=mix(col,vec3(.93,.90,.83),s); gH=vn2(q*20.)*.001; }
   else if(id==28){ float c=floor(q.x*26.); float h=h11(c); vec3 b=.5+.5*cos(6.28*(h+vec3(0,.33,.6))); col=mix(col,b*.42+.08,.75)*mix(.55,1.,smoothstep(0.,.12,min(fract(q.x*26.),1.-fract(q.x*26.)))); }
   else if(id==30){ float a=fbm3(p*3.); col=mix(col,vec3(.36,.15,.06),smoothstep(.42,.62,a)); ro=mix(ro,.95,smoothstep(.42,.62,a)); me*=1.-smoothstep(.42,.62,a); gH=a*.004; }
@@ -74,6 +86,9 @@ vec3 lampLight(vec3 w, vec3 N, vec3 V, vec3 alb, float ro, float wrap){ vec3 s=v
 // the sun loop, with the static far shadow map and drifting cloud shade on top
 const LIGHTS = (() => { const c = THREE.ShaderChunk.lights_fragment_begin; const at = c.indexOf('( NUM_DIR_LIGHTS > 0 )'); const re = c.indexOf('RE_Direct( directLight', at); return c.slice(0, re) + 'directLight.color*=farShadow(vW);\n' + c.slice(re); })();
 
+// skylight: less blue than the raw sky (the eye balances it away), plus warm light bounced off sunlit ground
+const MAPS = THREE.ShaderChunk.lights_fragment_maps.replace('iblIrradiance += getIBLIrradiance( geometryNormal );', 'vec3 ibl=getIBLIrradiance( geometryNormal ); float lowS=smoothstep(.42,.08,uSunDir.y)*step(.001,uSunCol.r-uSunCol.b); ibl=mix(vec3(dot(ibl,vec3(.2126,.7152,.0722))),ibl,mix(.5,.32,lowS))*mix(vec3(1.),vec3(.84,.95,1.24),lowS); iblIrradiance += ibl+uSunCol*max(uSunDir.y,.04)*vec3(.30,.26,.20)*(.62-.38*wN.y)*min(envMapIntensity,1.)*outside(vW);');
+
 /**
  * Hook a MeshStandardMaterial into the world: shared uniforms, custom fog, far
  * shadows, lamps. `o` can add uniforms, defines and GLSL at the marked points.
@@ -83,7 +98,7 @@ export function hook(mat, o = {}) {
   const key = 'rabat|' + (o.key || '') + JSON.stringify(o.defines || {});
   mat.customProgramCacheKey = () => key;
   mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, commonUniforms(), o.uniforms || {}); mat.userData.shader = s;
+    Object.assign(s.uniforms, commonUniforms(), o.pattern === false ? {} : { tA: texA, tN: texN }, o.uniforms || {}); mat.userData.shader = s;
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>\nuniform float uTime; uniform vec3 uCam; varying vec3 vW; varying vec3 vL;\n${o.data === false ? '' : 'attribute vec4 aData; varying vec4 vData;'}\n${o.vHead || ''}`)
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${o.vNormal || ''}`)
@@ -101,19 +116,19 @@ export function hook(mat, o = {}) {
         vW=(modelMatrix*w4).xyz; }`}`);
     if (o.vWorld) s.vertexShader = s.vertexShader.replace('#include <worldpos_vertex>', '');
     let f = s.fragmentShader
-      .replace('#include <common>', `#include <common>\n${GLOBALS}\nvarying vec3 vW; varying vec3 vL;\n${o.data === false ? '' : 'varying vec4 vData;'}\n${NOISE}${SKYUV}${FOGFN}${SHADOWFN}${LAMPS}${o.pattern === false ? '' : PATTERNS}\n${o.fHead || ''}`)
+      .replace('#include <common>', `#include <common>\n${GLOBALS}\nvarying vec3 vW; varying vec3 vL;\n${o.data === false ? '' : 'varying vec4 vData;'}\n${NOISE}${SKYUV}${FOGFN}${SHADOWFN}${LAMPS}${o.pattern === false ? '' : TEXFN + PATTERNS}\n${o.fHead || ''}`)
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor=roughness; float metalnessFactor=metalness; float wetK=0.; vec3 emX=vec3(0); float lWrap=0.;`)
       .replace('#include <metalnessmap_fragment>', '')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         vec3 wN=normalize((vec4(normal,0.)*viewMatrix).xyz);
         ${o.pattern === false || o.pattern === 'only' ? '' : `{ vec3 lx=dFdx(vL),ly=dFdy(vL); vec3 ln=normalize(cross(lx,ly)+vec3(0,1e-9,0)); roughnessFactor=vData.x; metalnessFactor=vData.y; int id=int(vData.w+.5); vec3 cc=diffuseColor.rgb; emX=cc*vData.z*(id==11?0.:1.);
-          gH=0.; px(vL); pattern(id,vL,ln,cc,roughnessFactor,metalnessFactor,emX,vData.z); diffuseColor.rgb=cc; if(gH!=0.) normal=bumpN(-vViewPosition,normal,gH,1.); wN=normalize((vec4(normal,0.)*viewMatrix).xyz); if(id==11){ vec3 gV=normalize(uCam-vW); vec3 gR=reflect(-gV,wN); float gf=.07+.6*pow(1.-clamp(dot(gV,wN),0.,1.),3.); emX+=textureLod(uSky,skyUV(gR),2.).rgb*uSkyGain*gf*smoothstep(-.25,.12,gR.y)*(1.-.5*uWeather.w)*outside(vW+wN*.4); } }`}
+          gH=0.; px(vL); txStart(vL,ln,wN); pattern(id,vL,ln,cc,roughnessFactor,metalnessFactor,emX,vData.z); diffuseColor.rgb=cc; if(gH!=0.) normal=bumpN(-vViewPosition,normal,gH,1.); normal=reliefN(-vViewPosition,normal); wN=normalize((vec4(normal,0.)*viewMatrix).xyz); if(id==11){ vec3 gV=normalize(uCam-vW); vec3 gR=reflect(-gV,wN); float gf=.07+.6*pow(1.-clamp(dot(gV,wN),0.,1.),3.); emX+=textureLod(uSky,skyUV(gR),2.).rgb*uSkyGain*gf*smoothstep(-.25,.12,gR.y)*(1.-.5*uWeather.w)*outside(vW+wN*.4); } }`}
         ${o.fSurface || ''}
         #ifndef NO_WEATHER
         if(uWeather.y>0.){ float sn=smoothstep(.45,.8,wN.y+(vn2(vW.xz*2.1)-.5)*.35)*uWeather.y*smoothstep(-.1,.2,uWeather.y-vn2(vW.xz*.6)*.6)*outside(vW); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.86,.90,.97),sn); roughnessFactor=mix(roughnessFactor,.75,sn); emX*=1.-sn; metalnessFactor*=1.-sn; }
         if(uWeather.x>0.){ float pd=smoothstep(.93,.995,wN.y)*smoothstep(.45,.62,fbm2(vW.xz*.45))*uWeather.x; wetK=uWeather.x*smoothstep(-.2,.5,wN.y); diffuseColor.rgb*=1.-.42*wetK; roughnessFactor=mix(roughnessFactor,mix(.42,.04,pd),wetK*.8); normal=normalize(mix(normal,normalize(vNormal)*(gl_FrontFacing?1.:-1.),pd*.9)); }
         #endif`)
-      .replace('#include <lights_fragment_begin>', LIGHTS)
+      .replace('#include <lights_fragment_begin>', LIGHTS).replace('#include <lights_fragment_maps>', MAPS)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         { vec3 V=normalize(uCam-vW); reflectedLight.directDiffuse+=lampLight(vW,wN,V,diffuseColor.rgb,roughnessFactor,lWrap); totalEmissiveRadiance+=emX; ${o.fLight || ''} }`)
       .replace('#include <fog_fragment>', `gl_FragColor.rgb=min(applyFog(gl_FragColor.rgb,vW),vec3(60.));`);

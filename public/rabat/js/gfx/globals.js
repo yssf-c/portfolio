@@ -14,6 +14,8 @@ export const G = {
   uIn: { value: new THREE.Vector4(0, 0, 0, 0) },
   uWindDir: { value: new THREE.Vector2(0.8, 0.6) },
   uTrail: { value: blackTex }, uTrailRect: { value: new THREE.Vector4(0, 0, 1, 0) },
+  // tree detail: 1 normally, 0 while the level-wide shadow map is drawn
+  uLodK: { value: 1 },
   uHero: { value: new THREE.Vector4(0, -999, 0, 0.6) },
 };
 export const pick = (...names) => Object.fromEntries(names.map((n) => [n, G[n]]));
