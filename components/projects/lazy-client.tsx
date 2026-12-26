@@ -18,3 +18,7 @@ export const ProjectDetailView = dynamic(() => import("@/components/project-deta
 export const GluiPreview = dynamic(() => import("@/components/projects/glui-preview").then((m) => m.GluiPreview));
 export const AtlasWorkflow = dynamic(() => import("@/components/projects/atlasllm-workflow").then((m) => m.AtlasWorkflow));
 export const Scanner = dynamic(() => import("@/components/projects/nlp-phishing-scanner").then((m) => m.Scanner));
+export const MugshotPress = dynamic(() => import("@/components/projects/mugshot-press").then((m) => m.MugshotPress));
+export const MugshotMonth = dynamic(() => import("@/components/projects/mugshot-month").then((m) => m.MugshotMonth));
+export const RamelliTour = dynamic(() => import("@/components/projects/ramelli-tour").then((m) => m.RamelliTour));
+export const RamelliOrb = dynamic(() => import("@/components/projects/ramelli-orb").then((m) => m.RamelliOrb));

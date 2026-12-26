@@ -1367,6 +1367,11 @@ html.theme-switching *::after {
   transition: transform 0.55s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+/* The three names whose own mark is set heavier, tighter or in capitals. */
+.work-index-row[href$="/ramelli"] .work-index-title { font-weight: 600; letter-spacing: -0.05em; }
+.work-index-row[href$="/gallery-glow"] .work-index-title { font-weight: 800; letter-spacing: -0.055em; word-spacing: 0.06em; text-transform: uppercase; font-size: clamp(2.2rem, 5.8vw, 5.7rem); }
+.work-index-row[href$="/mugshot"] .work-index-title { letter-spacing: -0.02em; font-size: clamp(2.3rem, 6vw, 5.9rem); }
+
 .work-index-meta {
   grid-column: 1;
   display: flex;

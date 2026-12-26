@@ -29,17 +29,14 @@ const dmMono = localFont({
   preload: false,
 });
 
-// Mugshot's rounded sans, standing in for the app's SF Rounded utility type.
-const nunito = localFont({
+// Mugshot's text face, the one the app is set in (SIL Open Font License).
+const zen = localFont({
   src: [
-    { path: "../fonts/nunito/nunito-400.woff2", weight: "400", style: "normal" },
-    { path: "../fonts/nunito/nunito-500.woff2", weight: "500", style: "normal" },
-    { path: "../fonts/nunito/nunito-600.woff2", weight: "600", style: "normal" },
-    { path: "../fonts/nunito/nunito-700.woff2", weight: "700", style: "normal" },
-    { path: "../fonts/nunito/nunito-800.woff2", weight: "800", style: "normal" },
-    { path: "../fonts/nunito/nunito-900.woff2", weight: "900", style: "normal" },
+    { path: "../fonts/zen-kaku-gothic-new/zen-kaku-gothic-new-500.woff2", weight: "500", style: "normal" },
+    { path: "../fonts/zen-kaku-gothic-new/zen-kaku-gothic-new-700.woff2", weight: "700", style: "normal" },
+    { path: "../fonts/zen-kaku-gothic-new/zen-kaku-gothic-new-900.woff2", weight: "900", style: "normal" },
   ],
-  variable: "--font-nunito",
+  variable: "--font-zen",
   display: "swap",
   preload: false,
 });
@@ -64,7 +61,7 @@ const lmMath = localFont({
   preload: false,
 });
 
-const fontVariables = [caseStudyHanken.variable, dmMono.variable, nunito.variable, lmRoman.variable, lmMath.variable].join(" ");
+const fontVariables = [caseStudyHanken.variable, dmMono.variable, zen.variable, lmRoman.variable, lmMath.variable].join(" ");
 
 export default function ProjectsLayout({
   children,

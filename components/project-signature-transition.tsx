@@ -24,16 +24,16 @@ export const PROJECT_SIGNATURES: Record<ProjectId, ProjectSignature> = {
     bg: "#800020", fg: "#fcefe4", accent: "#e4b7ae", font: "var(--font-hanken), sans-serif",
   },
   ramelli: {
-    id: "ramelli", title: "Ramelli", line: "An AI chat workspace",
-    bg: "#eb5823", fg: "#1f0e07", accent: "#fff1e8", font: "var(--font-newsreader), serif",
+    id: "ramelli", title: "Ramelli", line: "Every AI model, one conversation",
+    bg: "#f9724a", fg: "#0b0b0c", accent: "#ffffff", font: "var(--font-geist), sans-serif",
   },
   querno: {
     id: "querno", title: "Querno", line: "A LaTeX editor for the Mac",
     bg: "#4564d8", fg: "#fdfdfd", accent: "#c4cdf3", font: "var(--font-lm-display), serif",
   },
   "gallery-glow": {
-    id: "gallery-glow", title: "Gallery Glow", line: "Paintings for Apple TV",
-    bg: "#edbd37", fg: "#1c1b17", accent: "#fffaf0", font: "var(--font-cormorant-garamond), serif",
+    id: "gallery-glow", title: "Gallery Glow", line: "Living paintings for Apple TV",
+    bg: "#efba2b", fg: "#131311", accent: "#f6f5ef", font: "var(--font-archivo), sans-serif",
   },
   biketrack: {
     id: "biketrack", title: "BikeTrack", line: "Workouts for Apple Watch",
@@ -44,8 +44,8 @@ export const PROJECT_SIGNATURES: Record<ProjectId, ProjectSignature> = {
     bg: "#2563eb", fg: "#f7f9fc", accent: "#ff6b4a", font: "var(--font-archivo), sans-serif",
   },
   mugshot: {
-    id: "mugshot", title: "Mugshot", line: "A coffee journal for iPhone",
-    bg: "#38564a", fg: "#f6efe3", accent: "#e2bb61", font: "var(--font-fraunces), serif",
+    id: "mugshot", title: "Mugshot", line: "A coffee journal, in print",
+    bg: "#ff4f7f", fg: "#1a0a3c", accent: "#2340d6", font: "var(--font-dela), sans-serif",
   },
   "nlp-phishing-detection": {
     id: "nlp-phishing-detection", title: "Phishing Detection", line: "Applied NLP, in Gmail",
@@ -74,7 +74,18 @@ export function startProjectSignatureTransition(projectId: string, href?: string
   }
 }
 
-/** One small looping drawing per project, animated in CSS (see .pl-art in project-pages.css). */
+/** Ramelli's waiting globe: evenly spread dots, seen from the front. Rounded, so server and browser agree. */
+const ORB_DOTS = Array.from({ length: 44 }, (_, i) => {
+  const y = 1 - (2 * (i + 0.5)) / 44;
+  const ring = Math.sqrt(1 - y * y);
+  const near = (ring * Math.sin(i * 2.399963) + 1) / 2;
+  const round = (value: number) => Number(value.toFixed(2));
+  return { x: round(32 + ring * Math.cos(i * 2.399963) * 24), y: round(32 + y * 24), r: round(1 + near * 1.6), near: round(0.3 + near * 0.7) };
+});
+/** Mugshot's cup, laid down once per ink. */
+const CUP = "M12 24h32v3h3a8 8 0 0 1 0 16h-4.5a14 14 0 0 1-12.5 9h-4a14 14 0 0 1-14-14z M44 31v8h3a4 4 0 0 0 0-8z";
+
+/** One small looping drawing per project, animated in CSS (see .pl-art in home.css). */
 function SignatureArt({ id }: { id: ProjectId }) {
   const clip = useId();
   return (
@@ -83,13 +94,9 @@ function SignatureArt({ id }: { id: ProjectId }) {
         <path className="pl-draw" pathLength={1} d="M43 19A17 17 0 1 0 49 32H35" strokeWidth="7" />
         <circle className="pl-blink" cx="51" cy="50" r="2.5" fill="var(--pl-accent)" stroke="none" />
       </>}
-      {id === "ramelli" && <>
-        <path className="pl-draw" pathLength={1} d="M8 32h14" />
-        {["M22 32C34 32 36 16 50 16", "M22 32h28", "M22 32C34 32 36 48 50 48"].map((d, i) =>
-          <path key={d} className="pl-draw pl-branch" pathLength={1} d={d} style={{ "--n": i } as CSSProperties} />)}
-        <circle cx="8" cy="32" r="3" fill="currentColor" />
-        {[16, 32, 48].map((y, i) => <circle key={y} className="pl-pop" cx="52" cy={y} r="3.5" fill="var(--pl-accent)" stroke="currentColor" strokeWidth="1.5" style={{ "--n": i } as CSSProperties} />)}
-      </>}
+      {id === "ramelli" && <g fill="currentColor" stroke="none">
+        {ORB_DOTS.map(({ x, y, r, near }, i) => <circle key={i} className="pl-orb" cx={x} cy={y} r={r} fill={i % 11 === 4 ? "var(--pl-accent)" : undefined} style={{ "--n": i, "--near": near } as CSSProperties} />)}
+      </g>}
       {id === "querno" && <>
         <path d="M17 8h22l8 8v40H17z M39 8v8h8" opacity=".45" />
         <path className="pl-draw" pathLength={1} d="M25 20h10" stroke="var(--pl-accent)" strokeWidth="2.5" />
@@ -98,10 +105,15 @@ function SignatureArt({ id }: { id: ProjectId }) {
         <path className="pl-blink" d="M38 41v6" strokeWidth="2.5" />
       </>}
       {id === "gallery-glow" && <>
-        <defs><clipPath id={clip}><rect x="15" y="17" width="34" height="26" /></clipPath></defs>
-        <image className="pl-fade" href="/gallery-glow/venus-thumb.webp" x="11" y="17" width="42" height="26" preserveAspectRatio="xMidYMid slice" clipPath={`url(#${clip})`} />
-        <rect className="pl-draw" pathLength={1} x="10" y="12" width="44" height="36" strokeWidth="3" />
-        <path d="M27 56h10" opacity=".45" />
+        <defs><clipPath id={clip}><rect x="14" y="16" width="36" height="24" rx="2" /></clipPath></defs>
+        <g clipPath={`url(#${clip})`} stroke="none">
+          <circle className="pl-sun" cx="32" cy="32" r="4.5" fill="var(--pl-accent)" />
+          <rect x="14" y="32" width="36" height="8" fill="var(--pl-bg)" />
+          <path className="pl-swell" d="M2 34.5q3-2.4 6 0t6 0 6 0 6 0 6 0 6 0 6 0 6 0 6 0 6 0" stroke="currentColor" strokeWidth="1.6" fill="none" />
+          <path className="pl-swell pl-swell-back" d="M2 37.6q3-2 6 0t6 0 6 0 6 0 6 0 6 0 6 0 6 0 6 0 6 0" stroke="currentColor" strokeWidth="1.6" fill="none" opacity=".5" />
+        </g>
+        <rect x="9" y="11" width="46" height="34" rx="5" strokeWidth="3" />
+        <path d="M26 53h12" />
       </>}
       {id === "biketrack" && <>
         <path d="M6 34h12l4-12 7 24 6-16 4 4h19" opacity=".18" />
@@ -113,12 +125,10 @@ function SignatureArt({ id }: { id: ProjectId }) {
         <path className="pl-draw" pathLength={1} d="M10 40 54 16 38 50 30 38z M30 38 54 16" />
         <circle className="pl-pop" cx="57" cy="15" r="2.5" fill="var(--pl-accent)" stroke="none" />
       </>}
-      {id === "mugshot" && <>
-        <defs><clipPath id={clip}><path d="M16 28h28v16a8 8 0 0 1-8 8H24a8 8 0 0 1-8-8z" /></clipPath></defs>
-        <rect className="pl-fill" x="16" y="28" width="28" height="24" fill="var(--pl-accent)" stroke="none" clipPath={`url(#${clip})`} />
-        <path d="M16 28h28v16a8 8 0 0 1-8 8H24a8 8 0 0 1-8-8z M44 32h3a5 5 0 0 1 0 10h-3" />
-        {[24, 30, 36].map((x, i) => <path key={x} className="pl-steam" d={`M${x} 22c-2-3 2-5 0-8`} style={{ "--n": i } as CSSProperties} />)}
-      </>}
+      {id === "mugshot" && <g stroke="none" fillRule="evenodd">
+        <path className="pl-ink pl-ink-a" d={CUP} fill="var(--pl-accent)" />
+        <path className="pl-ink pl-ink-b" d={CUP} fill="currentColor" />
+      </g>}
       {id === "nlp-phishing-detection" && <>
         <rect x="10" y="16" width="44" height="32" rx="2" />
         <path d="M10 18l22 16 22-16" />
