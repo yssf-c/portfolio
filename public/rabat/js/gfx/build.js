@@ -45,6 +45,8 @@ export class Build {
   }
   with(style, fn) { const o = this.style; this.style = { ...o, ...style }; try { fn(this); } finally { this.style = o; } return this; }
   /** World position of a local point under the current transform. */
+  /** Ask for something real to grow here: `c` petals, or a leafy green one with `leafy`. */
+  grow(x, y, z, s = 0.3, c = '#d8506a', leafy = false) { const p = this.world(x, y, z); (this.flora ||= []).push({ x: p.x, y: p.y, z: p.z, s, c, leafy }); }
   world(x = 0, y = 0, z = 0) { return new THREE.Vector3(x, y, z).applyMatrix4(this.top); }
   add(g, o = {}, colorFn) {
     const st = { ...this.style, ...o }; const p = o.at || [0, 0, 0]; _e.set(o.rx || 0, o.ry || 0, o.rz || 0, 'YXZ'); const s = o.s ?? 1;

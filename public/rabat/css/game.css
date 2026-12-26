@@ -24,8 +24,8 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
 /* dialogue */
 #say{left:50%;bottom:5.2%;transform:translateX(-50%);width:min(44em,90vw);background:rgba(18,18,20,.94);padding:.95em 1.35em 1.05em;min-height:5.1em;transition:opacity .16s}
 #say .who{color:var(--sign);font-weight:700;font-stretch:112%;font-size:.8em;letter-spacing:.02em;margin-bottom:.28em}
-#say .txt{font-size:1.16em;line-height:1.42;font-weight:480;text-wrap:pretty}#say.narr{background:none;text-align:center;min-height:0;bottom:7%}#say.narr .txt{font-style:normal;font-weight:520;font-size:1.22em;text-shadow:0 1px 3px rgba(0,0,0,.75),0 0 18px rgba(0,0,0,.35)}
-#say .nx{position:absolute;right:1em;bottom:.85em;width:.62em;height:.62em;background:var(--sign);opacity:0}#say.done .nx{opacity:1;animation:blink 1s steps(2) infinite}#say.narr .nx{right:50%;bottom:-.9em}
+#say .txt{font-size:1.16em;line-height:1.42;font-weight:480;text-wrap:pretty}#say.narr{background:none;text-align:center;min-height:11.5vh;bottom:0;padding:.2em 1.35em;display:flex;align-items:center;justify-content:center}#say.narr .txt{font-style:normal;font-weight:520;font-size:1.22em;text-shadow:0 1px 3px rgba(0,0,0,.75),0 0 18px rgba(0,0,0,.35)}
+#say .nx{position:absolute;right:1em;bottom:.85em;width:.62em;height:.62em;background:var(--sign);opacity:0}#say.done .nx{opacity:1;animation:blink 1s steps(2) infinite}#say.narr .nx{position:static;flex:none;align-self:center;margin-left:.8em;width:.55em;height:.55em}
 #say .w{opacity:0;transition:opacity .13s}#say .w.on{opacity:1}
 #choice{left:50%;bottom:calc(5.2% + 7em);transform:translateX(-50%);width:min(44em,90vw);display:grid;gap:.3em;justify-items:end;pointer-events:auto}
 #choice button{background:var(--ink);padding:.58em 1em;min-width:14em;font-weight:560;border-left:.36em solid transparent}#choice button.sel{background:var(--sign);color:var(--ink)}

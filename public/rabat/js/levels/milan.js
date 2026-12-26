@@ -4,7 +4,7 @@ import { K, gulls, sign, THREE, NS, Critter } from './kit.js';
 import { fbm, noise2, smooth, rng, lerp, clamp, TAU } from '../core/math.js';
 
 export const START = [15, 0, 57, 3.14], ARENA = [0, 13, -40], AR = 8.6, MAD = [0, 13, -62], HOOKS = [[6.5, 17.2, 13], [-4.5, 18.4, -1.5]]; const PIAZZA = -34;
-export const NOON = [{ sunAz: 0.55, sunEl: 0.44, sun: '#fff0d4', sunInt: 3.7, haze: 0.0013, fogH: 0.002, clouds: 0.35, wind: 0.8, sky: { cover: 0.4, cirrus: 0.8, art: 0.72, horizon: '#e6dccb', zenith: '#4a80c4', cloudCol: '#fff8ec' } }, { vol: 0.45, exposure: 0.98 }];
+export const NOON = [{ sunAz: 0.55, sunEl: 0.44, sun: '#fff0d4', sunInt: 3.1, haze: 0.0013, fogH: 0.002, clouds: 0.35, wind: 0.8, sky: { cover: 0.4, cirrus: 0.8, art: 0.72, horizon: '#e6dccb', zenith: '#4a80c4', cloudCol: '#fff8ec' } }, { vol: 0.45, exposure: 0.98 }];
 export const LATE = [{ sunAz: 0.72, sunEl: 0.15, sun: '#ffb070', sunInt: 3.5, haze: 0.0016, clouds: 0.25, sky: { art: 0.85, mie: 0.5, horizon: '#f6b888', zenith: '#5a6cae', cover: 0.35, cirrus: 1, cloudCol: '#ffe0c4', cloudDark: '#8a7090' } }, { vol: 0.9, exposure: 1.0, warmth: 0.02 }];
 const M = '#e9dfd2', M2 = '#dccfc0', M3 = '#f2ebe0', PK = '#e4cdbd'; const mb = { color: M, pat: 'marble', rough: 0.55 };
 /** A figure on a point: one of three thousand. */

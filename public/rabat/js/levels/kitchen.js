@@ -17,6 +17,7 @@ export default async function (st, opt) {
   const wall = '#e9dfc9', wood = '#b98a58';
   st.build(5, (b) => {
     b.box(W * 2 + 0.4, 0.3, D * 2 + 0.4, { at: [0, -0.3, 0], color: '#c98f56', pat: 'boardsV', rough: 0.5, bevel: 0 }); b.box(W * 2 + 2.4, 0.3, D * 2 + 2.4, { at: [0, H, 0], color: '#f4efe4', pat: 'plaster', bevel: 0 });
+    b.box(W * 2 + 2.6, 0.3, D * 2 + 2.6, { at: [0, H + 0.34, 0], color: '#6a5a50', pat: 'shingle', bevel: 0 });
     const w = (x, y, z, sx, sy, sz, c = wall) => b.box(sx, sy, sz, { at: [x, y, z], color: c, pat: 'plaster', bevel: 0 }); w(0, 0, -D - 0.1, W * 2 + 0.4, H, 0.2, '#dfe6df'); w(W + 0.1, 0, 0, 0.2, H, D * 2);
     // west wall with the big window
     w(-W - 0.1, 0, 0, 0.2, 0.72, D * 2); w(-W - 0.1, 2.5, 0, 0.2, H - 2.5, D * 2); w(-W - 0.1, 0.72, -3.1, 0.2, 1.78, 1.2); w(-W - 0.1, 0.72, 2.75, 0.2, 1.78, 1.9); b.with({ color: '#f6f1e6', ...NS }, () => { for (const z of [-2.5, -1.4, -0.3, 0.75, 1.8]) b.box(0.09, 1.78, 0.07, { at: [-W - 0.06, 0.72, z] }); for (const y of [0.72, 1.86, 2.46]) b.box(0.09, 0.06, 4.36, { at: [-W - 0.06, y, -0.35] }); b.box(0.42, 0.06, 4.6, { at: [-W + 0.1, 0.69, -0.35], color: '#f6f1e6' }); });

@@ -35,7 +35,7 @@ void pattern(int id, vec3 p, vec3 n, inout vec3 col, inout float ro, inout float
   else if(id==15){ gQ=vec2(p.x,p.z); tx(${LI.deck},1.5,.9,.9,col,ro); col*=mix(.88,1.08,mv); }
   else if(id==6){ tx(${LI.tiles},2.1,.95,1.,col,ro); col*=mix(.82,1.1,mv); }
   else if(id==7){ tx(${LI.cobble},1.75,.95,1.,col,ro); col*=mix(.82,1.12,mv); ro=mix(ro,ro*.82,gAlt); }
-  else if(id==8){ tx(${LI.concrete},2.3,.42,.7,col,ro); col*=mix(.86,1.08,mv); }
+  else if(id==8){ tx(${LI.concrete},2.3,.26,.6,col,ro); col*=mix(.86,1.08,mv); }
   else if(id==9){ tri(${LI.rock},vW,gPX,gPY,gWN,2.6,.95,.95,col,ro); vec3 c2=vec3(1.); float r2=.5; tri(${LI.cliff},vW,gPX,gPY,gWN,17.,.8,.6,c2,r2); col*=c2; float a=vn3(p*.21); col*=mix(.84,1.14,a); float fr=smoothstep(.02,.16,gPx); if(fr>0.){ vec3 c3=vec3(1.); float r3=.5; tri(${LI.cliff},vW,gPX,gPY,gWN,88.,1.,1.,c3,r3); float st=vn2(vec2(vW.y*.16+vn2(vW.xz*.012)*7.,3.)); col*=mix(vec3(1.),c3*mix(vec3(.74,.73,.76),vec3(1.2,1.15,1.06),st),fr); } }
   else if(id==10){ tx(${LI.linen},.34,.55,.35,col,ro); col*=mix(.95,1.05,vn2(q*7.)); }
   else if(id==11){ // glass: Build.add packs the pane into ro (hash + across) and me (up)
