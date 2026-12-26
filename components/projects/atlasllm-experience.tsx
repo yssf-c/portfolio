@@ -1,23 +1,25 @@
 import Image from "next/image";
 import { ArrowUpRight } from "lucide-react";
+import type { CSSProperties } from "react";
 import type { SerializableProject } from "@/components/project-detail";
-import { AtlasWorkflow } from "@/components/projects/lazy-client";
-import { MacBook, IPad, IPhone } from "@/components/projects/device-frames";
+import { AtlasWorkflow, RamelliOrb, RamelliTour } from "@/components/projects/lazy-client";
+import { IPad, IPhone, MacBook } from "@/components/projects/device-frames";
 import { PROVIDERS } from "@/components/projects/provider-icons";
 import { Facts, Hero, ProjectPage, ReducedMotion, Section } from "@/components/projects/case-study-chrome";
 
-const REPO_URL = "https://github.com/yssf-c/llmchat";
+/* The launch build of the iOS app against the one before it (llmchat #286). `left` is what remains of the work. */
+const SPEED = [
+  { value: "39%", label: "faster to open a conversation", left: 61 },
+  { value: "31%", label: "less work to stream an answer", left: 69 },
+  { value: "86%", label: "less work to refresh the sidebar", left: 14 },
+  { value: "19 → 1", label: "stalls while typing, at most", left: 5 },
+];
 
-/* Screenshot slots (base paths; -light.png / -dark.png swap with the theme) */
-const SHOT_HOME = "/ramelli/macbook"; // desktop: current workspace and prompt shortcuts
-const SHOT_RESEARCH = "/ramelli/ipad"; // tablet: live sample conversation
-const SHOT_MOBILE = "/ramelli/iphone"; // phone: follow-up in the same conversation
-
-/* Official Ramelli mark, matched to the site theme. */
-function RamelliLogo() {
+/* The app icon: three overprinted gears, in its light and dark versions. */
+function RamelliIcon() {
   return <>
-    <Image src="/ramelli/logo-light.svg" alt="" width={30} height={30} className="dark:hidden" />
-    <Image src="/ramelli/logo-dark.svg" alt="" width={30} height={30} className="hidden dark:block" />
+    <Image src="/ramelli/icon-light.png" alt="" width={34} height={34} className="dark:hidden" />
+    <Image src="/ramelli/icon-dark.png" alt="" width={34} height={34} className="hidden dark:block" />
   </>;
 }
 
@@ -25,27 +27,48 @@ export function RamelliExperience({ project }: { project: SerializableProject })
   return <ReducedMotion><ProjectPage id="ramelli" theme="atlas-theme">
     <Hero
       layout="stacked"
-      mark={<RamelliLogo />}
+      mark={<RamelliIcon />}
       name="Ramelli"
-      title="Thirty models in one conversation."
-      lede="Ramelli is an AI chat workspace. Start with a quick question, switch models without losing the thread, or hand it to Deep Research and watch it plan, search and check its own answer."
-      actions={<>
-        <a href={project.link} target="_blank" rel="noopener noreferrer" className="pp-button">Open Ramelli<ArrowUpRight size={16} /></a>
-        <a href={REPO_URL} target="_blank" rel="noopener noreferrer" className="pp-link">Source on GitHub<ArrowUpRight size={14} /></a>
-      </>}
-      meta="Previously AtlasLLM"
-      visual={<MacBook src={SHOT_HOME} alt="Ramelli workspace with model controls and prompt shortcuts" priority />}
+      title={<>Ask any model anything. <span>Now from your pocket.</span></>}
+      lede="Ramelli puts 57 AI models from 13 companies behind one conversation. It began on the web. Now there is a native app for iPhone and iPad, rebuilt around a single field."
+      actions={<a href={project.link} target="_blank" rel="noopener noreferrer" className="pp-button">Open Ramelli<ArrowUpRight size={16} /></a>}
+      meta="On the web today · iPhone and iPad app on its way to the App Store · Previously AtlasLLM"
+      visual={<div className="ram-hero">
+        <div className="ram-hero-pad"><IPad src="/ramelli/ipad/compare" alt="Ramelli on iPad with two models answering the same question side by side" priority sizes="(max-width: 900px) 92vw, 960px" /></div>
+        <div className="ram-hero-phone"><IPhone src="/ramelli/phone/home" alt="Ramelli on iPhone, open on its question field" sizes="(max-width: 900px) 34vw, 270px" /></div>
+      </div>}
     />
 
     <Facts items={[
-      ["Models", "30+ from 9 providers"],
-      ["Modes", "Standard, Web search, Pro Search, Deep Research"],
+      ["Models", "57, from 13 companies"],
+      ["On", "Web, iPhone and iPad"],
+      ["Modes", "Chat, Web search, Pro Search, Deep Research"],
       ["Built with", project.technologies.join(", ")],
     ]} />
 
     <Section id="overview" title="The idea">
-      <p>Ramelli puts thirty-plus models from nine providers behind one conversation, routed through a single OpenRouter layer. You can switch models mid-thread and keep the context.</p>
-      <p>It’s local-first: your data stays on the device, with optional real-time sync through Convex. All four modes, from a quick answer to multi-step Deep Research, share the same streaming interface with the model’s reasoning visible.</p>
+      <p>The best model changes every few weeks, and it is rarely the same one for every question. Ramelli keeps them all in one place: switch halfway through a thread, compare answers side by side, or hand the question to a research engine that plans, searches and checks itself.</p>
+      <p>Chats stay on the device first and sync live between web, phone and tablet through Convex.</p>
+    </Section>
+
+    <Section id="app" title="On iPhone and iPad" wide={<RamelliTour />}>
+      <p>The app is written in Swift and UIKit, not wrapped around the website. Markdown, math, code and diagrams are all drawn natively, and the bars and sheets are the system’s own Liquid Glass.</p>
+    </Section>
+
+    <Section id="waiting" title="While it works" wide={<RamelliOrb />}>
+      <p>Waiting for an answer shouldn’t look like a spinner. A globe of 66 dots takes the shape of what is going on, and the same dots travel from one shape to the next. When the answer starts, they settle into its first line.</p>
+    </Section>
+
+    <Section id="speed" title="Speed" wide={<>
+      <ul className="ram-speed">
+        {SPEED.map((item) => <li key={item.label}>
+          <p><strong>{item.value}</strong>{item.label}</p>
+          <span aria-hidden="true"><i style={{ "--left": item.left / 100 } as CSSProperties} /></span>
+        </li>)}
+      </ul>
+      <p className="pp-note">The launch build of the iOS app against the version before it. Each bar is what is left of the time, work or stalls.</p>
+    </>}>
+      <p>A chat app is mostly text arriving, scrolling and being typed. The launch build was measured on exactly those moments, then taken apart until they stopped getting in the way.</p>
     </Section>
 
     <Section id="workflow" title="The research engine" wide={<AtlasWorkflow />}>
@@ -53,25 +76,16 @@ export function RamelliExperience({ project }: { project: SerializableProject })
       <p>A router picks one of four flows. Deep Research plans its searches, runs them in parallel, and loops a reflector back to the planner until the answer holds up. Pick a mode below to follow a request through it.</p>
     </Section>
 
-    <Section id="product" title="On every screen" wide={
-      <div className="ramelli-devices">
-        <figure>
-          <IPad src={SHOT_RESEARCH} alt="Ramelli answering a question about retrieval-augmented generation on a tablet" />
-          <figcaption>A conversation about retrieval-augmented generation, with references and model controls.</figcaption>
-        </figure>
-        <figure>
-          <IPhone src={SHOT_MOBILE} alt="A concise follow-up answer in the same Ramelli conversation on a phone" />
-          <figcaption>The same thread on a phone, with a follow-up question.</figcaption>
-        </figure>
-      </div>
-    } />
+    <Section id="web" title="On the web" wide={<MacBook src="/ramelli/web/home" alt="Ramelli’s website: one large question field with a model picker and four suggestions" sizes="(max-width: 1168px) 92vw, 1120px" />}>
+      <p>The website was rebuilt around the same field: no sidebar, no cards, no message bubbles. A question becomes the title of its page, and the answers follow as text.</p>
+    </Section>
 
     <Section id="models" title="The models" wide={
       <ul className="ramelli-providers">
         {PROVIDERS.map(({ name, Icon, mono }) => <li key={name}><Icon size={22} className={mono ? "text-foreground" : undefined} />{name}</li>)}
       </ul>
     }>
-      <p>Nine providers, reached through one API.</p>
+      <p>Thirteen companies, reached through one OpenRouter layer. Or bring your own key.</p>
     </Section>
   </ProjectPage></ReducedMotion>;
 }

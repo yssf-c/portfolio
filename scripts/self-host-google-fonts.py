@@ -26,8 +26,6 @@ FONTS = [
     ("DM Mono", "dm-mono", ["300", "400", "500"], ["normal"]),
     ("Cormorant Garamond", "cormorant-garamond", ["400", "500", "600", "700"], ["normal"]),
     ("IBM Plex Mono", "ibm-plex-mono", ["400", "500", "600"], ["normal"]),
-    ("Fraunces", "fraunces", ["400", "500", "600", "700", "900"], ["normal", "italic"]),
-    ("Nunito", "nunito", ["400", "500", "600", "700", "800", "900"], ["normal"]),
 ]
 
 

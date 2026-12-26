@@ -7,8 +7,8 @@ import { MotionConfig } from "framer-motion";
 import { PROJECT_SIGNATURES, startProjectSignatureTransition, type ProjectSignature } from "@/components/project-signature-transition";
 
 type PageId = ProjectSignature["id"];
-// Parked pages (Mugshot, Phishing Detection) sit outside the cycle and lead back into it.
-const ORDER: PageId[] = ["ramelli", "querno", "gallery-glow", "biketrack", "ternpost", "glui"];
+// A parked page (Phishing Detection) sits outside the cycle and leads back into it.
+const ORDER: PageId[] = ["ramelli", "querno", "gallery-glow", "mugshot", "biketrack", "ternpost", "glui"];
 
 /** Lets server-rendered pages honour the visitor's reduced-motion setting. */
 export function ReducedMotion({ children }: { children: ReactNode }) {

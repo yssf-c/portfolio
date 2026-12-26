@@ -1,12 +1,17 @@
 # Gallery Glow portfolio assets
 
-Sourced from the local Gallery Glow project (https://github.com/Youssef2430/Gallery-Glow), October 2026:
+From the local Gallery Glow project (version 1.1), December 2026.
 
-- `icon.png`: `Gallery Glow/Assets.xcassets/GalleryBrandIcon.imageset/gallery-brand-icon.png`, resized to 120 px.
-- `venus.webp`: `docs/assets/birth-of-venus-1600.webp` (Sandro Botticelli, The Birth of Venus, 1485).
-- `venus-thumb.webp`: `venus.webp` resized to 180 px, for the small painting in the project transition.
-- `home-light.webp`, `home-dark.webp`: `artifacts/daily-free/screenshots/home-{light,dark}.png`.
-- `collection.webp`: `artifacts/redesign-round2/screenshots/09-collection.png`.
-- `ambient-pink-orange.webp`: `artifacts/verification/1080p/gradient-pink-orange.png` (Pink Orange / Warm sunset), replacing the Aurora scene in the portfolio.
+- `live/<id>.webp`, `<id>-thumb.webp`: paintings from `Gallery Glow/Artworks`. All are
+  public domain or CC0; sources and rights are in `Tools/Art/SOURCES.md`.
+- `live/<id>-flow.webp`: the app's motion maps, `Flow<id>.png`. They are data, not
+  pictures: each channel tells the shader what is sky, water or wind-blown. 720 × 408,
+  WebP quality 88; much lower and block edges will show up as motion.
+- `home.webp`: `docs/assets/gallery-home-1600.webp`.
+- `artist.webp`: cropped from `app-store-assets/release-1.1-9/03-the-artists.png`.
+- `icon.png`: the `FiveOClock` app icon, resized. `icon-{back,middle,front}.webp` are
+  the layers of the tvOS image stack, so the page can shift them apart.
+- `social.jpg`: 1200 × 630 share card, laid out for the portfolio from the assets above.
 
-App screenshots resized to 1600 px wide and encoded as WebP for the portfolio.
+The moving painting and the ambient scenes are WebGL ports of the app's Metal
+shaders: `components/projects/living-gallery-shader.ts` and `ambient-scene.tsx`.

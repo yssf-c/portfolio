@@ -2,11 +2,12 @@ import Image from "next/image";
 import { preloadThemePair } from "@/components/projects/theme-preload";
 
 /**
- * Minimal device skeletons for product screenshots.
+ * Minimal device skeletons for product screenshots. The phone's captures
+ * already include the Dynamic Island, so its frame does not draw one.
  * Pure CSS, no external dependencies.
  *
  * `src` is a base path (no suffix); the light/dark captures at
- * `${src}-light.png` and `${src}-dark.png` are swapped with the theme via the
+ * `${src}-light.webp` and `${src}-dark.webp` are swapped with the theme via the
  * `.dark` class, so there is no flash and no client theme read. Both stay
  * lazy, so the hidden one is never fetched; a priority shot preloads the one
  * the system scheme shows.
@@ -28,12 +29,12 @@ function ThemeShot({
   sizes,
 }: ShotProps & { objectClass: string; shotClass?: string }) {
   if (priority) {
-    preloadThemePair({ src: `${src}-light.png`, alt, fill: true, sizes }, { src: `${src}-dark.png`, alt, fill: true, sizes });
+    preloadThemePair({ src: `${src}-light.webp`, alt, fill: true, sizes }, { src: `${src}-dark.webp`, alt, fill: true, sizes });
   }
   return (
     <>
       <Image
-        src={`${src}-light.png`}
+        src={`${src}-light.webp`}
         alt={alt}
         fill
         fetchPriority={priority ? "high" : undefined}
@@ -41,7 +42,7 @@ function ThemeShot({
         className={`device-shot ${shotClass ?? ""} ${objectClass} dark:hidden`}
       />
       <Image
-        src={`${src}-dark.png`}
+        src={`${src}-dark.webp`}
         alt={alt}
         fill
         fetchPriority={priority ? "high" : undefined}
@@ -78,15 +79,16 @@ export function MacBook({ src, alt, priority, sizes = "(max-width: 768px) 100vw,
   );
 }
 
-export function IPad({ src, alt, sizes = "(max-width: 768px) 100vw, 36rem" }: ShotProps) {
+export function IPad({ src, alt, priority, sizes = "(max-width: 768px) 100vw, 36rem" }: ShotProps) {
   return (
     <div className="mx-auto w-full">
       <div className="device-frame device-frame-tablet relative rounded-[28px] p-[10px] md:p-[11px]">
         <span className="absolute left-1/2 top-[5px] z-20 h-1.5 w-1.5 -translate-x-1/2 rounded-full bg-black/30 dark:bg-white/25" />
-        <div className="device-screen relative aspect-[1030/773] overflow-hidden rounded-[17px]">
+        <div className="device-screen relative aspect-[1210/834] overflow-hidden rounded-[17px]">
           <ThemeShot
             src={src}
             alt={alt}
+            priority={priority}
             sizes={sizes}
             objectClass="object-cover"
             shotClass="device-shot-tablet"
@@ -101,8 +103,7 @@ export function IPhone({ src, alt, sizes = "(max-width: 768px) 60vw, 18rem" }: S
   return (
     <div className="mx-auto w-full">
       <div className="device-frame device-frame-phone relative rounded-[50px] p-[8px] md:p-[9px]">
-        <span className="absolute left-1/2 top-[16px] z-20 h-[24px] w-[84px] -translate-x-1/2 rounded-full bg-[#050505] shadow-[0_1px_0_rgba(255,255,255,0.10)]" />
-        <div className="device-screen relative aspect-[383/818] overflow-hidden rounded-[40px]">
+        <div className="device-screen relative aspect-[402/874] overflow-hidden rounded-[40px]">
           <ThemeShot
             src={src}
             alt={alt}

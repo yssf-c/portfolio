@@ -129,24 +129,26 @@ const ibmPlexMono = localFont({
   preload: false,
 });
 
-// Mugshot identity: a soft, warm display serif (its "MUGSHOT" placard voice);
-// its rounded sans lives in app/projects/layout.tsx.
-const fraunces = localFont({
-  src: [
-    { path: "./fonts/fraunces/fraunces-400.woff2", weight: "400", style: "normal" },
-    { path: "./fonts/fraunces/fraunces-500.woff2", weight: "500", style: "normal" },
-    { path: "./fonts/fraunces/fraunces-600.woff2", weight: "600", style: "normal" },
-    { path: "./fonts/fraunces/fraunces-700.woff2", weight: "700", style: "normal" },
-    { path: "./fonts/fraunces/fraunces-900.woff2", weight: "900", style: "normal" },
-    { path: "./fonts/fraunces/fraunces-400-italic.woff2", weight: "400", style: "italic" },
-    { path: "./fonts/fraunces/fraunces-500-italic.woff2", weight: "500", style: "italic" },
-    { path: "./fonts/fraunces/fraunces-600-italic.woff2", weight: "600", style: "italic" },
-    { path: "./fonts/fraunces/fraunces-700-italic.woff2", weight: "700", style: "italic" },
-    { path: "./fonts/fraunces/fraunces-900-italic.woff2", weight: "900", style: "italic" },
-  ],
-  variable: "--font-fraunces",
+// Mugshot identity: Dela Gothic One, the app's own heavy display face (SIL Open
+// Font License); its text face, Zen Kaku Gothic New, lives in app/projects/layout.tsx.
+const dela = localFont({
+  src: "./fonts/dela-gothic-one/dela-gothic-one-400.woff2",
+  weight: "400",
+  variable: "--font-dela",
   display: "swap",
-  adjustFontFallback: "Times New Roman",
+  preload: false,
+});
+
+// Ramelli identity: Geist, the face of the website and the iPhone app (SIL Open
+// Font License).
+const geist = localFont({
+  src: [
+    { path: "./fonts/geist/geist-400.woff2", weight: "400", style: "normal" },
+    { path: "./fonts/geist/geist-500.woff2", weight: "500", style: "normal" },
+    { path: "./fonts/geist/geist-600.woff2", weight: "600", style: "normal" },
+  ],
+  variable: "--font-geist",
+  display: "swap",
   preload: false,
 });
 
@@ -182,7 +184,8 @@ const fontVariables = [
   newsreader.variable,
   cormorantGaramond.variable,
   ibmPlexMono.variable,
-  fraunces.variable,
+  dela.variable,
+  geist.variable,
   lmDisplay.variable,
   archivo.variable,
 ].join(" ");
