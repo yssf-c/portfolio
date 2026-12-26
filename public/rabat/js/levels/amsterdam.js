@@ -14,7 +14,7 @@ export const MORNING = [{ sunAz: 0.7, sunEl: 0.62, sun: '#ffe9c8', sunInt: 3.4, 
 const BR = ['#6a3a2c', '#7d4632', '#4a3230', '#8a5238', '#3d3536', '#a0654a', '#5a4038', '#c9b48e', '#2f3f3c'];
 export default async function (st, opt) {
   const g = st.g, R = rng(17); const H = (x, z) => (canal(x, z) < 4.6 ? -3.4 : lerp(-3.4, 0, smooth(4.6, 5.1, canal(x, z))));
-  const T = st.terrain({ size: 240, res: 380, height: H, far: 5, farRes: 40, mapRes: 1024, layers: [{ pat: 'cobble', a: '#8a6a58', b: '#6f5548', scale: 1.7 }, { pat: 'asphalt', a: '#a4493a', b: '#8f3e32' }, { pat: 'asphalt', a: '#5b5a58', b: '#4c4b4a' }, { pat: 'felt', a: '#6f8a3c', b: '#5c7a34', scale: 0.1 }], paint: (x, z) => { const d = canal(x, z), a = z - c1(x); return [d > 8.1 && d < 10.1 && !(a > 11 && a < 18) ? 1 : 0, a > 11.6 && a < 16.6 ? 1 : 0, 0, 0]; } });
+  const T = st.terrain({ size: 240, res: 380, height: H, far: 5, farRes: 40, mapRes: 1024, layers: [{ pat: 'cobble', a: '#8a6a58', b: '#6f5548', scale: 1.7 }, { pat: 'asphalt', a: '#a4493a', b: '#8f3e32' }, { pat: 'asphalt', a: '#5b5a58', b: '#4c4b4a' }, { pat: 'felt', a: '#6f8a3c', b: '#5c7a34', scale: 0.1 }], paint: (x, z) => { const d = canal(x, z), a = z - c1(x); return [smooth(7.6, 8.6, d) * smooth(10.6, 9.6, d) * (a > 11 && a < 18 ? 0 : 1), smooth(11.1, 12.1, a) * smooth(17.1, 16.1, a), 0, 0]; } });
   const water = st.water({ y: -1.05, waves: [[2.8, 0.025, 7, 0.5], [2.2, 0.02, 4, 0.5]], shallow: '#4a6f5c', deep: '#1f3a38', reflect: true, foam: 0.1, ripple: 0.4, shore: 0.3 });
   // quay walls, coping, rails for bikes to lean on
   const edge = (f, x0, x1, fn) => { for (let x = x0; x < x1; x += 6) fn([x, f(x)], [x + 6, f(x + 6)]); };

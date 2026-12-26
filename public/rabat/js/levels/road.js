@@ -14,7 +14,7 @@ export const NET = new Roads([MAIN, RING, DIRT]); export const YARD = [-207, 20,
 export const sOf = (x, z) => NET.near(x, z).s;
 const gq = MAIN.at(sOf(46, -160) + 18, 11.5); export const GAS = [gq.x, gq.z, gq.h];
 export const BAKERY = sOf(-150, -50), PICNIC = [10, 2.6, -150], GATE = [156, 0, -66], HILL0 = NET.near(-108, 194).s, HILL1 = NET.near(-172, 236).s;
-const ENV = [{ sunAz: 2.5, sunEl: 0.36, sun: '#ffd7a2', sunInt: 3.7, haze: 0.0016, fogH: 0.003, fogFall: 0.05, clouds: 0.7, wind: 1.3, sky: { cover: 0.5, cirrus: 0.6, horizon: '#ecd0ac', zenith: '#3f74b4' } }, { vol: 0.9, warmth: 0.03, saturation: 1.05 }];
+const ENV = [{ sunAz: 2.1, sunEl: 0.36, sun: '#ffd7a2', sunInt: 3.8, haze: 0.0012, fogH: 0.0014, fogFall: 0.05, clouds: 0.7, wind: 1.3, sky: { cover: 0.5, cirrus: 0.6, horizon: '#ecd0ac', zenith: '#3f74b4' } }, { vol: 0.5, warmth: 0.03, saturation: 1.05 }];
 const canal = (x, z) => (x > -190 && x < 12 ? smooth(8.6, 7.6, Math.abs(z + 90)) : 0);
 /** Québec: steep coloured roofs shoulder to shoulder, dormers and all. */
 const quebec = (b, w, i) => { const c = ['#e9dfc9', '#b9b2a4', '#d9c7a0', '#a85a44', '#cfd4d2'][i % 5]; K.house(b, { w, d: 8, floors: 2 + (i % 2), fh: 2.9, color: c, pat: i % 3 === 1 ? 'ashlar' : 'plaster', roof: 'mansard', roofC: ['#b8402f', '#2f6f73', '#3a4a5a', '#c98a2e'][i % 4], roofPat: 'shingle', roofH: 2.6, shutter: ['#2f4a5a', '#a83a2c', '#3a5a44'][i % 3], shop: i % 2 ? null : { c: ['#2f4a5a', '#7a3a2a', '#3a5a44'][i % 3] }, awning: i % 4 === 0 ? '#c8483c' : null, box: '#d8506a', glow: 1 }); };
