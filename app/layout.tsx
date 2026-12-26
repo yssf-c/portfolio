@@ -1,6 +1,7 @@
 import type React from "react";
 import type { Metadata } from "next";
 import localFont from "next/font/local";
+import { SITE_DESCRIPTION } from "@/lib/seo";
 import "./globals.css";
 import "./home.css";
 import { ThemeProvider } from "@/components/theme-provider";
@@ -189,8 +190,7 @@ const fontVariables = [
 export const metadata: Metadata = {
   metadataBase: new URL("https://youssefchouay.com"),
   title: "Youssef Chouay | يوسف شواي",
-  description:
-    "Portfolio of Youssef Chouay, Software Engineer and AI Researcher based in Ottawa, Canada.",
+  description: SITE_DESCRIPTION,
   keywords: [
     "Youssef Chouay",
     "Software Engineer",

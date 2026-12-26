@@ -156,20 +156,21 @@ export function About() {
             <div>
               <div className="mb-8">
                 <p className="font-mono text-xs tracking-[0.15em] text-[hsl(var(--foreground-muted))] uppercase">
-                  AI RESEARCHER{" "}
-                  <span className="text-[hsl(var(--gold))]">@</span> NATIONAL
-                  RESEARCH COUNCIL
+                  SOFTWARE ENGINEER{" "}
+                  <span className="text-[hsl(var(--gold))]">@</span> MAGNET FORENSICS
                 </p>
                 <p className="font-mono text-xs tracking-[0.15em] text-[hsl(var(--foreground-subtle))] uppercase mt-1">
-                  BASED IN OTTAWA, CANADA
+                  Previously AI researcher{" "}
+                  <span className="text-[hsl(var(--gold))]">@</span> NRC
                 </p>
               </div>
 
               <p className="text-[hsl(var(--foreground-soft))] leading-relaxed">
-                I&apos;m a software engineer and researcher with a passion for
-                creating elegant, efficient solutions to complex problems.
-                Growing up curious about the world and my surroundings, I&apos;ve
-                always wanted to understand how they worked.
+                Growing up, I always wanted to understand how the world around
+                me worked. The funny thing is, every time I figured something
+                out, I’d end up with more questions than I started with.
+                Somewhere along the way, I managed to turn that curiosity into
+                a career.
               </p>
             </div>
 
@@ -177,22 +178,20 @@ export function About() {
             <div>
               <div className="mb-8">
                 <p className="font-mono text-xs tracking-[0.15em] text-[hsl(var(--foreground-muted))] uppercase">
-                  M.SC COMPUTER SCIENCE{" "}
+                  M.Sc. in Computer Science{" "}
                   <span className="text-[hsl(var(--gold))]">@</span> UOTTAWA
                 </p>
                 <p className="font-mono text-xs tracking-[0.15em] text-[hsl(var(--foreground-subtle))] uppercase mt-1">
-                  FOCUS: GRAPH THEORY
+                  Focus on graph theory
                 </p>
               </div>
 
               <p className="text-[hsl(var(--foreground-soft))] leading-relaxed">
-                I&apos;ve kept that approach and mindset throughout my whole life and
-                I&apos;m slowly chipping the iceberg of knowledge hoping to make a
-                big enough dent to make my younger self proud. Currently
-                pursuing a Master&apos;s in Computer Science with a focus on Graph
-                Theory, and working as a software engineer at Magnet
-                Forensics. I&apos;m constantly exploring new
-                technologies and ways to contribute.
+                One of those questions turned into a whole thesis on
+                triangulations. I’ve since finished my master’s in computer
+                science, and somehow the iceberg of knowledge looks bigger
+                than it did when I started. I’m still chipping away at it,
+                hoping to make a big enough dent to make my younger self proud.
               </p>
             </div>
           </motion.div>

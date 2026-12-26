@@ -1535,64 +1535,231 @@ html.theme-switching *::after {
   }
 }
 
-/* Education, as the university's own parchments on a desk: white paper
-   whatever the theme, its two names in garnet either side of its arms, the
-   Senate's sentence down the middle and a seal at the foot. Everything on a
-   sheet is sized in --u, a hundredth of the sheet's width, so it scales like
-   a print. Each lies a little askew and straightens, leaning to the pointer. */
-.diplomas {
+/* Education, as the university's own parchments on a desk
+   (components/diplomas.tsx). The desk is laid out at a fixed size and scaled
+   to its column; the sheet on top is built from a triangulation of itself. */
+.desk {
   display: grid;
-  gap: 2rem;
-  max-width: 54rem;
+  gap: clamp(2.25rem, 6vw, 3.5rem);
+  max-width: 1304px;
   margin-inline: auto;
-  perspective: 1800px;
-  padding-block: 0.5rem 1.5rem;
 }
 
+.desk-frame {
+  position: relative;
+  width: 100%;
+}
+
+.desk-plane {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: top left;
+}
+
+.desk-sheet {
+  position: absolute;
+  margin: 0;
+  perspective: 2000px;
+  cursor: pointer;
+}
+
+.desk-sheet[data-role="front"] {
+  cursor: default;
+}
+
+/* The sheet on top is not shown until it has been put together. */
+.desk-sheet[data-waiting] {
+  visibility: hidden;
+}
+
+.desk-lean {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  touch-action: pan-y;
+}
+
+.desk-shadow {
+  position: absolute;
+  inset: 0;
+  box-shadow:
+    0 1px 1px rgb(0 0 0 / 0.12),
+    0 2px 0 -1px #e9e4d8,
+    0 46px 72px -38px rgb(0 0 0 / 0.55);
+  pointer-events: none;
+}
+
+.dark .desk-shadow {
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.06),
+    0 46px 90px -30px rgb(0 0 0 / 0.95);
+}
+
+/* The sheet beneath sits in the top sheet's shadow until it is reached for. */
+.desk-dim,
+.desk-piece-dim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(200deg, rgb(20 16 10 / 0.05), rgb(20 16 10 / 0.24));
+  pointer-events: none;
+}
+
+.dark .desk-dim,
+.dark .desk-piece-dim {
+  background: linear-gradient(200deg, rgb(0 0 0 / 0.12), rgb(0 0 0 / 0.42));
+}
+
+.desk-sheet[data-role="front"] .desk-dim {
+  opacity: 0;
+}
+
+/* A folder tab on the sheet beneath, clear of the one on top. */
+.desk-tab {
+  position: absolute;
+  transition: background 0.3s ease, opacity 0.4s ease, translate 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+  right: 5%;
+  bottom: 100%;
+  padding: 8px 16px 7px;
+  background: #772638;
+  color: #fff4e8;
+  font-family: var(--font-roboto-mono), monospace;
+  font-size: 16px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.desk-sheet[data-role="front"] .desk-tab,
+.desk[data-busy] .desk-tab {
+  opacity: 0;
+  translate: 0 10px;
+  pointer-events: none;
+}
+
+.desk-tab:hover,
+.desk-tab:focus-visible {
+  background: #8d2e43;
+}
+
+@media (max-width: 40rem) {
+  .desk-tab {
+    display: none;
+  }
+}
+
+/* Light catching the top sheet where the pointer is. */
+.desk-light {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(560px circle at var(--gx, 50%) var(--gy, 0%), rgb(255 255 255 / 0.55), transparent 60%);
+  mix-blend-mode: soft-light;
+  opacity: 0;
+  transition: opacity 0.6s ease;
+  pointer-events: none;
+}
+
+.desk-light[data-on] {
+  opacity: 1;
+}
+
+/* The build: the outgoing sheet re-forming at the back, the incoming sheet's
+   shadow, its pieces, and the gold lattice they are laid into. One stacking
+   context with the sheets, so each layer falls between the right two. */
+.desk-ghost {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.desk-shadow-layer {
+  z-index: 2;
+}
+
+.desk-pieces {
+  position: absolute;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.desk-piece {
+  position: absolute;
+  perspective: 900px;
+  will-change: transform;
+}
+
+.desk-piece-cut {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  will-change: transform;
+}
+
+/* As a piece is carried off, the seal fades from it: the sheet is sealed again when it lands. */
+.desk-piece-cut .diploma-seal {
+  opacity: var(--seal, 1);
+}
+
+.diploma.desk-piece-paper {
+  position: absolute;
+  width: 880px;
+  height: calc(880px * 472 / 615);
+}
+
+.desk-scaffold {
+  position: absolute;
+  z-index: 5;
+  overflow: visible;
+  fill: none;
+  stroke: rgb(184 146 66);
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.desk-scaffold circle {
+  fill: rgb(184 146 66);
+  stroke: none;
+}
+
+.desk-hint {
+  margin-top: 1.25rem;
+  color: hsl(var(--foreground-subtle));
+  font-family: var(--font-roboto-mono), monospace;
+  font-size: 0.65rem;
+  letter-spacing: 0.14em;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.desk-hint-touch {
+  display: none;
+}
+
+@media (hover: none) {
+  .desk-hint-fine {
+    display: none;
+  }
+
+  .desk-hint-touch {
+    display: inline;
+  }
+}
+
+/* The parchment: white paper whatever the theme, set out as the University's
+   own, every position in --u, a hundredth of the sheet's width. */
 .diploma {
-  --rest: 0deg;
-  --rx: 0deg;
-  --ry: 0deg;
-  --gx: 50%;
-  --gy: 0%;
+  --u: 8.8px;
+  /* The seal starts large as it is pressed; keep it on the paper. */
+  overflow: clip;
   --paper: #f9faf9;
   --ink: #17140f;
-  --garnet: 160 62 58;
-  --foil: 138 106 43;
   position: relative;
-  container-type: inline-size;
+  width: 100%;
+  height: 100%;
   background:
     radial-gradient(120% 90% at 50% 40%, transparent 62%, rgb(110 115 115 / 0.07)),
     var(--paper);
   color: var(--ink);
-  box-shadow:
-    0 1px 1px rgb(0 0 0 / 0.1),
-    0 2px 0 -1px #e9e4d8,
-    0 34px 60px -34px rgb(0 0 0 / 0.5);
-  transform: rotate(var(--rest)) rotateX(var(--rx)) rotateY(var(--ry));
-  transition: transform 0.7s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.7s ease;
-}
-
-/* Promote a sheet only while it tilts, not for the life of the page. */
-.diploma:hover,
-.diploma[data-lit] {
-  will-change: transform;
-}
-
-.diploma[data-lit] {
-  --rest: 0deg;
-  z-index: 2;
-  box-shadow:
-    0 1px 1px rgb(0 0 0 / 0.1),
-    0 2px 0 -1px #e9e4d8,
-    0 50px 80px -36px rgb(0 0 0 / 0.6);
-  transition: transform 0.18s ease-out, box-shadow 0.7s ease;
-}
-
-.dark .diploma {
-  box-shadow:
-    0 0 0 1px rgb(255 255 255 / 0.06),
-    0 34px 70px -30px rgb(0 0 0 / 0.9);
 }
 
 /* Paper grain */
@@ -1606,328 +1773,372 @@ html.theme-switching *::after {
   pointer-events: none;
 }
 
-/* Light catching the sheet where the pointer is */
-.diploma-sheen {
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(30rem circle at var(--gx) var(--gy), rgb(255 255 255 / 0.55), transparent 58%);
-  mix-blend-mode: soft-light;
-  opacity: 0;
-  transition: opacity 0.5s ease;
-  pointer-events: none;
-}
-
-.diploma[data-lit] .diploma-sheen {
-  opacity: 1;
-}
-
-/* A narrow sheet stands upright, the arms above the two names. */
 .diploma-sheet {
-  --u: min(2.1cqw, 8.5px);
   position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: calc(var(--u) * 5) calc(var(--u) * 4.5) calc(var(--u) * 5);
+  width: 100%;
+  height: 100%;
   font-family: "Times New Roman", Times, "Liberation Serif", "Nimbus Roman", serif;
-  font-size: calc(var(--u) * 2.2);
-  line-height: 1.28;
+  font-size: calc(var(--u) * 2.095);
+  line-height: 1;
   text-align: center;
 }
 
-/* The university's two names, lettered as on the parchment, over a grey rule. */
+/* The university's two names over two rules that stop short of the arms. */
 .diploma-head {
-  display: grid;
-  width: 100%;
-  justify-items: center;
-  gap: calc(var(--u) * 1.4);
-  padding-bottom: calc(var(--u) * 2.4);
-  border-bottom: 1px solid rgb(176 170 164);
+  position: absolute;
+  inset: 0 0 auto;
+  height: calc(var(--u) * 16.5);
+}
+
+.diploma-head::before,
+.diploma-head::after {
+  content: "";
+  position: absolute;
+  top: calc(var(--u) * 14.5);
+  left: calc(var(--u) * 5.04);
+  width: calc(var(--u) * 35.6);
+  height: 1px;
+  background: rgb(176 170 164);
+}
+
+.diploma-head::after {
+  left: calc(var(--u) * 60.49);
+  width: calc(var(--u) * 34.8);
 }
 
 .diploma-wordmark {
-  width: calc(var(--u) * 30);
+  position: absolute;
+  top: calc(var(--u) * 2.29);
+  left: calc(var(--u) * 13.58);
+  width: calc(var(--u) * 26.28);
   height: auto;
 }
 
 .diploma-wordmark + .diploma-arms + .diploma-wordmark {
-  width: calc(var(--u) * 32);
+  left: calc(var(--u) * 60.71);
+  width: calc(var(--u) * 28.03);
 }
 
 /* The arms are lifted from a photograph of the parchment, its paper turned
    white, so multiplying them onto the sheet leaves only the print. */
 .diploma-arms {
-  order: -1;
-  width: calc(var(--u) * 19);
+  position: absolute;
+  top: calc(var(--u) * 1.475);
+  left: calc(var(--u) * 41.89);
+  width: calc(var(--u) * 16.52);
   height: auto;
   mix-blend-mode: multiply;
 }
 
-.diploma-line {
-  margin-top: calc(var(--u) * 1.6);
-  text-wrap: balance;
+.diploma-line,
+.diploma-name,
+.diploma-degree,
+.diploma-field {
+  position: absolute;
+  /* The print sits a hair right of centre. */
+  inset: auto 0 auto calc(var(--u) * 1);
+  margin: 0;
+  line-height: 1;
+  white-space: nowrap;
 }
 
-.diploma-head + .diploma-line {
-  margin-top: calc(var(--u) * 4);
+.diploma-name,
+.diploma-degree,
+.diploma-field {
+  font-weight: 700;
 }
 
-.diploma-line br {
-  display: none;
+.diploma-conferral {
+  top: calc(var(--u) * 19.84);
 }
 
 .diploma-name {
-  margin-top: calc(var(--u) * 1.4);
-  font-size: calc(var(--u) * 3);
-  font-weight: 700;
+  top: calc(var(--u) * 23.93);
+  font-size: calc(var(--u) * 2.61);
+}
+
+.diploma-having {
+  top: calc(var(--u) * 27.16);
+  font-size: calc(var(--u) * 2.11);
+  line-height: calc(var(--u) * 2.6);
 }
 
 .diploma-degree {
-  margin-top: calc(var(--u) * 2.2);
-  font-size: calc(var(--u) * 2.9);
-  font-weight: 700;
-  line-height: 1.15;
-  text-wrap: balance;
+  top: calc(var(--u) * 34.33);
+  font-size: calc(var(--u) * 2.65);
 }
 
 .diploma-field {
-  margin-top: calc(var(--u) * 0.3);
-  font-size: calc(var(--u) * 2.3);
+  top: calc(var(--u) * 37.19);
+  font-size: calc(var(--u) * 2.14);
   font-style: italic;
-  font-weight: 700;
 }
 
-.diploma-field + .diploma-line,
-.diploma-degree + .diploma-line {
-  margin-top: calc(var(--u) * 2.2);
+.diploma-rights {
+  top: calc(var(--u) * 41.3);
+  font-size: calc(var(--u) * 2.14);
+  line-height: calc(var(--u) * 2.358);
 }
 
-/* The seal, and around it the four offices that sign. */
+.diploma-given {
+  top: calc(var(--u) * 49.7);
+}
+
 .diploma-foot {
-  display: grid;
-  width: 100%;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: end;
-  gap: calc(var(--u) * 5) calc(var(--u) * 2);
-  margin-top: auto;
-  padding-top: calc(var(--u) * 4);
+  position: absolute;
+  inset: 0;
 }
 
 .diploma-office {
-  font-size: calc(var(--u) * 1.4);
+  position: absolute;
+  top: calc(var(--u) * 62.21);
+  left: calc(var(--u) * 4.88);
+  font-size: calc(var(--u) * 1.25);
   font-weight: 700;
-  line-height: 1.2;
-  text-align: left;
+  line-height: 1;
+  white-space: nowrap;
 }
 
 .diploma-office:nth-of-type(even) {
-  text-align: right;
+  right: calc(var(--u) * 4.7);
+  left: auto;
 }
 
-/* The seal is lifted from a photograph of the parchment, like the arms. */
+.diploma-office:nth-of-type(n + 3) {
+  top: calc(var(--u) * 71.6);
+}
+
+/* The seal, lifted from a photograph of the parchment like the arms. The
+   wrapper multiplies, so it stays printed into the paper even mid-press. */
 .diploma-seal {
-  grid-column: 1 / -1;
-  justify-self: center;
-  width: calc(var(--u) * 20);
-  height: auto;
+  position: absolute;
+  top: calc(var(--u) * 56.15);
+  left: calc(var(--u) * 41.35);
+  width: calc(var(--u) * 18.15);
+  aspect-ratio: 1;
   mix-blend-mode: multiply;
 }
 
-/* What the sheet does not say, set under it in the page's own type. */
-.diploma-notes {
-  margin-top: 1.5rem;
-  padding-inline: 0.25rem;
+/* The photograph is pale; a little contrast brings back the foil's relief. */
+.diploma-seal img {
+  display: block;
+  width: 100%;
+  height: auto;
+  filter: contrast(1.3) saturate(1.15);
 }
 
-.diploma-notes dl {
+.diploma-seal-ring {
+  position: absolute;
+  inset: -4%;
+  border: 3px solid rgb(176 138 62 / 0.6);
+  border-radius: 50%;
+  opacity: 0;
+}
+
+.diploma-sheet[data-seal="off"] .diploma-seal {
+  opacity: 0;
+}
+
+.diploma-sheet[data-seal="stamp"] .diploma-seal {
+  animation: seal-press 0.8s cubic-bezier(0.2, 0.8, 0.25, 1.1) both;
+}
+
+.diploma-sheet[data-seal="stamp"] .diploma-seal-ring {
+  animation: seal-ring 1.2s cubic-bezier(0.16, 1, 0.3, 1) 0.36s both;
+}
+
+.diploma:has(> [data-seal="stamp"]) {
+  animation: paper-thud 0.55s ease-out 0.34s both;
+}
+
+@keyframes seal-press {
+  0% {
+    opacity: 0;
+    transform: scale(1.6) rotate(-16deg);
+    filter: blur(3px);
+  }
+  45% {
+    opacity: 1;
+    transform: scale(0.94) rotate(1.5deg);
+    filter: blur(0);
+  }
+  70% {
+    transform: scale(1.015) rotate(-0.3deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0);
+  }
+}
+
+@keyframes seal-ring {
+  0% {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+  12% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.55);
+  }
+}
+
+@keyframes paper-thud {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  30% {
+    translate: 0 3px;
+  }
+  65% {
+    translate: 0 -1px;
+  }
+}
+
+/* The reading column. */
+.desk-tabs {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.9rem 1.75rem;
+  gap: 2.25rem;
+  margin-bottom: 2.25rem;
+  border-bottom: 1px solid hsl(var(--border));
 }
 
-.diploma-notes dt {
-  font-family: var(--font-roboto-mono), "Roboto Mono", monospace;
+.desk-tab-button {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  padding-bottom: 0.9rem;
+  color: hsl(var(--foreground-muted));
+  font-family: var(--font-roboto-mono), monospace;
+  font-size: 0.8rem;
+  letter-spacing: 0.08em;
+  transition: color 0.3s ease;
+}
+
+.desk-tab-button:hover,
+.desk-tab-button[aria-selected="true"] {
+  color: hsl(var(--foreground));
+}
+
+.desk-tab-year {
+  color: hsl(var(--gold));
+  font-size: 0.7rem;
+}
+
+.desk-tab-line {
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 2px;
+  background: hsl(var(--gold));
+}
+
+.desk-title {
+  font-family: var(--font-cormorant-garamond), Georgia, serif;
+  font-size: clamp(2.5rem, 4.4vw, 3.8rem);
+  font-weight: 500;
+  line-height: 0.98;
+  letter-spacing: -0.015em;
+}
+
+.desk-title-line {
+  display: block;
+  overflow: hidden;
+  padding-bottom: 0.08em;
+}
+
+.desk-title-line > span {
+  display: block;
+}
+
+.desk-title em {
+  color: hsl(var(--gold));
+}
+
+.desk-meta {
+  margin-top: 1.1rem;
+  color: hsl(var(--foreground-soft));
+  line-height: 1.55;
+}
+
+.desk-meta span {
+  margin-inline: 0.2em;
+  color: hsl(var(--foreground-faint));
+}
+
+.desk-thesis {
+  margin: 2rem 0 0;
+  padding-left: 1.25rem;
+  border-left: 1px solid hsl(var(--gold));
+}
+
+.desk-thesis blockquote {
+  font-family: var(--font-newsreader), Georgia, serif;
+  font-size: clamp(1.15rem, 1.7vw, 1.4rem);
+  font-style: italic;
+  font-weight: 300;
+  line-height: 1.35;
+  text-wrap: balance;
+}
+
+.desk-thesis figcaption,
+.desk-courses span,
+.desk-facts dt {
+  display: block;
+  margin-bottom: 0.4rem;
+  color: hsl(var(--foreground-subtle));
+  font-family: var(--font-roboto-mono), monospace;
   font-size: 0.625rem;
   letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: hsl(var(--foreground-subtle));
 }
 
-.diploma-notes dd {
-  margin-top: 0.2rem;
-  font-size: 0.875rem;
-  line-height: 1.4;
+.desk-courses {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.35rem 2rem;
+  margin-top: 2rem;
+}
+
+.desk-courses p {
   color: hsl(var(--foreground-soft));
+  font-size: 0.95rem;
+  line-height: 1.5;
 }
 
-/* A sheet with room lies on its side and is set out as the parchment is,
-   measured from one: every position below is a hundredth of its width. */
-@container (min-width: 600px) {
-  .diploma-sheet {
-    --u: 1cqw;
-    display: block;
-    aspect-ratio: 615 / 472;
-    padding: 0;
-    font-size: calc(var(--u) * 2.095);
-    line-height: 1;
-  }
-
-  .diploma-head {
-    position: absolute;
-    inset: 0 0 auto;
-    display: block;
-    height: calc(var(--u) * 16.5);
-    padding: 0;
-    border: 0;
-  }
-
-  /* The two rules the names stand over, stopping short of the arms. */
-  .diploma-head::before,
-  .diploma-head::after {
-    content: "";
-    position: absolute;
-    top: calc(var(--u) * 14.5);
-    left: calc(var(--u) * 5.04);
-    width: calc(var(--u) * 35.6);
-    height: 1px;
-    background: rgb(176 170 164);
-  }
-
-  .diploma-head::after {
-    left: calc(var(--u) * 60.49);
-    width: calc(var(--u) * 34.8);
-  }
-
-  .diploma-wordmark {
-    position: absolute;
-    top: calc(var(--u) * 2.29);
-    left: calc(var(--u) * 13.58);
-    width: calc(var(--u) * 26.28);
-  }
-
-  .diploma-wordmark + .diploma-arms + .diploma-wordmark {
-    left: calc(var(--u) * 60.71);
-    width: calc(var(--u) * 28.03);
-  }
-
-  .diploma-arms {
-    position: absolute;
-    top: calc(var(--u) * 1.475);
-    left: calc(var(--u) * 41.89);
-    width: calc(var(--u) * 16.52);
-  }
-
-  .diploma-line,
-  .diploma-name,
-  .diploma-degree,
-  .diploma-field {
-    position: absolute;
-    /* The print sits a hair right of centre. */
-    inset: auto 0 auto calc(var(--u) * 1);
-    margin: 0;
-    line-height: 1;
-    white-space: nowrap;
-  }
-
-  .diploma-head + .diploma-line,
-  .diploma-field + .diploma-line,
-  .diploma-degree + .diploma-line {
-    margin: 0;
-  }
-
-  .diploma-line br {
-    display: inline;
-  }
-
-  .diploma-conferral {
-    top: calc(var(--u) * 19.84);
-  }
-
-  .diploma-name {
-    top: calc(var(--u) * 23.93);
-    font-size: calc(var(--u) * 2.61);
-  }
-
-  .diploma-having {
-    top: calc(var(--u) * 27.16);
-    font-size: calc(var(--u) * 2.11);
-    line-height: calc(var(--u) * 2.6);
-  }
-
-  .diploma-degree {
-    top: calc(var(--u) * 34.33);
-    font-size: calc(var(--u) * 2.65);
-  }
-
-  .diploma-field {
-    top: calc(var(--u) * 37.19);
-    font-size: calc(var(--u) * 2.14);
-  }
-
-  .diploma-rights {
-    top: calc(var(--u) * 41.3);
-    font-size: calc(var(--u) * 2.14);
-    line-height: calc(var(--u) * 2.358);
-  }
-
-  .diploma-given {
-    top: calc(var(--u) * 49.7);
-  }
-
-  .diploma-foot {
-    position: absolute;
-    inset: 0;
-    display: block;
-    padding: 0;
-  }
-
-  .diploma-seal {
-    position: absolute;
-    top: calc(var(--u) * 56.15);
-    left: calc(var(--u) * 41.35);
-    width: calc(var(--u) * 18.15);
-  }
-
-  .diploma-office {
-    position: absolute;
-    top: calc(var(--u) * 62.21);
-    left: calc(var(--u) * 4.88);
-    font-size: calc(var(--u) * 1.25);
-    line-height: 1;
-    white-space: nowrap;
-  }
-
-  .diploma-office:nth-of-type(even) {
-    right: calc(var(--u) * 4.7);
-    left: auto;
-  }
-
-  .diploma-office:nth-of-type(n + 3) {
-    top: calc(var(--u) * 71.6);
-  }
+.desk-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem 2rem;
+  margin-top: 2.25rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid hsl(var(--border));
 }
 
-/* Side by side once each sheet has room to lie on its side; the pair reaches
-   past the column towards the edges of the window, and the second sits lower. */
-@media (min-width: 1280px) {
-  .diplomas {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1.75rem;
-    width: min(100vw - 3rem, 100rem);
-    max-width: none;
-    margin-inline: calc((100% - min(100vw - 3rem, 100rem)) / 2);
-    padding-block: 1rem 4rem;
+.desk-facts dd {
+  font-size: 1rem;
+}
+
+@media (min-width: 64rem) {
+  .desk {
+    grid-template-columns: minmax(0, 1.6fr) minmax(19rem, 1fr);
+    align-items: center;
+    gap: clamp(2.5rem, 5vw, 6rem);
   }
 
-  .diploma-figure:last-child {
-    margin-top: 3rem;
-    margin-bottom: -3rem;
+  .desk-body-frame {
+    min-height: 30rem;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .diploma {
-    transform: none;
+  .diploma-sheet[data-seal="stamp"] .diploma-seal,
+  .diploma-sheet[data-seal="stamp"] .diploma-seal-ring,
+  .diploma:has(> [data-seal="stamp"]) {
+    animation: none;
   }
 }
 
