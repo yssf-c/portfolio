@@ -1,0 +1,24 @@
+// Walking about on something that is itself going somewhere. You live in the
+// deck's own coordinates; the world gets told where that is afterwards.
+import { THREE } from '../levels/kit.js';
+import { clamp, dampAngle, wrapAngle, TAU } from '../core/math.js';
+
+const _l = new THREE.Vector3(), _f = new THREE.Vector3(), _m = new THREE.Matrix4(), _i = new THREE.Matrix4();
+/** root: Object3D; y: deck height; rect [x0,x1,z0,z1]; blocks [[x,z,hw,hd]…]; step(dt): moves the root. */
+export function deck(g, { root, y, rect, blocks = [], step = null, at = [0, 0, 0] }) {
+  const me = g.player, L = { x: at[0], z: at[1], h: at[2], vx: 0, vz: 0, seat: null, riders: [], auto: null };
+  const yaw = () => { root.updateMatrixWorld(true); _f.set(0, 0, 1).transformDirection(root.matrixWorld); return Math.atan2(_f.x, _f.z); }; let y0 = yaw(); _i.copy(root.matrixWorld);
+  const put = () => { const Y = yaw(); const p = root.localToWorld(_l.set(L.x, L.seat?.y ?? y, L.z)); me.pos.copy(p); me.visY = p.y; me.heading = L.h + Y; me.grounded = true; me.fallTop = p.y; const dy = wrapAngle(Y - y0); if (g.cam.mode === 'follow') { g.cam.yaw += dy; if (g.cam.pullTo) g.cam.pullTo.y += 0; } y0 = Y; if (!L.free) { _m.copy(root.matrixWorld).multiply(_i.invert()); const C = g.cam, q = C.s; if (C.mode === 'shot' && q && q !== L.skip) { q.a.p.applyMatrix4(_m); if (q.b.p !== q.a.p) q.b.p.applyMatrix4(_m); for (const e of [q.a, q.b]) if (e.l?.isVector3) e.l.applyMatrix4(_m); } if (C.blend < 1) { C.bp.applyMatrix4(_m); C.bl.applyMatrix4(_m); } } _i.copy(root.matrixWorld); for (const r of L.riders) { const q = root.localToWorld(_l.set(r.x, r.y ?? y, r.z)); r.a.pos.copy(q); if (r.a.pillar) r.a.pillar.off = true; if (r.a.wantYaw === undefined || r.a.anim.over === 'sit') r.a.heading = r.h + Y; else r.a.wantYaw += dy; } };
+  L.ride = (a, x, z, h, ry) => { a.fixed = true; L.riders.push({ a, x, z, h, y: ry }); put(); return a; };
+  L.sit = (s) => { L.seat = s; L.x = s.x; L.z = s.z; L.h = s.h; L.vx = L.vz = 0; me.pose('sit'); L._st = 0; put(); };
+  L.stand = () => { if (!L.seat) return; const s = L.seat; L.seat = null; me.pose(null); L.x = s.x + Math.sin(s.h) * 0.55; L.z = s.z + Math.cos(s.h) * 0.55; };
+  L.walkTo = (x, z, h = null, sp = 1.6) => new Promise((ok) => { L.stand(); L.auto = { x, z, h, sp, ok, t: 0 }; });
+  L.yaw = yaw; L.put = put; L.world = (x, yy, z) => root.localToWorld(new THREE.Vector3(x, yy, z));
+  me.mode = 'custom'; me.noSwim = true; me.vel.set(0, 0, 0); me.custom = (dt, input, act) => { step?.(dt); const Y = yaw(); me.aiming = act && me.can.camera && input.down('aim') && !g.noAim; const mv = act ? input.mv : { x: 0, y: 0 }; const cy = g.cam.flat; let wx = Math.sin(cy) * mv.y - Math.cos(cy) * mv.x, wz = Math.cos(cy) * mv.y + Math.sin(cy) * mv.x; const c = Math.cos(Y), s = Math.sin(Y); let lx = wx * c - wz * s, lz = wx * s + wz * c; let m = Math.min(1, Math.hypot(lx, lz)), top = me.aiming ? 1.2 : input.down('dash') ? 3.4 : 2.2;
+    if (L.seat) { L._st += dt; if (act && m > 0.5 && L._st > 0.6 && !L.stay) L.stand(); else { me.vel.set(0, 0, 0); me.deckV = 0; if (me.aiming) me.anim.pose('camera', { pitch: -g.cam.pitch }); else me.anim.pose(L.seat.pose || 'sit'); put(); return; } }
+    if (L.auto) { const a = L.auto; a.t += dt; const ex = a.x - L.x, ez = a.z - L.z, d = Math.hypot(ex, ez); if (d < 0.1 || a.t > 9) { L.auto = null; if (a.h !== null) L.h = a.h; a.ok(); m = 0; } else { lx = ex / d; lz = ez / d; m = 1; top = Math.min(a.sp, 0.5 + d * 3); } }
+    const k = 1 - Math.exp(-11 * dt), l = Math.hypot(lx, lz) || 1; L.vx += ((lx / l) * top * m - L.vx) * k; L.vz += ((lz / l) * top * m - L.vz) * k; L.x += L.vx * dt; L.z += L.vz * dt; const R = 0.3; for (const [bx, bz, hw, hd] of blocks) { const ox = hw + R - Math.abs(L.x - bx), oz = hd + R - Math.abs(L.z - bz); if (ox > 0 && oz > 0) { if (ox < oz) { L.x += ox * Math.sign(L.x - bx || 1); L.vx = 0; } else { L.z += oz * Math.sign(L.z - bz || 1); L.vz = 0; } } } for (const r of L.riders) { const dx = L.x - r.x, dz = L.z - r.z, d = Math.hypot(dx, dz); if (d < 0.6 && d > 0.01) { L.x = r.x + (dx / d) * 0.6; L.z = r.z + (dz / d) * 0.6; } } L.x = clamp(L.x, rect[0], rect[1]); L.z = clamp(L.z, rect[2], rect[3]);
+    const sp = Math.hypot(L.vx, L.vz); let turn = 0; if (me.aiming) L.h = dampAngle(L.h, cy - Y, 14, dt); else if (sp > 0.25) { const h = Math.atan2(L.vx, L.vz); me.wantYaw = undefined; turn = wrapAngle(h - L.h); L.h = dampAngle(L.h, h, 11, dt); } else if (me.wantYaw !== undefined) { L.h = dampAngle(L.h, me.wantYaw - Y, 7, dt); } L.h = wrapAngle(L.h); void TAU; void turn; me.deckV = sp; me.vel.set(0, 0, 0); if (!me.held) me.anim.pose(me.aiming ? 'camera' : null, me.aiming ? { pitch: -g.cam.pitch } : {}, 11); put(); };
+  L.end = () => { me.mode = 'walk'; me.custom = null; me.deckV = 0; me.noSwim = false; me.pose(null); for (const r of L.riders) r.a.fixed = false; };
+  put(); return L;
+}

@@ -3,7 +3,7 @@ import type { NextConfig } from "next";
 
 // Media folders under public/. Their filenames aren't content-hashed, so they
 // cache for a day and revalidate in the background rather than being immutable.
-// public/data and the travels app are left on the default revalidation.
+// public/data and the two game apps are left on the default revalidation.
 const STATIC_MEDIA_DIRS = [
   "textures",
   "travel",
@@ -53,6 +53,10 @@ const nextConfig: NextConfig = {
       {
         source: "/travels",
         destination: "/travels/index.html",
+      },
+      {
+        source: "/rabat",
+        destination: "/rabat/index.html",
       },
     ];
   },
